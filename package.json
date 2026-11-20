@@ -7,6 +7,7 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "build": "tsc",
     "check": "tsc --noEmit",
+    "check:docs": "node --experimental-strip-types scripts/check-doc-refs.ts",
     "check:commit-msg": "node scripts/verify-commit-msg.js",
     "test": "vitest run",
     "test:watch": "vitest"

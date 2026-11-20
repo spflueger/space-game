@@ -58,7 +58,22 @@ All commit messages must strictly adhere to the Angular Conventional Commits for
 - Header length should not exceed 100 characters (recommended $\le 72$).
 - Verified locally via Git `commit-msg` hook (`.githooks/commit-msg`).
 
-## 5. Skills Reference
-Detailed step-by-step procedures are implemented as Pi Skills:
+## 5. Documentation & Single Source of Truth (SSOT)
+- **Document Once, Reference Everywhere**: Never duplicate game rules or architectural decisions across documents. State the rule canonically once, then use relative markdown links.
+- **Canonical Directories**:
+  - `docs/domain/`: Game universe, concepts, entities, and mechanics.
+  - `docs/architecture/`: arc42 structural building blocks, runtime view, and pipelines.
+  - `docs/decisions/architecture/`: ADRs for technical trade-offs and structural decisions.
+  - `docs/decisions/domain/`: DDRs for game rules, combat formulas, turn phases, and balance.
+  - `docs/plans/`: High-level feature breakdowns, dependencies, and sizing forecasts.
+  - `docs/tasks/`: Shaped task specifications with strict acceptance criteria and verification plans.
+- **Reference Integrity**: All internal links must be valid and verified via `npm run check:docs`.
+
+## 6. Skills Reference
+Detailed step-by-step procedures are implemented as Pi Skills (and mirrored as Claude slash commands):
+- `/skill:plan-feature <feature>`: High-level epic decomposition, vertical slicing, and effort forecasting.
+- `/skill:shape-ticket <slice>`: Deep-dive task shaping into a versioned `docs/tasks/TASK-*.md` spec and GitHub issue creation.
+- `/skill:draft-decision <adr|ddr> <topic>`: Fast creation of an Architecture or Domain Decision Record.
+- `/skill:manage-docs <task>`: Documentation audit, SSOT deduplication, and link integrity verification.
 - `/skill:work-on-issue <id>`: Pick up an autonomous issue, build it, test it, and open a PR.
 - `/skill:resolve-pr-feedback <pr-id>`: Address CI AI review feedback or human review comments on an open PR.

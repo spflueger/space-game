@@ -22,11 +22,18 @@ Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `buil
 
 ## Commands & Skills Reference
 Claude Code slash commands are defined in `.claude/commands/`:
+- `/plan-feature <feature>`: High-level epic decomposition, vertical slicing, and effort forecasting.
+- `/shape-ticket <slice>`: Deep-dive task shaping into a versioned `docs/tasks/TASK-*.md` spec and GitHub issue creation.
+- `/draft-decision <adr|ddr> <topic>`: Fast creation of an Architecture or Domain Decision Record.
+- `/manage-docs <task>`: Documentation audit, SSOT deduplication, and link integrity verification.
 - `/work-on-issue <issue-number>`: Autonomous end-to-end implementation of a GitHub issue from branch creation to pull request.
 - `/resolve-pr-feedback <pr-number>`: Autonomous resolution of CI failures or human/bot review comments on an open PR.
 
 ## Subagent Delegation & Tasks
-When performing complex tasks (such as large architectural analysis, comprehensive test verification, or deep search), leverage Claude Code's task tool / subagents:
+When performing complex tasks (such as planning, ticket shaping, architectural analysis, or verification), leverage Claude Code's task tool / subagents:
+- **Feature Planner Subagent**: Analyzes architecture and domain docs, identifies prerequisite decisions, slices features into small vertical tasks, and computes sizing forecasts.
+- **Ticket Shaper Subagent**: Performs pre-flight checks, verifies prerequisites, crafts version-controlled task specs (`docs/tasks/TASK-*.md`) with testable criteria, and prepares GitHub issues.
+- **Doc Maintainer Subagent**: Audits documentation for Single Source of Truth (SSOT), eliminates duplicate content with canonical links, and validates integrity via `npm run check:docs`.
 - **Spec Investigator Subagent**: Reads relevant ADRs and domain specifications before code generation.
 - **Test & Verification Subagent**: Runs `npm test` and `npm run check`, verifying that edge cases and error paths are covered.
 - **Reviewer Subagent**: Inspects diffs prior to PR creation for determinism (no `Math.random()`, seedable PRNGs only) and style consistency.

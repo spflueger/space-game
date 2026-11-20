@@ -27,6 +27,9 @@ The project documentation is organized into clear domain and architectural categ
 - **Architecture Decisions (ADRs)**:
   - [Architecture Decisions Index](docs/decisions/architecture/README.md)
   - [ADR-001: Deterministic Game Engine](docs/decisions/architecture/ADR-001-deterministic-game-engine.md)
+- **Feature Plans & Shaped Tasks**:
+  - [Feature Plans Index](docs/plans/README.md): High-level epic roadmaps and sizing forecasts.
+  - [Shaped Tasks Index](docs/tasks/README.md): Version-controlled task specifications for autonomous agents.
 - **Agent & Contribution Constitution**:
   - [AGENTS.md](AGENTS.md): Coding agent prime directives, decision boundaries, commit conventions, and skill definitions.
 
@@ -61,6 +64,9 @@ npm run test:watch
 # Typecheck TypeScript source
 npm run check
 
+# Verify documentation cross-references and anchors
+npm run check:docs
+
 # Compile to JavaScript
 npm run build
 ```
@@ -76,8 +82,8 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
 | **Ideal For** | Developers with Claude Pro / Team subscriptions | Developers using API keys (Gemini, OpenRouter), local models, and CI |
 | **CLI Command** | `claude` | `pi` |
 | **Instructions** | `CLAUDE.md` $\to$ references `AGENTS.md` | `AGENTS.md` |
-| **Skills / Commands** | `.claude/commands/work-on-issue.md`<br>`.claude/commands/resolve-pr-feedback.md` | `.pi/skills/work-on-issue/`<br>`.pi/skills/resolve-pr-feedback/` |
-| **Subagents** | Claude Task tool & subagent delegation | Pi extensions & scoped subagents |
+| **Skills / Commands** | `.claude/commands/plan-feature.md`<br>`.claude/commands/shape-ticket.md`<br>`.claude/commands/draft-decision.md`<br>`.claude/commands/manage-docs.md`<br>`.claude/commands/work-on-issue.md`<br>`.claude/commands/resolve-pr-feedback.md` | `.pi/skills/plan-feature/`<br>`.pi/skills/shape-ticket/`<br>`.pi/skills/draft-decision/`<br>`.pi/skills/manage-docs/`<br>`.pi/skills/work-on-issue/`<br>`.pi/skills/resolve-pr-feedback/` |
+| **Subagents** | Claude Task tool & subagent delegation (Planner, Shaper, Doc Maintainer, Auditor, Reviewer) | Pi extensions & scoped subagents |
 
 ---
 
@@ -93,6 +99,9 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
    ```
 3. Use project slash commands:
    ```text
+   /plan-feature "Dice-based combat resolution system"
+   /shape-ticket "Task 1: Dice combat domain types and roll reducers"
+   /draft-decision ddr "Morale check mechanics"
    /work-on-issue 42
    /resolve-pr-feedback 15
    ```
@@ -115,6 +124,9 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
    ```
 3. Use Pi skills:
    ```text
+   /skill:plan-feature "Dice-based combat resolution system"
+   /skill:shape-ticket "Task 1: Dice combat domain types and roll reducers"
+   /skill:draft-decision ddr "Morale check mechanics"
    /skill:work-on-issue 42
    /skill:resolve-pr-feedback 15
    ```

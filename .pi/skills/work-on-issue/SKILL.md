@@ -20,7 +20,8 @@ Implements a GitHub issue end-to-end adhering to project rules, testing standard
    gh issue view <issue-number> --json title,body,labels,assignees
    ```
 2. **Review Specifications & Precedence**:
-   - Read acceptance criteria in the issue body.
+   - Check if the issue references a shaped task document (e.g. `docs/tasks/TASK-*.md`). If so, read it in full as the primary source of truth.
+   - Read acceptance criteria and scope boundaries.
    - Read relevant docs in `/docs/architecture/` and `/docs/decisions/`.
    - Check if `needs:human-review` label or text is present.
 3. **Escalation Check**:
@@ -61,7 +62,11 @@ Implements a GitHub issue end-to-end adhering to project rules, testing standard
      ```bash
      npm run check 2>/dev/null || npx tsc --noEmit
      ```
-   - If any test fails, analyze and fix until 100% green. Do not proceed until tests pass.
+   - Run doc link validation:
+     ```bash
+     npm run check:docs
+     ```
+   - If any test or check fails, analyze and fix until 100% green. Do not proceed until tests pass.
 
 ### Phase 3.5: Pre-PR Local Self-Review
 Before creating a PR, perform an autonomous self-review against project standards:
