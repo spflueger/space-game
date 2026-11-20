@@ -32,7 +32,7 @@ Takes a feature concept, game mechanic, or architectural epic, evaluates touchpo
 2. Note these as blocking prerequisites before individual slices can be implemented.
 
 ### Phase 3: Vertical Slicing & Forecasting
-1. **Slice the feature into 2–6 bite-sized tasks**:
+1. **Slice the feature into 2–6 bite-sized tickets**:
    - Each slice must be deliverable, verifiable with unit tests, and bounded to a single concern.
    - Slices should typically follow this dependency order:
      1. Domain types, interfaces, and pure state transitions / reducers.

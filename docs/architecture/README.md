@@ -11,4 +11,4 @@ This directory follows a modular, lightweight [arc42](https://arc42.org/) archit
 - [**08. Cross-Cutting Concepts**](./08-cross-cutting.md): Determinism, seedable PRNG, state serialization, and error handling.
 
 ## Reading Rule for Agents
-Do not load all files into context at once. Load only the specific section relevant to the current task or ticket.
+Do not load all files into context at once. Load only the specific section relevant to the current task or ticket. See [AI Development Workflow](../ai-workflow.md) for lifecycle details.

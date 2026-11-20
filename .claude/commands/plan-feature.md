@@ -1,4 +1,4 @@
-Plan a feature or epic, discover architectural and domain touchpoints, slice into autonomous vertical tasks, and provide sizing forecasts.
+Plan a feature or epic, discover architectural and domain touchpoints, slice into autonomous vertical tickets, and provide sizing forecasts.
 
 Argument: `$*` (Feature concept or epic goal)
 
@@ -22,7 +22,7 @@ Argument: `$*` (Feature concept or epic goal)
 2. Note these as blocking prerequisites before individual slices can be implemented.
 
 ### Phase 3: Vertical Slicing & Forecasting
-1. **Slice the feature into 2–6 bite-sized tasks**:
+1. **Slice the feature into 2–6 bite-sized tickets**:
    - Each slice must be deliverable, verifiable with unit tests, and bounded to a single concern.
    - Slices should typically follow this dependency order:
      1. Domain types, interfaces, and pure state transitions / reducers.

@@ -12,7 +12,7 @@ Before diving into technical shaping or writing code, complex features must be e
 ## Planning Lifecycle
 1. **Planning (`/skill:plan-feature` or `/plan-feature`)**: Produce a plan using [PLAN-TEMPLATE.md](./PLAN-TEMPLATE.md).
 2. **Review & Approval**: The team/developer reviews the plan and confirms the proposed slices and prerequisites.
-3. **Ticket Shaping (`/skill:shape-ticket` or `/shape-ticket`)**: Each slice is individually shaped into a `docs/tasks/TASK-*.md` document.
+3. **Ticket Shaping (`/skill:shape-ticket` or `/shape-ticket`)**: Each slice is individually shaped into a `docs/tickets/TICKET-*.md` document.
 
 ## Plans Index
 - [Template: PLAN-TEMPLATE.md](./PLAN-TEMPLATE.md)

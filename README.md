@@ -27,9 +27,11 @@ The project documentation is organized into clear domain and architectural categ
 - **Architecture Decisions (ADRs)**:
   - [Architecture Decisions Index](docs/decisions/architecture/README.md)
   - [ADR-001: Deterministic Game Engine](docs/decisions/architecture/ADR-001-deterministic-game-engine.md)
-- **Feature Plans & Shaped Tasks**:
+- **Feature Plans & Shaped Tickets**:
   - [Feature Plans Index](docs/plans/README.md): High-level epic roadmaps and sizing forecasts.
-  - [Shaped Tasks Index](docs/tasks/README.md): Version-controlled task specifications for autonomous agents.
+  - [Shaped Tickets Index](docs/tickets/README.md): Version-controlled ticket specifications for autonomous agents.
+- **AI Development Workflow & Methodology**:
+  - [AI Development Workflow](docs/ai-workflow.md): End-to-end lifecycle from feature planning and ticket shaping to autonomous PR delivery.
 - **Agent & Contribution Constitution**:
   - [AGENTS.md](AGENTS.md): Coding agent prime directives, decision boundaries, commit conventions, and skill definitions.
 
@@ -100,7 +102,7 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
 3. Use project slash commands:
    ```text
    /plan-feature "Dice-based combat resolution system"
-   /shape-ticket "Task 1: Dice combat domain types and roll reducers"
+   /shape-ticket "Ticket 1: Dice combat domain types and roll reducers"
    /draft-decision ddr "Morale check mechanics"
    /work-on-issue 42
    /resolve-pr-feedback 15
@@ -125,7 +127,7 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
 3. Use Pi skills:
    ```text
    /skill:plan-feature "Dice-based combat resolution system"
-   /skill:shape-ticket "Task 1: Dice combat domain types and roll reducers"
+   /skill:shape-ticket "Ticket 1: Dice combat domain types and roll reducers"
    /skill:draft-decision ddr "Morale check mechanics"
    /skill:work-on-issue 42
    /skill:resolve-pr-feedback 15

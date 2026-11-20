@@ -1,4 +1,4 @@
-# TASK-XXX: [Short Imperative Title]
+# TICKET-XXX: [Short Imperative Title]
 
 - **Status**: [Draft | Shaped | Ready | In Progress | Completed]
 - **Size**: [S (<150 LOC) | M (150-350 LOC) | L (350-600 LOC)]

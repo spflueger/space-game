@@ -21,11 +21,11 @@
 ## 4. Decomposed Slices & Forecasting
 <!-- Slices must be sequenced logically to maximize autonomous agent execution. -->
 
-| Slice # | Task Title | Size | Dependencies | Review Mode | Target Task Doc |
+| Slice # | Ticket Title | Size | Dependencies | Review Mode | Target Ticket Doc |
 |---|---|---|---|---|---|
-| 1 | Define domain types and pure state transitions | S (<150 LOC) | None | AI CI Review | `docs/tasks/TASK-001-*.md` |
-| 2 | Add action validation rules | M (150-350 LOC) | Slice 1 | AI CI Review | `docs/tasks/TASK-002-*.md` |
-| 3 | Integrate into turn engine pipeline | M (150-350 LOC) | Slice 2 | Human Review | `docs/tasks/TASK-003-*.md` |
+| 1 | Define domain types and pure state transitions | S (<150 LOC) | None | AI CI Review | `docs/tickets/TICKET-001-*.md` |
+| 2 | Add action validation rules | M (150-350 LOC) | Slice 1 | AI CI Review | `docs/tickets/TICKET-002-*.md` |
+| 3 | Integrate into turn engine pipeline | M (150-350 LOC) | Slice 2 | Human Review | `docs/tickets/TICKET-003-*.md` |
 
 ### Sizing Guidelines:
 - **S (Small)**: `<150 LOC diff`. Pure types, helper functions, isolated validation rule, unit test additions.

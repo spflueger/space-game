@@ -20,7 +20,7 @@ Implements a GitHub issue end-to-end adhering to project rules, testing standard
    gh issue view <issue-number> --json title,body,labels,assignees
    ```
 2. **Review Specifications & Precedence**:
-   - Check if the issue references a shaped task document (e.g. `docs/tasks/TASK-*.md`). If so, read it in full as the primary source of truth.
+   - Check if the issue references a shaped ticket document (e.g. `docs/tickets/TICKET-*.md`). If so, read it in full as the primary source of truth.
    - Read acceptance criteria and scope boundaries.
    - Read relevant docs in `/docs/architecture/` and `/docs/decisions/`.
    - Check if `needs:human-review` label or text is present.
