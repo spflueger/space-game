@@ -3,6 +3,7 @@
   "enabledModels": [
     "anthropic/*",
     "openrouter/*",
+    "google/*",
     "llmproxy/*"
   ]
 }
