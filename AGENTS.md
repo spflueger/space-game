@@ -78,3 +78,42 @@ Detailed step-by-step procedures are implemented as Pi Skills (and mirrored as C
 - `/skill:manage-docs <task>`: Documentation audit, SSOT deduplication, and link integrity verification.
 - `/skill:work-on-issue <id>`: Pick up an autonomous issue, build it, test it, and open a PR.
 - `/skill:resolve-pr-feedback <pr-id>`: Address CI AI review feedback or human review comments on an open PR.
+
+## 7. Refactoring & Code Intelligence Tooling
+To ensure fast, reliable refactorings with minimal token expenditure and zero regex fragility, agents must use the appropriate code intelligence tools:
+
+### 1. Structural Search & Rewrite: `ast-grep` (Universal)
+Pre-installed globally in the devcontainer (`ast-grep`). Works natively across TypeScript, Rust, Go, and Python.
+- **Rule**: Never execute dozens of repetitive manual string edits for multiline AST transformations. Use `ast-grep`.
+- **Search**:
+  ```bash
+  ast-grep run -p '$OBJ.oldMethod($$$ARGS)' [paths]
+  ```
+- **Rewrite**:
+  ```bash
+  ast-grep run -p '$OBJ.oldMethod($$$ARGS)' -r '$OBJ.newMethod($$$ARGS)' -U [paths]
+  ```
+
+### 2. Module Movement & Import Updates: `npm run refactor:move` (TypeScript)
+- **Rule**: When moving, renaming, or reorganizing TypeScript files, do **not** manually calculate and rewrite relative `../` import paths across dozens of files.
+- **Usage**:
+  ```bash
+  npm run refactor:move <source-path> <target-path>
+  ```
+  Moves the file and automatically updates all relative imports in both referencing files and the moved file.
+
+### 3. Symbol Renaming: `npm run refactor:rename` (TypeScript)
+- **Rule**: When renaming an exported function, class, interface, type, or variable across the project, use the compiler AST renamer rather than global string search-and-replace.
+- **Usage**:
+  ```bash
+  npm run refactor:rename <file-path> <current-name> <new-name>
+  ```
+
+### 4. Verification Loop
+After any refactoring operation, verify project integrity before opening a PR:
+```bash
+npm run check   # Typecheck (tsc --noEmit)
+npm test        # Test suite (vitest)
+npm run check:docs # Link integrity
+```
+

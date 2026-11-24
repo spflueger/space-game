@@ -10,9 +10,12 @@
     "check:docs": "node --experimental-strip-types scripts/check-doc-refs.ts",
     "check:commit-msg": "node scripts/verify-commit-msg.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "refactor:move": "node --experimental-strip-types scripts/refactor/move-ts-file.ts",
+    "refactor:rename": "node --experimental-strip-types scripts/refactor/rename-ts-symbol.ts"
   },
   "devDependencies": {
+    "ts-morph": "^28.0.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"
   }
