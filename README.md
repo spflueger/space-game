@@ -84,7 +84,7 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
 | **Ideal For** | Developers with Claude Pro / Team subscriptions | Developers using API keys (Gemini, OpenRouter), local models, and CI |
 | **CLI Command** | `claude` | `pi` |
 | **Instructions** | `CLAUDE.md` $\to$ references `AGENTS.md` | `AGENTS.md` |
-| **Skills / Commands** | `.claude/commands/triage-ticket.md`<br>`.claude/commands/plan-milestone.md`<br>`.claude/commands/shape-ticket.md`<br>`.claude/commands/draft-decision.md`<br>`.claude/commands/manage-docs.md`<br>`.claude/commands/work-on-issue.md`<br>`.claude/commands/resolve-pr-feedback.md` | `.pi/skills/triage-ticket/`<br>`.pi/skills/plan-milestone/`<br>`.pi/skills/shape-ticket/`<br>`.pi/skills/draft-decision/`<br>`.pi/skills/manage-docs/`<br>`.pi/skills/work-on-issue/`<br>`.pi/skills/resolve-pr-feedback/` |
+| **Skills / Commands** | `.claude/commands/*.md`<br>*(symlinked to `.pi/skills/*`)* | `.pi/skills/*/`<br>*(canonical definitions)* |
 | **Subagents** | Claude Task tool & subagent delegation (Triage, Shaper, Doc Maintainer, Reviewer) | Pi extensions & scoped subagents |
 
 ---

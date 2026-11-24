@@ -69,15 +69,15 @@ All commit messages must strictly adhere to the Angular Conventional Commits for
   - `docs/tickets/`: Shaped ticket and epic specifications with strict acceptance criteria and verification plans.
 - **Reference Integrity**: All internal links must be valid and verified via `npm run check:docs`.
 
-## 6. Skills Reference
-Detailed step-by-step procedures are implemented as Pi Skills (and mirrored as Claude slash commands):
-- `/skill:triage-ticket <id>`: Ingest raw intake issues, evaluate against specs, and draft planning briefs with sketch tables.
-- `/skill:plan-milestone <title>`: Optional milestone planning and delivery forecasting from sketch tables.
-- `/skill:shape-ticket <id>`: Deep-dive ticket shaping into version-controlled git ticket files and shaping PR.
-- `/skill:draft-decision <adr|ddr> <topic>`: Fast creation of an Architecture or Domain Decision Record.
-- `/skill:manage-docs <task>`: Documentation audit, SSOT deduplication, and link integrity verification.
-- `/skill:work-on-issue <id>`: Pick up an autonomous issue, build it, test it, and open a PR.
-- `/skill:resolve-pr-feedback <pr-id>`: Address CI AI review feedback or human review comments on an open PR.
+## 6. Skills & Commands Reference
+Workflow procedures are defined canonically in `.pi/skills/` (and shared with Claude Code via symlinks in `.claude/commands/`, avoiding duplicate definitions):
+- `/skill:triage-ticket <id>` (or `/triage-ticket <id>`): Ingest raw intake issues, evaluate against specs, and draft planning briefs with sketch tables.
+- `/skill:plan-milestone <title>` (or `/plan-milestone <title>`): Optional milestone planning and delivery forecasting from sketch tables.
+- `/skill:shape-ticket <id>` (or `/shape-ticket <id>`): Deep-dive ticket shaping into version-controlled git ticket files and shaping PR.
+- `/skill:draft-decision <adr|ddr> <topic>` (or `/draft-decision <adr|ddr> <topic>`): Fast creation of an Architecture or Domain Decision Record.
+- `/skill:manage-docs <task>` (or `/manage-docs <task>`): Documentation audit, SSOT deduplication, and link integrity verification.
+- `/skill:work-on-issue <id>` (or `/work-on-issue <id>`): Pick up an autonomous issue, build it, test it, and open a PR.
+- `/skill:resolve-pr-feedback <pr-id>` (or `/resolve-pr-feedback <pr-id>`): Address CI AI review feedback or human review comments on an open PR.
 
 ## 7. Refactoring & Code Intelligence Tooling
 To ensure fast, reliable refactorings with minimal token expenditure and zero regex fragility, agents have access to **native MCP tools** (and corresponding CLI fallbacks):

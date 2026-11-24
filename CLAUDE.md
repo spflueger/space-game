@@ -21,7 +21,7 @@ All commit messages must follow Angular Conventional Commits (enforced by `.gith
 Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`, `devai`.
 
 ## Commands & Skills Reference
-Claude Code slash commands are defined in `.claude/commands/`:
+Claude Code slash commands are located in `.claude/commands/` (symlinked directly to the canonical `.pi/skills/` definitions to avoid duplication):
 - `/triage-ticket <issue-number>`: Intake triage against specs, drafting planning briefs with sketch tables.
 - `/plan-milestone <milestone-title>`: Optional milestone planning and delivery forecasting from sketch tables.
 - `/shape-ticket <issue-number>`: Deep-dive ticket shaping into version-controlled git ticket files and shaping PR.

@@ -8,7 +8,10 @@ description: Address review comments and CI failures on an open PR. Use when PR 
 Inspects PR reviews, bot comments, or CI test failures, applies required code/test corrections, verifies tests pass, and updates the PR.
 
 ## Usage
-`/skill:resolve-pr-feedback <pr-number>`
+- Claude Code: `/resolve-pr-feedback <pr-number>`
+- Pi: `/skill:resolve-pr-feedback <pr-number>`
+
+Argument: `$1` (GitHub PR Number)
 
 ---
 
@@ -17,15 +20,15 @@ Inspects PR reviews, bot comments, or CI test failures, applies required code/te
 ### Phase 1: Fetch Feedback & State
 1. **Checkout PR branch**:
    ```bash
-   gh pr checkout <pr-number>
+   gh pr checkout $1
    ```
 2. **Retrieve PR comments and review remarks**:
    ```bash
-   gh pr view <pr-number> --comments
+   gh pr view $1 --comments
    ```
 3. **Retrieve failing CI checks (if any)**:
    ```bash
-   gh pr checks <pr-number>
+   gh pr checks $1
    ```
 
 ### Phase 2: Analyze & Classify Feedback
@@ -33,7 +36,7 @@ Inspects PR reviews, bot comments, or CI test failures, applies required code/te
    - **Bug / Regression / Missing Test**: Valid technical fix $\to$ plan the fix.
    - **Architectural Scope Change**: Reviewer is asking for an architectural change or scope expansion beyond the original issue:
      - Check `/docs/decisions/` and `/docs/architecture/`.
-     - If it conflicts with existing ADRs or blows up scope, post an escalation comment and stop.
+     - If it conflicts with existing ADRs/DDRs or blows up scope, post an escalation comment and stop.
    - **Stylistic / Minor Refactor**: Apply clean code adjustment.
 
 ### Phase 3: Apply Fixes & Verify
@@ -48,7 +51,7 @@ Inspects PR reviews, bot comments, or CI test failures, applies required code/te
 1. Commit the fixes:
    ```bash
    git add -A
-   git commit -m "fix(pr-<pr-number>): address review feedback"
+   git commit -m "fix(pr-$1): address review feedback"
    ```
 2. Push to branch:
    ```bash
@@ -56,5 +59,5 @@ Inspects PR reviews, bot comments, or CI test failures, applies required code/te
    ```
 3. Post a comment on the PR detailing the resolutions:
    ```bash
-   gh pr comment <pr-number> --body "### Review Feedback Resolved\n- <bullet points explaining changes and passing tests>"
+   gh pr comment $1 --body "### Review Feedback Resolved\n- <bullet points explaining changes and passing tests>"
    ```

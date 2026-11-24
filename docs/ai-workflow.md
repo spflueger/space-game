@@ -191,3 +191,10 @@ Every workflow capability is available in both **Pi Coding Agent** and **Claude 
 | **Link Integrity** | `npm run check:docs` | `npm run check:docs` | Link audit report |
 | **Implementation** | `/skill:work-on-issue <iid>` | `/work-on-issue <iid>` | Feature branch, tests, Pull Request |
 | **Feedback Resolution**| `/skill:resolve-pr-feedback <iid>` | `/resolve-pr-feedback <iid>` | Fix commits & comment update |
+
+### Avoiding Tool Duplication (Single Source of Truth)
+To eliminate duplicate maintenance across agent platforms:
+- **Canonical Skill Definitions**: All workflow steps are defined canonically under `.pi/skills/<skill-name>/SKILL.md` conforming to the open Agent Skills specification.
+- **Claude Code Symlinks**: Each command in `.claude/commands/<command-name>.md` is a git symbolic link to its canonical `SKILL.md` counterpart.
+- **Project-Agnostic Workflows**: The skills and commands contain zero project-specific domain rules or formulas. All project-specific constraints (determinism, combat formulas, architecture boundaries) live canonically in `AGENTS.md`, `CLAUDE.md`, `/docs/domain/`, `/docs/architecture/`, and `/docs/decisions/`.
+- **Automated Verification**: `npm run check:docs` validates that every skill in `.pi/skills/` has an active, valid symlink in `.claude/commands/`.

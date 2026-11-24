@@ -8,7 +8,10 @@ description: Optional milestone planning and delivery forecasting. Analyzes sket
 Inspects briefed and ready issues, reads their `## Sketch` tables and ticket sizes, calculates aggregate forecasts, and schedules selected issues into a project milestone.
 
 ## Usage
-`/skill:plan-milestone "<milestone-title>"`
+- Claude Code: `/plan-milestone "<milestone-title>"`
+- Pi: `/skill:plan-milestone "<milestone-title>"`
+
+Argument: `$1` (Milestone Title)
 
 ---
 
@@ -36,6 +39,6 @@ Inspects briefed and ready issues, reads their `## Sketch` tables and ticket siz
 1. Ask the user which issues should be assigned to the milestone.
 2. Upon user confirmation, update the issues in GitHub:
    ```bash
-   gh issue edit <issue-number> --milestone "<milestone-title>"
+   gh issue edit <issue-number> --milestone "$1"
    ```
 3. Report the updated milestone schedule to the user.

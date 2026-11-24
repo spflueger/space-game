@@ -214,17 +214,96 @@ export function validateDocLinks(): ValidationIssue[] {
   return issues;
 }
 
+export function validateSkillCommandSymlinks(): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const skillsDir = path.join(ROOT_DIR, '.pi', 'skills');
+  const commandsDir = path.join(ROOT_DIR, '.claude', 'commands');
+
+  if (!fs.existsSync(skillsDir) || !fs.existsSync(commandsDir)) {
+    return issues;
+  }
+
+  const skillDirs = fs
+    .readdirSync(skillsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && fs.existsSync(path.join(skillsDir, d.name, 'SKILL.md')));
+
+  for (const dir of skillDirs) {
+    const cmdFile = path.join(commandsDir, `${dir.name}.md`);
+    const expectedRelTarget = `../../.pi/skills/${dir.name}/SKILL.md`;
+
+    if (!fs.existsSync(cmdFile)) {
+      issues.push({
+        sourceFile: path.relative(ROOT_DIR, cmdFile),
+        line: 1,
+        rawText: `${dir.name}.md`,
+        message: `Missing symlink in .claude/commands/ for skill '${dir.name}'. Expected symlink: ${expectedRelTarget}`,
+      });
+      continue;
+    }
+
+    try {
+      const stats = fs.lstatSync(cmdFile);
+      if (!stats.isSymbolicLink()) {
+        issues.push({
+          sourceFile: path.relative(ROOT_DIR, cmdFile),
+          line: 1,
+          rawText: `${dir.name}.md`,
+          message: `.claude/commands/${dir.name}.md is not a symbolic link. It must symlink to ${expectedRelTarget} to avoid duplication.`,
+        });
+      } else {
+        const linkTarget = fs.readlinkSync(cmdFile);
+        if (linkTarget !== expectedRelTarget) {
+          issues.push({
+            sourceFile: path.relative(ROOT_DIR, cmdFile),
+            line: 1,
+            rawText: linkTarget,
+            message: `Symlink target mismatch for .claude/commands/${dir.name}.md: found '${linkTarget}', expected '${expectedRelTarget}'`,
+          });
+        }
+      }
+    } catch (err) {
+      issues.push({
+        sourceFile: path.relative(ROOT_DIR, cmdFile),
+        line: 1,
+        rawText: `${dir.name}.md`,
+        message: `Failed to inspect symlink .claude/commands/${dir.name}.md: ${err instanceof Error ? err.message : String(err)}`,
+      });
+    }
+  }
+
+  // Also check if .claude/commands has any orphaned files
+  const cmdEntries = fs.readdirSync(commandsDir, { withFileTypes: true });
+  for (const entry of cmdEntries) {
+    if (!entry.name.endsWith('.md')) continue;
+    const skillName = entry.name.replace(/\.md$/, '');
+    const skillFile = path.join(skillsDir, skillName, 'SKILL.md');
+    if (!fs.existsSync(skillFile)) {
+      issues.push({
+        sourceFile: path.relative(ROOT_DIR, path.join(commandsDir, entry.name)),
+        line: 1,
+        rawText: entry.name,
+        message: `Orphaned command in .claude/commands/${entry.name} with no corresponding skill at .pi/skills/${skillName}/SKILL.md`,
+      });
+    }
+  }
+
+  return issues;
+}
+
 // CLI execution
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
-  const issues = validateDocLinks();
-  if (issues.length > 0) {
-    console.error(`\x1b[31mFound ${issues.length} broken documentation link(s):\x1b[0m\n`);
-    for (const issue of issues) {
+  const docIssues = validateDocLinks();
+  const symlinkIssues = validateSkillCommandSymlinks();
+  const allIssues = [...docIssues, ...symlinkIssues];
+
+  if (allIssues.length > 0) {
+    console.error(`\x1b[31mFound ${allIssues.length} documentation / symlink issue(s):\x1b[0m\n`);
+    for (const issue of allIssues) {
       console.error(`  \x1b[33m${issue.sourceFile}:${issue.line}\x1b[0m: ${issue.message}`);
-      console.error(`    Link: ${issue.rawText}\n`);
+      console.error(`    Context: ${issue.rawText}\n`);
     }
     process.exit(1);
   } else {
-    console.log('\x1b[32m✔ All documentation links and anchors are valid.\x1b[0m');
+    console.log('\x1b[32m✔ All documentation links, anchors, and skill/command symlinks are valid.\x1b[0m');
   }
 }

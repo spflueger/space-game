@@ -8,7 +8,10 @@ description: Maintain and audit project documentation for Single Source of Truth
 Maintains the project's documentation hierarchy according to Single Source of Truth (SSOT) principles, resolves duplicate statements with canonical cross-references, and ensures link validity.
 
 ## Usage
-`/skill:manage-docs "<documentation update task or audit request>"`
+- Claude Code: `/manage-docs "<documentation-update-or-audit-request>"`
+- Pi: `/skill:manage-docs "<documentation-update-or-audit-request>"`
+
+Argument: `$*` (Documentation update task or audit request)
 
 ---
 
@@ -16,10 +19,10 @@ Maintains the project's documentation hierarchy according to Single Source of Tr
 
 | Directory | Canonical Responsibility | Never Put Here |
 |---|---|---|
-| `docs/domain/` | Game universe, entities, mechanics, rules | Implementation details, file paths, TypeScript types |
-| `docs/architecture/` | arc42 building blocks, runtime pipelines, data flow | Raw game design formulas (link to DDR instead) |
-| `docs/decisions/architecture/` | Technical trade-offs, patterns, data immutability | Game rules or mechanic balance |
-| `docs/decisions/domain/` | Combat calculations, turn phases, simulation balance | Code design or framework choices |
+| `docs/domain/` | Domain models, entities, business rules, ubiquitous language | Implementation details, file paths, programming language types |
+| `docs/architecture/` | arc42 building blocks, runtime pipelines, data flow | Domain business rules or calculation formulas (link to DDR instead) |
+| `docs/decisions/architecture/` | Technical trade-offs, architecture patterns, persistence | Business domain rules or domain policies |
+| `docs/decisions/domain/` | Business domain rules, calculation policies, domain workflows | Technical design or framework choices |
 | `docs/tickets/` | Shaped ticket and epic specs, acceptance criteria, test plans | Re-defined rules (always link to ADR/DDR/spec) |
 
 ---
@@ -28,7 +31,7 @@ Maintains the project's documentation hierarchy according to Single Source of Tr
 
 ### Phase 1: Identify Canonical Location
 1. When new information or updates arrive, identify the *single* canonical home based on the matrix above.
-2. If this is a major architectural or game balance decision, verify whether an ADR or DDR is required.
+2. If this is a major architectural or core domain decision, verify whether an ADR or DDR is required.
 
 ### Phase 2: Update & De-Duplicate
 1. Write the canonical description in the designated file.
@@ -37,8 +40,8 @@ Maintains the project's documentation hierarchy according to Single Source of Tr
    grep -rn "<keyword>" docs/
    ```
 3. Replace redundant explanations in other documents with a direct Markdown link to the canonical source:
-   *Example*: Replace repeated turn order rules with:
-   `See [DDR-001: Turn Structure and Phase Order](../decisions/domain/DDR-001-turn-structure-and-phases.md) for canonical turn resolution sequencing.`
+   *Example*: Replace repeated domain calculation rules with:
+   `See [DDR-001: Pricing Policy](../decisions/domain/DDR-001-pricing-policy.md) for canonical calculation sequencing.`
 
 ### Phase 3: Index Maintenance
 1. Ensure any newly added documents are indexed in their parent directory's `README.md`.

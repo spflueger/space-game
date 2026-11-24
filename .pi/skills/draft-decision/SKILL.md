@@ -1,6 +1,6 @@
 ---
 name: draft-decision
-description: Draft an Architecture Decision Record (ADR) or Domain Decision Record (DDR). Use when an architectural trade-off or game mechanic rule needs to be decided and recorded.
+description: Draft an Architecture Decision Record (ADR) or Domain Decision Record (DDR). Use when an architectural trade-off or core domain rule needs to be decided and recorded.
 ---
 
 # Skill: Draft Decision
@@ -8,7 +8,10 @@ description: Draft an Architecture Decision Record (ADR) or Domain Decision Reco
 Drafts a formal Architecture Decision Record (ADR) or Domain Decision Record (DDR) following the project's Single Source of Truth (SSOT) principles.
 
 ## Usage
-`/skill:draft-decision <adr|ddr> "<decision topic>"`
+- Claude Code: `/draft-decision <adr|ddr> "<title-or-topic>"`
+- Pi: `/skill:draft-decision <adr|ddr> "<title-or-topic>"`
+
+Argument: `$1` (`adr` | `ddr`) and `$2` (Title / Topic)
 
 ---
 
@@ -16,15 +19,15 @@ Drafts a formal Architecture Decision Record (ADR) or Domain Decision Record (DD
 
 | Type | Location | Scope | Example |
 |---|---|---|---|
-| **ADR** | `docs/decisions/architecture/ADR-XXX-<slug>.md` | Technical architecture, patterns, serialization, state immutability, data structures, external libraries | ADR-001: Deterministic Game Engine |
-| **DDR** | `docs/decisions/domain/DDR-XXX-<slug>.md` | Game rules, mechanics, combat formulas, turn order, economic balance | DDR-002: Dice Combat Resolution |
+| **ADR** | `docs/decisions/architecture/ADR-XXX-<slug>.md` | Technical architecture, patterns, persistence, state management, data structures, external libraries | ADR-001: Component Architecture |
+| **DDR** | `docs/decisions/domain/DDR-XXX-<slug>.md` | Domain models, business policies, core rules, domain workflows, calculations | DDR-001: Pricing and Discount Policy |
 
 ---
 
 ## Workflow Steps
 
 ### Phase 1: Topic Discovery & Options Analysis
-1. Determine whether the decision is technical (**ADR**) or gameplay/mechanic (**DDR**).
+1. Determine whether the decision is technical/architectural (**ADR**) or core domain/business logic (**DDR**).
 2. Inspect existing decisions in `docs/decisions/` to ensure no conflict or duplication.
 3. Formulate the problem statement and identify at least two viable options with their trade-offs.
 
@@ -55,5 +58,5 @@ Drafts a formal Architecture Decision Record (ADR) or Domain Decision Record (DD
 2. Once confirmed, commit the decision:
    ```bash
    git add docs/decisions/
-   git commit -m "docs(<adr|ddr>): record <decision-type>-XXX <short-slug>"
+   git commit -m "docs($1): record $1-XXX <short-slug>"
    ```

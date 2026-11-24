@@ -8,7 +8,10 @@ description: Collaborative triage of raw intake issues. Evaluates an issue again
 Triages an unprocessed intake issue (`status:pending`), checking it against existing architecture, domain specifications, decision records, and active tickets.
 
 ## Usage
-`/skill:triage-ticket <issue-number>`
+- Claude Code: `/triage-ticket <issue-number>`
+- Pi: `/skill:triage-ticket <issue-number>`
+
+Argument: `$1` (GitHub Issue Number)
 
 ---
 
@@ -17,7 +20,7 @@ Triages an unprocessed intake issue (`status:pending`), checking it against exis
 ### Phase 1: Ingest & Research
 1. **Fetch Issue**:
    ```bash
-   gh issue view <issue-number> --json number,title,body,labels,assignees
+   gh issue view $1 --json number,title,body,labels,assignees
    ```
 2. **Context & Precedent Check**:
    - Search `docs/` and existing `docs/tickets/` to check whether this is a duplicate or overlaps with an open epic.
@@ -43,23 +46,23 @@ Present the proposed outcome and drafted response to the user.
   - Show the specific clarifying questions.
   - On user confirmation:
     ```bash
-    gh issue comment <issue-number> --body "<Clarifying questions>"
-    gh issue edit <issue-number> --add-label "status:needs-revision" --remove-label "status:pending"
+    gh issue comment $1 --body "<Clarifying questions>"
+    gh issue edit $1 --add-label "status:needs-revision" --remove-label "status:pending"
     ```
 - If **Abandoned**:
   - Show the rationale and linked ADRs/specs.
   - On user confirmation:
     ```bash
-    gh issue close <issue-number> --comment "Closed as abandoned: <Rationale>"
-    gh issue edit <issue-number> --add-label "status:abandoned" --remove-label "status:pending"
+    gh issue close $1 --comment "Closed as abandoned: <Rationale>"
+    gh issue edit $1 --add-label "status:abandoned" --remove-label "status:pending"
     ```
 - If **Briefed**:
   - Show the drafted Brief and Sketch table.
   - On user confirmation:
     ```bash
-    gh issue edit <issue-number> --body "<Drafted Brief with Sketch table>" --add-label "status:briefed" --remove-label "status:pending"
+    gh issue edit $1 --body "<Drafted Brief with Sketch table>" --add-label "status:briefed" --remove-label "status:pending"
     ```
     If it is an epic brief, add the label `type:epic` and prefix the title with `Epic KEY — <Title>`.
 
 ### Phase 4: Summary & Next Step
-Report completion to the user. The issue is now triaged and ready for optional milestone planning (`/skill:plan-milestone`) or direct ticket shaping (`/skill:shape-ticket`).
+Report completion to the user. The issue is now triaged and ready for optional milestone planning or direct ticket shaping.
