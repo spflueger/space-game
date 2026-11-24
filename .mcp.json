@@ -2,7 +2,8 @@
   "mcpServers": {
     "refactor": {
       "command": "node",
-      "args": ["--experimental-strip-types", "scripts/refactor/mcp-server.ts"]
+      "args": ["--experimental-strip-types", "scripts/refactor/mcp-server.ts"],
+      "exposure": "direct"
     }
   }
 }

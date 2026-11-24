@@ -10,9 +10,7 @@
     "check:docs": "node --experimental-strip-types scripts/check-doc-refs.ts",
     "check:commit-msg": "node scripts/verify-commit-msg.js",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "refactor:move": "node --experimental-strip-types scripts/refactor/move-ts-file.ts",
-    "refactor:rename": "node --experimental-strip-types scripts/refactor/rename-ts-symbol.ts"
+    "test:watch": "vitest"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

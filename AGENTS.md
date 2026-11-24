@@ -91,12 +91,10 @@ Works natively across TypeScript, Rust, Go, Python, and C/C++.
 ### 2. Module Movement & Import Updates: `ts_move_module` (TypeScript)
 - **Native Tool**: Call `ts_move_module({ sourcePath: "src/old/path.ts", targetPath: "src/new/path.ts" })`.
 - **Rule**: When moving, renaming, or reorganizing TypeScript files, do **not** manually calculate and rewrite relative `../` import paths across dozens of files.
-- **CLI Fallback**: `npm run refactor:move <source-path> <target-path>`.
 
 ### 3. Symbol Renaming: `ts_rename_symbol` (TypeScript)
 - **Native Tool**: Call `ts_rename_symbol({ filePath: "src/file.ts", currentName: "oldFunc", newName: "newFunc" })`.
 - **Rule**: When renaming an exported function, class, interface, type, or variable across the project, use the compiler AST renamer rather than global string search-and-replace.
-- **CLI Fallback**: `npm run refactor:rename <file-path> <current-name> <new-name>`.
 
 ### 4. Verification Loop
 After any refactoring operation, verify project integrity before opening a PR:
