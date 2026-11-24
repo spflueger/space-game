@@ -47,11 +47,23 @@ docs/
 
 ## 3. Sizing & Dependency Standard
 
-### Sizing Scale (Review-Care Size)
-- **S (Small)**: `<150 LOC diff`. Pure types, helper functions, isolated validation rules, unit tests.
-- **M (Medium)**: `150–350 LOC diff`. Single phase/reducer, component slice, integration tests.
-- **L (Large)**: `350–600 LOC diff`. Multi-module feature slice.
-- **Epic (> Size L)**: Any capability exceeding 600 LOC or requiring multiple distinct slices. Modeled as an epic directory containing child tickets of size $\le$ L.
+### Sizing Scale (Cognitive Complexity & Review Effort)
+Ticket sizing is determined by **implementation and review complexity** (cognitive load, risk, and blast radius), **not raw lines of code (LOC)**. A mechanical refactoring moving 500 lines across files is Size S/M because verification is straightforward, whereas a 30-line state machine transition or balance formula may be Size M/L due to high reasoning density and review scrutiny.
+
+- **S (Small — Low Complexity / Routine Review)**:
+  - *Profile*: Isolated blast radius, routine cognitive load, high automated verifiability. Review takes ~5–15 minutes.
+  - *Examples*: Pure utility functions, helper math, localized bug fixes with obvious root causes, unit test additions.
+  - *Refactoring*: Mechanical refactorings (identifier renames, file moves/splits, syntax upgrades, import reorganization) even if touching many files.
+- **M (Medium — Moderate Complexity / Standard Review)**:
+  - *Profile*: Coherent subsystem slice, standard business logic or integration across 1–2 modules. Requires checking module interactions and edge cases. Review takes ~15–30 minutes.
+  - *Examples*: Single phase reducer, game action handler, CLI command integration, stateful component slice, integration tests.
+  - *Refactoring*: Structural refactorings modifying internal interfaces, extracting shared state, or decoupling modules while maintaining behavior.
+- **L (Large — High Complexity / Intensive Review)**:
+  - *Profile*: High cognitive load, delicate logic, or significant architectural impact within a single slice. High risk of subtle regression. Review takes ~30–60 minutes.
+  - *Examples*: Turn engine / sequencing core, mathematical combat simulation models, cross-cutting protocol or serialization changes.
+  - *Refactoring*: Public API contract changes, core state store redesigns with migration/deprecation paths.
+- **Epic (> Size L — Compound Capability)**:
+  - Any capability that exceeds Size L in complexity or requires multiple distinct implementation slices. Must be sliced into an epic directory containing child tickets of size $\le$ L during shaping.
 
 ### Dependency Headers
 Tickets state dependencies on a single parseable header line:

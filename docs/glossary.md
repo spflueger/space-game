@@ -79,7 +79,7 @@ A ticket that has completed shaping: its specifications are committed in `docs/t
 The intermediate state of an issue after triage but before full technical shaping. Summarizes the motivation, goal, open questions, and a rough sketch table of projected tickets for forecasting.
 
 ### Epic
-A cohesive feature or capability that exceeds Size L (>600 LOC diff or multi-slice scope). Sliced into an epic directory (`docs/tickets/<epic-slug>/README.md`) containing child tickets (`<KEY>-<n>`).
+A cohesive feature or capability that exceeds Size L in complexity or requires multiple distinct implementation slices. Sliced into an epic directory (`docs/tickets/<epic-slug>/README.md`) containing child tickets (`<KEY>-<n>`).
 
 ### Needs Revision
 An issue that cannot proceed because vital information or design clarity is missing; sent back to the author or team with specific questions.

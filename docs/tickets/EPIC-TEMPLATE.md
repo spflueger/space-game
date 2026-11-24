@@ -25,10 +25,11 @@
 | [KEY]-2 | ... | M | [KEY]-1 | `[KEY]-2-<slug>.md` |
 | [KEY]-3 | ... | M | [KEY]-2 | `[KEY]-3-<slug>.md` |
 
-### Sizing Reference:
-- **S (Small)**: `<150 LOC diff`. Pure types, helper functions, isolated validation rules, unit tests.
-- **M (Medium)**: `150–350 LOC diff`. Single phase/reducer, integration tests.
-- **L (Large)**: `350–600 LOC diff`. Multi-module feature slice. *(If >600 LOC, split into another child ticket)*.
+### Sizing Reference (Complexity & Review Effort):
+Ticket sizing is based on **implementation and review complexity** (cognitive load and blast radius), not raw lines of code:
+- **S (Small — Low Complexity)**: Isolated blast radius, routine logic, high automated verifiability (review ~5–15 min). Pure helpers, types, isolated fixes, or *mechanical refactorings* (renaming, moving files, import updates) even across many files.
+- **M (Medium — Moderate Complexity)**: Single subsystem slice, standard business logic or 1–2 module integration (review ~15–30 min). Action handlers, phase reducers, structural refactoring of internal interfaces.
+- **L (Large — High Complexity)**: High cognitive load, delicate logic, or significant architectural impact (review ~30–60 min). Core turn/state engine, combat simulation models, cross-cutting protocol changes. *(If beyond L in scope, split into another child ticket)*.
 
 ## 5. Out of Scope
 <!-- Scope deliberately deferred or excluded from this epic -->
