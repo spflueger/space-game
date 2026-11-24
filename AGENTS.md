@@ -80,34 +80,23 @@ Detailed step-by-step procedures are implemented as Pi Skills (and mirrored as C
 - `/skill:resolve-pr-feedback <pr-id>`: Address CI AI review feedback or human review comments on an open PR.
 
 ## 7. Refactoring & Code Intelligence Tooling
-To ensure fast, reliable refactorings with minimal token expenditure and zero regex fragility, agents must use the appropriate code intelligence tools:
+To ensure fast, reliable refactorings with minimal token expenditure and zero regex fragility, agents have access to **native MCP tools** (and corresponding CLI fallbacks):
 
-### 1. Structural Search & Rewrite: `ast-grep` (Universal)
-Pre-installed globally in the devcontainer (`ast-grep`). Works natively across TypeScript, Rust, Go, and Python.
-- **Rule**: Never execute dozens of repetitive manual string edits for multiline AST transformations. Use `ast-grep`.
-- **Search**:
-  ```bash
-  ast-grep run -p '$OBJ.oldMethod($$$ARGS)' [paths]
-  ```
-- **Rewrite**:
-  ```bash
-  ast-grep run -p '$OBJ.oldMethod($$$ARGS)' -r '$OBJ.newMethod($$$ARGS)' -U [paths]
-  ```
+### 1. Structural Search & Rewrite: `ast_grep_search` & `ast_grep_rewrite` (Universal)
+Works natively across TypeScript, Rust, Go, Python, and C/C++.
+- **Native Tool**: Call `ast_grep_rewrite({ pattern: "$OBJ.oldMethod($$$ARGS)", rewrite: "$OBJ.newMethod($$$ARGS)", paths: [...] })`.
+- **Rule**: Never execute dozens of repetitive manual string edits for multiline AST transformations. Use `ast_grep_rewrite`.
+- **CLI Fallback**: `ast-grep run -p '<pattern>' -r '<replacement>' -U [paths]`.
 
-### 2. Module Movement & Import Updates: `npm run refactor:move` (TypeScript)
+### 2. Module Movement & Import Updates: `ts_move_module` (TypeScript)
+- **Native Tool**: Call `ts_move_module({ sourcePath: "src/old/path.ts", targetPath: "src/new/path.ts" })`.
 - **Rule**: When moving, renaming, or reorganizing TypeScript files, do **not** manually calculate and rewrite relative `../` import paths across dozens of files.
-- **Usage**:
-  ```bash
-  npm run refactor:move <source-path> <target-path>
-  ```
-  Moves the file and automatically updates all relative imports in both referencing files and the moved file.
+- **CLI Fallback**: `npm run refactor:move <source-path> <target-path>`.
 
-### 3. Symbol Renaming: `npm run refactor:rename` (TypeScript)
+### 3. Symbol Renaming: `ts_rename_symbol` (TypeScript)
+- **Native Tool**: Call `ts_rename_symbol({ filePath: "src/file.ts", currentName: "oldFunc", newName: "newFunc" })`.
 - **Rule**: When renaming an exported function, class, interface, type, or variable across the project, use the compiler AST renamer rather than global string search-and-replace.
-- **Usage**:
-  ```bash
-  npm run refactor:rename <file-path> <current-name> <new-name>
-  ```
+- **CLI Fallback**: `npm run refactor:rename <file-path> <current-name> <new-name>`.
 
 ### 4. Verification Loop
 After any refactoring operation, verify project integrity before opening a PR:
