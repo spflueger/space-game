@@ -66,14 +66,14 @@ All commit messages must strictly adhere to the Angular Conventional Commits for
   - `docs/architecture/`: arc42 structural building blocks, runtime view, and pipelines.
   - `docs/decisions/architecture/`: ADRs for technical trade-offs and structural decisions.
   - `docs/decisions/domain/`: DDRs for game rules, combat formulas, turn phases, and balance.
-  - `docs/plans/`: High-level feature breakdowns, dependencies, and sizing forecasts.
-  - `docs/tickets/`: Shaped ticket specifications with strict acceptance criteria and verification plans.
+  - `docs/tickets/`: Shaped ticket and epic specifications with strict acceptance criteria and verification plans.
 - **Reference Integrity**: All internal links must be valid and verified via `npm run check:docs`.
 
 ## 6. Skills Reference
 Detailed step-by-step procedures are implemented as Pi Skills (and mirrored as Claude slash commands):
-- `/skill:plan-feature <feature>`: High-level epic decomposition, vertical slicing, and effort forecasting.
-- `/skill:shape-ticket <slice>`: Deep-dive ticket shaping into a versioned `docs/tickets/TICKET-*.md` spec and GitHub issue creation.
+- `/skill:triage-ticket <id>`: Ingest raw intake issues, evaluate against specs, and draft planning briefs with sketch tables.
+- `/skill:plan-milestone <title>`: Optional milestone planning and delivery forecasting from sketch tables.
+- `/skill:shape-ticket <id>`: Deep-dive ticket shaping into version-controlled git ticket files and shaping PR.
 - `/skill:draft-decision <adr|ddr> <topic>`: Fast creation of an Architecture or Domain Decision Record.
 - `/skill:manage-docs <task>`: Documentation audit, SSOT deduplication, and link integrity verification.
 - `/skill:work-on-issue <id>`: Pick up an autonomous issue, build it, test it, and open a PR.

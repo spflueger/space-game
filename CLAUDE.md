@@ -22,8 +22,9 @@ Allowed types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `buil
 
 ## Commands & Skills Reference
 Claude Code slash commands are defined in `.claude/commands/`:
-- `/plan-feature <feature>`: High-level epic decomposition, vertical slicing, and effort forecasting.
-- `/shape-ticket <slice>`: Deep-dive ticket shaping into a versioned `docs/tickets/TICKET-*.md` spec and GitHub issue creation.
+- `/triage-ticket <issue-number>`: Intake triage against specs, drafting planning briefs with sketch tables.
+- `/plan-milestone <milestone-title>`: Optional milestone planning and delivery forecasting from sketch tables.
+- `/shape-ticket <issue-number>`: Deep-dive ticket shaping into version-controlled git ticket files and shaping PR.
 - `/draft-decision <adr|ddr> <topic>`: Fast creation of an Architecture or Domain Decision Record.
 - `/manage-docs <task>`: Documentation audit, SSOT deduplication, and link integrity verification.
 - `/work-on-issue <issue-number>`: Autonomous end-to-end implementation of a GitHub issue from branch creation to pull request.
@@ -31,8 +32,8 @@ Claude Code slash commands are defined in `.claude/commands/`:
 
 ## Subagent Delegation & Tasks
 When performing complex tasks (such as planning, ticket shaping, architectural analysis, or verification), leverage Claude Code's task tool / subagents:
-- **Feature Planner Subagent**: Analyzes architecture and domain docs, identifies prerequisite decisions, slices features into small vertical tasks, and computes sizing forecasts.
-- **Ticket Shaper Subagent**: Performs pre-flight checks, verifies prerequisites, crafts version-controlled ticket specs (`docs/tickets/TICKET-*.md`) with testable criteria, and prepares GitHub issues.
+- **Triage & Planning Subagent**: Ingests raw issues, checks against existing architecture and active tickets, and drafts planning briefs with sketch tables.
+- **Ticket Shaper Subagent**: Performs pre-flight checks, settles architectural/domain forks (ADRs/DDRs), crafts version-controlled ticket files in `docs/tickets/`, updates issue stubs, and prepares shaping PRs.
 - **Doc Maintainer Subagent**: Audits documentation for Single Source of Truth (SSOT), eliminates duplicate content with canonical links, and validates integrity via `npm run check:docs`.
 - **Spec Investigator Subagent**: Reads relevant ADRs and domain specifications before code generation.
 - **Test & Verification Subagent**: Runs `npm test` and `npm run check`, verifying that edge cases and error paths are covered.

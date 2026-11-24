@@ -1,86 +1,80 @@
-Shape a single feature slice or technical requirement into an autonomous, agent-ready ticket specification document and publish a GitHub issue upon user confirmation.
+Shape a briefed issue or requirement into version-controlled ticket specifications under `docs/tickets/`, resolve architectural forks (ADRs/DDRs), update the issue stub, and open a shaping PR.
 
-Argument: `$*` (Slice description or reference to plan slice)
+Argument: `$1` (GitHub Issue Number)
 
 ## Workflow Steps
 
-### Phase 1: Prerequisite & Single Source of Truth (SSOT) Audit
-1. **Analyze Requirements & Touchpoints**:
-   - Locate relevant specifications in `/docs/architecture/`, `/docs/decisions/`, and `/docs/domain/`.
-   - **Prerequisite Check**: Are there unresolved technical decisions (needs ADR) or game mechanics (needs DDR)?
-     - If yes, resolve using `/draft-decision` first or draft the decision alongside the ticket.
-     - **NEVER** leave architectural trade-offs or undefined mechanics to the implementation agent.
-2. **SSOT Rule Enforcement**:
-   - If this ticket introduces new canonical concepts or API contracts, update the relevant architecture/domain spec directly.
-   - Do **NOT** duplicate specification text into the ticket doc. Always state canonical rules once in the appropriate doc and reference it.
-
-### Phase 2: Draft Ticket Specification Document
-1. Determine next available ticket number:
+### Phase 1: Ingest Brief & Audit Prerequisites
+1. **Fetch Issue State**:
    ```bash
-   ls docs/tickets/
+   gh issue view $1 --json number,title,body,labels
    ```
-2. Draft `docs/tickets/TICKET-XXX-<short-slug>.md` using `docs/tickets/TICKET-TEMPLATE.md`:
-   - **Context & Objective**: Clear, single-paragraph statement.
-   - **Canonical Specs & Decisions**: Exact paths to ADRs, DDRs, and architecture chapters.
-   - **Scope Boundaries**: Explicit list of In-Scope vs. Explicit Non-Goals.
-   - **Acceptance Criteria**: Strict, testable checkboxes covering normal flow, edge cases, and test runs:
-     - `[ ] <Functional criterion 1>`
-     - `[ ] <Functional criterion 2>`
-     - `[ ] Unit tests cover normal, edge, and error scenarios`
-     - `[ ] npm test passes cleanly with 100% success`
-     - `[ ] npm run check passes without TypeScript errors`
-     - `[ ] npm run check:docs passes with no broken links`
-   - **Verification & Testing Plan**: Target test file paths and specific test scenarios.
-   - **Review Mode**:
-     - `AI CI Review Only`: Self-contained, fully specified internal module or test suite.
-     - `Human Review Required`: Alters public API, touches critical security boundary, or modifies fundamental game loop.
-3. Update `docs/tickets/README.md` to index the new ticket.
+2. **Review Brief & Open Questions**:
+   - Read the existing brief and sketch table.
+   - Scan `docs/architecture/`, `docs/decisions/`, and `docs/domain/`.
+3. **Decide Forks (ADR / DDR Check)**:
+   - Does this work meet a fork that no existing ADR, DDR, or spec answers, and that has a credible alternative?
+   - If yes: use `/draft-decision <adr|ddr> "<topic>"` to draft the decision record first.
+   - Settle all forks *before* finalizing ticket acceptance criteria. Never leave architectural trade-offs to the implementation agent.
 
-### Phase 3: Doc Link Verification
-1. Run the documentation reference checker:
+### Phase 2: File Structure & Drafting
+1. **Branch for Shaping**:
+   ```bash
+   git checkout main
+   git pull origin main
+   git checkout -b docs/shape-issue-$1
+   ```
+
+2. **Epic vs. Standalone Ticket**:
+   - **If Epic (> Size L or multi-slice capability)**:
+     - Create epic directory: `docs/tickets/<epic-slug>/`.
+     - Pick a 2–6 uppercase letter key (e.g. `CMBT`).
+     - Create `docs/tickets/<epic-slug>/README.md` using `docs/tickets/EPIC-TEMPLATE.md`.
+     - Create child tickets: `docs/tickets/<epic-slug>/<KEY>-<n>-<slug>.md` using `docs/tickets/TICKET-TEMPLATE.md`.
+     - Set header dependencies: `**Blocked by:** [KEY]-1, ...`
+   - **If Standalone Ticket ($\le$ Size L)**:
+     - Create `docs/tickets/<slug>.md` using `docs/tickets/TICKET-TEMPLATE.md`.
+     - Set header:
+       ```markdown
+       # <Ticket Title>
+
+       **Tracked as** [#$1](...)
+       **Blocked by:** None
+       <!-- Labels: type:feature, size:M -->
+       ```
+     - *(Note: Never include a `Status:` line in the file; readiness is derived from git and whether blockers are closed).*
+
+3. **Verify Links**:
    ```bash
    npm run check:docs
    ```
-2. If any broken links or missing anchors are detected, fix them immediately.
 
-### Phase 4: User Confirmation Gate
-1. Present the shaped ticket to the user:
-   - Ticket summary, size forecast (S / M / L), and review mode.
-   - References to settled ADRs/DDRs.
-   - Acceptance criteria and verification plan.
-2. **Explicitly request confirmation**:
-   *"I have shaped `docs/tickets/TICKET-XXX-<slug>.md`. Are you happy to commit this ticket spec and create the GitHub issue?"*
-3. **Wait for user confirmation.** Do NOT run `gh issue create` until confirmed.
+### Phase 3: Present Draft to User (Human Gate)
+1. Present the shaped ticket / epic structure, criteria, and any drafted ADR/DDR to the user.
+2. Ask for explicit confirmation before committing and modifying the GitHub issue.
 
-### Phase 5: Commit & Publish Issue
-1. Commit the ticket doc and any doc updates:
+### Phase 4: Preserve Brief & Update Issue Stub
+Once confirmed by the user:
+1. **Preserve Brief as Issue Comment**:
+   ```bash
+   gh issue comment $1 --body "**Planning brief**\n\n<original-brief-body>"
+   ```
+2. **Replace Issue Description with Canonical Pointer Stub**:
+   ```bash
+   gh issue edit $1 --body "📄 **Canonical ticket:** [\`docs/tickets/<path-to-file>.md\`](../../blob/main/docs/tickets/<path-to-file>.md)\n— motivation, scope, settled decisions, and acceptance criteria live there. This issue tracks progress: assignee, labels, discussion, and open/closed state."
+   ```
+
+### Phase 5: Commit & Open Shaping PR
+1. Commit changes:
    ```bash
    git add docs/
-   git commit -m "docs(tickets): shape TICKET-XXX <short-slug>"
+   git commit -m "docs(tickets): shape ticket #$1 specifications"
    ```
-2. Create the GitHub issue referencing the ticket specification:
+2. Push branch and open Pull Request:
    ```bash
-   gh issue create \
-     --title "[TICKET] <Short Imperative Title>" \
-     --body "### Ticket Specification Document
-   - **Ticket Spec**: \`docs/tickets/TICKET-XXX-<short-slug>.md\`
-
-   ### Goal / Problem Statement
-   <Brief summary>
-
-   ### Relevant Specs & Decisions
-   - Architecture: \`<spec path>\`
-   - Decision (ADR/DDR): \`<decision path>\`
-
-   ### Acceptance Criteria
-   <Copy from ticket doc>
-
-   ### Review Mode
-   - [x] AI CI Review Only (or Human Review Required)"
+   git push -u origin docs/shape-issue-$1
+   gh pr create \
+     --title "docs(tickets): shape ticket #$1" \
+     --body "### Summary\nShaped ticket specifications for issue #$1.\n\n### Artifacts\n- Ticket file: \`docs/tickets/<path-to-file>.md\`\n\n### Review Mode\n- [x] AI CI Review Ready\n- Once merged to \`main\`, issue becomes \`status:ready\`."
    ```
-3. Extract the new issue number (e.g. `#12`).
-4. Update `TICKET-XXX-<slug>.md` with the assigned GitHub issue number and commit:
-   ```bash
-   git commit -am "docs(tickets): link TICKET-XXX to issue #<number>"
-   ```
-5. Report the created issue URL and ticket file path to the user. The issue is now ready for autonomous execution via `/work-on-issue <number>`.
+3. Report the shaping PR URL to the user. When merged to `main`, the issue is officially ready for autonomous implementation via `/work-on-issue $1`.

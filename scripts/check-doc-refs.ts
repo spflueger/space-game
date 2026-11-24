@@ -94,16 +94,29 @@ function extractLinks(filePath: string): DocLink[] {
   // Match [text](target) - ignore external links (http/https/mailto)
   const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
 
+  let inCodeBlock = false;
+
   lines.forEach((line, index) => {
-    // Skip code blocks (simple heuristic: lines starting with 4 spaces or backticks)
-    if (line.trim().startsWith('```')) return;
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      inCodeBlock = !inCodeBlock;
+      return;
+    }
+
+    if (inCodeBlock) return;
 
     let match: RegExpExecArray | null;
     while ((match = linkRegex.exec(line)) !== null) {
       const href = match[2].trim();
 
-      // Skip external links, mailto, or image/badge URLs
-      if (href.startsWith('http://') || href.startsWith('https://') || href.startsWith('mailto:')) {
+      // Skip external links, mailto, image/badge URLs, or template placeholders (e.g. ..., <placeholder>, https://...)
+      if (
+        href.startsWith('http://') ||
+        href.startsWith('https://') ||
+        href.startsWith('mailto:') ||
+        href === '...' ||
+        href.startsWith('<')
+      ) {
         continue;
       }
 

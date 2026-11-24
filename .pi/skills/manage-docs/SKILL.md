@@ -20,8 +20,7 @@ Maintains the project's documentation hierarchy according to Single Source of Tr
 | `docs/architecture/` | arc42 building blocks, runtime pipelines, data flow | Raw game design formulas (link to DDR instead) |
 | `docs/decisions/architecture/` | Technical trade-offs, patterns, data immutability | Game rules or mechanic balance |
 | `docs/decisions/domain/` | Combat calculations, turn phases, simulation balance | Code design or framework choices |
-| `docs/plans/` | Feature slicing, high-level roadmaps, forecasts | Final acceptance criteria (belongs in tickets) |
-| `docs/tickets/` | Shaped ticket specs, strict acceptance criteria, test plans | Re-defined rules (always link to ADR/DDR/spec) |
+| `docs/tickets/` | Shaped ticket and epic specs, acceptance criteria, test plans | Re-defined rules (always link to ADR/DDR/spec) |
 
 ---
 
@@ -43,7 +42,7 @@ Maintains the project's documentation hierarchy according to Single Source of Tr
 
 ### Phase 3: Index Maintenance
 1. Ensure any newly added documents are indexed in their parent directory's `README.md`.
-2. Check `docs/architecture/README.md`, `docs/domain/README.md`, `docs/decisions/*/README.md`, `docs/plans/README.md`, or `docs/tickets/README.md`.
+2. Check `docs/architecture/README.md`, `docs/domain/README.md`, `docs/decisions/*/README.md`, or `docs/tickets/README.md`.
 
 ### Phase 4: Link & Anchor Validation
 1. Execute the automated link checker:

@@ -1,42 +1,37 @@
-# TICKET-XXX: [Short Imperative Title]
+# [ID or Short Title]
 
-- **Status**: [Draft | Shaped | Ready | In Progress | Completed]
-- **Size**: [S (<150 LOC) | M (150-350 LOC) | L (350-600 LOC)]
-- **Review Mode**: [AI CI Review Only | Human Review Required]
-- **GitHub Issue**: [#IssueNumber or Unassigned]
+**Tracked as** [#{issue-number}](<link-to-issue>)
+**Blocked by:** None
+<!-- Parent: README (if child of epic) — Labels: type:feature, size:M -->
 
 ## 1. Context & Objective
-<!-- Concise explanation of what needs to be accomplished and why. -->
+<!-- Why does this work matter? What is the intended outcome? -->
 
 ## 2. Canonical Specifications & Decisions (SSOT)
-<!-- Point to the single sources of truth. Do NOT duplicate domain rules here; reference them. -->
-- Architecture: `docs/architecture/05-building-blocks.md`
-- Architectural Decisions: `docs/decisions/architecture/ADR-001-deterministic-game-engine.md`
-- Domain Decisions: `docs/decisions/domain/DDR-001-turn-structure-and-phases.md`
-- Domain Specs: `docs/domain/planets-and-routes.md`
+<!-- Point to the single sources of truth. Do NOT duplicate rules here; reference them. -->
+- Architecture: `docs/architecture/...`
+- Decisions: `docs/decisions/...`
+- Domain / Business Specs: `docs/domain/...`
 
 ## 3. Scope Boundaries
 ### In-Scope
 - ...
-- ...
 
 ### Explicit Non-Goals
-<!-- Crucial for autonomous execution: what the agent MUST NOT attempt in this ticket -->
-- Unrelated refactorings or cosmetic adjustments outside touched files.
-- Modifying architectural boundaries not explicitly specified.
+<!-- What the implementer or agent MUST NOT attempt in this ticket -->
+- ...
 
 ## 4. Acceptance Criteria
-<!-- Explicit, objective, testable criteria defining 'done'. -->
-- [ ] Criterion 1
-- [ ] Criterion 2
+<!-- Explicit, objective, testable checklist. When all are ticked, the work is complete. -->
+- [ ] Functional requirement 1
+- [ ] Functional requirement 2
 - [ ] Automated tests cover normal, edge, and error cases
-- [ ] `npm test` passes cleanly with 100% success
-- [ ] `npm run check` passes without TypeScript errors
-- [ ] `npm run check:docs` passes with no broken links
+- [ ] Automated test suite passes cleanly
+- [ ] Static typecheck / lint passes cleanly
+- [ ] Documentation link checks pass
 
 ## 5. Verification & Testing Plan
 <!-- What unit/integration tests must be added or updated? -->
-- Target test files: `src/__tests__/path-to-test.test.ts`
+- Target test files: `...`
 - Scenarios:
   - Scenario A: ...
-  - Scenario B: ...

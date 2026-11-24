@@ -24,12 +24,12 @@ The project documentation is organized into clear domain and architectural categ
   - [05. Building Block View](docs/architecture/05-building-blocks.md)
   - [06. Runtime View](docs/architecture/06-runtime-view.md)
   - [08. Cross-Cutting Concepts](docs/architecture/08-cross-cutting.md)
+  - [12. Glossary & Ubiquitous Language](docs/glossary.md)
 - **Architecture Decisions (ADRs)**:
   - [Architecture Decisions Index](docs/decisions/architecture/README.md)
   - [ADR-001: Deterministic Game Engine](docs/decisions/architecture/ADR-001-deterministic-game-engine.md)
-- **Feature Plans & Shaped Tickets**:
-  - [Feature Plans Index](docs/plans/README.md): High-level epic roadmaps and sizing forecasts.
-  - [Shaped Tickets Index](docs/tickets/README.md): Version-controlled ticket specifications for autonomous agents.
+- **Project Tickets & Epics**:
+  - [Shaped Tickets & Epics](docs/tickets/README.md): Version-controlled specifications for autonomous agents.
 - **AI Development Workflow & Methodology**:
   - [AI Development Workflow](docs/ai-workflow.md): End-to-end lifecycle from feature planning and ticket shaping to autonomous PR delivery.
 - **Agent & Contribution Constitution**:
@@ -47,7 +47,7 @@ The project documentation is organized into clear domain and architectural categ
 
 ```bash
 # Clone the repository
-git clone https://github.com/earendil-works/space-game.git
+git clone https://github.com/spflueger/space-game.git
 cd space-game
 
 # Install dependencies
@@ -84,8 +84,8 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
 | **Ideal For** | Developers with Claude Pro / Team subscriptions | Developers using API keys (Gemini, OpenRouter), local models, and CI |
 | **CLI Command** | `claude` | `pi` |
 | **Instructions** | `CLAUDE.md` $\to$ references `AGENTS.md` | `AGENTS.md` |
-| **Skills / Commands** | `.claude/commands/plan-feature.md`<br>`.claude/commands/shape-ticket.md`<br>`.claude/commands/draft-decision.md`<br>`.claude/commands/manage-docs.md`<br>`.claude/commands/work-on-issue.md`<br>`.claude/commands/resolve-pr-feedback.md` | `.pi/skills/plan-feature/`<br>`.pi/skills/shape-ticket/`<br>`.pi/skills/draft-decision/`<br>`.pi/skills/manage-docs/`<br>`.pi/skills/work-on-issue/`<br>`.pi/skills/resolve-pr-feedback/` |
-| **Subagents** | Claude Task tool & subagent delegation (Planner, Shaper, Doc Maintainer, Auditor, Reviewer) | Pi extensions & scoped subagents |
+| **Skills / Commands** | `.claude/commands/triage-ticket.md`<br>`.claude/commands/plan-milestone.md`<br>`.claude/commands/shape-ticket.md`<br>`.claude/commands/draft-decision.md`<br>`.claude/commands/manage-docs.md`<br>`.claude/commands/work-on-issue.md`<br>`.claude/commands/resolve-pr-feedback.md` | `.pi/skills/triage-ticket/`<br>`.pi/skills/plan-milestone/`<br>`.pi/skills/shape-ticket/`<br>`.pi/skills/draft-decision/`<br>`.pi/skills/manage-docs/`<br>`.pi/skills/work-on-issue/`<br>`.pi/skills/resolve-pr-feedback/` |
+| **Subagents** | Claude Task tool & subagent delegation (Triage, Shaper, Doc Maintainer, Reviewer) | Pi extensions & scoped subagents |
 
 ---
 
@@ -101,8 +101,9 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
    ```
 3. Use project slash commands:
    ```text
-   /plan-feature "Dice-based combat resolution system"
-   /shape-ticket "Ticket 1: Dice combat domain types and roll reducers"
+   /triage-ticket 12
+   /plan-milestone "v0.1-alpha"
+   /shape-ticket 12
    /draft-decision ddr "Morale check mechanics"
    /work-on-issue 42
    /resolve-pr-feedback 15
@@ -126,8 +127,9 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
    ```
 3. Use Pi skills:
    ```text
-   /skill:plan-feature "Dice-based combat resolution system"
-   /skill:shape-ticket "Ticket 1: Dice combat domain types and roll reducers"
+   /skill:triage-ticket 12
+   /skill:plan-milestone "v0.1-alpha"
+   /skill:shape-ticket 12
    /skill:draft-decision ddr "Morale check mechanics"
    /skill:work-on-issue 42
    /skill:resolve-pr-feedback 15

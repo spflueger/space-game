@@ -37,6 +37,9 @@ jobs:
       - name: Typecheck
         run: npm run check
 
+      - name: Verify Documentation Links
+        run: npm run check:docs
+
       - name: Run Tests
         run: npm test
 

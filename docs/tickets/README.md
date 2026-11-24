@@ -1,19 +1,31 @@
-# Shaped Tickets (`docs/tickets/`)
+# Project Tickets (`docs/tickets/`)
 
-This directory contains version-controlled specifications for autonomous agent tickets.
+This directory contains version-controlled specifications for implementation tickets and epics.
 
-## Why Ticket Specs in Git?
-1. **Single Source of Truth**: The ticket definition lives with the code, branches with the code, and is reviewed alongside the code.
-2. **Offline & Container Accessibility**: Autonomous agents running in isolated containers or offline dev environments can access the full ticket specification without external API calls.
-3. **Auditability & Diff History**: Changes to ticket requirements during shaping or review are tracked in git history.
-4. **Lean GitHub Issues**: GitHub issues stay clean and lightweight, acting as notification/tracking anchors that point directly to the corresponding `docs/tickets/TICKET-*.md` file.
+## Core Principles
+1. **The File / Tracker Split**:
+   - **Git Files (`docs/tickets/`)**: Hold the truth — goal, context, settled decisions (ADRs/DDRs), boundary, acceptance criteria, and dependency line (`**Blocked by:** ...`).
+   - **Issue Tracker (GitHub / GitLab)**: Holds volatile state — open/closed, assignee, labels, milestone, and discussion.
+   - **No `Status:` in files**: A file on `main` is accepted and shaped. Its readiness is derived from git plus whether blockers in `**Blocked by:**` are closed.
+2. **Issue Descriptions are Pointers**:
+   - Once shaped, an issue's description contains only a pointer stub to its canonical file. Requirements are never duplicated between the tracker and git.
 
-## Ticket Lifecycle
-1. **Shaping (`/skill:shape-ticket` or `/shape-ticket`)**: The ticket is specified using [TICKET-TEMPLATE.md](./TICKET-TEMPLATE.md). Prerequisites (ADRs, DDRs, domain docs) are resolved.
-2. **Review & Confirmation**: The user confirms the shaped ticket doc before publication.
-3. **GitHub Issue Publication**: The issue is created on GitHub referencing this file (`docs/tickets/TICKET-XXX-<slug>.md`).
-4. **Implementation (`/skill:work-on-issue` or `/work-on-issue`)**: The agent reads the ticket document and executes the implementation autonomously.
-5. **Completion**: When the PR merges, the ticket status updates to `Completed`.
+## Layout
 
-## Tickets Index
-- [Template: TICKET-TEMPLATE.md](./TICKET-TEMPLATE.md)
+```text
+docs/tickets/
+  <slug>.md                     # Standalone ticket (Size S / M / L)
+  <epic-slug>/                  # Epic directory (topic slug, e.g. dice-combat/)
+    README.md                   # Epic definition: Key declaration, motivation, ticket table
+    <KEY>-<n>-<slug>.md         # Child tickets (e.g. CMBT-1-dice-roller.md)
+  archive/
+    <milestone>/                # Shipped milestone tickets
+```
+
+## Numbering & Keys
+- **Standalone tickets**: Named by kebab-case slug (`<slug>.md`), without an epic prefix.
+- **Epic child tickets**: Keyed and numbered `<KEY>-<n>-<slug>.md`. The `KEY` is 2–6 uppercase letters declared in the epic's `README.md` heading.
+
+## Templates
+- [Standalone Ticket Template](./TICKET-TEMPLATE.md)
+- [Epic Template](./EPIC-TEMPLATE.md)
