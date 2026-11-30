@@ -80,6 +80,14 @@ Workflow procedures are defined canonically in `.pi/skills/` (and shared with Cl
 - `/skill:work-on-issue <id>` (or `/work-on-issue <id>`): Pick up an autonomous issue, build it, test it, and open a PR.
 - `/skill:resolve-pr-feedback <pr-id>` (or `/resolve-pr-feedback <pr-id>`): Address CI AI review feedback or human review comments on an open PR.
 
+### Subagent Delegation & Tasks
+When performing complex workflows (such as planning, ticket shaping, architectural investigation, or test verification), agents may delegate to specialized subagents or sub-tasks:
+- **Triage & Planning**: Ingests raw issues, checks against existing architecture and active tickets, and drafts planning briefs.
+- **Ticket Shaper**: Settles architectural/domain forks (ADRs/DDRs), crafts version-controlled ticket files, and updates issue tracking.
+- **Doc Maintainer**: Audits documentation for Single Source of Truth (SSOT), eliminates duplicate content with canonical links, and validates integrity via `npm run check:docs`.
+- **Test & Verification**: Runs `npm test` and `npm run check`, verifying edge cases and error paths before submitting PRs.
+
+
 ## 7. Refactoring & Code Intelligence Tooling
 To ensure fast, reliable refactorings with minimal token expenditure and zero regex fragility, agents have access to **native MCP tools** (and corresponding CLI fallbacks):
 

@@ -83,7 +83,7 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
 |---|---|---|
 | **Ideal For** | Developers with Claude Pro / Team subscriptions | Developers using API keys (Gemini, OpenRouter), local models, and CI |
 | **CLI Command** | `claude` | `pi` |
-| **Instructions** | `CLAUDE.md` $\to$ references `AGENTS.md` | `AGENTS.md` |
+| **Instructions** | `AGENTS.md` (auto-discovered natively) | `AGENTS.md` |
 | **Skills / Commands** | `.claude/commands/*.md`<br>*(symlinked to `.pi/skills/*`)* | `.pi/skills/*/`<br>*(canonical definitions)* |
 | **Subagents** | Claude Task tool & subagent delegation (Triage, Shaper, Doc Maintainer, Reviewer) | Pi extensions & scoped subagents |
 
@@ -139,7 +139,7 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
 
 ## Contributing
 
-1. Review [AGENTS.md](AGENTS.md) (and [CLAUDE.md](CLAUDE.md)) for commit standards (Angular Conventional Commits) and architecture boundaries.
+1. Review [AGENTS.md](AGENTS.md) for commit standards (Angular Conventional Commits) and architecture boundaries.
 2. Ensure all tests and type checks pass prior to opening a PR:
    ```bash
    npm run check && npm test

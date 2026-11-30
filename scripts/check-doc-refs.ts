@@ -13,7 +13,7 @@ const ROOT_DIR = process.cwd();
 
 // Directories and files to check
 const SCAN_DIRS = ['docs'];
-const SCAN_FILES = ['README.md', 'AGENTS.md', 'CLAUDE.md'];
+const SCAN_FILES = ['README.md', 'AGENTS.md'];
 
 interface DocLink {
   sourceFile: string;
