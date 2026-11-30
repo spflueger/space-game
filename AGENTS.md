@@ -74,6 +74,7 @@ Workflow procedures are defined canonically in `.pi/skills/` (and shared with Cl
 - `/skill:triage-ticket <id>` (or `/triage-ticket <id>`): Ingest raw intake issues, evaluate against specs, and draft planning briefs with sketch tables.
 - `/skill:plan-milestone <title>` (or `/plan-milestone <title>`): Optional milestone planning and delivery forecasting from sketch tables.
 - `/skill:shape-ticket <id>` (or `/shape-ticket <id>`): Deep-dive ticket shaping into version-controlled git ticket files and shaping PR.
+- `/skill:fast-track [task]` (or `/fast-track [task]`): [Prototyping Mode] Conversational spec drafting, atomic task execution, and rapid single-slice PRs for early-stage proof of concepts.
 - `/skill:draft-decision <adr|ddr> <topic>` (or `/draft-decision <adr|ddr> <topic>`): Fast creation of an Architecture or Domain Decision Record.
 - `/skill:manage-docs <task>` (or `/manage-docs <task>`): Documentation audit, SSOT deduplication, and link integrity verification.
 - `/skill:work-on-issue <id>` (or `/work-on-issue <id>`): Pick up an autonomous issue, build it, test it, and open a PR.

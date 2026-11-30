@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - main
+    types: [opened, synchronize, reopened, labeled]
 
 env:
   REGISTRY: ghcr.io
@@ -44,12 +45,12 @@ jobs:
         run: npm test
 
   # ----------------------------------------------------------------------------
-  # 2. CI AI Review Job (runs only on Pull Requests)
+  # 2. CI AI Review Job (runs only on Pull Requests when opt-in label 'ai-review' is present)
   # ----------------------------------------------------------------------------
   ai-review:
     name: CI AI Review (Pi)
     needs: [build-and-test]
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'ai-review')
     runs-on: ubuntu-latest
     permissions:
       contents: read

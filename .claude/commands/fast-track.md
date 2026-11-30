@@ -1,0 +1,1 @@
+../../.pi/skills/fast-track/SKILL.md

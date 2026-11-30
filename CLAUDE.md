@@ -25,6 +25,7 @@ Claude Code slash commands are located in `.claude/commands/` (symlinked directl
 - `/triage-ticket <issue-number>`: Intake triage against specs, drafting planning briefs with sketch tables.
 - `/plan-milestone <milestone-title>`: Optional milestone planning and delivery forecasting from sketch tables.
 - `/shape-ticket <issue-number>`: Deep-dive ticket shaping into version-controlled git ticket files and shaping PR.
+- `/fast-track [task]`: [Prototyping Mode] Conversational spec drafting, atomic task execution, and rapid single-slice PRs for early-stage proof of concepts.
 - `/draft-decision <adr|ddr> <topic>`: Fast creation of an Architecture or Domain Decision Record.
 - `/manage-docs <task>`: Documentation audit, SSOT deduplication, and link integrity verification.
 - `/work-on-issue <issue-number>`: Autonomous end-to-end implementation of a GitHub issue from branch creation to pull request.

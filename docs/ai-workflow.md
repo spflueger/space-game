@@ -198,3 +198,52 @@ To eliminate duplicate maintenance across agent platforms:
 - **Claude Code Symlinks**: Each command in `.claude/commands/<command-name>.md` is a git symbolic link to its canonical `SKILL.md` counterpart.
 - **Project-Agnostic Workflows**: The skills and commands contain zero project-specific domain rules or formulas. All project-specific constraints (determinism, combat formulas, architecture boundaries) live canonically in `AGENTS.md`, `CLAUDE.md`, `/docs/domain/`, `/docs/architecture/`, and `/docs/decisions/`.
 - **Automated Verification**: `npm run check:docs` validates that every skill in `.pi/skills/` has an active, valid symlink in `.claude/commands/`.
+
+---
+
+<!-- ========================================================================= -->
+<!-- TEMPORARY EXTENSION: FAST-TRACK PROTOTYPING MODE                         -->
+<!-- REMOVAL INSTRUCTION: Delete this entire section, docs/prototype/, and    -->
+<!-- .pi/skills/fast-track/ when graduating to the standard production cycle. -->
+<!-- ========================================================================= -->
+
+## 7. Fast-Track Prototyping Mode (Temporary Early-Phase Exception)
+
+> ⚠️ **Strict Scope Limitation & Future Deprecation**:
+> This mode is **only permitted in early-phase projects or proof-of-concept stages** where the core game loop is not yet proven and rapid, experimental iterations are required to discover fun and balance.
+>
+> **Once core mechanics and architectural foundations are validated, this fast-track mode must be deprecated and removed.** From that point forward, the standard 5-phase lifecycle (with formal ADR/DDR gates and shaped tickets on `main`) is the sole authorized path.
+
+### How Fast-Track Works (Zero Ceremony, Continuous Slices):
+
+The Fast-Track operates on an isolated sandbox (`docs/prototype/`), leaving standard skills and documentation structure completely untouched:
+
+```text
+docs/prototype/
+  SPEC.md       <-- The living game design & configuration knobs (the "What")
+  TASKS.md      <-- The living task list & session memory (the "How" and "Where we are")
+```
+
+```text
+[ Brainstorm / Idea in Chat ]
+              │
+              ▼
+    Fast-Track Loop (/fast-track)
+    ├── Mode A (Planning): Updates SPEC.md and appends atomic tasks to TASKS.md
+    └── Mode B (Implementation):
+        ├── Identifies next pending task [ ] in TASKS.md
+        ├── Implements minimal code + automated unit tests on prototype/<slug> branch
+        ├── Runs local checks: npm test && npm run check
+        ├── Marks task complete [x] in TASKS.md
+        └── Opens single atomic PR to main (triggers CD for playtesting)
+```
+
+### Graduation to Standard Production Mode:
+When the core game loop is proven fun and ready for production hardening:
+1. Transfer settled concepts and rules from `docs/prototype/SPEC.md` into `docs/domain/`, `docs/architecture/`, and `docs/decisions/`.
+2. Delete `docs/prototype/`.
+3. Delete `.pi/skills/fast-track/` and `.claude/commands/fast-track.md`.
+4. Delete this Section 7 from `docs/ai-workflow.md`.
+5. Remove the `ai-review` label condition from `.github/workflows/ci.yml` to re-enable automated CI reviews on all PRs.
+
+
