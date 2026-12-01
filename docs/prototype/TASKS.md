@@ -1,0 +1,149 @@
+# Prototype Tasks
+
+> ⚠️ Temporary document, owned by the `fast-track` skill. Spec: [SPEC.md](./SPEC.md).
+>
+> Rules: one task = one PR = 1–3 files + tests. Tasks run in order. Each depends on the ones above it unless noted. Layout follows [Building Blocks](../architecture/05-building-blocks.md).
+
+Legend: `[x]` done, `[ ]` pending.
+
+---
+
+## Phase 0: Unblock CI
+
+- [ ] **T0. Fix invalid CI workflow YAML**
+  - Files: `.github/workflows/ci.yml`
+  - **Explicit authorization:** this task commands a change to the CI workflow, which [AGENTS.md](../../AGENTS.md) §1.4 otherwise forbids. Scope is limited to fixing the parse error. No changes to jobs, triggers, permissions or secrets handling.
+  - Problem: on `main`, the `ai-review` job's multi-line `COMMENT="..."` string has lines at column 0 (`$REVIEW_OUTPUT`, `*Automated review...*`). They terminate the `run: |` block, so the file fails to parse at line 113. GitHub reports "workflow file issue" and runs **no jobs** (no tests, no docs check, no image push). The `ai-review` job is opt-in (label-gated), but that doesn't help: GitHub parses the whole file before it evaluates any `if:`, so the syntax error disables every job.
+  - Build: build the comment without column-0 lines, e.g. `COMMENT=$(printf '%s\n\n%s\n\n%s' "### CI Pi Agent Review" "$REVIEW_OUTPUT" "*Automated review executed with Pi coding agent CLI in CI pipeline.*")`. Behaviour stays the same.
+  - Tests: the file parses with a YAML parser (e.g. `yaml` installed in a temp dir, not added to the repo). On the PR, the `build-and-test` job actually runs and is green. After merge, the `main` push run is no longer a 0s "workflow file issue" failure, and the `docker-build-push` job runs.
+
+## Phase 1: Foundations
+
+- [ ] **T1. Seedable PRNG**
+  - Files: `src/utils/prng.ts`, `src/utils/prng.test.ts`
+  - Build: Mulberry32 `createRng(seed)` returning `next()` (float in [0,1)), `int(min, max)`, `rollDie()` (1–6). The state is explicit so it is serializable.
+  - Tests: same seed gives the same sequence. Different seeds diverge. `int` and `rollDie` stay within bounds over many draws. Snapshotting and restoring state continues the sequence.
+
+- [ ] **T2. Game config and domain types**
+  - Files: `src/config.ts`, `src/types.ts` (extend), `src/config.test.ts`
+  - Build: `GameConfig`, `DEFAULT_CONFIG`, `validateConfig()` (see [SPEC §5](./SPEC.md#5-game-config-tunable-knobs)). Extend types with `Player`, `Fleet`, `Order` (`SEND_FORCES` | `GENERATE` | `SCAN`) and `TurnEvent`. Extend `GameState` with `players`, `fleets`, `round`, `scanIntel`.
+  - Tests: defaults are valid. Each invalid knob is rejected (`planetCount` not divisible by `playerCount`, `playerCount` outside 2–4, negative numbers, `extraRoutes` outside 0–1).
+
+## Phase 2: Map
+
+- [ ] **T3. Symmetric planet layout**
+  - Files: `src/map/layout.ts`, `src/map/layout.test.ts`
+  - Build: `generateLayout(config)` returns planets with positions, replicated by rotation from one sector. Supports `scatter` and `ring`. Sets home planets (`startingForces`) and neutral garrisons (`neutralForces`).
+  - Tests: deterministic per seed. Planet count matches config. Each player owns exactly one home planet. All homes have identical stats. Layout is rotationally symmetric (each sector's planet set maps onto the next).
+
+- [ ] **T4. Routes and fairness check**
+  - Files: `src/map/routes.ts`, `src/map/routes.test.ts`
+  - Build: `generateRoutes(planets, config)` builds a connected backbone, then adds `extraRoutes`, preserving symmetry. `isMapFair(state)` checks connectivity and that every home has an identical sorted shortest-path distance profile.
+  - Tests: the graph is connected across many seeds, player counts and distributions. `isMapFair` passes for generated maps. It fails for hand-built asymmetric and disconnected maps. Same seed gives the same routes.
+
+- [ ] **T5. `generateMap` entry point**
+  - Files: `src/map/index.ts`, `src/map/index.test.ts`
+  - Build: `createInitialState(config)` composes layout and routes into a `GameState` (round 1) and throws if the map is not fair.
+  - Tests: a sweep over seeds 1–200 × player counts 2–4 × both distributions always yields a fair map.
+
+## Phase 3: Engine (per [DDR-001](../decisions/domain/DDR-001-turn-structure-and-phases.md) order)
+
+- [ ] **T6. Order validation and action budget**
+  - Files: `src/engine/orders.ts`, `src/engine/orders.test.ts`
+  - Build: `actionBudget(state, playerId, config)` and `validateOrders(state, playerId, orders, config)` returns accepted orders and rejections with reasons ([SPEC §3.2](./SPEC.md#32-action-budget-deviation-from-the-domain-docs)).
+  - Tests: budget scales with planets owned. Orders over budget are rejected. Orders from planets the player doesn't own are rejected. Sending more than the planet holds (summed across orders) is rejected. Non-adjacent targets are rejected. Multiple actions on one planet are allowed within budget.
+
+- [ ] **T7. Dice combat**
+  - Files: `src/engine/combat.ts`, `src/engine/combat.test.ts`
+  - Build: `resolveBattle(attackers, defenders, rng)` implementing [DDR-002](../decisions/domain/DDR-002-dice-combat-resolution.md). It returns survivors, the winner, and combat events.
+  - Tests: a scripted RNG gives exact expected outcomes. Ties go to the defender. Dice counts are capped at 3 and 2. A 1-force side rolls 1 die. It terminates with exactly one side at 0. Same seed gives the same result.
+
+- [ ] **T8. Movement and arrivals**
+  - Files: `src/engine/movement.ts`, `src/engine/movement.test.ts`
+  - Build: departures deduct forces and create fleets. Fleets advance by 1. Arrivals are classified as friendly reinforcement or hostile. Several arrivals on one planet are grouped (multi-player contested arrivals).
+  - Tests: forces are deducted exactly once. With `routeDistance` 1, fleets arrive next resolution. With distance 2, they arrive after two. Friendly arrival reinforces. Multiple hostile fleets are grouped deterministically.
+
+- [ ] **T9. Production, generate and scan**
+  - Files: `src/engine/production.ts`, `src/engine/production.test.ts`
+  - Build: passive production and `GENERATE` bonus for the owners after combat. Void `GENERATE` and `SCAN` on planets lost this round ([SPEC §3.3](./SPEC.md#33-production)). `SCAN` produces `scanIntel` for the next round.
+  - Tests: passive production applies to owners only. A generate bonus stacks per action. Generate on a conquered planet is void and not refunded. Scan intel covers exactly `scanRadius` hops. Scan from a lost planet is void.
+
+- [ ] **T10. `resolveTurn` and victory**
+  - Files: `src/engine/index.ts`, `src/engine/index.test.ts`
+  - Build: `resolveTurn(state, ordersByPlayer, config, seed)` returns `{ nextState, events }`, composing T6–T9 in DDR-001 order. Includes elimination and round-limit victory ([SPEC §3.5](./SPEC.md#35-victory)).
+  - Tests: determinism (same inputs give an identical output, input state not mutated). Conquering a planet awards that round's production to the conqueror. Elimination ends the game. Round limit winner, tiebreak by forces, and draw. A full scripted 3-round scenario matches a snapshot.
+
+## Phase 4: Information and bots
+
+- [ ] **T11. Fog-filtered player view**
+  - Files: `src/engine/view.ts`, `src/engine/view.test.ts`
+  - Build: `getPlayerView(state, playerId)` is a pure function ([SPEC §3.4](./SPEC.md#34-visibility-light-fog)).
+  - Tests: own planets show forces. Enemy and neutral forces are hidden unless scanned last round. Owners are always visible. Enemy fleets are never present. The view has no hidden fields (assert on serialized JSON).
+
+- [ ] **T12. Simple bot**
+  - Files: `src/bot/greedy-bot.ts`, `src/bot/greedy-bot.test.ts`
+  - Build: `botOrders(view, playerId, config, rng)` uses only the fog-filtered view. It produces valid orders: spend the budget on attacks with a force advantage, else `GENERATE`.
+  - Tests: orders always pass `validateOrders`. It never exceeds the budget. It only reads the view (type-level: accepts `PlayerView`). Deterministic per seed.
+
+- [ ] **T13. Headless simulator and balance stats**
+  - Files: `scripts/simulate.ts`, `src/sim/run-game.ts`, `src/sim/run-game.test.ts`
+  - Build: `runGame(config)` plays bot vs bot to completion. The CLI (`npm run simulate -- --games 200`) prints seat win rates, average game length, and draw rate.
+  - Tests: a game always terminates within `maxRounds`. Same config and seed give the same result. Stats aggregation is correct on a known set.
+
+## Phase 5: Playable web game and continuous deployment
+
+Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints) and [§7.1](./SPEC.md#71-deployment).
+
+- [ ] **T14. Game session and round timer**
+  - Files: `src/server/session.ts`, `src/server/session.test.ts`
+  - Build: `GameSession` holds state, collects orders per player, and advances the round when the timer ends or all players are ready. The clock and scheduler are injected so tests can use fake timers. Missing bots fill empty seats.
+  - Tests: the round advances on timeout. It advances early when all are ready. Late or invalid orders are rejected. The latest submission wins. Seats filled by bots submit automatically.
+
+- [ ] **T15. HTTP API**
+  - Files: `src/server/http.ts`, `src/server/http.test.ts`
+  - Build: minimal server on Node's built-in `http`, **no new dependencies**. Endpoints: create or join game, `GET` own view (fog-filtered) and round state (**client polls**, no WebSocket or SSE), `POST` orders, `POST` ready, and `GET /healthz`. It also serves static files from a configurable directory (used for the browser client).
+  - Tests: only a player's own view is returned. Another player's token can't read it or submit orders. Response JSON never contains hidden fields. Orders are validated server-side. `/healthz` returns 200. Static serving rejects path traversal (`../`) and unknown files return 404.
+
+- [ ] **T16. Server entrypoint and env config**
+  - Files: `src/server/env.ts`, `src/server/env.test.ts`, `src/server/main.ts`; `package.json` (add `start` script)
+  - Build: `loadServerConfig(env)` is a pure function: `PORT` (default `3000`) and optional `GAME_CONFIG` (JSON partial merged over `DEFAULT_CONFIG`, checked by `validateConfig`). `main.ts` wires it to the HTTP server and the session, and `npm start` runs `node dist/server/main.js`. Contract: [SPEC §7.1](./SPEC.md#71-deployment).
+  - Tests: defaults apply with an empty env. `PORT` is parsed and bad values are rejected. `GAME_CONFIG` overrides only the given knobs. Malformed JSON or an invalid knob throws a clear error (fail fast at startup). Manual smoke: `npm run build && npm start`, then `curl localhost:3000/healthz`.
+
+- [ ] **T17. Container image and CI smoke test**
+  - Files: `Dockerfile`, `.dockerignore` (if needed), `.github/workflows/ci.yml`
+  - **Explicit authorization:** this task commands changes to the container definition and CI workflow, which [AGENTS.md](../../AGENTS.md) §1.4 otherwise forbids. Scope is limited to the changes below. Do not touch credentials or secrets handling, and keep the existing `GITHUB_TOKEN`-based GHCR push.
+  - Build:
+    - `Dockerfile` (a multi-stage non-root scaffold already exists): replace the placeholder `CMD node dist/types.js` with `node dist/server/main.js`. Add `EXPOSE 3000`. Replace the no-op `HEALTHCHECK` with a real check of `GET /healthz` on `$PORT`.
+    - `ci.yml`: add a job that builds the image on every PR **without pushing**, runs it, polls `/healthz`, and fails if it doesn't return 200 (so a broken image is caught before merge). Leave the existing push-to-GHCR job (`main` and `v*` tags) as is.
+  - Tests: Docker isn't available in the devcontainer, so **CI is the verification**. The new job is green on the PR. After merge to `main`, `:main` and `:sha-<short>` appear in GHCR, and `docker run -p 3000:3000 ghcr.io/<owner>/space-game:main` serves `/healthz`. Note any one-time GitHub setup in the PR description, such as package visibility ([SPEC §7.1](./SPEC.md#71-deployment)).
+  - Depends on: T0 (CI must parse and run), T15 and T16. The Dockerfile and push job are already on `main`, but they have never run, because CI has been failing to parse (see T0).
+
+- [ ] **T18. Browser UI: map and state**
+  - Files: `src/client/index.html`, `src/client/main.ts`, `src/client/render.ts`; plus small build plumbing: add `DOM` to `tsconfig.json` `lib` and extend the `build` script to copy `index.html` into `dist/client/` (no bundler; the image copies `dist/` as is)
+  - Build: render planets, routes, owner colours, visible forces, round countdown, and action budget from the player view. Poll the server for state. No framework. Pure render functions.
+  - Tests: unit tests for the pure view-model functions (e.g. `toRenderModel(view)`). Manual smoke via `npm run build && npm start`, or the local `docker run` of the CI-built image.
+
+- [ ] **T19. Browser UI: order entry**
+  - Files: `src/client/orders.ts`, `src/client/main.ts` (extend)
+  - Build: select a planet, choose `SEND_FORCES` (target and amount), `GENERATE` or `SCAN`, see remaining budget, then submit and mark ready. Show the event log after each round.
+  - Tests: unit tests for the order-draft state machine (budget tracking, can't overspend, can't send more than the planet holds). Manual two-browser playtest.
+
+## Phase 6: Feedback loop
+
+- [ ] **T20. First playtest and tuning pass**
+  - Files: `docs/prototype/SPEC.md`, `src/config.ts`
+  - Build: play several games (human and bot). Run the simulator. Record findings under [SPEC §8](./SPEC.md#8-assumptions-to-validate-in-playtest) and adjust `DEFAULT_CONFIG`.
+  - Tests: `npm test` stays green with the updated defaults. Findings are written into the spec.
+
+---
+
+## Parking Lot (not scheduled)
+
+- Mode: capture special planets for N rounds (ring-based map generation).
+- Variable route distance.
+- Energy resource.
+- Persist game state so a redeploy doesn't end running games ([SPEC §7.1](./SPEC.md#71-deployment)).
+- Host-side auto-pull and restart of `:main` (e.g. Watchtower or a compose and timer setup). It lives outside this repo.
+- SSE instead of polling if poll latency hurts playtests.
+- Record the container delivery approach as an ADR when the prototype graduates.
+- Promote proven prototype rules into DDRs, then delete `docs/prototype/` and the `fast-track` skill.
