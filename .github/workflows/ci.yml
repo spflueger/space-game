@@ -108,11 +108,10 @@ jobs:
 
           if [ -n "$PR_NUMBER" ] && [ -n "$REVIEW_OUTPUT" ]; then
             echo "Posting review to PR #$PR_NUMBER..."
-            COMMENT="### 🤖 CI Pi Agent Review
-
-$REVIEW_OUTPUT
-
-*Automated review executed with Pi coding agent CLI in CI pipeline.*"
+            COMMENT=$(printf '%s\n\n%s\n\n%s' \
+              "### 🤖 CI Pi Agent Review" \
+              "$REVIEW_OUTPUT" \
+              "*Automated review executed with Pi coding agent CLI in CI pipeline.*")
             gh pr comment "$PR_NUMBER" --body "$COMMENT" || true
           fi
 

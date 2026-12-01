@@ -1,0 +1,150 @@
+# Prototype Spec: Risk-in-Space (Round-Based)
+
+> ⚠️ **Temporary document.** Owned by the `fast-track` skill. Deleted when the prototype graduates to production.
+> Canonical rules live in [`docs/domain/`](../domain/README.md) and the [DDRs](../decisions/domain/README.md). This spec only states **what the prototype adds, narrows, or overrides**. Everything else is inherited by reference.
+
+Task progress: see [TASKS.md](./TASKS.md).
+
+---
+
+## 1. Stake in the Ground
+
+- **Round-based, not realtime.** Players act within a round, but the number of actions is limited. The pace of the game is set by a **round timer** (default 60s).
+- **Playable ASAP.** Smallest possible slice that yields real playtest feedback. Polish is explicitly out of scope.
+- **Gameplay is the focus.** The prototype exists to iterate on balance and fun. Every knob that influences balance is exposed in [game config](#5-game-config-tunable-knobs).
+- **Fixed-size map** per game, ideally generated, and **fair**. Maps are **symmetric per player** so no seat has a structural advantage.
+- **Equal start.** Every player starts on a home planet with identical stats.
+- **Game mode for v1:** *Risk mode* (below). Other modes are [backlog](#9-backlog-explicitly-out-of-scope).
+
+## 2. Inherited Rules (do not restate here)
+
+| Topic | Canonical source |
+|---|---|
+| Planets, routes, route distance | [Planets and Routes](../domain/planets-and-routes.md) |
+| `SEND_FORCES` order, fleets in transit | [Fleets and Orders](../domain/fleets-and-orders.md) |
+| Phase order within a round | [DDR-001](../decisions/domain/DDR-001-turn-structure-and-phases.md) |
+| Combat (Risk dice, ties to defender) | [DDR-002](../decisions/domain/DDR-002-dice-combat-resolution.md) |
+| Pure `resolveTurn(state, orders, seed)` engine | [ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md) |
+| Module layout (`src/engine`, `src/map`, `src/utils`) | [Building Blocks](../architecture/05-building-blocks.md) |
+
+## 3. Risk Mode: Rules Delta
+
+### 3.1 Resources
+- Only one resource: **forces** (units) stacked on planets. No energy in v1.
+- Forces accumulate on a planet without a cap.
+
+### 3.2 Action Budget (deviation from the domain docs)
+- At the start of each round, a player's **action budget = `actionsPerPlanet` × planets owned** at that moment.
+- Actions form one **shared pool**. A player may spend any number of actions on the same planet.
+- Each action is spent *on a planet the player owns* and is one of:
+
+| Action | Effect |
+|---|---|
+| `SEND_FORCES` | One `SEND_FORCES` order (any force count) from that planet, as defined in [Fleets and Orders](../domain/fleets-and-orders.md). The sum of forces sent from one planet in a round must not exceed its forces. |
+| `GENERATE` | The planet gains `generateBonus` extra forces at the production step. |
+| `SCAN` | Reveals exact forces on every planet within `scanRadius` route-hops of the scanning planet (see [3.4](#34-visibility-light-fog)). |
+
+- Unspent actions are lost.
+- **Deviation:** [Domain Overview](../domain/README.md) lists "avoid artificial action limits" as a long-term goal, and `SEND_FORCES` there is unbounded. The prototype deliberately overrides this to create pacing and tension. Confirmed by the product owner during fast-track setup. The domain docs stay unchanged until the prototype graduates.
+
+### 3.3 Production
+- Every owned planet gains `passiveProduction` forces per round, at the production step of [DDR-001](../decisions/domain/DDR-001-turn-structure-and-phases.md).
+- Every `GENERATE` action adds `generateBonus` on top of that.
+- Production goes to the planet's owner **after** combat. A `GENERATE` on a planet that changed owner in that round's combat is **void**. It does not benefit the conqueror and is not refunded.
+- `Planet.productionRate` stays a per-planet field, but is set uniformly to `passiveProduction` in v1.
+
+### 3.4 Visibility (light fog)
+- A player always sees: planet set, routes, and **owner** of every planet.
+- A player sees **forces** only on: their own planets, and planets revealed by a `SCAN` they ordered in the *previous* round (intel is a snapshot from the end of that round and expires after one round).
+- Fleets in transit are visible only to their owner.
+- This is a *light* fog. Hidden topology and exploration are Milestone 2 and out of scope. See [Future Systems](../domain/future-systems.md).
+- A `SCAN` from a planet lost to combat that round is void.
+
+### 3.5 Victory
+- **Elimination:** a player with no planets and no fleets in transit is eliminated. The last player standing wins.
+- **Round limit:** at `maxRounds`, the winner is the player with the most planets. Ties are broken by total forces. If still tied, the game is a draw.
+
+## 4. Map
+
+- Fixed planet count per game (`planetCount`), generated from `seed`.
+- **Symmetry:** the map is generated for one player "sector" and replicated for each player by rotation, so every player gets the same planet layout, neutral garrisons, and route structure. `planetCount` must be divisible by `playerCount`.
+- Each player starts on one home planet with `startingForces`. All other planets are neutral with `neutralForces`.
+- The route graph must be **connected**, and every home planet must have an identical shortest-path profile to every other home.
+- `distribution` controls how planets are placed within a sector:
+  - `scatter`: random positions within the sector.
+  - `ring`: planets placed on concentric rings.
+- The generator must expose a **fairness check** (pure function returning pass or fail) so bad maps are detectable by tests and by the simulation runner.
+
+## 5. Game Config (tunable knobs)
+
+All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. Defaults are a starting guess to be tuned by playtest.
+
+| Knob | Default | Meaning |
+|---|---|---|
+| `seed` | `1` | Seeds map generation and combat dice |
+| `playerCount` | `2` | Players (2–4) |
+| `planetCount` | `12` | Total planets, divisible by `playerCount` |
+| `distribution` | `scatter` | `scatter` or `ring` |
+| `extraRoutes` | `0.3` | 0–1, share of additional routes beyond a connecting backbone |
+| `routeDistance` | `1` | Transit rounds per route (uniform in v1) |
+| `roundDurationSeconds` | `60` | Planning window length |
+| `maxRounds` | `30` | Round limit for victory |
+| `startingForces` | `10` | Forces on each home planet |
+| `neutralForces` | `5` | Forces on each neutral planet |
+| `passiveProduction` | `1` | Forces per owned planet per round |
+| `generateBonus` | `2` | Extra forces per `GENERATE` action |
+| `actionsPerPlanet` | `1` | Action budget per owned planet |
+| `scanRadius` | `1` | Route-hops revealed by `SCAN` |
+
+## 6. Round Loop
+
+1. **Planning window** opens. Each player gets their **fog-filtered view** and an action budget.
+2. Players submit and revise orders until the timer ends or all players mark ready.
+3. The window closes. `resolveTurn` runs the phases from [DDR-001](../decisions/domain/DDR-001-turn-structure-and-phases.md).
+4. Event log and new views are published. Next round starts, or the game ends per [3.5](#35-victory).
+
+Players who submit nothing simply do nothing that round (planets still produce).
+
+## 7. Technical Constraints
+
+- **Pure, deterministic engine** per [ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md). No `Math.random()`, no clock, no I/O inside `src/engine`, `src/map`, or `src/utils`.
+- Engine and map generation are fully **locally testable** with Vitest and no mocks.
+- **Round timer, sessions, and transport live outside the engine**, in a thin server layer (`src/server/`). Visibility filtering is a pure function so the server never leaks hidden state.
+- **Play interface for v1: small web server + browser UI** with a real round timer.
+- **Transport for v1: plain HTTP with client polling.** The client `GET`s its fog-filtered state every ~2s and `POST`s orders. No WebSocket and no SSE in v1. This favours iteration speed, and the load is negligible at 2–4 players per game. Revisit (SSE before WebSocket) only if poll latency hurts playtests.
+- **No new runtime dependencies for the server**: Node's built-in `http` only. If one seems necessary, record it with `/skill:draft-decision adr` first.
+- **Bot players + headless simulator**: a simple bot lets one person playtest solo and lets us collect balance stats (win rate by seat, game length) without a UI.
+
+### 7.1 Deployment
+
+The game is delivered continuously as a container image.
+
+- **Build and publish:** CI ([`ci.yml`](../../.github/workflows/ci.yml)) builds the image and pushes it to **GHCR**. Every push to `main` publishes `ghcr.io/<owner>/space-game:main` and `:sha-<short>`. `v*.*.*` tags publish the semver tag and `latest`.
+- **Following updates:** a deployment host follows the **`:main`** tag, not `latest`, which only moves on release tags. The host-side pull/restart mechanism lives outside this repo.
+- **Runtime contract** of the image:
+  - One process serves both the API and the static browser client.
+  - Listens on `PORT` (default `3000`).
+  - `GET /healthz` returns `200` once the server is ready.
+  - `GAME_CONFIG` (optional JSON) overrides [config](#5-game-config-tunable-knobs) knobs without rebuilding. It is validated at startup and an invalid value fails fast.
+  - Runs as non-root. No secrets and no volumes.
+- **State is in memory in v1.** A redeploy or restart ends running games. This is accepted for the prototype. State is serializable ([ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md)), so persistence can be added later.
+- **Access:** GHCR packages are private by default. The pulling host needs a token with `read:packages`, or the package must be made public. Tokens are never committed.
+- **Rollback depth is shallow:** the CI cleanup job keeps only the latest 3 package versions.
+
+## 8. Assumptions to Validate in Playtest
+
+These are prototype choices the brainstorm did not pin down. Revisit after the first games.
+
+1. `SEND_FORCES` costs one action regardless of force count.
+2. Route distance is uniformly `1`, so fleets arrive at the next resolution. Variable distance comes after we feel the base loop.
+3. Scan reveals neighbours within `scanRadius` hops, not arbitrary planets.
+4. One-round intel expiry is long enough to be useful but short enough to matter.
+5. Default numbers in the [config table](#5-game-config-tunable-knobs) (especially `generateBonus` vs `passiveProduction`) give a fair pace. Tune with the simulator first.
+
+## 9. Backlog (explicitly out of scope)
+
+- **Mode: capture "special" planets** for N rounds (with rings of planets around the special planet).
+- Energy as a second resource.
+- Full fog of war and exploration (Milestone 2).
+- Realtime play (rejected for v1: pace comes from the round timer).
+- Accounts, persistence, matchmaking, and CPU difficulty levels.
