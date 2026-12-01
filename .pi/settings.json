@@ -1,0 +1,12 @@
+{
+  "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "enabledModels": [
+    "anthropic/*",
+    "openrouter/*",
+    "google/*",
+    "llmproxy/*"
+  ],
+  "prompts": [
+    "../.claude/commands"
+  ]
+}

@@ -1,0 +1,1 @@
+../../.pi/skills/shape-ticket/SKILL.md

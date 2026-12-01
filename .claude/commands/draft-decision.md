@@ -1,0 +1,1 @@
+../../.pi/skills/draft-decision/SKILL.md

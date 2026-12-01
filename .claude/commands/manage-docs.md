@@ -1,0 +1,1 @@
+../../.pi/skills/manage-docs/SKILL.md

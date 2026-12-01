@@ -1,0 +1,1 @@
+../../.pi/skills/work-on-issue/SKILL.md

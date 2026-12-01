@@ -1,161 +1,146 @@
-# Space Exploration, Cultivation & Domination
+# Space Game
 
-*A working concept for a multiplayer, turn-based space strategy game.*
+A turn-based, multiplayer space strategy game built with TypeScript. Players explore procedurally generated galactic networks, dispatch fleets along interstellar routes, and compete for planetary dominion through simultaneous, deterministic turn resolution.
 
-## Overview
+---
 
-The game is about exploring a procedurally generated network of planets, expanding across it, and competing with other players for control. It is intended to support online multiplayer, with possible CPU players in the future.
+## Documentation Quick Links
 
-The initial vision included planet development, resources, population, technology, and tactical battles. That scope grew quickly, so the first version should be much smaller: a **Risk-like game about planets, moving forces, and conquering territory**. More complex systems can be added once the core game is fun.
+The project documentation is organized into clear domain and architectural categories:
 
-The game should use a simple 2D interface. Fancy graphics are not a priority.
+- **Game Design & Domain**:
+  - [Domain Overview](docs/domain/README.md): High-level concept, core design goals, and turn resolution loop.
+  - [Planets & Routes](docs/domain/planets-and-routes.md): Map topology, planetary garrisons, and route travel.
+  - [Fleets & Orders](docs/domain/fleets-and-orders.md): Fleet structures and command execution.
+  - [Future Systems & Design Backlog](docs/domain/future-systems.md): Planned mechanics (cultivation, tech trees, fog of war, deck building).
+- **Game Decisions (DDRs)**:
+  - [Domain Decisions Index](docs/decisions/domain/README.md)
+  - [DDR-001: Turn Structure and Phase Order](docs/decisions/domain/DDR-001-turn-structure-and-phases.md)
+  - [DDR-002: Dice-Based Combat Resolution](docs/decisions/domain/DDR-002-dice-combat-resolution.md)
+- **Technical Architecture (arc42-lite)**:
+  - [Architecture Overview](docs/architecture/README.md)
+  - [01. Context & Scope](docs/architecture/01-context-scope.md)
+  - [03. Solution Strategy](docs/architecture/03-solution-strategy.md)
+  - [05. Building Block View](docs/architecture/05-building-blocks.md)
+  - [06. Runtime View](docs/architecture/06-runtime-view.md)
+  - [08. Cross-Cutting Concepts](docs/architecture/08-cross-cutting.md)
+  - [12. Glossary & Ubiquitous Language](docs/glossary.md)
+- **Architecture Decisions (ADRs)**:
+  - [Architecture Decisions Index](docs/decisions/architecture/README.md)
+  - [ADR-001: Deterministic Game Engine](docs/decisions/architecture/ADR-001-deterministic-game-engine.md)
+- **Project Tickets & Epics**:
+  - [Shaped Tickets & Epics](docs/tickets/README.md): Version-controlled specifications for autonomous agents.
+- **AI Development Workflow & Methodology**:
+  - [AI Development Workflow](docs/ai-workflow.md): End-to-end lifecycle from feature planning and ticket shaping to autonomous PR delivery.
+- **Agent & Contribution Constitution**:
+  - [AGENTS.md](AGENTS.md): Coding agent prime directives, decision boundaries, commit conventions, and skill definitions.
 
-## Core Design Goals
+---
 
-- Support asynchronous play, so players don’t have to be online at the same time.
-- Let players submit and revise orders during a planning period.
-- Resolve everyone’s orders together.
-- Avoid unnecessary action limits; in the long run, resources, population, and production capacity can limit what players do.
-- Leave room to expand the game gradually without making the first version too complex.
-- Aim for multiple viable strategies rather than one consistently dominant strategy.
+## Developer Quickstart
 
-## Proposed Basic Game
+### Prerequisites
+- [Node.js](https://nodejs.org/) (v20+ recommended, v26 in devcontainer)
+- `npm`
 
-The first playable version could focus on:
+### Setup
 
-- A map of planets connected by routes.
-- Players starting with one or more planets and some forces.
-- Planets generating resources or forces over time.
-- Players sending forces between connected planets.
-- Dice-based battles when forces meet.
-- Victory through elimination, reaching a turn limit, or completing another objective.
+```bash
+# Clone the repository
+git clone https://github.com/spflueger/space-game.git
+cd space-game
 
-This is a starting point, not a final ruleset.
+# Install dependencies
+npm install
+```
 
-## Map and Travel
+### Common Commands
 
-The map is a network:
+```bash
+# Run unit & domain tests
+npm test
 
-- **Planets are nodes.**
-- **Routes are edges** connecting planets.
-- Each route can have a distance.
-- Ships or forces have a travel speed.
-- Travel between planets can take one or several rounds.
-- Players should be notified during resolution when their forces arrive.
+# Run tests in watch mode
+npm run test:watch
 
-### Exploration and visibility — undecided
+# Typecheck TypeScript source
+npm run check
 
-Possible approaches discussed:
+# Verify documentation cross-references and anchors
+npm run check:docs
 
-1. Show the whole network from the beginning, but hide planet details such as resources, habitability, and ownership.
-2. Reveal the map gradually as players explore.
-3. Generate the complete map at the start but show each player only the planets and routes they have discovered.
-4. Let planets reveal nearby space based on their visibility range.
+# Compile to JavaScript
+npm run build
+```
 
-Sensors and technology could extend visibility. Better sensors might reveal more about enemy fleets, ranging from detecting an incoming attack to identifying its owner, size, and ship types.
+---
 
-The exact exploration and visibility rules should be decided later, potentially with input from friends.
+## AI Agent Tooling: Pi & Claude Code
 
-## Multiplayer and Round Structure
+This repository provides dual, first-class support for both **Pi Coding Agent** and **Claude Code**, allowing developers to use their preferred environment without sacrificing native capabilities like slash skills and subagent workflows.
 
-The game is intended to support simultaneous planning:
+| Feature | Claude Code Stack | Pi Agent Stack |
+|---|---|---|
+| **Ideal For** | Developers with Claude Pro / Team subscriptions | Developers using API keys (Gemini, OpenRouter), local models, and CI |
+| **CLI Command** | `claude` | `pi` |
+| **Instructions** | `AGENTS.md` (auto-discovered natively) | `AGENTS.md` |
+| **Skills / Commands** | `.claude/commands/*.md`<br>*(symlinked to `.pi/skills/*`)* | `.pi/skills/*/`<br>*(canonical definitions)* |
+| **Subagents** | Claude Task tool & subagent delegation (Triage, Shaper, Doc Maintainer, Reviewer) | Pi extensions & scoped subagents |
 
-1. Players enter orders during a planning window.
-2. Players can revise or cancel their orders before that window closes.
-3. Orders resolve together.
-4. Players receive reports about movement, arrivals, and battles.
-5. The next round begins.
+---
 
-The planning window could last anywhere from minutes to days, depending on the game mode. The asynchronous mode is the main focus for now.
+### Working with Claude Code (Subscription Users)
 
-If a player submits no orders before the window closes, they **pass** for that round. Automatic actions for inactive players could be considered later.
+1. Launch Claude Code inside your terminal:
+   ```bash
+   claude
+   ```
+2. Log in with your Anthropic subscription when prompted:
+   ```bash
+   /login
+   ```
+3. Use project slash commands:
+   ```text
+   /triage-ticket 12
+   /plan-milestone "v0.1-alpha"
+   /shape-ticket 12
+   /draft-decision ddr "Morale check mechanics"
+   /work-on-issue 42
+   /resolve-pr-feedback 15
+   ```
 
-Players may want to pause a game when someone is away, then resume it. How pauses work—such as whether they require host control or agreement from other players—is undecided.
+---
 
-## Actions and Production
+### Working with Pi Coding Agent (API Keys / Multi-Model)
 
-The initial design considered a limited number of actions per round, but that may not be necessary. A possible approach is to let players place as many orders as they can afford, with the planning window providing time to enter them.
+1. Copy `.devcontainer/.env.example` to `.devcontainer/.env` and supply one or more API keys:
+   - **Google Gemini**: Set `GEMINI_API_KEY=AIzaSy...`
+   - **OpenRouter**: Set `OPENROUTER_API_KEY=sk-or-...`
+   - **Anthropic API**: Set `ANTHROPIC_API_KEY=sk-ant-...`
+   - **LLM Proxy / Gateway**: Set `LLM_PROXY_BASE_URL` & `LLM_PROXY_API_KEY`
+2. Launch Pi:
+   ```bash
+   # Launch default model or specify model
+   pi
+   pi --model google/gemini-2.5-pro
+   pi --model openrouter/anthropic/claude-3.7-sonnet
+   ```
+3. Use Pi skills:
+   ```text
+   /skill:triage-ticket 12
+   /skill:plan-milestone "v0.1-alpha"
+   /skill:shape-ticket 12
+   /skill:draft-decision ddr "Morale check mechanics"
+   /skill:work-on-issue 42
+   /skill:resolve-pr-feedback 15
+   ```
 
-In a more developed version:
+---
 
-- Resources and population could limit what players can order.
-- Costs should be reserved when an order is submitted, so the same resources cannot be spent twice.
-- Buildings and ships could take time to complete.
-- Construction or training capacity could limit how much a planet produces at once.
+## Contributing
 
-These systems are **not part of the proposed small first version** unless testing shows they are needed.
-
-## Combat
-
-Combat is expected to involve dice-based randomness, with attacks and defenses affected by the forces and defenses present.
-
-A possible combat sequence:
-
-1. A fleet arrives at a planet.
-2. The arriving player receives information about what is present, depending on what they can see.
-3. Players choose tactics, if the rules allow.
-4. The battle resolves using dice and the relevant attack and defense values.
-
-Allowing players to choose tactics could make combat more interesting, but it creates a challenge for asynchronous play: the game needs a way to keep moving if someone does not respond. Default battle orders could solve this, but the details are undecided. This should be discussed further before committing to a system.
-
-## Possible Future Systems
-
-These ideas came up during discussion but should be treated as **future possibilities**, not requirements for the first version.
-
-### Planet development and cultivation
-
-Planets could differ in their resources and suitability for development. Some might require particular technologies or infrastructure before they can be settled or used effectively.
-
-### Population
-
-Population could grow over time up to a planet’s housing capacity. It might act as a resource required to build facilities or ships, with people permanently assigned to some jobs or structures.
-
-Population use, housing, and autonomous buildings were discussed, but the rules are undecided.
-
-### Technology
-
-Technologies could apply to the whole civilization, unlocking new options across all planets. Some capabilities—such as a particular atmosphere or specialized facility—might still require planet-specific buildings.
-
-### Deck building
-
-A card system could represent technology, buildings, units, or special actions.
-
-One possibility is a deck shared by the player or civilization. Another, more unusual option is for each planet to have its own deck. Neither approach has been chosen. It may be best to test the basic territory-and-battle game first and add cards later.
-
-## Victory Conditions — undecided
-
-Possible ways to win include:
-
-- Be the last player remaining.
-- Have the highest score when a turn limit is reached.
-- Complete a specific objective.
-
-A game could offer several victory modes for the host to choose from.
-
-## Open Questions
-
-- What exact rules should determine victory?
-- How long should planning windows last in asynchronous games?
-- Who can pause a game, and under what conditions?
-- How much of the map is visible at the start?
-- How should exploration reveal planets and routes?
-- What information do sensors reveal at each level?
-- Can players choose battle tactics, and what happens if they do not respond?
-- How should capturing a planet affect its population, buildings, and defenses?
-- Should the first version include cards, or should cards come later?
-- What should planets produce in the simplest playable version?
-
-## Suggested First Milestone
-
-Build a small prototype with:
-
-1. A procedurally generated map of connected planets.
-2. A few players, each controlling a starting planet.
-3. A simple rule for planets to generate forces over time.
-4. Orders to send forces along routes.
-5. Travel times based on route distance and force speed.
-6. Dice-based battles when forces meet.
-7. A simultaneous planning and resolution cycle.
-8. One simple victory condition.
-
-Once that version is enjoyable, add complexity one feature at a time—such as exploration, planet specialization, cards, technology, or population systems.
+1. Review [AGENTS.md](AGENTS.md) for commit standards (Angular Conventional Commits) and architecture boundaries.
+2. Ensure all tests and type checks pass prior to opening a PR:
+   ```bash
+   npm run check && npm test
+   ```
