@@ -8,15 +8,6 @@ Legend: `[x]` done, `[ ]` pending.
 
 ---
 
-## Phase 0: Unblock CI
-
-- [x] **T0. Fix invalid CI workflow YAML**
-  - Files: `.github/workflows/ci.yml`
-  - **Explicit authorization:** this task commands a change to the CI workflow, which [AGENTS.md](../../AGENTS.md) §1.4 otherwise forbids. Scope is limited to fixing the parse error. No changes to jobs, triggers, permissions or secrets handling.
-  - Problem: on `main`, the `ai-review` job's multi-line `COMMENT="..."` string has lines at column 0 (`$REVIEW_OUTPUT`, `*Automated review...*`). They terminate the `run: |` block, so the file fails to parse at line 113. GitHub reports "workflow file issue" and runs **no jobs** (no tests, no docs check, no image push). The `ai-review` job is opt-in (label-gated), but that doesn't help: GitHub parses the whole file before it evaluates any `if:`, so the syntax error disables every job.
-  - Build: build the comment without column-0 lines, e.g. `COMMENT=$(printf '%s\n\n%s\n\n%s' "### CI Pi Agent Review" "$REVIEW_OUTPUT" "*Automated review executed with Pi coding agent CLI in CI pipeline.*")`. Behaviour stays the same.
-  - Tests: the file parses with a YAML parser (e.g. `yaml` installed in a temp dir, not added to the repo). On the PR, the `build-and-test` job actually runs and is green. After merge, the `main` push run is no longer a 0s "workflow file issue" failure, and the `docker-build-push` job runs.
-
 ## Phase 1: Foundations
 
 - [ ] **T1. Seedable PRNG**
@@ -116,7 +107,7 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
     - `Dockerfile` (a multi-stage non-root scaffold already exists): replace the placeholder `CMD node dist/types.js` with `node dist/server/main.js`. Add `EXPOSE 3000`. Replace the no-op `HEALTHCHECK` with a real check of `GET /healthz` on `$PORT`.
     - `ci.yml`: add a job that builds the image on every PR **without pushing**, runs it, polls `/healthz`, and fails if it doesn't return 200 (so a broken image is caught before merge). Leave the existing push-to-GHCR job (`main` and `v*` tags) as is.
   - Tests: Docker isn't available in the devcontainer, so **CI is the verification**. The new job is green on the PR. After merge to `main`, `:main` and `:sha-<short>` appear in GHCR, and `docker run -p 3000:3000 ghcr.io/<owner>/space-game:main` serves `/healthz`. Note any one-time GitHub setup in the PR description, such as package visibility ([SPEC §7.1](./SPEC.md#71-deployment)).
-  - Depends on: T0 (CI must parse and run), T15 and T16. The Dockerfile and push job are already on `main`, but they have never run, because CI has been failing to parse (see T0).
+  - Depends on: T15 and T16. The Dockerfile and GHCR push job are already on `main`.
 
 - [ ] **T18. Browser UI: map and state**
   - Files: `src/client/index.html`, `src/client/main.ts`, `src/client/render.ts`; plus small build plumbing: add `DOM` to `tsconfig.json` `lib` and extend the `build` script to copy `index.html` into `dist/client/` (no bundler; the image copies `dist/` as is)
