@@ -10,7 +10,7 @@ Legend: `[x]` done, `[ ]` pending.
 
 ## Phase 0: Unblock CI
 
-- [ ] **T0. Fix invalid CI workflow YAML**
+- [x] **T0. Fix invalid CI workflow YAML**
   - Files: `.github/workflows/ci.yml`
   - **Explicit authorization:** this task commands a change to the CI workflow, which [AGENTS.md](../../AGENTS.md) §1.4 otherwise forbids. Scope is limited to fixing the parse error. No changes to jobs, triggers, permissions or secrets handling.
   - Problem: on `main`, the `ai-review` job's multi-line `COMMENT="..."` string has lines at column 0 (`$REVIEW_OUTPUT`, `*Automated review...*`). They terminate the `run: |` block, so the file fails to parse at line 113. GitHub reports "workflow file issue" and runs **no jobs** (no tests, no docs check, no image push). The `ai-review` job is opt-in (label-gated), but that doesn't help: GitHub parses the whole file before it evaluates any `if:`, so the syntax error disables every job.
