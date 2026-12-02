@@ -204,22 +204,42 @@
     /* On-planet quick action bubbles */
     .action-bubble {
       cursor: pointer;
-      transition: transform 0.15s ease, filter 0.15s ease;
-      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+      user-select: none;
     }
-    .action-bubble:hover {
-      transform: scale(1.15);
-      filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.9)) brightness(1.2);
+    .action-bubble circle.bubble-bg {
+      transition: fill 0.15s ease, stroke 0.15s ease, stroke-width 0.15s ease, filter 0.15s ease;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
     }
-    .action-bubble-gen circle {
+    .action-bubble:hover circle.bubble-bg {
+      stroke-width: 2.5px;
+      filter: drop-shadow(0 0 8px rgba(88, 166, 255, 0.8)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9));
+    }
+    .action-bubble-gen circle.bubble-bg {
       fill: #1f6feb;
       stroke: #79b8ff;
       stroke-width: 1.5;
     }
-    .action-bubble-scan circle {
+    .action-bubble-gen:hover circle.bubble-bg {
+      fill: #388bfd;
+      stroke: #a5d6ff;
+    }
+    .action-bubble-scan circle.bubble-bg {
       fill: #8957e5;
       stroke: #d2a8ff;
       stroke-width: 1.5;
+    }
+    .action-bubble-scan:hover circle.bubble-bg {
+      fill: #a371f7;
+      stroke: #e8d5ff;
+      filter: drop-shadow(0 0 8px rgba(187, 128, 247, 0.8)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9));
+    }
+    .action-bubble text {
+      user-select: none;
+      transition: fill 0.15s ease;
+    }
+    .action-bubble:hover text.bubble-label {
+      fill: #ffffff;
+      font-weight: 800;
     }
 
     /* Dev panel styles */
