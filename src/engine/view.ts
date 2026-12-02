@@ -1,0 +1,81 @@
+import type { Fleet, GameState, Player, Route } from "../types.js";
+
+export interface PlanetView {
+  id: string;
+  name: string;
+  ownerId: string | null;
+  /** Exact forces count if visible (owned by player or revealed by recent scan), otherwise null */
+  forces: number | null;
+  productionRate: number;
+  sector?: number;
+  position?: { x: number; y: number };
+}
+
+export interface PlayerView {
+  round: number;
+  playerId: string;
+  planets: Record<string, PlanetView>;
+  routes: Route[];
+  players: Record<string, Player>;
+  /** Only this player's fleets in transit are included */
+  fleets: Fleet[];
+  isGameOver: boolean;
+  winnerId: string | null;
+  /** Action budget available to the player this round */
+  actionBudget: number;
+}
+
+/**
+ * Derives a fog-of-war filtered view for a specific player (SPEC §3.4).
+ *
+ * Rules:
+ * - Topology (planets, positions, routes) and ownership are fully visible to all players.
+ * - Forces on a planet are visible ONLY IF:
+ *     1. The planet is owned by playerId, OR
+ *     2. The planet was scanned by playerId in the previous round (from state.scanIntel[playerId]).
+ * - Fleets in transit are visible ONLY to their owner.
+ * - Pure function: returns a new object without mutating `state`.
+ */
+export function getPlayerView(state: GameState, playerId: string): PlayerView {
+  const intel = state.scanIntel[playerId]?.planetForces || {};
+
+  const planetsView: Record<string, PlanetView> = {};
+  let ownedCount = 0;
+
+  for (const [id, planet] of Object.entries(state.planets)) {
+    const isOwn = planet.ownerId === playerId;
+    if (isOwn) {
+      ownedCount++;
+    }
+
+    const isScanned = intel[id] !== undefined;
+
+    planetsView[id] = {
+      id: planet.id,
+      name: planet.name,
+      ownerId: planet.ownerId,
+      forces: isOwn ? planet.forces : isScanned ? intel[id]! : null,
+      productionRate: planet.productionRate,
+      sector: planet.sector,
+      position: planet.position ? { ...planet.position } : undefined,
+    };
+  }
+
+  // Fleets: only own fleets
+  const ownFleets = state.fleets.filter((f) => f.ownerId === playerId).map((f) => ({ ...f }));
+
+  // Compute action budget (default 1 action per planet in view)
+  const actionBudget = ownedCount;
+
+  return {
+    round: state.round,
+    playerId,
+    planets: planetsView,
+    routes: state.routes.map((r) => ({ ...r })),
+    players: { ...state.players },
+    fleets: ownFleets,
+    isGameOver: state.isGameOver ?? false,
+    winnerId: state.winnerId ?? null,
+    actionBudget,
+  };
+}
