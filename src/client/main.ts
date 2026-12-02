@@ -15,6 +15,7 @@ import {
   getPlanetActiveBubbleAction,
   getPlanetGenerateCount,
   toggleOrSwitchBubbleAction,
+  incrementGenerateAction,
   decrementBubbleAction,
   type OrderDraftState,
 } from "./orders.js";
@@ -328,11 +329,37 @@ function renderMap(view: PlayerView): void {
           }
         }
 
-        // Action bubble button rendered with stable hit area, icon, active indicator and distinct text label
+        // Stepper buttons for Generate bubble (mini - and + bubbles)
+        let steppersHtml = "";
+        for (const s of b.steppers) {
+          const isDec = s.type === "decrement";
+          const stepperClass = isDec ? "mini-stepper-dec" : "mini-stepper-inc";
+          const stepHandler = isDec
+            ? `window.handleQuickBubbleDecrement(event, '${selectedPlanetId}')`
+            : `window.handleQuickBubbleIncrement(event, '${selectedPlanetId}')`;
+
+          steppersHtml += `
+            <g class="mini-stepper ${stepperClass}"
+               onclick="${stepHandler}"
+               onpointerdown="event.stopPropagation()"
+               transform="translate(${s.x}, ${s.y})">
+              <title>${s.tooltip}</title>
+              <!-- Transparent hit circle -->
+              <circle cx="0" cy="0" r="14" fill="transparent" stroke="none" />
+              <!-- Stepper background bubble -->
+              <circle class="mini-stepper-bg" cx="0" cy="0" r="9" pointer-events="none" />
+              <!-- Stepper label (+ or -) -->
+              <text x="0" y="3.5" font-size="11" font-weight="900" text-anchor="middle" pointer-events="none">${s.label}</text>
+            </g>
+          `;
+        }
+
+        // Action bubble button rendered with stable hit area, icon, active indicator, steppers, and distinct text label
         html += `
           <g class="action-bubble ${bubbleClass} ${activeClass}"
              onclick="${handler}"
              oncontextmenu="${contextHandler}"
+             onwheel="window.handleQuickBubbleWheel(event, '${selectedPlanetId}')"
              onpointerdown="event.stopPropagation()"
              transform="translate(${b.x}, ${b.y})"
              data-action-bubble="${b.type}">
@@ -347,6 +374,8 @@ function renderMap(view: PlayerView): void {
             <text x="0" y="-3" font-size="11" text-anchor="middle" pointer-events="none">${b.icon}</text>
             <!-- Clear text label ("+N" or "Scan") -->
             <text class="bubble-label" x="0" y="9" font-size="9" font-weight="bold" fill="#ffffff" text-anchor="middle" pointer-events="none">${b.label}</text>
+            <!-- Mini steppers (- / + bubbles) -->
+            ${steppersHtml}
           </g>
         `;
       }
@@ -557,9 +586,67 @@ function handleQuickBubbleContextMenu(evt: MouseEvent, planetId: string): void {
   }
 }
 
+function handleQuickBubbleIncrement(evt: MouseEvent, planetId: string): void {
+  evt.stopPropagation();
+  if (!orderDraft || !currentView) return;
+  const res = incrementGenerateAction(orderDraft, currentView, planetId);
+  if (res.success) {
+    orderDraft = res.nextState;
+    renderOrdersList();
+    const budgetInfo = document.getElementById("budget-info");
+    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    renderMap(currentView);
+  } else {
+    alert(res.error);
+  }
+}
+
+function handleQuickBubbleDecrement(evt: MouseEvent, planetId: string): void {
+  evt.stopPropagation();
+  if (!orderDraft || !currentView) return;
+  const res = decrementBubbleAction(orderDraft, planetId);
+  if (res.success) {
+    orderDraft = res.nextState;
+    renderOrdersList();
+    const budgetInfo = document.getElementById("budget-info");
+    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    renderMap(currentView);
+  }
+}
+
+function handleQuickBubbleWheel(evt: WheelEvent, planetId: string): void {
+  evt.preventDefault();
+  evt.stopPropagation();
+  if (!orderDraft || !currentView) return;
+
+  // deltaY < 0 is scroll up (increment), deltaY > 0 is scroll down (decrement)
+  if (evt.deltaY < 0) {
+    const res = incrementGenerateAction(orderDraft, currentView, planetId);
+    if (res.success) {
+      orderDraft = res.nextState;
+      renderOrdersList();
+      const budgetInfo = document.getElementById("budget-info");
+      if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+      renderMap(currentView);
+    }
+  } else if (evt.deltaY > 0) {
+    const res = decrementBubbleAction(orderDraft, planetId);
+    if (res.success) {
+      orderDraft = res.nextState;
+      renderOrdersList();
+      const budgetInfo = document.getElementById("budget-info");
+      if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+      renderMap(currentView);
+    }
+  }
+}
+
 (window as any).handleQuickGenerate = handleQuickGenerate;
 (window as any).handleQuickScan = handleQuickScan;
 (window as any).handleQuickBubbleContextMenu = handleQuickBubbleContextMenu;
+(window as any).handleQuickBubbleIncrement = handleQuickBubbleIncrement;
+(window as any).handleQuickBubbleDecrement = handleQuickBubbleDecrement;
+(window as any).handleQuickBubbleWheel = handleQuickBubbleWheel;
 
 function renderOrdersList(): void {
   const list = document.getElementById("pending-orders-list");

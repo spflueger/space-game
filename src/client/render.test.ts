@@ -153,13 +153,22 @@ describe("toRenderModel", () => {
     expect(topGen.y).toBeGreaterThan(20);
     expect(topGen.isActive).toBe(false);
 
-    // Test stacking: 3 stacks of +2 bonus -> label is +6, stackCount is 3
+    // Test stacking: 3 stacks of +2 bonus -> label is +6, stackCount is 3, includes decrement and increment steppers
     const stackedBubbles = calculateActionBubbles(200, 200, 22, 2, 600, 600, "GENERATE", 3);
     const stackedGen = stackedBubbles.find((b) => b.type === "GENERATE")!;
     expect(stackedGen.label).toBe("+6");
     expect(stackedGen.stackCount).toBe(3);
     expect(stackedGen.isActive).toBe(true);
     expect(stackedGen.tooltip).toContain("3x stacked");
+    expect(stackedGen.steppers).toHaveLength(2);
+    expect(stackedGen.steppers.some((s) => s.type === "decrement")).toBe(true);
+    expect(stackedGen.steppers.some((s) => s.type === "increment")).toBe(true);
+
+    // When 0 stacks, only '+' increment stepper is present
+    const zeroBubbles = calculateActionBubbles(200, 200, 22, 2, 600, 600, null, 0);
+    const zeroGen = zeroBubbles.find((b) => b.type === "GENERATE")!;
+    expect(zeroGen.steppers).toHaveLength(1);
+    expect(zeroGen.steppers[0]!.type).toBe("increment");
   });
 });
 

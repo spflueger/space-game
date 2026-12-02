@@ -211,6 +211,19 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
     - Switching to `Scan` cancels all `GENERATE` orders and applies `SCAN`.
   - Tests: Unit tests for stacking, decrementing, and wrapping; full check suite.
 
+- [x] **T32. Easy decrement and increment controls for Generate bubble (stepper bubbles and mouse scroll wheel)**
+  - Files: `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/render.test.ts`, `src/client/orders.ts`, `src/client/orders.test.ts`
+  - Build:
+    - Mini steppers on the Generate bubble:
+      - When Generate is active (count $\ge 1$), show a mini `"-"` bubble to easily decrement by 1 with 1 click.
+      - Show a mini `"+"` bubble to increment by 1.
+    - Mouse scroll wheel support:
+      - Scrolling down on the Generate bubble decrements the stack by 1.
+      - Scrolling up on the Generate bubble increments the stack by 1 (up to remaining budget).
+    - Styling: clear high-contrast mini stepper buttons with hover highlights, smooth click and scroll interactions.
+  - Tests: Unit tests for mini stepper calculations and scroll action handling; full verification suite.
+
+
 
 
 ---
