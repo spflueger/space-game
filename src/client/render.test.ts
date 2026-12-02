@@ -3,6 +3,7 @@ import {
   toRenderModel,
   PLAYER_COLORS,
   calculateForcePresets,
+  calculateActionBubbles,
   getReachablePlanetIds,
   getPlanetDisplayName,
   formatOrderDisplay,
@@ -126,4 +127,27 @@ describe("toRenderModel", () => {
       })
     ).toBe("SCAN from Home 1");
   });
+
+  it("calculates quick action bubbles with correct labels and offset", () => {
+    const bubbles = calculateActionBubbles(200, 200, 22, 3, 600, 600);
+    expect(bubbles).toHaveLength(2);
+
+    const gen = bubbles.find((b) => b.type === "GENERATE")!;
+    expect(gen).toBeDefined();
+    expect(gen.label).toBe("+3");
+    expect(gen.icon).toBe("⚙️");
+    expect(gen.x).toBeLessThan(200);
+
+    const scan = bubbles.find((b) => b.type === "SCAN")!;
+    expect(scan).toBeDefined();
+    expect(scan.label).toBe("Scan");
+    expect(scan.icon).toBe("📡");
+    expect(scan.x).toBeGreaterThan(200);
+
+    // If near top, positions below planet
+    const topBubbles = calculateActionBubbles(100, 20, 22, 2, 600, 600);
+    const topGen = topBubbles.find((b) => b.type === "GENERATE")!;
+    expect(topGen.y).toBeGreaterThan(20);
+  });
 });
+
