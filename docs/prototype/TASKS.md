@@ -85,7 +85,7 @@ Legend: `[x]` done, `[ ]` pending.
 
 Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints) and [§7.1](./SPEC.md#71-deployment).
 
-- [ ] **T14. Game session and round timer**
+- [x] **T14. Game session and round timer**
   - Files: `src/server/session.ts`, `src/server/session.test.ts`
   - Build: `GameSession` holds state, collects orders per player, and advances the round when the timer ends or all players are ready. The clock and scheduler are injected so tests can use fake timers. Missing bots fill empty seats.
   - Tests: the round advances on timeout. It advances early when all are ready. Late or invalid orders are rejected. The latest submission wins. Seats filled by bots submit automatically.
