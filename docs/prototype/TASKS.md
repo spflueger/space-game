@@ -100,7 +100,7 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Build: `loadServerConfig(env)` is a pure function: `PORT` (default `3000`) and optional `GAME_CONFIG` (JSON partial merged over `DEFAULT_CONFIG`, checked by `validateConfig`). `main.ts` wires it to the HTTP server and the session, and `npm start` runs `node dist/server/main.js`. Contract: [SPEC §7.1](./SPEC.md#71-deployment).
   - Tests: defaults apply with an empty env. `PORT` is parsed and bad values are rejected. `GAME_CONFIG` overrides only the given knobs. Malformed JSON or an invalid knob throws a clear error (fail fast at startup). Manual smoke: `npm run build && npm start`, then `curl localhost:3000/healthz`.
 
-- [ ] **T17. Container image and CI smoke test**
+- [x] **T17. Container image and CI smoke test**
   - Files: `Dockerfile`, `.dockerignore` (if needed), `.github/workflows/ci.yml`
   - **Explicit authorization:** this task commands changes to the container definition and CI workflow, which [AGENTS.md](../../AGENTS.md) §1.4 otherwise forbids. Scope is limited to the changes below. Do not touch credentials or secrets handling, and keep the existing `GITHUB_TOKEN`-based GHCR push.
   - Build:
