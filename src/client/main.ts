@@ -1,11 +1,21 @@
 import { toRenderModel } from "./render.js";
+import {
+  createOrderDraftState,
+  addSendForcesOrder,
+  addGenerateOrder,
+  addScanOrder,
+  removeDraftOrder,
+  type OrderDraftState,
+} from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
-import type { TurnEvent } from "../types.js";
+import type { TurnEvent, SendForcesOrder } from "../types.js";
 
 let currentGameId = "game-1";
 let playerToken = localStorage.getItem("space_game_token") || "token-player-1";
 let playerId = "player-1";
 let currentView: PlayerView | null = null;
+let orderDraft: OrderDraftState | null = null;
+let selectedPlanetId: string | null = null;
 
 async function fetchState(): Promise<void> {
   try {
@@ -14,7 +24,6 @@ async function fetchState(): Promise<void> {
     });
     if (!res.ok) {
       if (res.status === 404 || res.status === 401 || res.status === 403) {
-        // Automatically create or join default game if session missing
         const createRes = await fetch("/api/games", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -30,11 +39,18 @@ async function fetchState(): Promise<void> {
     }
 
     const data = await res.json();
+    const isNewRound = !currentView || currentView.round !== data.view.round;
+
     currentView = data.view;
     playerId = data.seat.id;
 
+    if (isNewRound || !orderDraft) {
+      orderDraft = createOrderDraftState(currentView!);
+    }
+
     updateUI(data);
     renderMap(data.view);
+    renderOrdersList();
   } catch (err) {
     console.error("Failed to fetch state:", err);
   }
@@ -63,8 +79,14 @@ function updateUI(data: {
   }
 
   const budgetInfo = document.getElementById("budget-info");
-  if (budgetInfo) {
-    budgetInfo.textContent = `Action Budget: ${data.view.actionBudget}`;
+  if (budgetInfo && orderDraft) {
+    budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+  }
+
+  const btnReady = document.getElementById("btn-submit-ready") as HTMLButtonElement | null;
+  if (btnReady) {
+    btnReady.disabled = data.seat.ready || data.roundInfo.isGameOver;
+    btnReady.textContent = data.seat.ready ? "Waiting for Next Round..." : "Submit & Mark Ready";
   }
 
   const eventLog = document.getElementById("event-log");
@@ -91,11 +113,15 @@ function renderMap(view: PlayerView): void {
 
   // Render planets
   for (const p of model.planets) {
+    const isSelected = p.id === selectedPlanetId;
+    const strokeColor = isSelected ? "#f1e05a" : p.isOwned ? "#ffffff" : "#30363d";
+    const strokeWidth = isSelected ? "3" : p.isOwned ? "2" : "1";
+
     html += `
-      <g class="planet-node" data-planet-id="${p.id}">
-        <circle cx="${p.x}" cy="${p.y}" r="${p.radius}" fill="${p.color}" stroke="${p.isOwned ? '#ffffff' : '#30363d'}" stroke-width="${p.isOwned ? '2' : '1'}" />
-        <text x="${p.x}" y="${p.y + 4}" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle">${p.forcesDisplay}</text>
-        <text x="${p.x}" y="${p.y + p.radius + 12}" font-size="10" fill="#8b949e" text-anchor="middle">${p.name}</text>
+      <g class="planet-node" data-planet-id="${p.id}" onclick="window.selectPlanet('${p.id}')">
+        <circle cx="${p.x}" cy="${p.y}" r="${p.radius}" fill="${p.color}" stroke="${strokeColor}" stroke-width="${strokeWidth}" />
+        <text x="${p.x}" y="${p.y + 4}" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle" pointer-events="none">${p.forcesDisplay}</text>
+        <text x="${p.x}" y="${p.y + p.radius + 12}" font-size="10" fill="#8b949e" text-anchor="middle" pointer-events="none">${p.name}</text>
       </g>
     `;
   }
@@ -103,6 +129,151 @@ function renderMap(view: PlayerView): void {
   svg.innerHTML = html;
 }
 
-// Polling interval
+function selectPlanet(planetId: string): void {
+  if (!currentView) return;
+  selectedPlanetId = planetId;
+  const planet = currentView.planets[planetId];
+  const actionsContainer = document.getElementById("planet-actions");
+  const actionHelp = document.getElementById("action-help");
+  const selectedName = document.getElementById("selected-planet-name");
+  const targetSelect = document.getElementById("target-planet-select") as HTMLSelectElement | null;
+
+  renderMap(currentView);
+
+  if (!planet || planet.ownerId !== playerId) {
+    if (actionsContainer) actionsContainer.style.display = "none";
+    if (actionHelp) actionHelp.style.display = "block";
+    return;
+  }
+
+  if (actionsContainer) actionsContainer.style.display = "block";
+  if (actionHelp) actionHelp.style.display = "none";
+  if (selectedName) selectedName.textContent = `${planet.name} (${planet.forces ?? 0} forces)`;
+
+  // Populate target planet select with connected planets
+  if (targetSelect) {
+    targetSelect.innerHTML = "";
+    const connected = currentView.routes
+      .filter((r) => r.from === planetId)
+      .map((r) => currentView!.planets[r.to])
+      .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+    for (const target of connected) {
+      const opt = document.createElement("option");
+      opt.value = target.id;
+      opt.textContent = `${target.name} (${target.ownerId ?? "neutral"})`;
+      targetSelect.appendChild(opt);
+    }
+  }
+}
+
+// Attach to window for onclick handlers in SVG
+(window as any).selectPlanet = selectPlanet;
+
+function renderOrdersList(): void {
+  const list = document.getElementById("pending-orders-list");
+  const count = document.getElementById("pending-count");
+  if (!list || !count || !orderDraft) return;
+
+  count.textContent = String(orderDraft.orders.length);
+  list.innerHTML = "";
+
+  orderDraft.orders.forEach((order, idx) => {
+    const li = document.createElement("li");
+    li.style.display = "flex";
+    li.style.justifyContent = "space-between";
+    li.style.alignItems = "center";
+    li.style.marginBottom = "4px";
+
+    let displayText: string = order.type;
+    if (order.type === "SEND_FORCES") {
+      const s = order as SendForcesOrder;
+      displayText = `SEND ${s.forces} -> ${s.toPlanetId}`;
+    } else if (order.type === "GENERATE") {
+      displayText = `GENERATE on ${order.planetId}`;
+    } else if (order.type === "SCAN") {
+      displayText = `SCAN from ${order.planetId}`;
+    }
+
+    li.innerHTML = `<span>${displayText}</span> <button class="btn btn-secondary" style="padding: 2px 6px; font-size: 11px;" onclick="window.removeOrder(${idx})">×</button>`;
+    list.appendChild(li);
+  });
+}
+
+function removeOrder(idx: number): void {
+  if (!orderDraft) return;
+  orderDraft = removeDraftOrder(orderDraft, idx);
+  renderOrdersList();
+  if (currentView) {
+    const budgetInfo = document.getElementById("budget-info");
+    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+  }
+}
+(window as any).removeOrder = removeOrder;
+
+// Setup buttons
+document.getElementById("btn-generate")?.addEventListener("click", () => {
+  if (!orderDraft || !currentView || !selectedPlanetId) return;
+  const res = addGenerateOrder(orderDraft, currentView, selectedPlanetId);
+  if (res.success) {
+    orderDraft = res.nextState;
+    renderOrdersList();
+  } else {
+    alert(res.error);
+  }
+});
+
+document.getElementById("btn-scan")?.addEventListener("click", () => {
+  if (!orderDraft || !currentView || !selectedPlanetId) return;
+  const res = addScanOrder(orderDraft, currentView, selectedPlanetId);
+  if (res.success) {
+    orderDraft = res.nextState;
+    renderOrdersList();
+  } else {
+    alert(res.error);
+  }
+});
+
+document.getElementById("btn-send-forces")?.addEventListener("click", () => {
+  if (!orderDraft || !currentView || !selectedPlanetId) return;
+  const targetSelect = document.getElementById("target-planet-select") as HTMLSelectElement | null;
+  const amountInput = document.getElementById("send-amount-input") as HTMLInputElement | null;
+  if (!targetSelect || !amountInput) return;
+
+  const targetId = targetSelect.value;
+  const amount = parseInt(amountInput.value, 10);
+  if (!targetId || isNaN(amount)) return;
+
+  const res = addSendForcesOrder(orderDraft, currentView, selectedPlanetId, targetId, amount);
+  if (res.success) {
+    orderDraft = res.nextState;
+    renderOrdersList();
+  } else {
+    alert(res.error);
+  }
+});
+
+document.getElementById("btn-submit-ready")?.addEventListener("click", async () => {
+  if (!orderDraft) return;
+
+  // 1. Submit orders
+  await fetch(`/api/games/${currentGameId}/orders`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-player-token": playerToken,
+    },
+    body: JSON.stringify({ orders: orderDraft.orders }),
+  });
+
+  // 2. Mark ready
+  await fetch(`/api/games/${currentGameId}/ready`, {
+    method: "POST",
+    headers: { "x-player-token": playerToken },
+  });
+
+  fetchState();
+});
+
 fetchState();
 setInterval(fetchState, 2000);
