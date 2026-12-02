@@ -5,6 +5,8 @@ import {
   addGenerateOrder,
   addScanOrder,
   removeDraftOrder,
+  getPlanetActiveBubbleAction,
+  toggleOrSwitchBubbleAction,
 } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -87,5 +89,80 @@ describe("OrderDraftState machine", () => {
     expect(state.remainingBudget).toBe(2);
     expect(state.allocatedForcesByPlanet["p-0"]).toBe(0);
     expect(state.orders).toHaveLength(0);
+  });
+
+  describe("toggleOrSwitchBubbleAction", () => {
+    it("applies a bubble action when none is present", () => {
+      let state = createOrderDraftState(mockView);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBeNull();
+
+      const res = toggleOrSwitchBubbleAction(state, mockView, "p-0", "GENERATE");
+      expect(res.success).toBe(true);
+      expect(res.action).toBe("applied");
+      expect(res.nextState.orders).toHaveLength(1);
+      expect(res.nextState.orders[0]!.type).toBe("GENERATE");
+      expect(res.nextState.remainingBudget).toBe(1);
+      expect(getPlanetActiveBubbleAction(res.nextState, "p-0")).toBe("GENERATE");
+    });
+
+    it("seamlessly switches between GENERATE and SCAN, canceling the other and refunding budget", () => {
+      // Start with budget = 1 to test switching at 0 remaining budget
+      const singleBudgetView: PlayerView = { ...mockView, actionBudget: 1 };
+      let state = createOrderDraftState(singleBudgetView);
+      expect(state.remainingBudget).toBe(1);
+
+      // 1. Apply GENERATE
+      const genRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "GENERATE");
+      expect(genRes.success).toBe(true);
+      state = genRes.nextState;
+      expect(state.remainingBudget).toBe(0);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("GENERATE");
+      expect(state.orders).toHaveLength(1);
+
+      // 2. Click SCAN on the same planet -> should switch and NOT fail with budget error!
+      const scanRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "SCAN");
+      expect(scanRes.success).toBe(true);
+      expect(scanRes.action).toBe("switched");
+      state = scanRes.nextState;
+      expect(state.remainingBudget).toBe(0); // 0 -> +1 (cancelled gen) -> -1 (added scan) = 0
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("SCAN");
+      expect(state.orders).toHaveLength(1);
+      expect(state.orders[0]!.type).toBe("SCAN");
+
+      // 3. Click GENERATE again -> switches back to GENERATE
+      const genAgainRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "GENERATE");
+      expect(genAgainRes.success).toBe(true);
+      expect(genAgainRes.action).toBe("switched");
+      state = genAgainRes.nextState;
+      expect(state.remainingBudget).toBe(0);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("GENERATE");
+      expect(state.orders).toHaveLength(1);
+      expect(state.orders[0]!.type).toBe("GENERATE");
+    });
+
+    it("cancels/toggles off order when clicking the already active bubble action", () => {
+      let state = createOrderDraftState(mockView);
+      const applyRes = toggleOrSwitchBubbleAction(state, mockView, "p-0", "SCAN");
+      expect(applyRes.success).toBe(true);
+      state = applyRes.nextState;
+      expect(state.remainingBudget).toBe(1);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("SCAN");
+
+      // Click SCAN again -> toggles off and cancels order
+      const toggleOffRes = toggleOrSwitchBubbleAction(state, mockView, "p-0", "SCAN");
+      expect(toggleOffRes.success).toBe(true);
+      expect(toggleOffRes.action).toBe("cancelled");
+      state = toggleOffRes.nextState;
+      expect(state.remainingBudget).toBe(2);
+      expect(state.orders).toHaveLength(0);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBeNull();
+    });
+
+    it("rejects actions on unowned planets", () => {
+      let state = createOrderDraftState(mockView);
+      const res = toggleOrSwitchBubbleAction(state, mockView, "p-1", "GENERATE");
+      expect(res.success).toBe(false);
+      expect(res.error).toContain("not owned");
+    });
   });
 });

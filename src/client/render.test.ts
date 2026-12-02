@@ -129,7 +129,7 @@ describe("toRenderModel", () => {
   });
 
   it("calculates quick action bubbles with correct labels and offset", () => {
-    const bubbles = calculateActionBubbles(200, 200, 22, 3, 600, 600);
+    const bubbles = calculateActionBubbles(200, 200, 22, 3, 600, 600, "GENERATE");
     expect(bubbles).toHaveLength(2);
 
     const gen = bubbles.find((b) => b.type === "GENERATE")!;
@@ -137,17 +137,21 @@ describe("toRenderModel", () => {
     expect(gen.label).toBe("+3");
     expect(gen.icon).toBe("⚙️");
     expect(gen.x).toBeLessThan(200);
+    expect(gen.isActive).toBe(true);
+    expect(gen.tooltip).toContain("Active");
 
     const scan = bubbles.find((b) => b.type === "SCAN")!;
     expect(scan).toBeDefined();
     expect(scan.label).toBe("Scan");
     expect(scan.icon).toBe("📡");
     expect(scan.x).toBeGreaterThan(200);
+    expect(scan.isActive).toBe(false);
 
     // If near top, positions below planet
     const topBubbles = calculateActionBubbles(100, 20, 22, 2, 600, 600);
     const topGen = topBubbles.find((b) => b.type === "GENERATE")!;
     expect(topGen.y).toBeGreaterThan(20);
+    expect(topGen.isActive).toBe(false);
   });
 });
 
