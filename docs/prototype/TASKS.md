@@ -32,7 +32,7 @@ Legend: `[x]` done, `[ ]` pending.
   - Build: `generateRoutes(planets, config)` builds a connected backbone, then adds `extraRoutes`, preserving symmetry. `isMapFair(state)` checks connectivity and that every home has an identical sorted shortest-path distance profile.
   - Tests: the graph is connected across many seeds, player counts and distributions. `isMapFair` passes for generated maps. It fails for hand-built asymmetric and disconnected maps. Same seed gives the same routes.
 
-- [ ] **T5. `generateMap` entry point**
+- [x] **T5. `generateMap` entry point**
   - Files: `src/map/index.ts`, `src/map/index.test.ts`
   - Build: `createInitialState(config)` composes layout and routes into a `GameState` (round 1) and throws if the map is not fair.
   - Tests: a sweep over seeds 1–200 × player counts 2–4 × both distributions always yields a fair map.
