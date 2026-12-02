@@ -227,7 +227,7 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
 
 Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the existing fog toggle (`revealAll=true`).
 
-- [ ] **T33. Complete, attributable turn events**
+- [x] **T33. Complete, attributable turn events**
   - Files: `src/engine/index.ts`, `src/engine/index.test.ts`
   - Build: every action of a round becomes a `TurnEvent` whose `playerId` is the **actor**. New events for accepted `GENERATE` (one per planet, stacked count, void if the planet was conquered) and `SCAN` (one per order, void if lost). `BATTLE_RESOLVED` gets the attacker as actor (it had none). Descriptions use player and planet **names**, not ids (rejection reasons stay as produced by `validateOrders`), and the battle text carries no hidden force counts (no survivors line).
   - Tests: generate (single, stacked, void) and scan (ok, void) events, battle and conquest are attributed to the attacker, descriptions contain names and no ids, existing event types unchanged.

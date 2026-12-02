@@ -49,6 +49,11 @@ export function resolveTurn(
   const seed = turnSeed ?? config.seed + round * 10007;
   const rng = createRng(seed);
 
+  // Human-readable names for event descriptions (never raw ids, never hidden counts)
+  const playerName = (id: string | null | undefined): string =>
+    id ? (state.players[id]?.name ?? id) : "Neutral";
+  const planetName = (id: string): string => state.planets[id]?.name ?? id;
+
   // 1. Order validation per player
   const acceptedOrders: Order[] = [];
   const validSendOrders: SendForcesOrder[] = [];
@@ -100,7 +105,7 @@ export function resolveTurn(
       round,
       playerId: fleet.ownerId,
       planetId: fleet.from,
-      description: `Player ${fleet.ownerId} dispatched ${fleet.forces} forces from ${fleet.from} towards ${fleet.to}`,
+      description: `${playerName(fleet.ownerId)} dispatched ${fleet.forces} forces from ${planetName(fleet.from)} to ${planetName(fleet.to)}`,
       data: { fleetId: fleet.id, forces: fleet.forces, to: fleet.to },
     });
   }
@@ -130,7 +135,7 @@ export function resolveTurn(
         round,
         playerId: planet.ownerId!,
         planetId: pId,
-        description: `${arrival.totalFriendlyForces} friendly forces reinforced planet ${planet.name}`,
+        description: `${playerName(planet.ownerId)} reinforced ${planet.name} with ${arrival.totalFriendlyForces} forces`,
         data: { forces: arrival.totalFriendlyForces },
       });
     }
@@ -148,8 +153,9 @@ export function resolveTurn(
       const attackingForces = arrival.totalHostileForcesByPlayer[attackerId]!;
       if (attackingForces <= 0) continue;
 
+      const previousOwnerId = planet.ownerId;
       const defenderSide: CombatSide = {
-        playerId: planet.ownerId,
+        playerId: previousOwnerId,
         forces: planet.forces,
       };
       const attackerSide: CombatSide = {
@@ -167,21 +173,29 @@ export function resolveTurn(
           round,
           playerId: attackerId,
           planetId: pId,
-          description: `Player ${attackerId} occupied undefended planet ${planet.name} with ${attackingForces} forces`,
+          description: `${playerName(attackerId)} occupied undefended ${planet.name} (${playerName(previousOwnerId)}) with ${attackingForces} forces`,
+          data: { previousOwnerId, forces: attackingForces },
         });
         continue;
       }
 
       const battle = resolveBattle(attackerSide, defenderSide, rng);
 
+      // The actor is the attacker. The text omits survivors, which would reveal
+      // the defender's remaining forces when the defense holds.
       events.push({
         type: "BATTLE_RESOLVED",
         round,
+        playerId: attackerId,
         planetId: pId,
-        description: `Battle at ${planet.name}: ${battle.winnerSide} won with ${battle.survivingForces} forces remaining`,
+        description:
+          `${playerName(attackerId)} attacked ${planet.name} (${playerName(previousOwnerId)}) with ${attackingForces} forces: ` +
+          `lost ${battle.attackerLosses}, destroyed ${battle.defenderLosses}. ` +
+          (battle.winnerSide === "attacker" ? "Attacker won" : "Defense held"),
         data: {
           attackerId,
           defenderId: defenderSide.playerId,
+          attackingForces,
           attackerLosses: battle.attackerLosses,
           defenderLosses: battle.defenderLosses,
           winnerSide: battle.winnerSide,
@@ -198,7 +212,8 @@ export function resolveTurn(
           round,
           playerId: attackerId,
           planetId: pId,
-          description: `Player ${attackerId} conquered planet ${planet.name}`,
+          description: `${playerName(attackerId)} conquered ${planet.name} from ${playerName(previousOwnerId)}`,
+          data: { previousOwnerId },
         });
       } else {
         planet.forces = battle.survivingForces;
@@ -214,6 +229,59 @@ export function resolveTurn(
     config
   );
 
+  // GENERATE actions: one event per planet with the stacked count. Void if the planet changed hands.
+  const generateCountByPlanet = new Map<string, { playerId: string; count: number }>();
+  for (const order of validGenerateOrders) {
+    const entry = generateCountByPlanet.get(order.planetId);
+    if (entry) {
+      entry.count++;
+    } else {
+      generateCountByPlanet.set(order.planetId, { playerId: order.playerId, count: 1 });
+    }
+  }
+  for (const pId of [...generateCountByPlanet.keys()].sort()) {
+    const { playerId, count } = generateCountByPlanet.get(pId)!;
+    const name = planetName(pId);
+    const isVoid = conqueredPlanetIds.has(pId) || planetsAfterProduction[pId]?.ownerId !== playerId;
+    if (isVoid) {
+      events.push({
+        type: "GENERATE_VOID",
+        round,
+        playerId,
+        planetId: pId,
+        description: `${playerName(playerId)}'s generate at ${name} was void: the planet was lost`,
+        data: { count },
+      });
+    } else {
+      const forces = count * config.generateBonus;
+      events.push({
+        type: "GENERATE_APPLIED",
+        round,
+        playerId,
+        planetId: pId,
+        description: `${playerName(playerId)} generated +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}`,
+        data: { count, forces },
+      });
+    }
+  }
+
+  // SCAN actions: one event per order. Void if the scanning planet was lost this round.
+  for (const order of validScanOrders) {
+    const isVoid =
+      conqueredPlanetIds.has(order.planetId) ||
+      planetsAfterProduction[order.planetId]?.ownerId !== order.playerId;
+    events.push({
+      type: isVoid ? "SCAN_VOID" : "SCAN_PERFORMED",
+      round,
+      playerId: order.playerId,
+      planetId: order.planetId,
+      description: isVoid
+        ? `${playerName(order.playerId)}'s scan from ${planetName(order.planetId)} was void: the planet was lost`
+        : `${playerName(order.playerId)} scanned from ${planetName(order.planetId)} (radius ${config.scanRadius})`,
+      data: { radius: config.scanRadius },
+    });
+  }
+
   for (const [pId, gained] of Object.entries(productionGainedByPlanet)) {
     if (gained > 0) {
       const p = planetsAfterProduction[pId]!;
@@ -222,7 +290,7 @@ export function resolveTurn(
         round,
         playerId: p.ownerId!,
         planetId: pId,
-        description: `Planet ${p.name} produced ${gained} forces`,
+        description: `${p.name} produced ${gained} forces`,
         data: { forces: gained },
       });
     }
@@ -256,7 +324,7 @@ export function resolveTurn(
         type: "PLAYER_ELIMINATED",
         round,
         playerId: pId,
-        description: `Player ${p.name} (${pId}) has been eliminated`,
+        description: `${p.name} has been eliminated`,
       });
     }
   }
@@ -274,7 +342,7 @@ export function resolveTurn(
       type: "GAME_OVER",
       round,
       description: winnerId
-        ? `Game over: Player ${winnerId} won by elimination`
+        ? `Game over: ${playerName(winnerId)} won by elimination`
         : "Game over: All players eliminated (draw)",
       data: { reason: "elimination", winnerId },
     });
@@ -326,7 +394,7 @@ export function resolveTurn(
       type: "GAME_OVER",
       round,
       description: winnerId
-        ? `Game over: Player ${winnerId} won by round limit`
+        ? `Game over: ${playerName(winnerId)} won by round limit`
         : "Game over: Draw by round limit tiebreak",
       data: { reason: "round_limit", winnerId, scores },
     });
