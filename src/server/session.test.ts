@@ -114,4 +114,22 @@ describe("GameSession", () => {
     expect(view.playerId).toBe("player-1");
     expect(view.planets["p-0-0"]!.forces).toBe(testConfig.startingForces);
   });
+  it("accumulates the events of every resolved round in the history", () => {
+    const clock = new FakeClock();
+    const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+    expect(session.getEventHistory()).toHaveLength(0);
+
+    session.submitOrders("player-1", [{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }]);
+    session.markReady("player-1");
+    const afterRound1 = session.getEventHistory().length;
+    expect(afterRound1).toBeGreaterThan(0);
+    expect(session.getEventHistory().every((e) => e.round === 1)).toBe(true);
+
+    clock.advanceTime(testConfig.roundDurationSeconds * 1000);
+    const history = session.getEventHistory();
+    expect(history.length).toBeGreaterThan(afterRound1);
+    expect(history.slice(0, afterRound1).every((e) => e.round === 1)).toBe(true);
+    expect(history.slice(afterRound1).every((e) => e.round === 2)).toBe(true);
+    expect(session.getLastEvents().every((e) => e.round === 2)).toBe(true);
+  });
 });

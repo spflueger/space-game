@@ -217,4 +217,90 @@ describe("HTTP API", () => {
     )!;
     expect(restartedState.body.view.planets[ownPlanetId].forces).toBe(25);
   });
+  describe("battle log (eventLog)", () => {
+    const playRound = async (gameId: string, token: string, planetId: string) => {
+      await makeRequest(port, `/api/games/${gameId}/orders`, {
+        method: "POST",
+        headers: { "x-player-token": token },
+        body: { orders: [{ type: "GENERATE", playerId: "player-1", planetId }] },
+      });
+      await makeRequest(port, `/api/games/${gameId}/ready`, {
+        method: "POST",
+        headers: { "x-player-token": token },
+      });
+    };
+
+    const homePlanetId = async (gameId: string, token: string) => {
+      const res = await makeRequest(port, `/api/games/${gameId}/state`, {
+        headers: { "x-player-token": token },
+      });
+      return Object.keys(res.body.view.planets).find((id) => res.body.view.planets[id].ownerId === "player-1")!;
+    };
+
+    it("starts empty and no longer sends lastEvents", async () => {
+      const { body } = await makeRequest(port, "/api/games", { method: "POST" });
+      const state = await makeRequest(port, `/api/games/${body.gameId}/state`, {
+        headers: { "x-player-token": body.token },
+      });
+      expect(state.body.eventLog).toEqual([]);
+      expect(state.body).not.toHaveProperty("lastEvents");
+    });
+
+    it("shows a player only their own actions across rounds", async () => {
+      const { body } = await makeRequest(port, "/api/games", { method: "POST" });
+      const { gameId, token } = body;
+      const home = await homePlanetId(gameId, token);
+
+      await playRound(gameId, token, home);
+
+      const state = await makeRequest(port, `/api/games/${gameId}/state`, {
+        headers: { "x-player-token": token },
+      });
+      const log = state.body.eventLog as Array<{ type: string; round: number; playerId?: string }>;
+
+      expect(log.some((e) => e.type === "GENERATE_APPLIED" && e.playerId === "player-1")).toBe(true);
+      expect(log.every((e) => e.round === 1)).toBe(true);
+      // Only own actions (and public events): never the bot's
+      expect(log.filter((e) => e.playerId !== undefined && e.playerId !== "player-1")).toEqual([]);
+    });
+
+    it("returns all players' actions with revealAll=true (dev mode)", async () => {
+      const { body } = await makeRequest(port, "/api/games", { method: "POST" });
+      const { gameId, token } = body;
+      const home = await homePlanetId(gameId, token);
+
+      await playRound(gameId, token, home);
+
+      const dev = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, {
+        headers: { "x-player-token": token },
+      });
+      const actors = new Set((dev.body.eventLog as Array<{ playerId?: string }>).map((e) => e.playerId));
+      expect(actors.has("player-1")).toBe(true);
+      expect(actors.has("player-2")).toBe(true);
+
+      const normal = await makeRequest(port, `/api/games/${gameId}/state`, {
+        headers: { "x-player-token": token },
+      });
+      expect(dev.body.eventLog.length).toBeGreaterThan(normal.body.eventLog.length);
+    });
+
+    it("clears the log when the game is restarted", async () => {
+      const { body } = await makeRequest(port, "/api/games", { method: "POST" });
+      const { gameId, token } = body;
+      const home = await homePlanetId(gameId, token);
+      await playRound(gameId, token, home);
+
+      const restart = await makeRequest(port, `/api/games/${gameId}/restart`, {
+        method: "POST",
+        headers: { "x-player-token": token },
+        body: { config: { seed: 7 } },
+      });
+      expect(restart.status).toBe(200);
+
+      const state = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, {
+        headers: { "x-player-token": restart.body.token },
+      });
+      expect(state.body.eventLog).toEqual([]);
+    });
+  });
 });

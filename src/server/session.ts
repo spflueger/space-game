@@ -44,6 +44,7 @@ export class GameSession {
   private roundEndsAt: number = 0;
   private currentTimeoutId: unknown = null;
   private lastEvents: TurnEvent[] = [];
+  private readonly eventHistory: TurnEvent[] = [];
 
   constructor(
     config: GameConfig,
@@ -94,6 +95,11 @@ export class GameSession {
 
   public getLastEvents(): readonly TurnEvent[] {
     return this.lastEvents;
+  }
+
+  /** Events of every resolved round, oldest first. Unfiltered: callers apply per-player visibility. */
+  public getEventHistory(): readonly TurnEvent[] {
+    return this.eventHistory;
   }
 
   public getRoundInfo(): RoundInfo {
@@ -168,6 +174,7 @@ export class GameSession {
 
     this.state = nextState;
     this.lastEvents = events;
+    this.eventHistory.push(...events);
     this.pendingOrders = {};
 
     // Reset ready status
