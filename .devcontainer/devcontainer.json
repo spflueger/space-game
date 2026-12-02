@@ -3,6 +3,13 @@
   "dockerComposeFile": "compose.yaml",
   "service": "app",
   "workspaceFolder": "/workspaces/space-game",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Space Game Web UI",
+      "onAutoForward": "notify"
+    }
+  },
   "features": {
     "ghcr.io/devcontainers/features/node:1": {
       "version": "26.13.1"
