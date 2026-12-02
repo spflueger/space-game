@@ -7,233 +7,180 @@ export interface RouteGenerationOptions {
   config: GameConfig;
 }
 
+/** Tolerance (in squared-length units) for the Gabriel test. Positions are rounded to 6 decimals. */
+const GABRIEL_EPSILON = 1e-6;
 /**
- * Distance between two 2D points.
+ * Extra routes may be at most this many times the median backbone edge length.
+ * Longer edges are only ever added when needed to connect the graph.
  */
-function euclideanDistance(
-  p1: { position?: { x: number; y: number } },
-  p2: { position?: { x: number; y: number } }
-): number {
-  const x1 = p1.position?.x ?? 0.5;
-  const y1 = p1.position?.y ?? 0.5;
-  const x2 = p2.position?.x ?? 0.5;
-  const y2 = p2.position?.y ?? 0.5;
-  return Math.hypot(x1 - x2, y1 - y2);
+const MAX_EXTRA_EDGE_FACTOR = 1.5;
+
+type Point = { x: number; y: number };
+
+function pointOf(planet: Planet): Point {
+  return { x: planet.position?.x ?? 0.5, y: planet.position?.y ?? 0.5 };
 }
 
 /**
- * Checks if the Gabriel condition holds for edge (p1, p2) given all candidate planets.
- * The Gabriel condition states that the circle with diameter p1-p2 contains no other planet.
- * Mathematically: for all other p_k, dot(p_k - p1, p_k - p2) >= 0.
- * If dot < 0, p_k lies strictly inside the diametral disk.
+ * Gabriel condition: the circle with diameter a-b contains no other planet (boundary counts as inside).
+ * A point c lies inside or on that circle exactly when (c - a) . (c - b) <= 0.
+ *
+ * The Gabriel graph is planar (no crossing routes), contains the minimum spanning tree (so it is
+ * connected), and only links natural neighbours, which keeps edge lengths similar.
  */
-function isGabrielEdge(
-  p1: Planet,
-  p2: Planet,
-  allPlanets: Planet[]
-): boolean {
-  const x1 = p1.position?.x ?? 0.5;
-  const y1 = p1.position?.y ?? 0.5;
-  const x2 = p2.position?.x ?? 0.5;
-  const y2 = p2.position?.y ?? 0.5;
-
-  for (const pk of allPlanets) {
-    if (pk.id === p1.id || pk.id === p2.id) continue;
-    const xk = pk.position?.x ?? 0.5;
-    const yk = pk.position?.y ?? 0.5;
-
-    // Dot product: (xk - x1)(xk - x2) + (yk - y1)(yk - y2)
-    const dot = (xk - x1) * (xk - x2) + (yk - y1) * (yk - y2);
-    // Allow a tiny epsilon to avoid floating point precision issues on the perimeter
-    if (dot < -1e-6) {
-      return false; // Point pk is inside the diametral circle
-    }
+function isGabrielEdge(a: Planet, b: Planet, all: Planet[]): boolean {
+  const pa = pointOf(a);
+  const pb = pointOf(b);
+  for (const c of all) {
+    if (c.id === a.id || c.id === b.id) continue;
+    const pc = pointOf(c);
+    const dot = (pc.x - pa.x) * (pc.x - pb.x) + (pc.y - pa.y) * (pc.y - pb.y);
+    if (dot <= GABRIEL_EPSILON) return false;
   }
   return true;
 }
 
+/** An undirected edge together with all of its rotated copies (one per player sector). */
+interface EdgeOrbit {
+  key: string;
+  /** Length of the sector-0 representative. */
+  length: number;
+  edges: [string, string][];
+}
+
+class UnionFind {
+  private parent = new Map<string, string>();
+  constructor(ids: string[]) {
+    for (const id of ids) this.parent.set(id, id);
+  }
+  find(id: string): string {
+    let root = id;
+    while (this.parent.get(root) !== root) root = this.parent.get(root)!;
+    let cur = id;
+    while (cur !== root) {
+      const next = this.parent.get(cur)!;
+      this.parent.set(cur, root);
+      cur = next;
+    }
+    return root;
+  }
+  union(a: string, b: string): boolean {
+    const ra = this.find(a);
+    const rb = this.find(b);
+    if (ra === rb) return false;
+    this.parent.set(ra, rb);
+    return true;
+  }
+}
+
+function edgeKey(a: string, b: string): string {
+  return a < b ? `${a}---${b}` : `${b}---${a}`;
+}
+
 /**
- * Generate routes between planets preserving rotational symmetry.
+ * Generate routes between planets. The result is connected, planar, rotationally symmetric,
+ * and every route links two natural neighbours.
  *
- * Algorithm (Homogeneous Gabriel & Spanning Mesh):
- * 1. Gabriel / Delaunay Intra-sector connections:
- *    Within each sector, identifies edges meeting the Gabriel condition (empty diametral disk)
- *    and connects nearest spatial neighbors, ensuring edge lengths are bounded and uniform.
+ * 1. Candidates: the Gabriel graph over **all** planets. Each edge is decided once, on its
+ *    sector-0 representative, and copied to every sector by rotation, so symmetry is exact.
+ * 2. Backbone: Kruskal over the candidate orbits (shortest first). This is a minimum spanning
+ *    structure, so no planet is isolated and every planet reaches every other planet.
+ * 3. Extra routes: `extraRoutes` (0 to 1) is the share of the remaining candidate orbits that are
+ *    added (seeded random choice). Only edges up to {@link MAX_EXTRA_EDGE_FACTOR} times the median
+ *    backbone length are eligible, so lengths stay uniform.
+ * 4. Safety net: if the graph is somehow still disconnected (degenerate geometry), the shortest
+ *    symmetric edges between components are added.
  *
- * 2. Backbone connectivity:
- *    Ensures every planet in a sector has at least one intra-sector connection to avoid orphans.
- *
- * 3. Rotational Inter-sector connections:
- *    Identifies the closest inter-sector planet pairs between adjacent sectors (s, s+1)
- *    and connects them symmetrically across all player sectors, forming a connected ring backbone.
- *
- * 4. Extra Routes:
- *    Symmetric candidate edges meeting local proximity criteria can be sampled
- *    according to `config.extraRoutes` (0 to 1).
+ * All edges have the uniform `routeDistance`.
  */
 export function generateRoutes(planets: Record<string, Planet>, config: GameConfig): Route[] {
   const { playerCount, planetCount, extraRoutes, routeDistance, seed } = config;
   const rng = createRng(seed);
   const planetsPerSector = planetCount / playerCount;
   const planetList = Object.values(planets);
+  const ids = planetList.map((p) => p.id);
 
-  // Track undirected edges by canonical key `${minId}---${maxId}`
-  const edgeSet = new Set<string>();
-
-  const addEdge = (p1Id: string, p2Id: string): void => {
-    if (p1Id === p2Id) return;
-    const key = p1Id < p2Id ? `${p1Id}---${p2Id}` : `${p2Id}---${p1Id}`;
-    edgeSet.add(key);
+  const parseId = (id: string): { sector: number; index: number } => {
+    const [, sector, index] = id.split("-");
+    return { sector: Number(sector), index: Number(index) };
   };
 
-  const addSymmetricEdge = (s1: number, i1: number, s2: number, i2: number): void => {
-    const delta = (s2 - s1 + playerCount) % playerCount;
+  /** All rotated copies of the edge a-b, where a is in sector 0. */
+  const orbitOf = (aId: string, bId: string): EdgeOrbit => {
+    const a = parseId(aId);
+    const b = parseId(bId);
+    const delta = (b.sector - a.sector + playerCount) % playerCount;
+    const edges: [string, string][] = [];
     for (let s = 0; s < playerCount; s++) {
-      const fromSector = s;
-      const toSector = (s + delta) % playerCount;
-      addEdge(`p-${fromSector}-${i1}`, `p-${toSector}-${i2}`);
+      edges.push([`p-${s}-${a.index}`, `p-${(s + delta) % playerCount}-${b.index}`]);
     }
+    const key = edges.map(([x, y]) => edgeKey(x, y)).sort()[0]!;
+    const pa = pointOf(planets[aId]!);
+    const pb = pointOf(planets[bId]!);
+    return { key, length: Math.hypot(pa.x - pb.x, pa.y - pb.y), edges };
   };
 
-  // 1. Intra-sector backbone & Gabriel graph for sector 0
-  const sector0Planets = planetList.filter((p) => p.sector === 0);
-
-  // When planetsPerSector === 1, there are no intra-sector edges
-  if (planetsPerSector > 1) {
-    // Check all pairs in sector 0
-    const intraCandidates: { i: number; j: number; dist: number; isGabriel: boolean }[] = [];
-    for (let i = 0; i < planetsPerSector; i++) {
-      for (let j = i + 1; j < planetsPerSector; j++) {
-        const p1 = planets[`p-0-${i}`]!;
-        const p2 = planets[`p-0-${j}`]!;
-        const dist = euclideanDistance(p1, p2);
-        const gabriel = isGabrielEdge(p1, p2, sector0Planets);
-        intraCandidates.push({ i, j, dist, isGabriel: gabriel });
-      }
-    }
-
-    // Add all Gabriel edges in sector 0 symmetrically
-    for (const cand of intraCandidates) {
-      if (cand.isGabriel) {
-        addSymmetricEdge(0, cand.i, 0, cand.j);
-      }
-    }
-
-    // Ensure intra-sector connectivity: connect any orphan planet to its nearest neighbor in sector 0
-    const getSector0Degree = (idx: number): number => {
-      let deg = 0;
-      for (let j = 0; j < planetsPerSector; j++) {
-        if (j === idx) continue;
-        const k = idx < j ? `p-0-${idx}---p-0-${j}` : `p-0-${j}---p-0-${idx}`;
-        if (edgeSet.has(k)) deg++;
-      }
-      return deg;
-    };
-
-    for (let i = 0; i < planetsPerSector; i++) {
-      if (getSector0Degree(i) === 0) {
-        // Find nearest neighbor in sector 0
-        let bestJ = -1;
-        let minDist = Infinity;
-        for (let j = 0; j < planetsPerSector; j++) {
-          if (i === j) continue;
-          const d = euclideanDistance(planets[`p-0-${i}`]!, planets[`p-0-${j}`]!);
-          if (d < minDist) {
-            minDist = d;
-            bestJ = j;
-          }
-        }
-        if (bestJ !== -1) {
-          addSymmetricEdge(0, i, 0, bestJ);
-        }
+  // 1. Candidate orbits: Gabriel edges, evaluated from sector-0 representatives.
+  const gabriel = new Map<string, EdgeOrbit>();
+  const allOrbits = new Map<string, EdgeOrbit>();
+  for (let i = 0; i < planetsPerSector; i++) {
+    const aId = `p-0-${i}`;
+    for (const b of planetList) {
+      if (b.id === aId) continue;
+      const orbit = orbitOf(aId, b.id);
+      if (!allOrbits.has(orbit.key)) allOrbits.set(orbit.key, orbit);
+      if (!gabriel.has(orbit.key) && isGabrielEdge(planets[aId]!, b, planetList)) {
+        gabriel.set(orbit.key, orbit);
       }
     }
   }
 
-  // 2. Inter-sector bridge connections
-  // Between sector 0 and sector 1, find pairs with shortest Euclidean distance
-  if (playerCount > 1) {
-    if (planetsPerSector === 1) {
-      // Connect in a ring: 0 -> 1 -> 2 -> ... -> playerCount-1 -> 0
-      addSymmetricEdge(0, 0, 1, 0);
-    } else {
-      // Find candidate boundary bridges between sector 0 and sector 1
-      const bridgeCandidates: { i: number; j: number; dist: number }[] = [];
-      for (let i = 0; i < planetsPerSector; i++) {
-        for (let j = 0; j < planetsPerSector; j++) {
-          const p1 = planets[`p-0-${i}`]!;
-          const p2 = planets[`p-1-${j}`]!;
-          const dist = euclideanDistance(p1, p2);
-          bridgeCandidates.push({ i, j, dist });
-        }
-      }
-      bridgeCandidates.sort((a, b) => a.dist - b.dist);
+  const byLength = (a: EdgeOrbit, b: EdgeOrbit): number => a.length - b.length || a.key.localeCompare(b.key);
+  const chosen = new Map<string, EdgeOrbit>();
+  const uf = new UnionFind(ids);
 
-      // Add the closest bridge symmetrically (connects s to s+1)
-      if (bridgeCandidates.length > 0) {
-        const primaryBridge = bridgeCandidates[0]!;
-        addSymmetricEdge(0, primaryBridge.i, 1, primaryBridge.j);
+  const addOrbit = (orbit: EdgeOrbit): void => {
+    chosen.set(orbit.key, orbit);
+    for (const [x, y] of orbit.edges) uf.union(x, y);
+  };
+  const joinsComponents = (orbit: EdgeOrbit): boolean => orbit.edges.some(([x, y]) => uf.find(x) !== uf.find(y));
 
-        // For larger maps (>= 3 planets per sector), add a second closest bridge to avoid single point of failure
-        if (planetsPerSector >= 3 && bridgeCandidates.length > 1) {
-          // Find a bridge involving different indices if possible
-          const secondBridge =
-            bridgeCandidates.find((b) => b.i !== primaryBridge.i || b.j !== primaryBridge.j) ||
-            bridgeCandidates[1]!;
-          addSymmetricEdge(0, secondBridge.i, 1, secondBridge.j);
-        }
-      }
+  // 2. Backbone (Kruskal over symmetric edge groups).
+  const sortedGabriel = [...gabriel.values()].sort(byLength);
+  const backboneLengths: number[] = [];
+  for (const orbit of sortedGabriel) {
+    if (joinsComponents(orbit)) {
+      addOrbit(orbit);
+      backboneLengths.push(orbit.length);
     }
   }
 
-  // 3. Extra routes: sample from remaining candidate edges if extraRoutes > 0
-  if (extraRoutes > 0 && planetsPerSector > 1) {
-    type CandidateGroup = { s1: number; i1: number; s2: number; i2: number; dist: number };
-    const candidates: CandidateGroup[] = [];
+  // 3. Extra routes among the remaining short Gabriel edges.
+  const median = backboneLengths.length > 0 ? backboneLengths[Math.floor(backboneLengths.length / 2)]! : 0;
+  const extras = sortedGabriel.filter((o) => !chosen.has(o.key) && o.length <= median * MAX_EXTRA_EDGE_FACTOR);
+  for (let i = extras.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    const tmp = extras[i]!;
+    extras[i] = extras[j]!;
+    extras[j] = tmp;
+  }
+  const extraCount = Math.round(extras.length * extraRoutes);
+  for (let i = 0; i < extraCount; i++) addOrbit(extras[i]!);
 
-    // Intra-sector candidates
-    for (let i = 0; i < planetsPerSector; i++) {
-      for (let j = i + 1; j < planetsPerSector; j++) {
-        const k = `p-0-${i}---p-0-${j}`;
-        if (!edgeSet.has(k)) {
-          const d = euclideanDistance(planets[`p-0-${i}`]!, planets[`p-0-${j}`]!);
-          candidates.push({ s1: 0, i1: i, s2: 0, i2: j, dist: d });
-        }
-      }
-    }
+  // 4. Safety net for degenerate geometry: connect remaining components with the shortest edges.
+  const fallback = [...allOrbits.values()].sort(byLength);
+  for (const orbit of fallback) {
+    if (!chosen.has(orbit.key) && joinsComponents(orbit)) addOrbit(orbit);
+  }
 
-    // Adjacent inter-sector candidates
-    for (let i = 0; i < planetsPerSector; i++) {
-      for (let j = 0; j < planetsPerSector; j++) {
-        const k = `p-0-${i}---p-1-${j}`;
-        if (!edgeSet.has(k)) {
-          // Avoid duplicate group in 2-player when i > j
-          if (playerCount === 2 && i > j) continue;
-          const d = euclideanDistance(planets[`p-0-${i}`]!, planets[`p-1-${j}`]!);
-          candidates.push({ s1: 0, i1: i, s2: 1, i2: j, dist: d });
-        }
-      }
-    }
-
-    // Filter candidates to proximate neighbors to keep edge lengths uniform (dist <= 0.45)
-    const localCandidates = candidates.filter((c) => c.dist <= 0.45);
-
-    // Shuffle deterministically using rng to allow seed-driven route selection
-    for (let i = localCandidates.length - 1; i > 0; i--) {
-      const j = rng.int(0, i);
-      const temp = localCandidates[i]!;
-      localCandidates[i] = localCandidates[j]!;
-      localCandidates[j] = temp;
-    }
-
-    const numToTake = Math.floor(localCandidates.length * extraRoutes);
-    for (let idx = 0; idx < numToTake; idx++) {
-      const cand = localCandidates[idx]!;
-      addSymmetricEdge(cand.s1, cand.i1, cand.s2, cand.i2);
+  // Convert to bidirectional Route objects
+  const edgeSet = new Set<string>();
+  for (const orbit of chosen.values()) {
+    for (const [x, y] of orbit.edges) {
+      if (x !== y) edgeSet.add(edgeKey(x, y));
     }
   }
 
-  // Convert edgeSet to bidirectional Route objects
   const routes: Route[] = [];
   for (const edge of edgeSet) {
     const [from, to] = edge.split("---") as [string, string];
@@ -241,7 +188,6 @@ export function generateRoutes(planets: Record<string, Planet>, config: GameConf
     routes.push({ from: to, to: from, distance: routeDistance });
   }
 
-  // Sort routes deterministically
   routes.sort((a, b) => {
     if (a.from !== b.from) return a.from.localeCompare(b.from);
     return a.to.localeCompare(b.to);
