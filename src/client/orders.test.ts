@@ -8,6 +8,7 @@ import {
   getPlanetActiveBubbleAction,
   getPlanetGenerateCount,
   toggleOrSwitchBubbleAction,
+  incrementGenerateAction,
   decrementBubbleAction,
 } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
@@ -225,6 +226,23 @@ describe("OrderDraftState machine", () => {
       state = decRes2.nextState;
       expect(getPlanetGenerateCount(state, "p-0")).toBe(0);
       expect(state.remainingBudget).toBe(3);
+    });
+
+    it("increments generate action directly without wrapping", () => {
+      const singleBudgetView: PlayerView = { ...mockView, actionBudget: 1 };
+      let state = createOrderDraftState(singleBudgetView);
+
+      const inc1 = incrementGenerateAction(state, singleBudgetView, "p-0");
+      expect(inc1.success).toBe(true);
+      state = inc1.nextState;
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(1);
+      expect(state.remainingBudget).toBe(0);
+
+      // Incrementing again when budget is 0 fails with error instead of wrapping
+      const inc2 = incrementGenerateAction(state, singleBudgetView, "p-0");
+      expect(inc2.success).toBe(false);
+      expect(inc2.error).toContain("Action budget reached");
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(1);
     });
 
     it("rejects actions on unowned planets", () => {

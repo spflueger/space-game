@@ -84,6 +84,14 @@ export interface RenderRoute {
   y2: number;
 }
 
+export interface MiniStepper {
+  type: "decrement" | "increment";
+  x: number;
+  y: number;
+  label: string;
+  tooltip: string;
+}
+
 export interface ActionBubble {
   type: "GENERATE" | "SCAN";
   x: number;
@@ -94,6 +102,7 @@ export interface ActionBubble {
   tooltip: string;
   isActive: boolean;
   stackCount: number;
+  steppers: MiniStepper[];
 }
 
 /**
@@ -125,9 +134,9 @@ export function calculateActionBubbles(
   let scanY = planetY + dy;
 
   // Clamp within map bounds
-  genX = Math.max(30, Math.min(mapWidth - 30, genX));
+  genX = Math.max(40, Math.min(mapWidth - 40, genX));
   genY = Math.max(25, Math.min(mapHeight - 25, genY));
-  scanX = Math.max(30, Math.min(mapWidth - 30, scanX));
+  scanX = Math.max(40, Math.min(mapWidth - 40, scanX));
   scanY = Math.max(25, Math.min(mapHeight - 25, scanY));
 
   const isGenActive = activeAction === "GENERATE" || generateCount > 0;
@@ -135,12 +144,31 @@ export function calculateActionBubbles(
   const totalGenUnits = generateCount > 0 ? generateCount * generateBonus : generateBonus;
   const genLabel = `+${totalGenUnits}`;
 
-  let genTooltip = `Generate: produce +${generateBonus} units on this planet`;
+  let genTooltip = `Generate: produce +${generateBonus} units on this planet (scroll up to add, click to toggle)`;
   if (generateCount > 1) {
-    genTooltip = `Generate (${generateCount}x stacked): +${totalGenUnits} units total. Click to add more / reset; Right-click to -1.`;
+    genTooltip = `Generate (${generateCount}x stacked): +${totalGenUnits} units. Click to add more / reset; Scroll down or click '-' to -1.`;
   } else if (generateCount === 1 || isGenActive) {
-    genTooltip = `Generate (Active): +${totalGenUnits} units. Click to stack; Right-click to cancel.`;
+    genTooltip = `Generate (Active): +${totalGenUnits} units. Click to stack; Scroll down or click '-' to cancel.`;
   }
+
+  // Stepper bubbles: show '-' when generateCount >= 1, and '+' stepper
+  const genSteppers: MiniStepper[] = [];
+  if (generateCount >= 1) {
+    genSteppers.push({
+      type: "decrement",
+      x: -24,
+      y: 0,
+      label: "−",
+      tooltip: "Decrement Generate (-1 stack, refunds action budget)",
+    });
+  }
+  genSteppers.push({
+    type: "increment",
+    x: 24,
+    y: 0,
+    label: "+",
+    tooltip: `Increment Generate (+1 stack, adds +${generateBonus} forces)`,
+  });
 
   return [
     {
@@ -153,6 +181,7 @@ export function calculateActionBubbles(
       tooltip: genTooltip,
       isActive: isGenActive,
       stackCount: generateCount,
+      steppers: genSteppers,
     },
     {
       type: "SCAN",
@@ -166,6 +195,7 @@ export function calculateActionBubbles(
         : "Scan: reveal forces on adjacent connected planets next round",
       isActive: isScanActive,
       stackCount: isScanActive ? 1 : 0,
+      steppers: [],
     },
   ];
 }

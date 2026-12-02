@@ -257,6 +257,46 @@
       filter: drop-shadow(0 0 14px rgba(241, 224, 90, 1)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9)) !important;
     }
 
+    /* Mini stepper bubbles */
+    .mini-stepper {
+      cursor: pointer;
+      user-select: none;
+      transition: filter 0.15s ease, transform 0.15s ease;
+    }
+    .mini-stepper circle.mini-stepper-bg {
+      fill: #21262d;
+      stroke: #58a6ff;
+      stroke-width: 1.5;
+      transition: fill 0.15s ease, stroke 0.15s ease, stroke-width 0.15s ease;
+    }
+    .mini-stepper:hover circle.mini-stepper-bg {
+      fill: #30363d;
+      stroke: #79b8ff;
+      stroke-width: 2;
+      filter: drop-shadow(0 0 6px rgba(88, 166, 255, 0.8));
+    }
+    .mini-stepper-dec circle.mini-stepper-bg {
+      stroke: #f85149;
+    }
+    .mini-stepper-dec:hover circle.mini-stepper-bg {
+      fill: #da3633;
+      stroke: #ff7b72;
+      filter: drop-shadow(0 0 6px rgba(248, 81, 73, 0.9));
+    }
+    .mini-stepper-inc circle.mini-stepper-bg {
+      stroke: #2ea043;
+    }
+    .mini-stepper-inc:hover circle.mini-stepper-bg {
+      fill: #238636;
+      stroke: #3fb950;
+      filter: drop-shadow(0 0 6px rgba(46, 160, 67, 0.9));
+    }
+    .mini-stepper text {
+      fill: #ffffff;
+      font-weight: 900;
+      pointer-events: none;
+    }
+
     /* Dev panel styles */
     .admin-form-group {
       display: flex;

@@ -319,6 +319,59 @@ export function toggleOrSwitchBubbleAction(
 }
 
 /**
+ * Increments one GENERATE order on the given planet without wrapping around when full.
+ */
+export function incrementGenerateAction(
+  state: OrderDraftState,
+  view: PlayerView,
+  planetId: string
+): ToggleBubbleActionResult {
+  const planet = view.planets[planetId];
+  if (!planet || planet.ownerId !== state.playerId) {
+    return {
+      success: false,
+      error: "Planet is not owned by player",
+      nextState: state,
+      action: "cancelled",
+    };
+  }
+
+  // If SCAN was active, cancel it first
+  const existingScanIdx = state.orders.findIndex(
+    (o) => o.planetId === planetId && o.type === "SCAN"
+  );
+  let cleanState = state;
+  if (existingScanIdx !== -1) {
+    cleanState = removeDraftOrder(state, existingScanIdx);
+  }
+
+  if (cleanState.remainingBudget <= 0) {
+    return {
+      success: false,
+      error: "Action budget reached",
+      nextState: state,
+      action: "cancelled",
+    };
+  }
+
+  const addRes = addGenerateOrder(cleanState, view, planetId);
+  if (!addRes.success) {
+    return {
+      success: false,
+      error: addRes.error,
+      nextState: state,
+      action: "cancelled",
+    };
+  }
+
+  return {
+    success: true,
+    nextState: addRes.nextState,
+    action: "stacked",
+  };
+}
+
+/**
  * Decrements one GENERATE order on the given planet (or cancels SCAN).
  */
 export function decrementBubbleAction(
