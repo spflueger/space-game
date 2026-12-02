@@ -10,7 +10,7 @@ Legend: `[x]` done, `[ ]` pending.
 
 ## Phase 1: Foundations
 
-- [ ] **T1. Seedable PRNG**
+- [x] **T1. Seedable PRNG**
   - Files: `src/utils/prng.ts`, `src/utils/prng.test.ts`
   - Build: Mulberry32 `createRng(seed)` returning `next()` (float in [0,1)), `int(min, max)`, `rollDie()` (1–6). The state is explicit so it is serializable.
   - Tests: same seed gives the same sequence. Different seeds diverge. `int` and `rollDie` stay within bounds over many draws. Snapshotting and restoring state continues the sequence.
