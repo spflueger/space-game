@@ -114,7 +114,7 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Build: render planets, routes, owner colours, visible forces, round countdown, and action budget from the player view. Poll the server for state. No framework. Pure render functions.
   - Tests: unit tests for the pure view-model functions (e.g. `toRenderModel(view)`). Manual smoke via `npm run build && npm start`, or the local `docker run` of the CI-built image.
 
-- [ ] **T19. Browser UI: order entry**
+- [x] **T19. Browser UI: order entry**
   - Files: `src/client/orders.ts`, `src/client/main.ts` (extend)
   - Build: select a planet, choose `SEND_FORCES` (target and amount), `GENERATE` or `SCAN`, see remaining budget, then submit and mark ready. Show the event log after each round.
   - Tests: unit tests for the order-draft state machine (budget tracking, can't overspend, can't send more than the planet holds). Manual two-browser playtest.
