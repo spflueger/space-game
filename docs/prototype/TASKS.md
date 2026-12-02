@@ -2,7 +2,7 @@
 
 > ⚠️ Temporary document, owned by the `fast-track` skill. Spec: [SPEC.md](./SPEC.md).
 >
-> Rules: one task = one PR = 1–3 files + tests. Tasks run in order. Each depends on the ones above it unless noted. Layout follows [Building Blocks](../architecture/05-building-blocks.md).
+> Rules: one task = one commit on `main` = 1–3 files + tests. Tasks run in order. Each depends on the ones above it unless noted. Layout follows [Building Blocks](../architecture/05-building-blocks.md).
 
 Legend: `[x]` done, `[ ]` pending.
 
@@ -106,7 +106,7 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Build:
     - `Dockerfile` (a multi-stage non-root scaffold already exists): replace the placeholder `CMD node dist/types.js` with `node dist/server/main.js`. Add `EXPOSE 3000`. Replace the no-op `HEALTHCHECK` with a real check of `GET /healthz` on `$PORT`.
     - `ci.yml`: add a job that builds the image on every PR **without pushing**, runs it, polls `/healthz`, and fails if it doesn't return 200 (so a broken image is caught before merge). Leave the existing push-to-GHCR job (`main` and `v*` tags) as is.
-  - Tests: Docker isn't available in the devcontainer, so **CI is the verification**. The new job is green on the PR. After merge to `main`, `:main` and `:sha-<short>` appear in GHCR, and `docker run -p 3000:3000 ghcr.io/<owner>/space-game:main` serves `/healthz`. Note any one-time GitHub setup in the PR description, such as package visibility ([SPEC §7.1](./SPEC.md#71-deployment)).
+  - Tests: Docker isn't available in the devcontainer, so **CI is the verification**. The new job is green on the pushed commit or PR. After merge to `main`, `:main` and `:sha-<short>` appear in GHCR, and `docker run -p 3000:3000 ghcr.io/<owner>/space-game:main` serves `/healthz`. Note any one-time GitHub setup in the PR description, such as package visibility ([SPEC §7.1](./SPEC.md#71-deployment)).
   - Depends on: T15 and T16. The Dockerfile and GHCR push job are already on `main`.
 
 - [ ] **T18. Browser UI: map and state**

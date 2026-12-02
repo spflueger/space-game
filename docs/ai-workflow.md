@@ -230,12 +230,13 @@ docs/prototype/
               ▼
     Fast-Track Loop (/fast-track)
     ├── Mode A (Planning): Updates SPEC.md and appends atomic tasks to TASKS.md
-    └── Mode B (Implementation):
+    └── Mode B (Task loop, directly on main, no branches or PRs):
         ├── Identifies next pending task [ ] in TASKS.md
-        ├── Implements minimal code + automated unit tests on prototype/<slug> branch
-        ├── Runs local checks: npm test && npm run check
-        ├── Marks task complete [x] in TASKS.md
-        └── Opens single atomic PR to main (triggers CD for playtesting)
+        ├── Implements minimal code + automated unit tests
+        ├── Runs local checks: npm run check && npm test && npm run check:docs
+        ├── Marks task complete [x] and makes one commit per task
+        ├── Tries to push (a push to main triggers CD for playtesting)
+        └── Continues with the next task without confirmation, stopping only for real blockers
 ```
 
 ### Graduation to Standard Production Mode:

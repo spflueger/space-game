@@ -1,7 +1,7 @@
 # Space Game Agent Constitution
 
 ## 1. Prime Directives
-1. **Never commit directly to `main`**: All work happens in isolated feature branches.
+1. **Never commit directly to `main`**: All work happens in isolated feature branches. *Sole exception: while the temporary [fast-track prototyping mode](docs/ai-workflow.md#7-fast-track-prototyping-mode-temporary-early-phase-exception) is active, the `fast-track` skill commits task by task directly on `main`.*
 2. **Never open a PR or mark work complete without passing automated checks**: Code must be accompanied by tests, and the project test suite (`npm test`) must pass cleanly.
 3. **Strict Scope Discipline**: Work strictly within the boundaries of the assigned issue. Do not perform unrelated refactoring, rewrite unrelated subsystems, or add unasked-for features.
 4. **Security & Credential Boundaries**: Never log, commit, or expose API keys, tokens, or credentials. Never alter `.github/workflows/`, container definitions, or credential configs unless the issue explicitly commands it.
@@ -74,7 +74,7 @@ Workflow procedures are defined canonically in `.pi/skills/` (and shared with Cl
 - `/skill:triage-ticket <id>` (or `/triage-ticket <id>`): Ingest raw intake issues, evaluate against specs, and draft planning briefs with sketch tables.
 - `/skill:plan-milestone <title>` (or `/plan-milestone <title>`): Optional milestone planning and delivery forecasting from sketch tables.
 - `/skill:shape-ticket <id>` (or `/shape-ticket <id>`): Deep-dive ticket shaping into version-controlled git ticket files and shaping PR.
-- `/skill:fast-track [task]` (or `/fast-track [task]`): [Prototyping Mode] Conversational spec drafting, atomic task execution, and rapid single-slice PRs for early-stage proof of concepts.
+- `/skill:fast-track [task]` (or `/fast-track [task]`): [Prototyping Mode] Conversational spec drafting and autonomous task-by-task execution with one commit per task directly on `main` (no branches or PRs) for early-stage proof of concepts.
 - `/skill:draft-decision <adr|ddr> <topic>` (or `/draft-decision <adr|ddr> <topic>`): Fast creation of an Architecture or Domain Decision Record.
 - `/skill:manage-docs <task>` (or `/manage-docs <task>`): Documentation audit, SSOT deduplication, and link integrity verification.
 - `/skill:work-on-issue <id>` (or `/work-on-issue <id>`): Pick up an autonomous issue, build it, test it, and open a PR.

@@ -1,6 +1,6 @@
 ---
 name: fast-track
-description: Fast, iterative prototyping workflow. Continuously maintains docs/prototype/SPEC.md and TASKS.md, scopes atomic chunks, writes code and tests, and opens single-slice PRs.
+description: Fast, iterative prototyping workflow. Continuously maintains docs/prototype/SPEC.md and TASKS.md, then works through atomic tasks one commit at a time directly on main without branches, PRs or confirmation, stopping only for real blockers.
 ---
 
 # Skill: Fast Track (Prototyping Mode)
@@ -9,6 +9,7 @@ description: Fast, iterative prototyping workflow. Continuously maintains docs/p
 > This skill is strictly isolated to the exploratory / proof-of-concept phase.
 > It operates exclusively on `docs/prototype/SPEC.md` and `docs/prototype/TASKS.md`.
 > When the prototype graduates to production, this skill and `docs/prototype/` are cleanly deleted.
+> While it is active, it is the one sanctioned exception to "never commit directly to `main`" in [AGENTS.md](../../../AGENTS.md).
 
 ## Usage
 - Claude Code: `/fast-track [task-or-question]`
@@ -30,42 +31,50 @@ Use when initializing the prototype or refining gameplay rules:
    - Tunable game configuration knobs (round times, generation rates, map counts).
    - Technical constraints (deterministic engine, seedable PRNG, local testability).
 3. Maintain `docs/prototype/TASKS.md`:
-   - Keep tasks atomic (1 PR, 1–3 files, clear test criteria).
+   - Keep tasks atomic (1 commit, 1–3 files, clear test criteria).
    - Track progress via `[x]` (completed) and `[ ]` (pending).
 4. Verify link integrity: `npm run check:docs`.
 
-### Mode B: Slice Implementation (Delta Coding Loop)
-Use when executing tasks:
-1. **Determine the Task**:
+### Mode B: Task Loop (Commit per task, no confirmation)
+Work directly on `main`. There are **no feature branches, no PRs and no confirmation prompts**. Repeat steps 1–8 for each task until a [stop condition](#stop-conditions) is hit or no unchecked tasks remain.
+
+1. **Determine the task**:
    - If argument `$*` was provided: match or add that task to `docs/prototype/TASKS.md`.
-   - If no argument: inspect `docs/prototype/TASKS.md` for the first unchecked task `[ ]`.
-2. **Pre-flight Scope Confirmation**:
-   - Check current code in `src/`.
-   - State the goal, target files, and verification plan clearly to the user before writing code.
-3. **Branch Creation**:
-   ```bash
-   git checkout main
-   git pull origin main
-   git checkout -b prototype/<task-slug>
-   ```
-4. **Implement Atomic Chunk**:
+   - Otherwise (or after finishing a task): take the first unchecked task `[ ]` in `docs/prototype/TASKS.md`.
+2. **Sync**: make sure you are on `main` (`git branch --show-current`). Local `main` may be ahead of `origin/main`, because commits are not pushed by this loop. Never reset, rebase, or pull over local commits. Leave unrelated untracked or modified files alone (for example `brainstorm.md`).
+3. **Brief scope note, then start**: check the current code in `src/`, then state the goal, target files, and verification plan in a few lines. **Do not wait for a reply.** Continue straight to implementation.
+4. **Implement the atomic chunk**:
    - Write clean, strictly-typed implementation in `src/`.
    - Write automated unit tests for normal and edge cases.
    - If tunable parameters are introduced, expose them in game config.
-5. **Run Local Verification**:
+   - Stay inside the task's scope. Tangential ideas go to the Parking Lot in `TASKS.md`, not into the code.
+5. **Run local verification** (all must pass before committing):
    ```bash
    npm run check    # tsc --noEmit
    npm test         # vitest
    npm run check:docs
    ```
-   Do not proceed until all checks pass cleanly.
-6. **Update Progress & Commit**:
-   - Check off the completed task `[x]` in `docs/prototype/TASKS.md`.
+   Fix failures that your change caused. Do not commit a red tree.
+6. **Check off and commit**: one commit per task.
+   - Mark the task `[x]` in `docs/prototype/TASKS.md`.
+   - Stage **only the files that belong to the task** (including `TASKS.md`). Never `git add -A` or `git add .`.
    - Commit with Angular Conventional Commits:
      ```bash
-     git add -A
+     git add <task files> docs/prototype/TASKS.md
      git commit -m "feat(prototype): <concise summary of task>"
      ```
-7. **Push & Open PR**:
-   - Push branch and open PR with `gh pr create` (or provide git push command).
-   - Note in PR summary: what was built, how it was verified, and the next pending task.
+7. **Push (best effort)**: `git push origin main`. Pushes to `main` publish the `:main` image for playtesting, see [SPEC §7.1](../../../docs/prototype/SPEC.md#71-deployment).
+   - If the push is rejected (for example by a branch protection ruleset), **do not work around it**: no force-push, no editing or disabling rules, no credential changes. Keep committing locally, **skip further push attempts for the rest of the session**, and report it once in your next message to the user. Unpushed local commits are safe, and the user decides how to publish them.
+   - After a successful push, check CI on that commit with `gh run list --branch main --limit 1`. If it is red, fix forward before the next task.
+8. **Next task**: go back to step 1 without asking. Give a one-line progress note per finished task (task id, commit, what is next).
+
+### Stop conditions
+Stop and ask the human **only** for problems you cannot resolve yourself:
+
+- **Ambiguity with divergent trade-offs**: two or more valid designs with significantly different consequences, and the spec does not decide. Small internal choices are yours to make. Note them in the commit body.
+- **Spec conflicts**: a task contradicts an ADR, DDR, or [SPEC.md](../../../docs/prototype/SPEC.md), or needs a change to a public contract defined there.
+- **Upstream breakage**: checks fail in code outside the task and cannot be fixed within the task's scope.
+- **Needs a human**: the task's verification is a human playtest or manual check you cannot perform (for example T19's two-browser playtest, T20's playtest), or it can only be verified by CI on a pushed commit (T17) while pushes are blocked. Do all the code and automated parts first and commit them, then stop at the human step.
+- **Security boundary**: the task would touch secrets, credentials, `.github/workflows/`, or container definitions without explicit authorization in the task text.
+
+Everything else (naming, internal data structures, helper functions, extra tests, edge cases) is decided autonomously.
