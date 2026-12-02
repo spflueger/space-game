@@ -1,0 +1,131 @@
+import { describe, it, expect } from "vitest";
+import { actionBudget, validateOrders } from "./orders.js";
+import type { GameConfig } from "../config.js";
+import type { GameState, Order } from "../types.js";
+
+const mockConfig: Pick<GameConfig, "actionsPerPlanet"> = {
+  actionsPerPlanet: 2,
+};
+
+describe("actionBudget", () => {
+  it("calculates budget as actionsPerPlanet * owned planets", () => {
+    const state: Pick<GameState, "planets"> = {
+      planets: {
+        p1: { id: "p1", name: "P1", ownerId: "player-1", forces: 10, productionRate: 1 },
+        p2: { id: "p2", name: "P2", ownerId: "player-1", forces: 5, productionRate: 1 },
+        p3: { id: "p3", name: "P3", ownerId: "player-2", forces: 8, productionRate: 1 },
+        p4: { id: "p4", name: "P4", ownerId: null, forces: 3, productionRate: 1 },
+      },
+    };
+
+    expect(actionBudget(state, "player-1", { actionsPerPlanet: 1 })).toBe(2);
+    expect(actionBudget(state, "player-1", { actionsPerPlanet: 3 })).toBe(6);
+    expect(actionBudget(state, "player-2", { actionsPerPlanet: 2 })).toBe(2);
+    expect(actionBudget(state, "player-3", { actionsPerPlanet: 2 })).toBe(0);
+  });
+});
+
+describe("validateOrders", () => {
+  const state: Pick<GameState, "planets" | "routes"> = {
+    planets: {
+      "p-0": { id: "p-0", name: "Home 1", ownerId: "player-1", forces: 10, productionRate: 1 },
+      "p-1": { id: "p-1", name: "Neutral 1", ownerId: null, forces: 5, productionRate: 1 },
+      "p-2": { id: "p-2", name: "Neutral 2", ownerId: null, forces: 5, productionRate: 1 },
+      "p-3": { id: "p-3", name: "Home 2", ownerId: "player-2", forces: 10, productionRate: 1 },
+    },
+    routes: [
+      { from: "p-0", to: "p-1", distance: 1 },
+      { from: "p-1", to: "p-0", distance: 1 },
+      { from: "p-1", to: "p-2", distance: 1 },
+      { from: "p-2", to: "p-1", distance: 1 },
+      { from: "p-2", to: "p-3", distance: 1 },
+      { from: "p-3", to: "p-2", distance: 1 },
+    ],
+  };
+
+  it("accepts valid orders within action budget", () => {
+    const orders: Order[] = [
+      { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 6 },
+      { type: "GENERATE", playerId: "player-1", planetId: "p-0" },
+    ];
+
+    const result = validateOrders(state, "player-1", orders, mockConfig);
+    expect(result.valid).toBe(true);
+    expect(result.acceptedOrders).toHaveLength(2);
+    expect(result.rejectedOrders).toHaveLength(0);
+  });
+
+  it("rejects orders exceeding action budget", () => {
+    // Player 1 owns 1 planet, actionsPerPlanet = 1 => budget = 1
+    const orders: Order[] = [
+      { type: "GENERATE", playerId: "player-1", planetId: "p-0" },
+      { type: "SCAN", playerId: "player-1", planetId: "p-0" },
+    ];
+
+    const result = validateOrders(state, "player-1", orders, { actionsPerPlanet: 1 });
+    expect(result.valid).toBe(false);
+    expect(result.acceptedOrders).toHaveLength(1);
+    expect(result.rejectedOrders).toHaveLength(1);
+    expect(result.rejectedOrders[0]!.reason).toContain("budget exceeded");
+  });
+
+  it("rejects orders on planets not owned by the player", () => {
+    const orders: Order[] = [
+      { type: "GENERATE", playerId: "player-1", planetId: "p-1" }, // p-1 is neutral
+      { type: "GENERATE", playerId: "player-1", planetId: "p-3" }, // p-3 is player-2
+    ];
+
+    const result = validateOrders(state, "player-1", orders, mockConfig);
+    expect(result.valid).toBe(false);
+    expect(result.acceptedOrders).toHaveLength(0);
+    expect(result.rejectedOrders).toHaveLength(2);
+  });
+
+  it("rejects SEND_FORCES to non-adjacent planets", () => {
+    const orders: Order[] = [
+      // p-0 is not directly connected to p-2
+      { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-2", forces: 2 },
+    ];
+
+    const result = validateOrders(state, "player-1", orders, mockConfig);
+    expect(result.valid).toBe(false);
+    expect(result.rejectedOrders[0]!.reason).toContain("No route exists");
+  });
+
+  it("rejects SEND_FORCES when forces exceed planet garrisons", () => {
+    const orders: Order[] = [
+      // p-0 has 10 forces, sending 12
+      { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 12 },
+    ];
+
+    const result = validateOrders(state, "player-1", orders, mockConfig);
+    expect(result.valid).toBe(false);
+    expect(result.rejectedOrders[0]!.reason).toContain("Insufficient forces");
+  });
+
+  it("rejects SEND_FORCES when sum of multiple dispatches exceeds planet forces", () => {
+    const orders: Order[] = [
+      // p-0 has 10 forces: dispatch 6 then dispatch 5 (total 11 > 10)
+      { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 6 },
+      { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 5 },
+    ];
+
+    const result = validateOrders(state, "player-1", orders, mockConfig);
+    expect(result.valid).toBe(false);
+    expect(result.acceptedOrders).toHaveLength(1);
+    expect(result.rejectedOrders).toHaveLength(1);
+    expect(result.rejectedOrders[0]!.reason).toContain("Insufficient forces");
+  });
+
+  it("rejects invalid forces counts (0 or negative or non-integer)", () => {
+    const orders: Order[] = [
+      { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 0 },
+      { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: -3 },
+    ];
+
+    const result = validateOrders(state, "player-1", orders, mockConfig);
+    expect(result.valid).toBe(false);
+    expect(result.acceptedOrders).toHaveLength(0);
+    expect(result.rejectedOrders).toHaveLength(2);
+  });
+});

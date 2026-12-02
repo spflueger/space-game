@@ -39,7 +39,7 @@ Legend: `[x]` done, `[ ]` pending.
 
 ## Phase 3: Engine (per [DDR-001](../decisions/domain/DDR-001-turn-structure-and-phases.md) order)
 
-- [ ] **T6. Order validation and action budget**
+- [x] **T6. Order validation and action budget**
   - Files: `src/engine/orders.ts`, `src/engine/orders.test.ts`
   - Build: `actionBudget(state, playerId, config)` and `validateOrders(state, playerId, orders, config)` returns accepted orders and rejections with reasons ([SPEC §3.2](./SPEC.md#32-action-budget-deviation-from-the-domain-docs)).
   - Tests: budget scales with planets owned. Orders over budget are rejected. Orders from planets the player doesn't own are rejected. Sending more than the planet holds (summed across orders) is rejected. Non-adjacent targets are rejected. Multiple actions on one planet are allowed within budget.
