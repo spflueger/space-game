@@ -59,7 +59,7 @@ Legend: `[x]` done, `[ ]` pending.
   - Build: passive production and `GENERATE` bonus for the owners after combat. Void `GENERATE` and `SCAN` on planets lost this round ([SPEC §3.3](./SPEC.md#33-production)). `SCAN` produces `scanIntel` for the next round.
   - Tests: passive production applies to owners only. A generate bonus stacks per action. Generate on a conquered planet is void and not refunded. Scan intel covers exactly `scanRadius` hops. Scan from a lost planet is void.
 
-- [ ] **T10. `resolveTurn` and victory**
+- [x] **T10. `resolveTurn` and victory**
   - Files: `src/engine/index.ts`, `src/engine/index.test.ts`
   - Build: `resolveTurn(state, ordersByPlayer, config, seed)` returns `{ nextState, events }`, composing T6–T9 in DDR-001 order. Includes elimination and round-limit victory ([SPEC §3.5](./SPEC.md#35-victory)).
   - Tests: determinism (same inputs give an identical output, input state not mutated). Conquering a planet awards that round's production to the conqueror. Elimination ends the game. Round limit winner, tiebreak by forces, and draw. A full scripted 3-round scenario matches a snapshot.
