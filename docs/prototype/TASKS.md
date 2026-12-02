@@ -241,7 +241,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Document the rule in SPEC §3.6.
   - Tests: filter keeps own and public events and hides other players' actions, no `scores` in the filtered JSON, history grows across rounds, a player's response has no other player's actions, `revealAll=true` returns all players' actions, a restart clears the history.
 
-- [ ] **T35. Client: round-grouped, collapsible, colour-coded log**
+- [x] **T35. Client: round-grouped, collapsible, colour-coded log**
   - Files: `src/client/log.ts`, `src/client/log.test.ts`, `src/client/main.ts`, `src/client/index.html`
   - Build:
     - Pure `buildEventLog(events, { players, dev })` returns rounds (newest first). Dev: each round has one group per acting player (plus a "Game" group), so actions are grouped by player. Player mode: each round is a flat list.

@@ -19,6 +19,7 @@ import {
   decrementBubbleAction,
   type OrderDraftState,
 } from "./orders.js";
+import { buildEventLog, renderEventLogHtml, type LogRound } from "./log.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent, SendForcesOrder } from "../types.js";
 
@@ -30,6 +31,11 @@ let orderDraft: OrderDraftState | null = null;
 let selectedPlanetId: string | null = null;
 let revealAllForces = false;
 let currentConfig: Record<string, any> | null = null;
+
+// Battle log state: sections the user opened or closed survive the 2s polling re-render
+const logOpenState = new Map<string, boolean>();
+let currentLogRounds: LogRound[] = [];
+let lastLogHtml: string | null = null;
 
 // Movement interaction state
 let activeHudOriginId: string | null = null;
@@ -56,6 +62,7 @@ async function fetchState(): Promise<void> {
         currentGameId = created.gameId;
         playerToken = created.token;
         localStorage.setItem("space_game_token", playerToken);
+        resetEventLog();
         return;
       }
       return;
@@ -83,7 +90,7 @@ function updateUI(data: {
   seat: { id: string; name: string; ready: boolean };
   roundInfo: { round: number; isGameOver: boolean; winnerId: string | null; timeRemainingMs: number };
   view: PlayerView;
-  lastEvents: TurnEvent[];
+  eventLog: TurnEvent[];
 }): void {
   const seatInfo = document.getElementById("seat-info");
   if (seatInfo) seatInfo.textContent = `${data.seat.name} (${data.seat.id})`;
@@ -112,15 +119,48 @@ function updateUI(data: {
     btnReady.textContent = data.seat.ready ? "Waiting for Next Round..." : "Submit & Mark Ready";
   }
 
-  const eventLog = document.getElementById("event-log");
-  if (eventLog && data.lastEvents) {
-    eventLog.innerHTML = data.lastEvents
-      .slice(-10)
-      .reverse()
-      .map((e) => `<div class="log-item">[R${e.round}] ${e.description}</div>`)
-      .join("");
+  updateEventLog(data.eventLog ?? [], data.view);
+}
+
+/**
+ * Battle log (SPEC §3.6). The server already filters by player: own actions only, or everything
+ * in dev mode (fog toggle). Dev mode additionally groups each round by acting player.
+ */
+function updateEventLog(events: TurnEvent[], view: PlayerView): void {
+  const container = document.getElementById("event-log");
+  if (!container) return;
+
+  const modeHint = document.getElementById("event-log-mode");
+  if (modeHint) {
+    modeHint.textContent = revealAllForces ? "all players (dev)" : "your actions";
+  }
+
+  currentLogRounds = buildEventLog(events, { players: view.players, dev: revealAllForces });
+  const html = renderEventLogHtml(currentLogRounds, logOpenState);
+  // Skip identical updates so polling does not flicker or reset the user's scroll position
+  if (html !== lastLogHtml) {
+    container.innerHTML = html;
+    lastLogHtml = html;
   }
 }
+
+function resetEventLog(): void {
+  logOpenState.clear();
+  currentLogRounds = [];
+  lastLogHtml = null;
+}
+
+// Remember manual expand/collapse. Clicking a <summary> flips its <details> after this handler runs.
+document.getElementById("event-log")?.addEventListener("click", (evt) => {
+  const summary = (evt.target as HTMLElement | null)?.closest("summary");
+  const details = summary?.parentElement;
+  const key = details?.getAttribute("data-log-key");
+  if (!details || !key) return;
+
+  logOpenState.set(key, !(details as HTMLDetailsElement).open);
+  // The DOM already shows this state, so only refresh the cached html
+  lastLogHtml = renderEventLogHtml(currentLogRounds, logOpenState);
+});
 
 function getSvgCoordinates(evt: PointerEvent | MouseEvent): { x: number; y: number } {
   const svg = document.getElementById("game-map") as unknown as SVGSVGElement | null;
@@ -932,6 +972,7 @@ adminForm?.addEventListener("submit", async (e) => {
     selectedPlanetId = null;
     orderDraft = null;
     currentView = null;
+    resetEventLog();
     await fetchState();
     await loadGameConfig();
   } catch (err) {
