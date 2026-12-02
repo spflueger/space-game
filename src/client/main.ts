@@ -959,7 +959,12 @@ adminForm?.addEventListener("submit", async (e) => {
     const data = await res.json();
     if (!res.ok) {
       if (errorEl) {
-        errorEl.textContent = data.error || (data.details ? JSON.stringify(data.details) : "Failed to restart game");
+        if (Array.isArray(data.details) && data.details.length > 0) {
+          const formatted = data.details.map((d: any) => `• ${d.message || d.field}`).join("\n");
+          errorEl.textContent = `Invalid game config:\n${formatted}`;
+        } else {
+          errorEl.textContent = data.error || "Failed to restart game";
+        }
         errorEl.style.display = "block";
       }
       return;

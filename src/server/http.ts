@@ -93,16 +93,24 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             const merged = { ...gameConfig, ...body.config };
             const validationErrors = validateConfig(merged);
             if (validationErrors.length > 0) {
-              return sendJson(400, { error: "Invalid game config", details: validationErrors });
+              const errorMsg = `Invalid game config: ${validationErrors.map((e) => e.message).join("; ")}`;
+              return sendJson(400, { error: errorMsg, details: validationErrors });
             }
             gameConfig = merged;
           }
 
+          let session: GameSession;
+          try {
+            session = new GameSession(gameConfig, {
+              clock: options?.sessionTimeoutClock,
+              humanPlayerCount: body.humanPlayerCount ?? 1,
+            });
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : String(err);
+            return sendJson(400, { error: `Failed to initialize game: ${msg}` });
+          }
+
           const gameId = `game-${nextGameId++}`;
-          const session = new GameSession(gameConfig, {
-            clock: options?.sessionTimeoutClock,
-            humanPlayerCount: body.humanPlayerCount ?? 1,
-          });
           sessions.set(gameId, session);
 
           const seats = session.getSeats();
@@ -181,16 +189,24 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             const merged = { ...newConfig, ...body.config };
             const validationErrors = validateConfig(merged);
             if (validationErrors.length > 0) {
-              return sendJson(400, { error: "Invalid game config", details: validationErrors });
+              const errorMsg = `Invalid game config: ${validationErrors.map((e) => e.message).join("; ")}`;
+              return sendJson(400, { error: errorMsg, details: validationErrors });
             }
             newConfig = merged;
           }
 
+          let newSession: GameSession;
+          try {
+            newSession = new GameSession(newConfig, {
+              clock: options?.sessionTimeoutClock,
+              humanPlayerCount: body.humanPlayerCount ?? 1,
+            });
+          } catch (err: unknown) {
+            const msg = err instanceof Error ? err.message : String(err);
+            return sendJson(400, { error: `Failed to initialize game: ${msg}` });
+          }
+
           session.destroy();
-          const newSession = new GameSession(newConfig, {
-            clock: options?.sessionTimeoutClock,
-            humanPlayerCount: body.humanPlayerCount ?? 1,
-          });
           sessions.set(gameId, newSession);
 
           const seats = newSession.getSeats();

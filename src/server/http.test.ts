@@ -217,6 +217,52 @@ describe("HTTP API", () => {
     )!;
     expect(restartedState.body.view.planets[ownPlanetId].forces).toBe(25);
   });
+
+  it("returns detailed reasons when config validation fails on create or restart", async () => {
+    // 1. Create game with invalid config (e.g. planetCount not divisible by playerCount)
+    const invalidCreate = await makeRequest(port, "/api/games", {
+      method: "POST",
+      body: {
+        config: {
+          playerCount: 2,
+          planetCount: 13,
+        },
+      },
+    });
+    expect(invalidCreate.status).toBe(400);
+    expect(invalidCreate.body.error).toContain("Invalid game config:");
+    expect(invalidCreate.body.error).toContain("planetCount (13) must be divisible by playerCount (2)");
+    expect(invalidCreate.body.details).toEqual([
+      { field: "planetCount", message: "planetCount (13) must be divisible by playerCount (2)" },
+    ]);
+
+    // 2. Restart existing game with invalid config (e.g. extraRoutes > 1 and negative forces)
+    const validGame = await makeRequest(port, "/api/games", { method: "POST" });
+    const { gameId, token } = validGame.body;
+
+    const invalidRestart = await makeRequest(port, `/api/games/${gameId}/restart`, {
+      method: "POST",
+      headers: { "x-player-token": token },
+      body: {
+        config: {
+          extraRoutes: 2.5,
+          startingForces: -5,
+        },
+      },
+    });
+    expect(invalidRestart.status).toBe(400);
+    expect(invalidRestart.body.error).toContain("Invalid game config:");
+    expect(invalidRestart.body.error).toContain("extraRoutes must be a number between 0 and 1");
+    expect(invalidRestart.body.error).toContain("startingForces must be an integer > 0");
+    expect(invalidRestart.body.details.length).toBe(2);
+
+    // Ensure session is not destroyed if restart failed
+    const checkState = await makeRequest(port, `/api/games/${gameId}/state`, {
+      headers: { "x-player-token": token },
+    });
+    expect(checkState.status).toBe(200);
+  });
+
   describe("battle log (eventLog)", () => {
     const playRound = async (gameId: string, token: string, planetId: string) => {
       await makeRequest(port, `/api/games/${gameId}/orders`, {
