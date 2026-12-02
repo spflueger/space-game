@@ -15,7 +15,7 @@ Legend: `[x]` done, `[ ]` pending.
   - Build: Mulberry32 `createRng(seed)` returning `next()` (float in [0,1)), `int(min, max)`, `rollDie()` (1–6). The state is explicit so it is serializable.
   - Tests: same seed gives the same sequence. Different seeds diverge. `int` and `rollDie` stay within bounds over many draws. Snapshotting and restoring state continues the sequence.
 
-- [ ] **T2. Game config and domain types**
+- [x] **T2. Game config and domain types**
   - Files: `src/config.ts`, `src/types.ts` (extend), `src/config.test.ts`
   - Build: `GameConfig`, `DEFAULT_CONFIG`, `validateConfig()` (see [SPEC §5](./SPEC.md#5-game-config-tunable-knobs)). Extend types with `Player`, `Fleet`, `Order` (`SEND_FORCES` | `GENERATE` | `SCAN`) and `TurnEvent`. Extend `GameState` with `players`, `fleets`, `round`, `scanIntel`.
   - Tests: defaults are valid. Each invalid knob is rejected (`planetCount` not divisible by `playerCount`, `playerCount` outside 2–4, negative numbers, `extraRoutes` outside 0–1).
