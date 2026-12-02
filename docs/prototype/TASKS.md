@@ -66,7 +66,7 @@ Legend: `[x]` done, `[ ]` pending.
 
 ## Phase 4: Information and bots
 
-- [ ] **T11. Fog-filtered player view**
+- [x] **T11. Fog-filtered player view**
   - Files: `src/engine/view.ts`, `src/engine/view.test.ts`
   - Build: `getPlayerView(state, playerId)` is a pure function ([SPEC §3.4](./SPEC.md#34-visibility-light-fog)).
   - Tests: own planets show forces. Enemy and neutral forces are hidden unless scanned last round. Owners are always visible. Enemy fleets are never present. The view has no hidden fields (assert on serialized JSON).
