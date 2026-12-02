@@ -223,6 +223,31 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
     - Styling: clear high-contrast mini stepper buttons with hover highlights, smooth click and scroll interactions.
   - Tests: Unit tests for mini stepper calculations and scroll action handling; full verification suite.
 
+## Phase 7: Complete battle log
+
+Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the existing fog toggle (`revealAll=true`).
+
+- [ ] **T33. Complete, attributable turn events**
+  - Files: `src/engine/index.ts`, `src/engine/index.test.ts`
+  - Build: every action of a round becomes a `TurnEvent` whose `playerId` is the **actor**. New events for accepted `GENERATE` (one per planet, stacked count, void if the planet was conquered) and `SCAN` (one per order, void if lost). `BATTLE_RESOLVED` gets the attacker as actor (it had none). Descriptions use player and planet **names**, not ids (rejection reasons stay as produced by `validateOrders`), and the battle text carries no hidden force counts (no survivors line).
+  - Tests: generate (single, stacked, void) and scan (ok, void) events, battle and conquest are attributed to the attacker, descriptions contain names and no ids, existing event types unchanged.
+
+- [ ] **T34. Event history and per-player log API**
+  - Files: `src/engine/log.ts`, `src/engine/log.test.ts`, `src/server/session.ts`, `src/server/http.ts`, `src/server/session.test.ts`, `src/server/http.test.ts`, `docs/prototype/SPEC.md`
+  - Build:
+    - Pure `filterEventsForPlayer(events, playerId)`: keeps events whose actor is the player, plus public events without hidden data (`PLAYER_ELIMINATED`, `GAME_OVER`, with `GAME_OVER.data` reduced to `reason` and `winnerId`).
+    - `GameSession` accumulates the events of every resolved round (`getEventHistory()`).
+    - `GET /api/games/:id/state` returns `eventLog` (replacing `lastEvents`): the full history with `revealAll=true`, otherwise the filtered one.
+    - Document the rule in SPEC §3.6.
+  - Tests: filter keeps own and public events and hides other players' actions, no `scores` in the filtered JSON, history grows across rounds, a player's response has no other player's actions, `revealAll=true` returns all players' actions, a restart clears the history.
+
+- [ ] **T35. Client: round-grouped, collapsible, colour-coded log**
+  - Files: `src/client/log.ts`, `src/client/log.test.ts`, `src/client/main.ts`, `src/client/index.html`
+  - Build:
+    - Pure `buildEventLog(events, { players, dev })` returns rounds (newest first). Dev: each round has one group per acting player (plus a "Game" group), so actions are grouped by player. Player mode: each round is a flat list.
+    - `renderEventLogHtml(rounds, openState)` builds escaped HTML with nested `<details>` (round, plus player group in dev), player colours from `PLAYER_COLORS`, and an icon per event type.
+    - `main.ts` renders it into `#event-log`, remembers manual open and close state across the 2s polls (the newest round is open by default) and skips the DOM update when nothing changed.
+  - Tests: grouping by round and player, newest round first, flat list in player mode, colours per player, HTML escaping, open and closed defaults. Manual smoke with the fog toggle on and off.
 
 
 
