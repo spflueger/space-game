@@ -126,6 +126,11 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Build: play several games (human and bot). Run the simulator. Record findings under [SPEC §8](./SPEC.md#8-assumptions-to-validate-in-playtest) and adjust `DEFAULT_CONFIG`.
   - Tests: `npm test` stays green with the updated defaults. Findings are written into the spec.
 
+- [x] **T21. Homogeneous circular universe layout and Gabriel route generation**
+  - Files: `src/map/layout.ts`, `src/map/layout.test.ts`, `src/map/routes.ts`, `src/map/routes.test.ts`
+  - Build: Generate a circular universe with homogeneous planet distribution inside using concentric rings with count proportional to ring radius. Generate sparse routes using Delaunay/Gabriel neighborhood conditions ensuring approximately uniform edge lengths, no isolated nodes, and guaranteed connectivity while preserving rotational symmetry and fairness.
+  - Tests: Layout spreads planets homogeneously inside the circle across seeds and player counts. Routes form a connected graph without isolated nodes. Map fairness verification (`isMapFair`) passes across all combinations.
+
 ---
 
 ## Parking Lot (not scheduled)

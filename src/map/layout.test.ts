@@ -85,6 +85,22 @@ describe("generateLayout", () => {
     }
   });
 
+  it("distributes planets homogeneously inside the circular disk (inner and outer radii)", () => {
+    // With 12 planets across 2 players (6 per sector), planets should occupy interior and exterior radii
+    const layout = generateLayout({ ...DEFAULT_CONFIG, playerCount: 2, planetCount: 12 });
+    const radii = Object.values(layout.planets).map((p) =>
+      Math.hypot(p.position!.x - 0.5, p.position!.y - 0.5)
+    );
+
+    const minRadius = Math.min(...radii);
+    const maxRadius = Math.max(...radii);
+
+    // In Cartesian unit coordinates centered at (0.5, 0.5) with radius factor 0.45:
+    // Planets should span from interior (r < 0.30) to outer perimeter (r > 0.35)
+    expect(minRadius).toBeLessThan(0.30);
+    expect(maxRadius).toBeGreaterThan(0.35);
+  });
+
   it("throws error if planetCount is not divisible by playerCount", () => {
     expect(() =>
       generateLayout({
