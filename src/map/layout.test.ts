@@ -85,20 +85,85 @@ describe("generateLayout", () => {
     }
   });
 
-  it("distributes planets homogeneously inside the circular disk (inner and outer radii)", () => {
-    // With 12 planets across 2 players (6 per sector), planets should occupy interior and exterior radii
-    const layout = generateLayout({ ...DEFAULT_CONFIG, playerCount: 2, planetCount: 12 });
-    const radii = Object.values(layout.planets).map((p) =>
-      Math.hypot(p.position!.x - 0.5, p.position!.y - 0.5)
-    );
+  describe("geometry (sweep over seeds, player counts, planet counts, distributions)", () => {
+    /** Mean area per planet in a disk of radius 0.45 gives the ideal spacing between neighbours. */
+    const idealSpacing = (planetCount: number): number => Math.sqrt((Math.PI * 0.45 * 0.45) / planetCount);
 
-    const minRadius = Math.min(...radii);
-    const maxRadius = Math.max(...radii);
+    const sweep: GameConfig[] = [];
+    for (const distribution of ["scatter", "ring"] as const) {
+      for (const playerCount of [2, 3, 4]) {
+        for (const perSector of [2, 3, 4, 6, 8]) {
+          for (let seed = 1; seed <= 15; seed++) {
+            sweep.push({ ...DEFAULT_CONFIG, distribution, playerCount, planetCount: playerCount * perSector, seed });
+          }
+        }
+      }
+    }
 
-    // In Cartesian unit coordinates centered at (0.5, 0.5) with radius factor 0.45:
-    // Planets should span from interior (r < 0.30) to outer perimeter (r > 0.35)
-    expect(minRadius).toBeLessThan(0.30);
-    expect(maxRadius).toBeGreaterThan(0.35);
+    it("keeps every planet inside the circular universe", () => {
+      for (const config of sweep) {
+        for (const p of Object.values(generateLayout(config).planets)) {
+          const r = Math.hypot(p.position!.x - 0.5, p.position!.y - 0.5);
+          expect(r, `${config.distribution} seed ${config.seed} ${p.id}`).toBeLessThanOrEqual(0.45 + 1e-6);
+        }
+      }
+    });
+
+    it("never stacks or crowds planets: neighbours keep at least half the ideal spacing", () => {
+      for (const config of sweep) {
+        const list = Object.values(generateLayout(config).planets);
+        let min = Infinity;
+        for (let i = 0; i < list.length; i++) {
+          for (let j = i + 1; j < list.length; j++) {
+            min = Math.min(
+              min,
+              Math.hypot(list[i]!.position!.x - list[j]!.position!.x, list[i]!.position!.y - list[j]!.position!.y)
+            );
+          }
+        }
+        const label = `${config.distribution} players=${config.playerCount} planets=${config.planetCount} seed=${config.seed}`;
+        expect(min / idealSpacing(config.planetCount), label).toBeGreaterThanOrEqual(0.5);
+      }
+    });
+
+    it("fills the disk: no empty hole much larger than the typical spacing", () => {
+      for (const config of sweep) {
+        const list = Object.values(generateLayout(config).planets);
+        let largestHole = 0;
+        for (let gx = -0.45; gx <= 0.45; gx += 0.03) {
+          for (let gy = -0.45; gy <= 0.45; gy += 0.03) {
+            if (Math.hypot(gx, gy) > 0.45) continue;
+            let nearest = Infinity;
+            for (const p of list) {
+              nearest = Math.min(nearest, Math.hypot(p.position!.x - 0.5 - gx, p.position!.y - 0.5 - gy));
+            }
+            largestHole = Math.max(largestHole, nearest);
+          }
+        }
+        // 'ring' deliberately leaves the core open, so it gets a slightly looser bound.
+        const limit = config.distribution === "ring" ? 2.2 : 1.8;
+        const label = `${config.distribution} players=${config.playerCount} planets=${config.planetCount} seed=${config.seed}`;
+        expect(largestHole / idealSpacing(config.planetCount), label).toBeLessThanOrEqual(limit);
+      }
+    });
+
+    it("is rotationally symmetric for both distributions", () => {
+      for (const distribution of ["scatter", "ring"] as const) {
+        const { planets } = generateLayout({ ...DEFAULT_CONFIG, distribution, playerCount: 4, planetCount: 24 });
+        for (let i = 0; i < 6; i++) {
+          const p0 = planets[`p-0-${i}`]!;
+          const r0 = Math.hypot(p0.position!.x - 0.5, p0.position!.y - 0.5);
+          for (let s = 1; s < 4; s++) {
+            const ps = planets[`p-${s}-${i}`]!;
+            expect(Math.hypot(ps.position!.x - 0.5, ps.position!.y - 0.5)).toBeCloseTo(r0, 5);
+            // Rotating the sector-0 planet by s quarter turns lands exactly on the sector-s planet.
+            const a = Math.atan2(p0.position!.y - 0.5, p0.position!.x - 0.5) + (s * Math.PI) / 2;
+            expect(ps.position!.x).toBeCloseTo(0.5 + r0 * Math.cos(a), 5);
+            expect(ps.position!.y).toBeCloseTo(0.5 + r0 * Math.sin(a), 5);
+          }
+        }
+      }
+    });
   });
 
   it("throws error if planetCount is not divisible by playerCount", () => {

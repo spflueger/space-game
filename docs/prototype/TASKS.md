@@ -131,6 +131,12 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Build: Generate a circular universe with homogeneous planet distribution inside using concentric rings with count proportional to ring radius. Generate sparse routes using Delaunay/Gabriel neighborhood conditions ensuring approximately uniform edge lengths, no isolated nodes, and guaranteed connectivity while preserving rotational symmetry and fairness.
   - Tests: Layout spreads planets homogeneously inside the circle across seeds and player counts. Routes form a connected graph without isolated nodes. Map fairness verification (`isMapFair`) passes across all combinations.
 
+- [x] **T22. Fix map generator: evenly spaced layout and planar, symmetric routes**
+  - Files: `src/map/layout.ts`, `src/map/routes.ts`, plus tests in `src/map/layout.test.ts`, `src/map/routes.test.ts`, `src/map/index.test.ts`
+  - Why: T21 shipped without a geometric check. Measured defects: overlapping planets (min distance 0.025 on a 1.0-wide map), empty centre, up to 44 crossing routes, edge lengths 0.03 to 0.44.
+  - Build: `scatter` layout uses seeded best-candidate (Poisson-disk-like) sampling inside the disk, checked against every rotated copy, so planets are evenly spaced and fill the centre. Routes are the **Gabriel graph over all planets** (planar, so no crossings), built from rotation orbits so it stays symmetric. A symmetric Kruskal backbone guarantees connectivity. `extraRoutes` selects the share of the remaining short Gabriel edges. Edges well above the median length are only used when needed for connectivity.
+  - Tests (geometric, over a sweep of seeds, player counts, planet counts): no crossing routes, minimum planet spacing, bounded edge-length ratio, no isolated node, connected, `isMapFair`, and no large empty area in the disk.
+
 ---
 
 ## Parking Lot (not scheduled)

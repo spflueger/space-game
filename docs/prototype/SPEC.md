@@ -70,9 +70,10 @@ Task progress: see [TASKS.md](./TASKS.md).
 - **Symmetry:** the map is generated for one player "sector" and replicated for each player by rotation, so every player gets the same planet layout, neutral garrisons, and route structure. `planetCount` must be divisible by `playerCount`.
 - Each player starts on one home planet with `startingForces`. All other planets are neutral with `neutralForces`.
 - The route graph must be **connected**, and every home planet must have an identical shortest-path profile to every other home.
-- `distribution` controls how planets are placed within a sector:
-  - `scatter`: random positions within the sector.
-  - `ring`: planets placed on concentric rings.
+- `distribution` controls how planets are placed within a sector (the universe is a circle, and the other sectors are rotations of sector 0):
+  - `scatter`: evenly spaced, irregular positions. Seeded best-candidate sampling keeps every planet away from all others, including the rotated copies, so the whole disk is filled without overlaps or large holes.
+  - `ring`: regular concentric rings, planets spread by circumference, alternate rings offset like a hex pattern.
+- **Routes** link natural neighbours only: the **Gabriel graph** of all planets, so routes never cross and have similar lengths, with a connecting backbone so no planet is isolated and every planet can reach every other planet. `extraRoutes` is the share of the remaining short Gabriel edges that are added on top of the backbone. Edges are decided once and rotated to every sector, so the graph is symmetric.
 - The generator must expose a **fairness check** (pure function returning pass or fail) so bad maps are detectable by tests and by the simulation runner.
 
 ## 5. Game Config (tunable knobs)
@@ -149,9 +150,13 @@ These are prototype choices the brainstorm did not pin down. Revisit after the f
   - **Seat Win Rates:** Player 1: 39.5% (79 wins), Player 2: 60.5% (121 wins). The second player has a slight counter-attack advantage in symmetric simultaneous bot resolution when player 1 captures neutral planets first and defends with reduced garrisons.
   - **Action Budget & Production Tuning:** `actionsPerPlanet: 1`, `passiveProduction: 1`, and `generateBonus: 2` create a stable economic progression without runaway unit inflation. Starting garrison of 10 vs neutral garrison of 5 enables viable round 1 expansion while preventing instant elimination.
 
-### 8.2 Map Topology: Circular Homogeneous Layout & Gabriel Routes (T21)
-- Planets are distributed homogeneously inside a circular universe using concentric rings with count proportional to ring radius, avoiding center/rim clumping while maintaining rotational symmetry.
-- Routes are generated using the Gabriel Graph / Delaunay neighbor condition with backbone connectivity: connecting proximate spatial neighbors with roughly uniform edge lengths, no crossing edges, no isolated nodes, and guaranteed global connectivity.
+### 8.2 Map Topology: Evenly Spaced Circular Layout and Gabriel Routes (T21, corrected in T22)
+
+T21 first shipped without a geometric check, and its claims did not hold: measured on generated maps there were overlapping planets, an empty centre, up to 44 crossing routes and edge lengths from 0.03 to 0.44 of the map width. T22 replaced the generator and added sweep tests for each property (crossings, spacing, empty areas, edge-length spread, connectivity, symmetry).
+
+- Over seeds 1–100 × 2–4 players × 2–10 planets per sector, both distributions: 0 crossing routes, 0 unfair maps, no isolated planet, planet spacing at least 0.57 (scatter) or 0.77 (ring) of the ideal spacing, longest route at most 1.84 × the median route.
+- Dead ends (planets with a single route) still occur, more so at low `extraRoutes`. Whether that is good for the game is a playtest question.
+- **Balance shift to re-check:** with the sparser, planar graph, 200 bot games (2 players, 12 planets) took 24.1 rounds on average (was 8.9 before T21, limit 30), 0% draws, seat win rates 47% / 53%. Close to the round limit, so pacing knobs (`startingForces`, `generateBonus`, `maxRounds`) may need another tuning pass.
 
 ## 9. Backlog (explicitly out of scope)
 
