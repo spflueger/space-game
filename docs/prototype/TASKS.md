@@ -71,7 +71,7 @@ Legend: `[x]` done, `[ ]` pending.
   - Build: `getPlayerView(state, playerId)` is a pure function ([SPEC §3.4](./SPEC.md#34-visibility-light-fog)).
   - Tests: own planets show forces. Enemy and neutral forces are hidden unless scanned last round. Owners are always visible. Enemy fleets are never present. The view has no hidden fields (assert on serialized JSON).
 
-- [ ] **T12. Simple bot**
+- [x] **T12. Simple bot**
   - Files: `src/bot/greedy-bot.ts`, `src/bot/greedy-bot.test.ts`
   - Build: `botOrders(view, playerId, config, rng)` uses only the fog-filtered view. It produces valid orders: spend the budget on attacks with a force advantage, else `GENERATE`.
   - Tests: orders always pass `validateOrders`. It never exceeds the budget. It only reads the view (type-level: accepts `PlayerView`). Deterministic per seed.
