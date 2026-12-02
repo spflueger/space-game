@@ -76,7 +76,7 @@ Legend: `[x]` done, `[ ]` pending.
   - Build: `botOrders(view, playerId, config, rng)` uses only the fog-filtered view. It produces valid orders: spend the budget on attacks with a force advantage, else `GENERATE`.
   - Tests: orders always pass `validateOrders`. It never exceeds the budget. It only reads the view (type-level: accepts `PlayerView`). Deterministic per seed.
 
-- [ ] **T13. Headless simulator and balance stats**
+- [x] **T13. Headless simulator and balance stats**
   - Files: `scripts/simulate.ts`, `src/sim/run-game.ts`, `src/sim/run-game.test.ts`
   - Build: `runGame(config)` plays bot vs bot to completion. The CLI (`npm run simulate -- --games 200`) prints seat win rates, average game length, and draw rate.
   - Tests: a game always terminates within `maxRounds`. Same config and seed give the same result. Stats aggregation is correct on a known set.
