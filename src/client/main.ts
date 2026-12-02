@@ -329,21 +329,28 @@ adminForm?.addEventListener("submit", async (e) => {
   if (errorEl) errorEl.style.display = "none";
 
   const formData = new FormData(adminForm);
+  const parseField = (name: string, fallback: number, isFloat = false) => {
+    const val = formData.get(name) as string;
+    if (!val || val.trim() === "") return fallback;
+    const parsed = isFloat ? parseFloat(val) : parseInt(val, 10);
+    return isNaN(parsed) ? fallback : parsed;
+  };
+
   const updatedConfig: Record<string, any> = {
-    seed: parseInt(formData.get("seed") as string, 10),
-    playerCount: parseInt(formData.get("playerCount") as string, 10),
-    planetCount: parseInt(formData.get("planetCount") as string, 10),
-    distribution: formData.get("distribution") as string,
-    extraRoutes: parseFloat(formData.get("extraRoutes") as string),
-    routeDistance: parseInt(formData.get("routeDistance") as string, 10),
-    roundDurationSeconds: parseFloat(formData.get("roundDurationSeconds") as string),
-    maxRounds: parseInt(formData.get("maxRounds") as string, 10),
-    startingForces: parseInt(formData.get("startingForces") as string, 10),
-    neutralForces: parseInt(formData.get("neutralForces") as string, 10),
-    passiveProduction: parseInt(formData.get("passiveProduction") as string, 10),
-    generateBonus: parseInt(formData.get("generateBonus") as string, 10),
-    actionsPerPlanet: parseInt(formData.get("actionsPerPlanet") as string, 10),
-    scanRadius: parseInt(formData.get("scanRadius") as string, 10),
+    seed: parseField("seed", currentConfig?.seed ?? 1),
+    playerCount: parseField("playerCount", currentConfig?.playerCount ?? 2),
+    planetCount: parseField("planetCount", currentConfig?.planetCount ?? 12),
+    distribution: (formData.get("distribution") as string) || currentConfig?.distribution || "scatter",
+    extraRoutes: parseField("extraRoutes", currentConfig?.extraRoutes ?? 0.3, true),
+    routeDistance: parseField("routeDistance", currentConfig?.routeDistance ?? 1),
+    roundDurationSeconds: parseField("roundDurationSeconds", currentConfig?.roundDurationSeconds ?? 60, true),
+    maxRounds: parseField("maxRounds", currentConfig?.maxRounds ?? 30),
+    startingForces: parseField("startingForces", currentConfig?.startingForces ?? 10),
+    neutralForces: parseField("neutralForces", currentConfig?.neutralForces ?? 5),
+    passiveProduction: parseField("passiveProduction", currentConfig?.passiveProduction ?? 1),
+    generateBonus: parseField("generateBonus", currentConfig?.generateBonus ?? 2),
+    actionsPerPlanet: parseField("actionsPerPlanet", currentConfig?.actionsPerPlanet ?? 1),
+    scanRadius: parseField("scanRadius", currentConfig?.scanRadius ?? 1),
   };
 
   try {
