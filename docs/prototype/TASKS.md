@@ -95,7 +95,7 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Build: minimal server on Node's built-in `http`, **no new dependencies**. Endpoints: create or join game, `GET` own view (fog-filtered) and round state (**client polls**, no WebSocket or SSE), `POST` orders, `POST` ready, and `GET /healthz`. It also serves static files from a configurable directory (used for the browser client).
   - Tests: only a player's own view is returned. Another player's token can't read it or submit orders. Response JSON never contains hidden fields. Orders are validated server-side. `/healthz` returns 200. Static serving rejects path traversal (`../`) and unknown files return 404.
 
-- [ ] **T16. Server entrypoint and env config**
+- [x] **T16. Server entrypoint and env config**
   - Files: `src/server/env.ts`, `src/server/env.test.ts`, `src/server/main.ts`; `package.json` (add `start` script)
   - Build: `loadServerConfig(env)` is a pure function: `PORT` (default `3000`) and optional `GAME_CONFIG` (JSON partial merged over `DEFAULT_CONFIG`, checked by `validateConfig`). `main.ts` wires it to the HTTP server and the session, and `npm start` runs `node dist/server/main.js`. Contract: [SPEC §7.1](./SPEC.md#71-deployment).
   - Tests: defaults apply with an empty env. `PORT` is parsed and bad values are rejected. `GAME_CONFIG` overrides only the given knobs. Malformed JSON or an invalid knob throws a clear error (fail fast at startup). Manual smoke: `npm run build && npm start`, then `curl localhost:3000/healthz`.
