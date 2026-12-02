@@ -1,4 +1,4 @@
-import { toRenderModel } from "./render.js";
+import { toRenderModel, calculateForcePresets, getReachablePlanetIds } from "./render.js";
 import {
   createOrderDraftState,
   addSendForcesOrder,
@@ -18,6 +18,14 @@ let orderDraft: OrderDraftState | null = null;
 let selectedPlanetId: string | null = null;
 let revealAllForces = false;
 let currentConfig: Record<string, any> | null = null;
+
+// Movement interaction state
+let activeHudOriginId: string | null = null;
+let activeHudTargetId: string | null = null;
+let dragOriginId: string | null = null;
+let dragMoved = false;
+let dragStartPos = { x: 0, y: 0 };
+let justFinishedDrag = false;
 
 async function fetchState(): Promise<void> {
   try {
@@ -102,12 +110,134 @@ function updateUI(data: {
   }
 }
 
+function getSvgCoordinates(evt: PointerEvent | MouseEvent): { x: number; y: number } {
+  const svg = document.getElementById("game-map") as unknown as SVGSVGElement | null;
+  if (!svg) return { x: evt.clientX, y: evt.clientY };
+  const pt = svg.createSVGPoint();
+  pt.x = evt.clientX;
+  pt.y = evt.clientY;
+  const ctm = svg.getScreenCTM();
+  if (ctm) {
+    const transformed = pt.matrixTransform(ctm.inverse());
+    return { x: transformed.x, y: transformed.y };
+  }
+  return { x: evt.clientX, y: evt.clientY };
+}
+
+function getAvailableForces(planetId: string): number {
+  if (!currentView || !orderDraft) return 0;
+  const planet = currentView.planets[planetId];
+  if (!planet || planet.ownerId !== playerId) return 0;
+  const allocated = orderDraft.allocatedForcesByPlanet[planetId] || 0;
+  return Math.max(0, (planet.forces ?? 0) - allocated);
+}
+
+function applySendForces(originId: string, targetId: string, amount: number): boolean {
+  if (!orderDraft || !currentView) return false;
+  const res = addSendForcesOrder(orderDraft, currentView, originId, targetId, amount);
+  if (res.success) {
+    orderDraft = res.nextState;
+    renderOrdersList();
+    hideFloatingHud();
+    renderMap(currentView);
+    if (getAvailableForces(originId) <= 0 || orderDraft.remainingBudget <= 0) {
+      selectPlanet(originId);
+    }
+    return true;
+  } else {
+    alert(res.error);
+    return false;
+  }
+}
+
+function openFloatingHud(originId: string, targetId: string, available: number): void {
+  if (!currentView) return;
+  activeHudOriginId = originId;
+  activeHudTargetId = targetId;
+
+  const hud = document.getElementById("floating-hud");
+  const targetPlanet = currentView.planets[targetId];
+  const mapContainer = document.getElementById("map-container");
+  const targetNode = document.querySelector(`[data-planet-id="${targetId}"]`);
+  if (!hud || !targetPlanet || !mapContainer || !targetNode) return;
+
+  const titleEl = document.getElementById("hud-target-name");
+  const availEl = document.getElementById("hud-avail-forces");
+  const inputEl = document.getElementById("hud-amount-input") as HTMLInputElement | null;
+
+  if (titleEl) titleEl.textContent = `→ ${targetPlanet.name}`;
+  if (availEl) availEl.textContent = `Avail: ${available}`;
+
+  const defaultAmount = Math.max(1, Math.floor(available * 0.5));
+  if (inputEl) {
+    inputEl.max = String(available);
+    inputEl.value = String(defaultAmount);
+  }
+
+  // Position over the target node inside map-container
+  const mapRect = mapContainer.getBoundingClientRect();
+  const nodeRect = targetNode.getBoundingClientRect();
+  const left = nodeRect.left + nodeRect.width / 2 - mapRect.left;
+  const top = nodeRect.top - mapRect.top;
+
+  hud.style.left = `${left}px`;
+  hud.style.top = `${top}px`;
+  hud.style.display = "flex";
+
+  if (inputEl) {
+    inputEl.focus();
+    inputEl.select();
+  }
+}
+
+function hideFloatingHud(): void {
+  const hud = document.getElementById("floating-hud");
+  if (hud) hud.style.display = "none";
+  activeHudOriginId = null;
+  activeHudTargetId = null;
+}
+
+function dispatchMove(originId: string, targetId: string, evt?: MouseEvent | PointerEvent): void {
+  if (!currentView || !orderDraft) return;
+
+  const available = getAvailableForces(originId);
+  if (available <= 0) {
+    alert("No forces available to move from this planet.");
+    return;
+  }
+  if (orderDraft.remainingBudget <= 0) {
+    alert("Action budget reached for this round.");
+    return;
+  }
+
+  // Modifier checks: Shift = 100%, Ctrl/Alt/Meta = 50%
+  if (evt?.shiftKey) {
+    applySendForces(originId, targetId, available);
+    return;
+  }
+  if (evt?.ctrlKey || evt?.altKey || evt?.metaKey) {
+    applySendForces(originId, targetId, Math.max(1, Math.floor(available * 0.5)));
+    return;
+  }
+
+  // Otherwise, open floating HUD
+  openFloatingHud(originId, targetId, available);
+}
+
 function renderMap(view: PlayerView): void {
   const svg = document.getElementById("game-map");
   if (!svg) return;
 
   const model = toRenderModel(view, 600, 600);
+  const reachableIds =
+    selectedPlanetId && view.planets[selectedPlanetId]?.ownerId === playerId
+      ? new Set(getReachablePlanetIds(view, selectedPlanetId))
+      : new Set<string>();
+
   let html = "";
+
+  // Preserved drag line for interactive movement
+  html += `<line id="drag-line" stroke="#58a6ff" stroke-width="2.5" stroke-dasharray="6,4" x1="0" y1="0" x2="0" y2="0" style="display:none; pointer-events: none;"></line>`;
 
   // Render routes
   for (const r of model.routes) {
@@ -117,11 +247,15 @@ function renderMap(view: PlayerView): void {
   // Render planets
   for (const p of model.planets) {
     const isSelected = p.id === selectedPlanetId;
-    const strokeColor = isSelected ? "#f1e05a" : p.isOwned ? "#ffffff" : "#30363d";
-    const strokeWidth = isSelected ? "3" : p.isOwned ? "2" : "1";
+    const isReachable = reachableIds.has(p.id);
+    const strokeColor = isSelected ? "#f1e05a" : isReachable ? "#58a6ff" : p.isOwned ? "#ffffff" : "#30363d";
+    const strokeWidth = isSelected || isReachable ? "3" : p.isOwned ? "2" : "1";
+    const reachableClass = isReachable ? "planet-reachable" : "";
 
     html += `
-      <g class="planet-node" data-planet-id="${p.id}" onclick="window.selectPlanet('${p.id}')">
+      <g class="planet-node ${reachableClass}" data-planet-id="${p.id}"
+         onpointerdown="window.handlePlanetPointerDown(event, '${p.id}')"
+         onclick="window.handlePlanetClick(event, '${p.id}')">
         <circle cx="${p.x}" cy="${p.y}" r="${p.radius}" fill="${p.color}" stroke="${strokeColor}" stroke-width="${strokeWidth}" />
         <text x="${p.x}" y="${p.y + 4}" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle" pointer-events="none">${p.forcesDisplay}</text>
         <text x="${p.x}" y="${p.y + p.radius + 12}" font-size="10" fill="#8b949e" text-anchor="middle" pointer-events="none">${p.name}</text>
@@ -130,6 +264,99 @@ function renderMap(view: PlayerView): void {
   }
 
   svg.innerHTML = html;
+}
+
+function handlePlanetPointerDown(evt: PointerEvent, planetId: string): void {
+  if (!currentView || !orderDraft) return;
+  const planet = currentView.planets[planetId];
+  if (!planet || planet.ownerId !== playerId) return;
+
+  if (getAvailableForces(planetId) > 0 && orderDraft.remainingBudget > 0) {
+    dragOriginId = planetId;
+    dragMoved = false;
+    dragStartPos = { x: evt.clientX, y: evt.clientY };
+  }
+}
+
+function handlePlanetClick(evt: MouseEvent, planetId: string): void {
+  if (justFinishedDrag) {
+    return;
+  }
+
+  // If we already have an owned origin selected, and clicked a reachable neighbor -> Move!
+  if (
+    currentView &&
+    selectedPlanetId &&
+    currentView.planets[selectedPlanetId]?.ownerId === playerId &&
+    planetId !== selectedPlanetId
+  ) {
+    const reachable = getReachablePlanetIds(currentView, selectedPlanetId);
+    if (reachable.includes(planetId)) {
+      dispatchMove(selectedPlanetId, planetId, evt);
+      return;
+    }
+  }
+
+  hideFloatingHud();
+  selectPlanet(planetId);
+}
+
+// Global SVG drag listeners
+const gameMapSvg = document.getElementById("game-map");
+if (gameMapSvg) {
+  gameMapSvg.addEventListener("pointermove", (evt: PointerEvent) => {
+    if (!dragOriginId || !currentView) return;
+
+    const dist = Math.hypot(evt.clientX - dragStartPos.x, evt.clientY - dragStartPos.y);
+    if (dist > 6) {
+      dragMoved = true;
+      if (selectedPlanetId !== dragOriginId) {
+        selectedPlanetId = dragOriginId;
+        renderMap(currentView);
+      }
+
+      // Draw trajectory line from origin planet
+      const model = toRenderModel(currentView, 600, 600);
+      const originPlanet = model.planets.find((p) => p.id === dragOriginId);
+      const dragLine = document.getElementById("drag-line") as SVGLineElement | null;
+      if (originPlanet && dragLine) {
+        const svgPt = getSvgCoordinates(evt);
+        dragLine.setAttribute("x1", String(originPlanet.x));
+        dragLine.setAttribute("y1", String(originPlanet.y));
+        dragLine.setAttribute("x2", String(svgPt.x));
+        dragLine.setAttribute("y2", String(svgPt.y));
+        dragLine.style.display = "block";
+      }
+    }
+  });
+
+  gameMapSvg.addEventListener("pointerup", (evt: PointerEvent) => {
+    const dragLine = document.getElementById("drag-line");
+    if (dragLine) dragLine.style.display = "none";
+
+    if (dragOriginId && dragMoved && currentView) {
+      justFinishedDrag = true;
+      setTimeout(() => {
+        justFinishedDrag = false;
+      }, 80);
+
+      // Identify element underneath pointer
+      const targetEl = (document.elementFromPoint(evt.clientX, evt.clientY) as HTMLElement | null)?.closest(
+        "[data-planet-id]"
+      );
+      const dropTargetId = targetEl?.getAttribute("data-planet-id");
+
+      if (dropTargetId && dropTargetId !== dragOriginId) {
+        const reachable = getReachablePlanetIds(currentView, dragOriginId);
+        if (reachable.includes(dropTargetId)) {
+          dispatchMove(dragOriginId, dropTargetId, evt);
+        }
+      }
+    }
+
+    dragOriginId = null;
+    dragMoved = false;
+  });
 }
 
 function selectPlanet(planetId: string): void {
@@ -151,7 +378,8 @@ function selectPlanet(planetId: string): void {
 
   if (actionsContainer) actionsContainer.style.display = "block";
   if (actionHelp) actionHelp.style.display = "none";
-  if (selectedName) selectedName.textContent = `${planet.name} (${planet.forces ?? 0} forces)`;
+  const available = getAvailableForces(planetId);
+  if (selectedName) selectedName.textContent = `${planet.name} (${available}/${planet.forces ?? 0} forces available)`;
 
   // Populate target planet select with connected planets
   if (targetSelect) {
@@ -172,6 +400,8 @@ function selectPlanet(planetId: string): void {
 
 // Attach to window for onclick handlers in SVG
 (window as any).selectPlanet = selectPlanet;
+(window as any).handlePlanetPointerDown = handlePlanetPointerDown;
+(window as any).handlePlanetClick = handlePlanetClick;
 
 function renderOrdersList(): void {
   const list = document.getElementById("pending-orders-list");
@@ -210,17 +440,93 @@ function removeOrder(idx: number): void {
   if (currentView) {
     const budgetInfo = document.getElementById("budget-info");
     if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    renderMap(currentView);
+    if (selectedPlanetId) selectPlanet(selectedPlanetId);
   }
 }
 (window as any).removeOrder = removeOrder;
 
-// Setup buttons
+// Setup floating HUD buttons
+document.getElementById("preset-25")?.addEventListener("click", () => {
+  if (!activeHudOriginId || !activeHudTargetId) return;
+  const avail = getAvailableForces(activeHudOriginId);
+  const presets = calculateForcePresets(avail);
+  applySendForces(activeHudOriginId, activeHudTargetId, presets.quarter);
+});
+
+document.getElementById("preset-50")?.addEventListener("click", () => {
+  if (!activeHudOriginId || !activeHudTargetId) return;
+  const avail = getAvailableForces(activeHudOriginId);
+  const presets = calculateForcePresets(avail);
+  applySendForces(activeHudOriginId, activeHudTargetId, presets.half);
+});
+
+document.getElementById("preset-all-1")?.addEventListener("click", () => {
+  if (!activeHudOriginId || !activeHudTargetId) return;
+  const avail = getAvailableForces(activeHudOriginId);
+  const presets = calculateForcePresets(avail);
+  applySendForces(activeHudOriginId, activeHudTargetId, presets.allMinusOne);
+});
+
+document.getElementById("preset-all")?.addEventListener("click", () => {
+  if (!activeHudOriginId || !activeHudTargetId) return;
+  const avail = getAvailableForces(activeHudOriginId);
+  const presets = calculateForcePresets(avail);
+  applySendForces(activeHudOriginId, activeHudTargetId, presets.all);
+});
+
+document.getElementById("hud-step-down")?.addEventListener("click", () => {
+  const inputEl = document.getElementById("hud-amount-input") as HTMLInputElement | null;
+  if (!inputEl) return;
+  const current = parseInt(inputEl.value, 10) || 1;
+  inputEl.value = String(Math.max(1, current - 1));
+});
+
+document.getElementById("hud-step-up")?.addEventListener("click", () => {
+  if (!activeHudOriginId) return;
+  const avail = getAvailableForces(activeHudOriginId);
+  const inputEl = document.getElementById("hud-amount-input") as HTMLInputElement | null;
+  if (!inputEl) return;
+  const current = parseInt(inputEl.value, 10) || 1;
+  inputEl.value = String(Math.min(avail, current + 1));
+});
+
+document.getElementById("hud-send-btn")?.addEventListener("click", () => {
+  if (!activeHudOriginId || !activeHudTargetId) return;
+  const inputEl = document.getElementById("hud-amount-input") as HTMLInputElement | null;
+  const amount = parseInt(inputEl?.value || "1", 10);
+  if (isNaN(amount) || amount <= 0) return;
+  applySendForces(activeHudOriginId, activeHudTargetId, amount);
+});
+
+document.getElementById("hud-cancel-btn")?.addEventListener("click", () => {
+  hideFloatingHud();
+});
+
+document.getElementById("hud-amount-input")?.addEventListener("keydown", (evt) => {
+  if (evt.key === "Enter") {
+    evt.preventDefault();
+    document.getElementById("hud-send-btn")?.click();
+  } else if (evt.key === "Escape") {
+    hideFloatingHud();
+  }
+});
+
+window.addEventListener("keydown", (evt) => {
+  if (evt.key === "Escape") {
+    hideFloatingHud();
+  }
+});
+
+// Setup sidebar buttons
 document.getElementById("btn-generate")?.addEventListener("click", () => {
   if (!orderDraft || !currentView || !selectedPlanetId) return;
   const res = addGenerateOrder(orderDraft, currentView, selectedPlanetId);
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
+    renderMap(currentView);
+    selectPlanet(selectedPlanetId);
   } else {
     alert(res.error);
   }
@@ -232,6 +538,8 @@ document.getElementById("btn-scan")?.addEventListener("click", () => {
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
+    renderMap(currentView);
+    selectPlanet(selectedPlanetId);
   } else {
     alert(res.error);
   }
@@ -251,6 +559,8 @@ document.getElementById("btn-send-forces")?.addEventListener("click", () => {
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
+    renderMap(currentView);
+    selectPlanet(selectedPlanetId);
   } else {
     alert(res.error);
   }

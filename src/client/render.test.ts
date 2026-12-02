@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { toRenderModel, PLAYER_COLORS } from "./render.js";
+import { toRenderModel, PLAYER_COLORS, calculateForcePresets, getReachablePlanetIds } from "./render.js";
 import type { PlayerView } from "../engine/view.js";
 
 describe("toRenderModel", () => {
@@ -60,5 +60,34 @@ describe("toRenderModel", () => {
     expect(model.routes).toHaveLength(1);
     expect(model.routes[0]!.fromId).toBe("p-0");
     expect(model.routes[0]!.toId).toBe("p-1");
+  });
+
+  it("calculates force presets properly", () => {
+    expect(calculateForcePresets(10)).toEqual({
+      quarter: 2,
+      half: 5,
+      allMinusOne: 9,
+      all: 10,
+    });
+
+    expect(calculateForcePresets(1)).toEqual({
+      quarter: 1,
+      half: 1,
+      allMinusOne: 1,
+      all: 1,
+    });
+
+    expect(calculateForcePresets(0)).toEqual({
+      quarter: 1,
+      half: 1,
+      allMinusOne: 1,
+      all: 0,
+    });
+  });
+
+  it("resolves reachable planet ids correctly", () => {
+    expect(getReachablePlanetIds(mockView, "p-0")).toEqual(["p-1"]);
+    expect(getReachablePlanetIds(mockView, "p-1")).toEqual(["p-0"]);
+    expect(getReachablePlanetIds(mockView, "unknown")).toEqual([]);
   });
 });
