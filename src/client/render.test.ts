@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { toRenderModel, PLAYER_COLORS, calculateForcePresets, getReachablePlanetIds } from "./render.js";
+import {
+  toRenderModel,
+  PLAYER_COLORS,
+  calculateForcePresets,
+  getReachablePlanetIds,
+  getPlanetDisplayName,
+  formatOrderDisplay,
+} from "./render.js";
 import type { PlayerView } from "../engine/view.js";
 
 describe("toRenderModel", () => {
@@ -89,5 +96,34 @@ describe("toRenderModel", () => {
     expect(getReachablePlanetIds(mockView, "p-0")).toEqual(["p-1"]);
     expect(getReachablePlanetIds(mockView, "p-1")).toEqual(["p-0"]);
     expect(getReachablePlanetIds(mockView, "unknown")).toEqual([]);
+  });
+
+  it("formats order display with planet names consistently", () => {
+    expect(getPlanetDisplayName(mockView, "p-0")).toBe("Home 1");
+    expect(getPlanetDisplayName(mockView, "p-1")).toBe("Neutral 1");
+    expect(getPlanetDisplayName(mockView, "unknown")).toBe("unknown");
+
+    expect(
+      formatOrderDisplay(mockView, {
+        type: "SEND_FORCES",
+        planetId: "p-0",
+        toPlanetId: "p-1",
+        forces: 5,
+      })
+    ).toBe("SEND 5 from Home 1 → Neutral 1");
+
+    expect(
+      formatOrderDisplay(mockView, {
+        type: "GENERATE",
+        planetId: "p-0",
+      })
+    ).toBe("GENERATE on Home 1");
+
+    expect(
+      formatOrderDisplay(mockView, {
+        type: "SCAN",
+        planetId: "p-0",
+      })
+    ).toBe("SCAN from Home 1");
   });
 });

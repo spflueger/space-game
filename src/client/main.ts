@@ -1,4 +1,10 @@
-import { toRenderModel, calculateForcePresets, getReachablePlanetIds } from "./render.js";
+import {
+  toRenderModel,
+  calculateForcePresets,
+  getReachablePlanetIds,
+  getPlanetDisplayName,
+  formatOrderDisplay,
+} from "./render.js";
 import {
   createOrderDraftState,
   addSendForcesOrder,
@@ -264,6 +270,7 @@ function renderMap(view: PlayerView): void {
       <g class="planet-node ${reachableClass}" data-planet-id="${p.id}"
          onpointerdown="window.handlePlanetPointerDown(event, '${p.id}')"
          onclick="window.handlePlanetClick(event, '${p.id}')">
+        <title>${p.name} (${p.id}) - ${p.forcesDisplay} forces</title>
         <circle cx="${p.x}" cy="${p.y}" r="${p.radius}" fill="${p.color}" stroke="${strokeColor}" stroke-width="${strokeWidth}" />
         <text x="${p.x}" y="${p.y + 4}" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle" pointer-events="none">${p.forcesDisplay}</text>
         <text x="${p.x}" y="${p.y + p.radius + 12}" font-size="10" fill="#8b949e" text-anchor="middle" pointer-events="none">${p.name}</text>
@@ -446,15 +453,7 @@ function renderOrdersList(): void {
     li.style.alignItems = "center";
     li.style.marginBottom = "4px";
 
-    let displayText: string = order.type;
-    if (order.type === "SEND_FORCES") {
-      const s = order as SendForcesOrder;
-      displayText = `SEND ${s.forces} -> ${s.toPlanetId}`;
-    } else if (order.type === "GENERATE") {
-      displayText = `GENERATE on ${order.planetId}`;
-    } else if (order.type === "SCAN") {
-      displayText = `SCAN from ${order.planetId}`;
-    }
+    const displayText = formatOrderDisplay(currentView, order);
 
     li.innerHTML = `<span>${displayText}</span> <button class="btn btn-secondary" style="padding: 2px 6px; font-size: 11px;" onclick="window.removeOrder(${idx})">×</button>`;
     list.appendChild(li);
