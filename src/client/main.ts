@@ -16,10 +16,13 @@ let playerId = "player-1";
 let currentView: PlayerView | null = null;
 let orderDraft: OrderDraftState | null = null;
 let selectedPlanetId: string | null = null;
+let revealAllForces = false;
+let currentConfig: Record<string, any> | null = null;
 
 async function fetchState(): Promise<void> {
   try {
-    const res = await fetch(`/api/games/${currentGameId}/state`, {
+    const url = `/api/games/${currentGameId}/state${revealAllForces ? "?revealAll=true" : ""}`;
+    const res = await fetch(url, {
       headers: { "x-player-token": playerToken },
     });
     if (!res.ok) {
@@ -275,5 +278,113 @@ document.getElementById("btn-submit-ready")?.addEventListener("click", async () 
   fetchState();
 });
 
-fetchState();
+// Admin / Dev Panel controls
+async function loadGameConfig(): Promise<void> {
+  try {
+    const res = await fetch(`/api/games/${currentGameId}/config`, {
+      headers: { "x-player-token": playerToken },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    currentConfig = data.config;
+    populateAdminForm(data.config);
+  } catch (err) {
+    console.error("Failed to load config:", err);
+  }
+}
+
+function populateAdminForm(cfg: Record<string, any>): void {
+  for (const [key, value] of Object.entries(cfg)) {
+    const el = document.getElementById(`cfg-${key}`) as HTMLInputElement | HTMLSelectElement | null;
+    if (el) {
+      el.value = String(value);
+    }
+  }
+}
+
+// Toggle Fog of War
+const btnToggleFog = document.getElementById("btn-toggle-fog");
+btnToggleFog?.addEventListener("click", () => {
+  revealAllForces = !revealAllForces;
+  if (btnToggleFog) {
+    btnToggleFog.textContent = revealAllForces ? "👁️ Toggle Fog (On)" : "👁️ Toggle Fog (Off)";
+  }
+  fetchState();
+});
+
+// Reroll Seed button
+const btnRerollSeed = document.getElementById("btn-reroll-seed");
+btnRerollSeed?.addEventListener("click", () => {
+  const seedInput = document.getElementById("cfg-seed") as HTMLInputElement | null;
+  if (seedInput) {
+    seedInput.value = String(Math.floor(Math.random() * 1000000) + 1);
+  }
+});
+
+// Admin Config Form Submit (Restart Game)
+const adminForm = document.getElementById("admin-config-form") as HTMLFormElement | null;
+adminForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errorEl = document.getElementById("admin-error");
+  if (errorEl) errorEl.style.display = "none";
+
+  const formData = new FormData(adminForm);
+  const updatedConfig: Record<string, any> = {
+    seed: parseInt(formData.get("seed") as string, 10),
+    playerCount: parseInt(formData.get("playerCount") as string, 10),
+    planetCount: parseInt(formData.get("planetCount") as string, 10),
+    distribution: formData.get("distribution") as string,
+    extraRoutes: parseFloat(formData.get("extraRoutes") as string),
+    routeDistance: parseInt(formData.get("routeDistance") as string, 10),
+    roundDurationSeconds: parseFloat(formData.get("roundDurationSeconds") as string),
+    maxRounds: parseInt(formData.get("maxRounds") as string, 10),
+    startingForces: parseInt(formData.get("startingForces") as string, 10),
+    neutralForces: parseInt(formData.get("neutralForces") as string, 10),
+    passiveProduction: parseInt(formData.get("passiveProduction") as string, 10),
+    generateBonus: parseInt(formData.get("generateBonus") as string, 10),
+    actionsPerPlanet: parseInt(formData.get("actionsPerPlanet") as string, 10),
+    scanRadius: parseInt(formData.get("scanRadius") as string, 10),
+  };
+
+  try {
+    const res = await fetch(`/api/games/${currentGameId}/restart`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-player-token": playerToken,
+      },
+      body: JSON.stringify({
+        config: updatedConfig,
+        humanPlayerCount: 1,
+      }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      if (errorEl) {
+        errorEl.textContent = data.error || (data.details ? JSON.stringify(data.details) : "Failed to restart game");
+        errorEl.style.display = "block";
+      }
+      return;
+    }
+
+    if (data.token) {
+      playerToken = data.token;
+      localStorage.setItem("space_game_token", playerToken);
+    }
+    selectedPlanetId = null;
+    orderDraft = null;
+    currentView = null;
+    await fetchState();
+    await loadGameConfig();
+  } catch (err) {
+    if (errorEl) {
+      errorEl.textContent = "Network error while restarting game";
+      errorEl.style.display = "block";
+    }
+  }
+});
+
+fetchState().then(() => loadGameConfig());
 setInterval(fetchState, 2000);
+

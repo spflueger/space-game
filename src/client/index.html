@@ -95,6 +95,47 @@
     .planet-node:hover { filter: brightness(1.2); }
     .planet-selected { stroke: #ffffff; stroke-width: 3px; }
     .log-item { font-size: 12px; margin-bottom: 4px; color: #8b949e; }
+    /* Dev panel styles */
+    .admin-form-group {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .admin-form-group label {
+      color: #8b949e;
+      flex: 1;
+    }
+    .admin-form-group input, .admin-form-group select {
+      background: #0d1117;
+      color: #c9d1d9;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      padding: 2px 6px;
+      width: 100px;
+      font-size: 12px;
+    }
+    details summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: #58a6ff;
+      user-select: none;
+    }
+    details summary:hover {
+      color: #79b8ff;
+    }
+    .btn-sm {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .btn-warning {
+      background: #d29922;
+      color: #0d1117;
+    }
+    .btn-warning:hover {
+      background: #e3b341;
+    }
   </style>
 </head>
 <body>
@@ -137,6 +178,89 @@
       <div class="panel" style="flex: 1; overflow-y: auto;">
         <h3>Event Log</h3>
         <div id="event-log"></div>
+      </div>
+
+      <!-- Dev / Admin Panel -->
+      <div class="panel" id="admin-panel">
+        <details>
+          <summary>🛠️ Dev / Admin Panel</summary>
+          <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: flex; gap: 8px;">
+              <button class="btn btn-secondary btn-sm" id="btn-toggle-fog" style="flex: 1;">👁️ Toggle Fog (Off)</button>
+              <button class="btn btn-secondary btn-sm" id="btn-reroll-seed">🎲 Reroll Seed</button>
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid #30363d; margin: 4px 0;">
+
+            <form id="admin-config-form">
+              <div class="admin-form-group">
+                <label for="cfg-seed">Seed</label>
+                <input type="number" id="cfg-seed" name="seed" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-playerCount">Players (2–4)</label>
+                <input type="number" id="cfg-playerCount" name="playerCount" min="2" max="4" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-planetCount">Planets</label>
+                <input type="number" id="cfg-planetCount" name="planetCount" min="2" step="2" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-distribution">Distribution</label>
+                <select id="cfg-distribution" name="distribution">
+                  <option value="scatter">scatter</option>
+                  <option value="ring">ring</option>
+                </select>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-extraRoutes">Extra Routes (0–1)</label>
+                <input type="number" id="cfg-extraRoutes" name="extraRoutes" min="0" max="1" step="0.05" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-routeDistance">Route Distance</label>
+                <input type="number" id="cfg-routeDistance" name="routeDistance" min="1" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-roundDurationSeconds">Round Time (s)</label>
+                <input type="number" id="cfg-roundDurationSeconds" name="roundDurationSeconds" min="5" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-maxRounds">Max Rounds</label>
+                <input type="number" id="cfg-maxRounds" name="maxRounds" min="1" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-startingForces">Starting Forces</label>
+                <input type="number" id="cfg-startingForces" name="startingForces" min="1" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-neutralForces">Neutral Forces</label>
+                <input type="number" id="cfg-neutralForces" name="neutralForces" min="0" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-passiveProduction">Passive Prod</label>
+                <input type="number" id="cfg-passiveProduction" name="passiveProduction" min="0" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-generateBonus">Generate Bonus</label>
+                <input type="number" id="cfg-generateBonus" name="generateBonus" min="0" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-actionsPerPlanet">Actions / Planet</label>
+                <input type="number" id="cfg-actionsPerPlanet" name="actionsPerPlanet" min="1" required>
+              </div>
+              <div class="admin-form-group">
+                <label for="cfg-scanRadius">Scan Radius</label>
+                <input type="number" id="cfg-scanRadius" name="scanRadius" min="1" required>
+              </div>
+
+              <div id="admin-error" style="color: #f85149; font-size: 11px; margin-top: 4px; display: none;"></div>
+
+              <button type="submit" class="btn btn-warning btn-sm" style="width: 100%; margin-top: 8px;">
+                🔄 Apply & Restart Game
+              </button>
+            </form>
+          </div>
+        </details>
       </div>
     </div>
   </main>

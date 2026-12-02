@@ -166,4 +166,55 @@ describe("HTTP API", () => {
     expect(readyRes.status).toBe(200);
     expect(readyRes.body.success).toBe(true);
   });
+
+  it("supports dev mode revealAll and game restart with config update", async () => {
+    const createRes = await makeRequest(port, "/api/games", { method: "POST" });
+    const { gameId, token } = createRes.body;
+
+    // 1. Get state normally -> enemy forces null
+    const normalState = await makeRequest(port, `/api/games/${gameId}/state`, {
+      headers: { "x-player-token": token },
+    });
+    const enemyPlanetId = Object.keys(normalState.body.view.planets).find(
+      (id) => normalState.body.view.planets[id].ownerId === "player-2"
+    )!;
+    expect(normalState.body.view.planets[enemyPlanetId].forces).toBeNull();
+
+    // 2. Get state with revealAll=true -> enemy forces revealed
+    const devState = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, {
+      headers: { "x-player-token": token },
+    });
+    expect(devState.body.view.planets[enemyPlanetId].forces).toBeGreaterThan(0);
+
+    // 3. GET /api/games/:id/config
+    const configRes = await makeRequest(port, `/api/games/${gameId}/config`, {
+      headers: { "x-player-token": token },
+    });
+    expect(configRes.status).toBe(200);
+    expect(configRes.body.config.startingForces).toBeDefined();
+
+    // 4. POST /api/games/:id/restart with new config
+    const restartRes = await makeRequest(port, `/api/games/${gameId}/restart`, {
+      method: "POST",
+      headers: { "x-player-token": token },
+      body: {
+        config: {
+          startingForces: 25,
+          seed: 42,
+        },
+      },
+    });
+    expect(restartRes.status).toBe(200);
+    expect(restartRes.body.config.startingForces).toBe(25);
+    expect(restartRes.body.config.seed).toBe(42);
+
+    // 5. Query state after restart -> player-1 home has 25 forces
+    const restartedState = await makeRequest(port, `/api/games/${gameId}/state`, {
+      headers: { "x-player-token": restartRes.body.token },
+    });
+    const ownPlanetId = Object.keys(restartedState.body.view.planets).find(
+      (id) => restartedState.body.view.planets[id].ownerId === "player-1"
+    )!;
+    expect(restartedState.body.view.planets[ownPlanetId].forces).toBe(25);
+  });
 });
