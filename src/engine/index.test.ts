@@ -156,4 +156,132 @@ describe("resolveTurn", () => {
     expect(resDraw.nextState.isGameOver).toBe(true);
     expect(resDraw.nextState.winnerId).toBeNull();
   });
+  describe("action events (battle log)", () => {
+    const logConfig: GameConfig = { ...config, actionsPerPlanet: 3 };
+
+    it("logs a stacked GENERATE as one event per planet, attributed to the actor", () => {
+      const state = createTestState();
+      const orders: Record<string, Order[]> = {
+        "player-1": [
+          { type: "GENERATE", playerId: "player-1", planetId: "p-0" },
+          { type: "GENERATE", playerId: "player-1", planetId: "p-0" },
+        ],
+      };
+
+      const { events } = resolveTurn(state, orders, logConfig, 1);
+      const generate = events.filter((e) => e.type === "GENERATE_APPLIED");
+
+      expect(generate).toHaveLength(1);
+      expect(generate[0]!.playerId).toBe("player-1");
+      expect(generate[0]!.planetId).toBe("p-0");
+      expect(generate[0]!.data).toEqual({ count: 2, forces: 4 });
+      expect(generate[0]!.description).toBe("Player 1 generated +4 forces at Home 1 (x2)");
+    });
+
+    it("logs a single GENERATE without a stack suffix", () => {
+      const state = createTestState();
+      const orders: Record<string, Order[]> = {
+        "player-2": [{ type: "GENERATE", playerId: "player-2", planetId: "p-3" }],
+      };
+
+      const { events } = resolveTurn(state, orders, logConfig, 1);
+      const generate = events.find((e) => e.type === "GENERATE_APPLIED");
+
+      expect(generate!.playerId).toBe("player-2");
+      expect(generate!.description).toBe("Player 2 generated +2 forces at Home 2");
+    });
+
+    it("logs GENERATE and SCAN on a planet lost this round as void", () => {
+      const state = createTestState();
+      // Player 2 holds an empty p-1. Player 1 occupies it while player 2 orders actions there.
+      state.planets["p-1"]!.ownerId = "player-2";
+      state.planets["p-1"]!.forces = 0;
+      const orders: Record<string, Order[]> = {
+        "player-1": [
+          { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 5 },
+          { type: "SCAN", playerId: "player-1", planetId: "p-0" },
+        ],
+        "player-2": [
+          { type: "GENERATE", playerId: "player-2", planetId: "p-1" },
+          { type: "SCAN", playerId: "player-2", planetId: "p-1" },
+        ],
+      };
+
+      const { events, nextState } = resolveTurn(state, orders, logConfig, 1);
+      expect(nextState.planets["p-1"]!.ownerId).toBe("player-1");
+
+      const voidGenerate = events.find((e) => e.type === "GENERATE_VOID");
+      expect(voidGenerate!.playerId).toBe("player-2");
+      expect(voidGenerate!.planetId).toBe("p-1");
+      expect(events.some((e) => e.type === "GENERATE_APPLIED")).toBe(false);
+
+      const voidScan = events.find((e) => e.type === "SCAN_VOID");
+      expect(voidScan!.playerId).toBe("player-2");
+      expect(voidScan!.planetId).toBe("p-1");
+
+      const okScan = events.filter((e) => e.type === "SCAN_PERFORMED");
+      expect(okScan).toHaveLength(1);
+      expect(okScan[0]!.playerId).toBe("player-1");
+      expect(okScan[0]!.description).toBe("Player 1 scanned from Home 1 (radius 1)");
+    });
+
+    it("attributes battles and conquests to the attacker", () => {
+      const state = createTestState();
+      const orders: Record<string, Order[]> = {
+        "player-1": [
+          { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 9 },
+        ],
+      };
+
+      const { events } = resolveTurn(state, orders, logConfig, 42);
+      const battle = events.find((e) => e.type === "BATTLE_RESOLVED");
+
+      expect(battle).toBeDefined();
+      expect(battle!.playerId).toBe("player-1");
+      expect(battle!.planetId).toBe("p-1");
+      expect(battle!.data).toMatchObject({ attackerId: "player-1", defenderId: null, attackingForces: 9 });
+      expect(battle!.description).toContain("Player 1 attacked Neutral 1 (Neutral)");
+      // No survivors: that would leak the defender's remaining forces.
+      expect(battle!.description).not.toMatch(/remaining|survivor/i);
+      expect(battle!.data).not.toHaveProperty("survivingForces");
+
+      for (const e of events.filter((ev) => ev.type === "PLANET_CONQUERED")) {
+        expect(e.playerId).toBe("player-1");
+      }
+    });
+
+    it("describes actions with player and planet names instead of ids", () => {
+      const state = createTestState();
+      const orders: Record<string, Order[]> = {
+        "player-1": [
+          { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 9 },
+        ],
+        "player-2": [{ type: "GENERATE", playerId: "player-2", planetId: "p-3" }],
+      };
+
+      const { events } = resolveTurn(state, orders, logConfig, 42);
+      expect(events.length).toBeGreaterThan(4);
+
+      for (const e of events) {
+        expect(e.description).not.toMatch(/\bp-\d+\b/);
+        expect(e.description).not.toMatch(/\bplayer-\d+\b/);
+      }
+      const departed = events.find((e) => e.type === "FLEET_DEPARTED");
+      expect(departed!.description).toBe("Player 1 dispatched 9 forces from Home 1 to Neutral 1");
+    });
+
+    it("every action event of a round has an actor, except game-level events", () => {
+      const state = createTestState();
+      const orders: Record<string, Order[]> = {
+        "player-1": [{ type: "SCAN", playerId: "player-1", planetId: "p-0" }],
+        "player-2": [{ type: "GENERATE", playerId: "player-2", planetId: "p-3" }],
+      };
+      const { events } = resolveTurn(state, orders, logConfig, 1);
+      for (const e of events) {
+        if (e.type !== "GAME_OVER") {
+          expect(e.playerId, e.type).toBeDefined();
+        }
+      }
+    });
+  });
 });
