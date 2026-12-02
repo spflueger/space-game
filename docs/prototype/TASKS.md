@@ -22,7 +22,7 @@ Legend: `[x]` done, `[ ]` pending.
 
 ## Phase 2: Map
 
-- [ ] **T3. Symmetric planet layout**
+- [x] **T3. Symmetric planet layout**
   - Files: `src/map/layout.ts`, `src/map/layout.test.ts`
   - Build: `generateLayout(config)` returns planets with positions, replicated by rotation from one sector. Supports `scatter` and `ring`. Sets home planets (`startingForces`) and neutral garrisons (`neutralForces`).
   - Tests: deterministic per seed. Planet count matches config. Each player owns exactly one home planet. All homes have identical stats. Layout is rotationally symmetric (each sector's planet set maps onto the next).
