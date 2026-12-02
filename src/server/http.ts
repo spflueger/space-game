@@ -144,6 +144,15 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       // GET /api/games/:id/state
       if (method === "GET" && (subpath === "state" || subpath === "")) {
         const view = session.getPlayerView(seat.id);
+        const revealAll = parsedUrl.searchParams.get("revealAll") === "true";
+        if (revealAll) {
+          const rawState = session.getState();
+          for (const [pId, p] of Object.entries(rawState.planets)) {
+            if (view.planets[pId]) {
+              view.planets[pId]!.forces = p.forces;
+            }
+          }
+        }
         const roundInfo = session.getRoundInfo();
         const events = session.getLastEvents();
         return sendJson(200, {
@@ -152,6 +161,48 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           view,
           lastEvents: events,
         });
+      }
+
+      // GET /api/games/:id/config
+      if (method === "GET" && subpath === "config") {
+        return sendJson(200, {
+          config: session.getConfig(),
+        });
+      }
+
+      // POST /api/games/:id/restart
+      if (method === "POST" && subpath === "restart") {
+        readBody((body) => {
+          let newConfig: GameConfig = session.getConfig();
+          if (body.config) {
+            const merged = { ...newConfig, ...body.config };
+            const validationErrors = validateConfig(merged);
+            if (validationErrors.length > 0) {
+              return sendJson(400, { error: "Invalid game config", details: validationErrors });
+            }
+            newConfig = merged;
+          }
+
+          session.destroy();
+          const newSession = new GameSession(newConfig, {
+            clock: options?.sessionTimeoutClock,
+            humanPlayerCount: body.humanPlayerCount ?? 1,
+          });
+          sessions.set(gameId, newSession);
+
+          const seats = newSession.getSeats();
+          const firstHuman = Object.values(seats).find((s) => !s.isBot);
+
+          return sendJson(200, {
+            success: true,
+            gameId,
+            seatId: firstHuman?.id ?? "player-1",
+            token: firstHuman?.token ?? "",
+            seats,
+            config: newConfig,
+          });
+        });
+        return;
       }
 
       // POST /api/games/:id/orders
@@ -163,7 +214,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           }
 
           // Validate orders with engine
-          const validation = validateOrders(session.getState(), seat.id, orders, DEFAULT_CONFIG);
+          const validation = validateOrders(session.getState(), seat.id, orders, session.getConfig());
           if (!validation.valid) {
             return sendJson(400, {
               error: "Invalid orders submitted",

@@ -137,6 +137,15 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Build: `scatter` layout uses seeded best-candidate (Poisson-disk-like) sampling inside the disk, checked against every rotated copy, so planets are evenly spaced and fill the centre. Routes are the **Gabriel graph over all planets** (planar, so no crossings), built from rotation orbits so it stays symmetric. A symmetric Kruskal backbone guarantees connectivity. `extraRoutes` selects the share of the remaining short Gabriel edges. Edges well above the median length are only used when needed for connectivity.
   - Tests (geometric, over a sweep of seeds, player counts, planet counts): no crossing routes, minimum planet spacing, bounded edge-length ratio, no isolated node, connected, `isMapFair`, and no large empty area in the disk.
 
+- [x] **T23. Dev / Admin Panel with live parameter tuning, fog-of-war toggle, and game restart**
+  - Files: `src/server/http.ts`, `src/client/index.html`, `src/client/main.ts`, `src/server/http.test.ts`
+  - Build:
+    - Add server endpoint `GET /api/games/:id/config` and support updating/restarting via `POST /api/games` or `POST /api/games/:id/restart` with arbitrary partial `GameConfig`.
+    - Support dev inspector mode: optional query param or endpoint `?revealAll=true` or view field in dev mode to show all planet forces (fog toggle).
+    - Add collapsable Dev / Admin panel in client UI with inputs for all `GameConfig` knobs (seed, playerCount, planetCount, distribution, extraRoutes, routeDistance, roundDurationSeconds, maxRounds, startingForces, neutralForces, passiveProduction, generateBonus, actionsPerPlanet, scanRadius).
+    - Add buttons: "Apply & Restart Game", "Toggle Fog of War (Reveal All)", and "Reroll Seed".
+  - Tests: HTTP endpoint for config / restart behaves correctly, dev view includes unmasked forces when enabled, UI interactions work.
+
 ---
 
 ## Parking Lot (not scheduled)

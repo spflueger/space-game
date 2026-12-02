@@ -76,6 +76,10 @@ export class GameSession {
     this.startRound();
   }
 
+  public getConfig(): Readonly<GameConfig> {
+    return this.config;
+  }
+
   public getState(): Readonly<GameState> {
     return this.state;
   }
@@ -191,6 +195,13 @@ export class GameSession {
 
     if (allHumansReady) {
       this.advanceRound();
+    }
+  }
+
+  public destroy(): void {
+    if (this.currentTimeoutId !== null) {
+      this.clock.clearTimeout(this.currentTimeoutId);
+      this.currentTimeoutId = null;
     }
   }
 }
