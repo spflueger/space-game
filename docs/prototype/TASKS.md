@@ -151,6 +151,16 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Build: Add descriptive `title` attributes (tooltips) explaining each knob's function and constraints to each form group in the Dev / Admin panel. Fill default HTML `value` attributes matching `DEFAULT_CONFIG` so all inputs are populated immediately before the first config fetch. Also add fallback to `DEFAULT_CONFIG` when submitting if an input is left blank.
   - Tests: HTML and form inputs contain tooltips and default values; verification passes.
 
+- [x] **T25. Map-based movement UX: Drag & drop, direct click-to-move, and floating preset dispatcher**
+  - Files: `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/render.test.ts`
+  - Build:
+    - Highlight valid adjacent destinations when an owned planet is selected or dragged from.
+    - Drag & drop from an owned planet to an adjacent target with an interactive SVG trajectory indicator line.
+    - Direct click-to-move: clicking an owned origin then clicking a highlighted adjacent target triggers movement.
+    - Modifier keys: Shift (send 100% / ALL forces), Ctrl/Cmd/Alt (send 50% forces) for 1-click moves.
+    - Floating in-situ popup HUD over the target planet with presets (25%, 50%, All-1, ALL), numeric stepper, and quick confirm (`Enter` / click).
+  - Tests: Unit tests for render helpers and preset calculation; UI interaction verification.
+
 ---
 
 ## Parking Lot (not scheduled)

@@ -12,6 +12,37 @@ export interface RenderPlanet {
   radius: number;
 }
 
+/**
+ * Calculates quick force presets given available forces.
+ */
+export function calculateForcePresets(availableForces: number): {
+  quarter: number;
+  half: number;
+  allMinusOne: number;
+  all: number;
+} {
+  const max = Math.max(0, Math.floor(availableForces));
+  return {
+    quarter: Math.max(1, Math.floor(max * 0.25)),
+    half: Math.max(1, Math.floor(max * 0.5)),
+    allMinusOne: Math.max(1, max - 1),
+    all: max,
+  };
+}
+
+/**
+ * Returns reachable planet IDs directly connected by a route from the origin planet.
+ */
+export function getReachablePlanetIds(view: PlayerView, originPlanetId: string): string[] {
+  const targetIds = new Set<string>();
+  for (const r of view.routes) {
+    if (r.from === originPlanetId && r.to !== originPlanetId) {
+      targetIds.add(r.to);
+    }
+  }
+  return Array.from(targetIds);
+}
+
 export interface RenderRoute {
   fromId: string;
   toId: string;
