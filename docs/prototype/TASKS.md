@@ -49,7 +49,7 @@ Legend: `[x]` done, `[ ]` pending.
   - Build: `resolveBattle(attackers, defenders, rng)` implementing [DDR-002](../decisions/domain/DDR-002-dice-combat-resolution.md). It returns survivors, the winner, and combat events.
   - Tests: a scripted RNG gives exact expected outcomes. Ties go to the defender. Dice counts are capped at 3 and 2. A 1-force side rolls 1 die. It terminates with exactly one side at 0. Same seed gives the same result.
 
-- [ ] **T8. Movement and arrivals**
+- [x] **T8. Movement and arrivals**
   - Files: `src/engine/movement.ts`, `src/engine/movement.test.ts`
   - Build: departures deduct forces and create fleets. Fleets advance by 1. Arrivals are classified as friendly reinforcement or hostile. Several arrivals on one planet are grouped (multi-player contested arrivals).
   - Tests: forces are deducted exactly once. With `routeDistance` 1, fleets arrive next resolution. With distance 2, they arrive after two. Friendly arrival reinforces. Multiple hostile fleets are grouped deterministically.
