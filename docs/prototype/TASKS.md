@@ -249,6 +249,14 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - `main.ts` renders it into `#event-log`, remembers manual open and close state across the 2s polls (the newest round is open by default) and skips the DOM update when nothing changed.
   - Tests: grouping by round and player, newest round first, flat list in player mode, colours per player, HTML escaping, open and closed defaults. Manual smoke with the fog toggle on and off.
 
+- [x] **T36. Detailed config validation error reporting in server and dev panel**
+  - Files: `src/server/http.ts`, `src/client/main.ts`, `src/client/index.html`, `src/server/http.test.ts`
+  - Build:
+    - In `src/server/http.ts`, include specific validation error messages in the `error` string of 400 responses (e.g. `Invalid game config: planetCount (13) must be divisible by playerCount (2)`), alongside structured `details`.
+    - Catch initialization errors during game creation or restart (such as map fairness failures) and return 400 with the exact error message.
+    - In `src/client/main.ts` and `src/client/index.html`, display formatted multi-line validation messages in `#admin-error` so users immediately see each failing constraint.
+  - Tests: Integration tests for invalid config submissions verifying detailed error strings and details array in HTTP responses.
+
 
 
 ---
