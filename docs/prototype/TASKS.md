@@ -169,6 +169,13 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
     - Drag release on empty space or invalid target immediately cancels drag and cleans up line / highlights.
   - Tests: Verify clean deselection behavior, tests and checks passing.
 
+- [x] **T27. Consistent planet labeling between map, pending orders, and event log**
+  - Files: `src/client/main.ts`, `src/client/render.ts`, `src/client/render.test.ts`
+  - Build:
+    - Display consistent human-readable planet names everywhere (pending orders list, action panel, event log, floating HUD, and map tooltips/labels).
+    - If needed, display planet code/id alongside or ensure the pending order explicitly uses the exact planet names displayed on the map (`planet.name`).
+  - Tests: Test formatting helper and verify render list displays consistent planet names matching map nodes.
+
 ---
 
 ## Parking Lot (not scheduled)

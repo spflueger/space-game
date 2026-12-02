@@ -43,6 +43,38 @@ export function getReachablePlanetIds(view: PlayerView, originPlanetId: string):
   return Array.from(targetIds);
 }
 
+/**
+ * Returns the human-readable display name for a planet, falling back to planetId.
+ */
+export function getPlanetDisplayName(view: PlayerView | null, planetId: string): string {
+  if (!view) return planetId;
+  const p = view.planets[planetId];
+  return p?.name || planetId;
+}
+
+/**
+ * Formats an order for display using clear, human-readable planet names matching the map.
+ */
+export function formatOrderDisplay(view: PlayerView | null, order: {
+  type: string;
+  planetId: string;
+  toPlanetId?: string;
+  forces?: number;
+}): string {
+  const originName = getPlanetDisplayName(view, order.planetId);
+
+  if (order.type === "SEND_FORCES") {
+    const targetName = order.toPlanetId ? getPlanetDisplayName(view, order.toPlanetId) : "?";
+    return `SEND ${order.forces ?? 0} from ${originName} → ${targetName}`;
+  } else if (order.type === "GENERATE") {
+    return `GENERATE on ${originName}`;
+  } else if (order.type === "SCAN") {
+    return `SCAN from ${originName}`;
+  }
+
+  return `${order.type} on ${originName}`;
+}
+
 export interface RenderRoute {
   fromId: string;
   toId: string;
