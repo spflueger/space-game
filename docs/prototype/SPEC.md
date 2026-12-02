@@ -149,6 +149,10 @@ These are prototype choices the brainstorm did not pin down. Revisit after the f
   - **Seat Win Rates:** Player 1: 39.5% (79 wins), Player 2: 60.5% (121 wins). The second player has a slight counter-attack advantage in symmetric simultaneous bot resolution when player 1 captures neutral planets first and defends with reduced garrisons.
   - **Action Budget & Production Tuning:** `actionsPerPlanet: 1`, `passiveProduction: 1`, and `generateBonus: 2` create a stable economic progression without runaway unit inflation. Starting garrison of 10 vs neutral garrison of 5 enables viable round 1 expansion while preventing instant elimination.
 
+### 8.2 Map Topology: Circular Homogeneous Layout & Gabriel Routes (T21)
+- Planets are distributed homogeneously inside a circular universe using concentric rings with count proportional to ring radius, avoiding center/rim clumping while maintaining rotational symmetry.
+- Routes are generated using the Gabriel Graph / Delaunay neighbor condition with backbone connectivity: connecting proximate spatial neighbors with roughly uniform edge lengths, no crossing edges, no isolated nodes, and guaranteed global connectivity.
+
 ## 9. Backlog (explicitly out of scope)
 
 - **Mode: capture "special" planets** for N rounds (with rings of planets around the special planet).

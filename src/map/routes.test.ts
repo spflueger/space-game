@@ -54,6 +54,34 @@ describe("generateRoutes and isMapFair", () => {
     expect(isMapFair({ planets, routes })).toBe(false);
   });
 
+  it("ensures no isolated nodes and bounded edge lengths", () => {
+    const config: GameConfig = { ...DEFAULT_CONFIG, playerCount: 3, planetCount: 15 };
+    const { planets } = generateLayout(config);
+    const routes = generateRoutes(planets, config);
+
+    // Adjacency check
+    const degrees: Record<string, number> = {};
+    for (const pId of Object.keys(planets)) {
+      degrees[pId] = 0;
+    }
+    for (const r of routes) {
+      degrees[r.from] = (degrees[r.from] ?? 0) + 1;
+    }
+
+    // Every node must have at least 1 connection (no orphans)
+    for (const [id, deg] of Object.entries(degrees)) {
+      expect(deg, `planet ${id} should not be isolated`).toBeGreaterThanOrEqual(1);
+    }
+
+    // Every edge should connect proximate spatial neighbors (edge lengths < 0.65 in [0, 1] space)
+    for (const r of routes) {
+      const p1 = planets[r.from]!;
+      const p2 = planets[r.to]!;
+      const dist = Math.hypot(p1.position!.x - p2.position!.x, p1.position!.y - p2.position!.y);
+      expect(dist, `route ${r.from}->${r.to} length should be bounded`).toBeLessThan(0.65);
+    }
+  });
+
   it("detects asymmetric maps as unfair", () => {
     // 3 planets in a line: H1 <-> N <-> H2, but H1 is directly connected to N and also extra node
     const planets: Record<string, Planet> = {
