@@ -176,6 +176,16 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
     - If needed, display planet code/id alongside or ensure the pending order explicitly uses the exact planet names displayed on the map (`planet.name`).
   - Tests: Test formatting helper and verify render list displays consistent planet names matching map nodes.
 
+- [x] **T28. On-planet quick-action bubbles for Scanning and Generating forces**
+  - Files: `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/render.test.ts`
+  - Build:
+    - When selecting an owned planet, display two clear floating action bubbles/buttons adjacent to the planet on the map:
+      - Scan bubble: radar/eye icon + `"Scan"` label to trigger `SCAN`.
+      - Generate bubble: factory/plus icon + `"+N"` label (showing the actual `generateBonus` units gained) to trigger `GENERATE`.
+    - Clicking a bubble immediately drafts the order, decrements remaining budget, refreshes orders list, and clears selection or updates view cleanly.
+    - Style bubbles with clear icons, high-contrast dark space theme, hover effects, and distinct colors.
+  - Tests: Unit tests for action bubble positioning/model, `npm run check`, `npm test`, `npm run check:docs`.
+
 ---
 
 ## Parking Lot (not scheduled)

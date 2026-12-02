@@ -84,7 +84,72 @@ export interface RenderRoute {
   y2: number;
 }
 
+export interface ActionBubble {
+  type: "GENERATE" | "SCAN";
+  x: number;
+  y: number;
+  label: string;
+  sublabel: string;
+  icon: string;
+  tooltip: string;
+}
+
+/**
+ * Calculates positions and labels for quick action bubbles next to a selected owned planet.
+ */
+export function calculateActionBubbles(
+  planetX: number,
+  planetY: number,
+  planetRadius: number,
+  generateBonus = 2,
+  mapWidth = 600,
+  mapHeight = 600
+): ActionBubble[] {
+  // Bubble offset: place them above-left and above-right of the planet
+  // If too close to the top boundary, place them below
+  const offsetDistance = planetRadius + 30;
+  const isNearTop = planetY - offsetDistance < 40;
+  const yDir = isNearTop ? 1 : -1;
+
+  // Horizontal spread: left bubble and right bubble
+  const dx = 38;
+  const dy = 24 * yDir;
+
+  let genX = planetX - dx;
+  let genY = planetY + dy;
+  let scanX = planetX + dx;
+  let scanY = planetY + dy;
+
+  // Clamp within map bounds
+  genX = Math.max(30, Math.min(mapWidth - 30, genX));
+  genY = Math.max(25, Math.min(mapHeight - 25, genY));
+  scanX = Math.max(30, Math.min(mapWidth - 30, scanX));
+  scanY = Math.max(25, Math.min(mapHeight - 25, scanY));
+
+  return [
+    {
+      type: "GENERATE",
+      x: genX,
+      y: genY,
+      label: `+${generateBonus}`,
+      sublabel: "Gen",
+      icon: "⚙️",
+      tooltip: `Generate: produce +${generateBonus} additional units on this planet`,
+    },
+    {
+      type: "SCAN",
+      x: scanX,
+      y: scanY,
+      label: "Scan",
+      sublabel: "Intel",
+      icon: "📡",
+      tooltip: "Scan: reveal forces on adjacent connected planets next round",
+    },
+  ];
+}
+
 export interface RenderMapModel {
+
   width: number;
   height: number;
   planets: RenderPlanet[];

@@ -1,6 +1,7 @@
 import {
   toRenderModel,
   calculateForcePresets,
+  calculateActionBubbles,
   getReachablePlanetIds,
   getPlanetDisplayName,
   formatOrderDisplay,
@@ -278,6 +279,46 @@ function renderMap(view: PlayerView): void {
     `;
   }
 
+  // Render on-planet quick action bubbles if an owned planet is selected and budget remains
+  if (selectedPlanetId && view.planets[selectedPlanetId]?.ownerId === playerId && orderDraft) {
+    const selectedRenderPlanet = model.planets.find((p) => p.id === selectedPlanetId);
+    if (selectedRenderPlanet) {
+      const bonus = currentConfig?.generateBonus ?? 2;
+      const bubbles = calculateActionBubbles(
+        selectedRenderPlanet.x,
+        selectedRenderPlanet.y,
+        selectedRenderPlanet.radius,
+        bonus,
+        model.width,
+        model.height
+      );
+
+      for (const b of bubbles) {
+        const isGen = b.type === "GENERATE";
+        const bubbleClass = isGen ? "action-bubble-gen" : "action-bubble-scan";
+        const handler = isGen
+          ? `window.handleQuickGenerate(event, '${selectedPlanetId}')`
+          : `window.handleQuickScan(event, '${selectedPlanetId}')`;
+
+        // Action bubble button rendered with icon and distinct text label
+        html += `
+          <g class="action-bubble ${bubbleClass}"
+             onclick="${handler}"
+             transform="translate(${b.x}, ${b.y})"
+             data-action-bubble="${b.type}">
+            <title>${b.tooltip}</title>
+            <!-- Background bubble circle -->
+            <circle cx="0" cy="0" r="18" />
+            <!-- Icon/emoji -->
+            <text x="0" y="-3" font-size="11" text-anchor="middle" pointer-events="none">${b.icon}</text>
+            <!-- Clear text label ("+N" or "Scan") -->
+            <text x="0" y="9" font-size="9" font-weight="bold" fill="#ffffff" text-anchor="middle" pointer-events="none">${b.label}</text>
+          </g>
+        `;
+      }
+    }
+  }
+
   svg.innerHTML = html;
 }
 
@@ -438,6 +479,39 @@ function selectPlanet(planetId: string): void {
 (window as any).handlePlanetPointerDown = handlePlanetPointerDown;
 (window as any).handlePlanetClick = handlePlanetClick;
 
+function handleQuickGenerate(evt: MouseEvent, planetId: string): void {
+  evt.stopPropagation();
+  if (!orderDraft || !currentView) return;
+  const res = addGenerateOrder(orderDraft, currentView, planetId);
+  if (res.success) {
+    orderDraft = res.nextState;
+    renderOrdersList();
+    const budgetInfo = document.getElementById("budget-info");
+    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    clearSelection();
+  } else {
+    alert(res.error);
+  }
+}
+
+function handleQuickScan(evt: MouseEvent, planetId: string): void {
+  evt.stopPropagation();
+  if (!orderDraft || !currentView) return;
+  const res = addScanOrder(orderDraft, currentView, planetId);
+  if (res.success) {
+    orderDraft = res.nextState;
+    renderOrdersList();
+    const budgetInfo = document.getElementById("budget-info");
+    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    clearSelection();
+  } else {
+    alert(res.error);
+  }
+}
+
+(window as any).handleQuickGenerate = handleQuickGenerate;
+(window as any).handleQuickScan = handleQuickScan;
+
 function renderOrdersList(): void {
   const list = document.getElementById("pending-orders-list");
   const count = document.getElementById("pending-count");
@@ -552,6 +626,8 @@ document.getElementById("btn-generate")?.addEventListener("click", () => {
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
+    const budgetInfo = document.getElementById("budget-info");
+    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
     clearSelection();
   } else {
     alert(res.error);
@@ -564,6 +640,8 @@ document.getElementById("btn-scan")?.addEventListener("click", () => {
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
+    const budgetInfo = document.getElementById("budget-info");
+    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
     clearSelection();
   } else {
     alert(res.error);
@@ -584,6 +662,8 @@ document.getElementById("btn-send-forces")?.addEventListener("click", () => {
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
+    const budgetInfo = document.getElementById("budget-info");
+    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
     clearSelection();
   } else {
     alert(res.error);
@@ -726,6 +806,6 @@ adminForm?.addEventListener("submit", async (e) => {
   }
 });
 
-fetchState().then(() => loadGameConfig());
+loadGameConfig().then(() => fetchState());
 setInterval(fetchState, 2000);
 
