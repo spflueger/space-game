@@ -1,0 +1,101 @@
+import type { PlayerView, PlanetView } from "../engine/view.js";
+
+export interface RenderPlanet {
+  id: string;
+  name: string;
+  ownerId: string | null;
+  forcesDisplay: string;
+  isOwned: boolean;
+  color: string;
+  x: number; // pixel coord
+  y: number; // pixel coord
+  radius: number;
+}
+
+export interface RenderRoute {
+  fromId: string;
+  toId: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+export interface RenderMapModel {
+  width: number;
+  height: number;
+  planets: RenderPlanet[];
+  routes: RenderRoute[];
+}
+
+export const PLAYER_COLORS: Record<string, string> = {
+  "player-1": "#4a90e2", // blue
+  "player-2": "#e74c3c", // red
+  "player-3": "#2ecc71", // green
+  "player-4": "#f39c12", // orange
+  neutral: "#7f8c8d",    // gray
+};
+
+/**
+ * Transforms a PlayerView into an absolute 2D coordinate model for canvas or SVG rendering.
+ */
+export function toRenderModel(view: PlayerView, width = 600, height = 600): RenderMapModel {
+  const padding = 50;
+  const renderPlanets: RenderPlanet[] = [];
+  const planetPositions: Record<string, { x: number; y: number }> = {};
+
+  for (const planet of Object.values(view.planets)) {
+    const normX = planet.position?.x ?? 0.5;
+    const normY = planet.position?.y ?? 0.5;
+
+    const x = Math.round(padding + normX * (width - 2 * padding));
+    const y = Math.round(padding + normY * (height - 2 * padding));
+    planetPositions[planet.id] = { x, y };
+
+    const isOwned = planet.ownerId === view.playerId;
+    const color = planet.ownerId ? PLAYER_COLORS[planet.ownerId] || "#9b59b6" : PLAYER_COLORS.neutral!;
+    const forcesDisplay = planet.forces !== null ? String(planet.forces) : "?";
+
+    renderPlanets.push({
+      id: planet.id,
+      name: planet.name,
+      ownerId: planet.ownerId,
+      forcesDisplay,
+      isOwned,
+      color,
+      x,
+      y,
+      radius: isOwned ? 22 : 18,
+    });
+  }
+
+  // Deduplicate undirected edges
+  const seenRoutes = new Set<string>();
+  const renderRoutes: RenderRoute[] = [];
+
+  for (const route of view.routes) {
+    const key = route.from < route.to ? `${route.from}---${route.to}` : `${route.to}---${route.from}`;
+    if (seenRoutes.has(key)) continue;
+    seenRoutes.add(key);
+
+    const pos1 = planetPositions[route.from];
+    const pos2 = planetPositions[route.to];
+    if (pos1 && pos2) {
+      renderRoutes.push({
+        fromId: route.from,
+        toId: route.to,
+        x1: pos1.x,
+        y1: pos1.y,
+        x2: pos2.x,
+        y2: pos2.y,
+      });
+    }
+  }
+
+  return {
+    width,
+    height,
+    planets: renderPlanets,
+    routes: renderRoutes,
+  };
+}

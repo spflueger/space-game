@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
-    "build": "tsc",
+    "build": "tsc && node -e \"require('fs').mkdirSync('dist/client', {recursive: true}); require('fs').copyFileSync('src/client/index.html', 'dist/client/index.html')\"",
     "check": "tsc --noEmit",
     "check:docs": "node --experimental-strip-types scripts/check-doc-refs.ts",
     "check:commit-msg": "node scripts/verify-commit-msg.js",

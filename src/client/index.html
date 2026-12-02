@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Space Game: Risk in Space</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      background: #161b22;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #30363d;
+    }
+    .status-bar {
+      display: flex;
+      gap: 20px;
+      font-weight: 600;
+    }
+    .badge {
+      background: #21262d;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid #30363d;
+    }
+    main {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+    #map-container {
+      flex: 2;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      background: radial-gradient(circle at center, #1b2430 0%, #0d1117 80%);
+    }
+    svg#game-map {
+      width: 100%;
+      height: 100%;
+      max-width: 650px;
+      max-height: 650px;
+    }
+    #sidebar {
+      flex: 1;
+      min-width: 320px;
+      max-width: 420px;
+      background: #161b22;
+      border-left: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      overflow-y: auto;
+      gap: 16px;
+    }
+    .panel {
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 12px;
+    }
+    .panel h3 {
+      font-size: 14px;
+      color: #58a6ff;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .btn {
+      background: #238636;
+      color: white;
+      border: 1px solid rgba(240, 246, 252, 0.1);
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn:hover { background: #2ea043; }
+    .btn:disabled { background: #484f58; cursor: not-allowed; }
+    .btn-secondary { background: #30363d; }
+    .btn-secondary:hover { background: #3c444d; }
+    .planet-node { cursor: pointer; transition: transform 0.1s; }
+    .planet-node:hover { filter: brightness(1.2); }
+    .planet-selected { stroke: #ffffff; stroke-width: 3px; }
+    .log-item { font-size: 12px; margin-bottom: 4px; color: #8b949e; }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>Space Game</h2>
+    <div class="status-bar">
+      <div class="badge" id="seat-info">Player: -</div>
+      <div class="badge" id="round-info">Round 1</div>
+      <div class="badge" id="timer-info">Time: --s</div>
+      <div class="badge" id="budget-info">Actions: -/-</div>
+    </div>
+  </header>
+  <main>
+    <div id="map-container">
+      <svg id="game-map" viewBox="0 0 600 600"></svg>
+    </div>
+    <div id="sidebar">
+      <div class="panel" id="action-panel">
+        <h3>Orders & Actions</h3>
+        <p id="action-help">Click an owned planet to issue orders.</p>
+        <div id="planet-actions" style="display: none; margin-top: 10px;">
+          <h4 id="selected-planet-name" style="margin-bottom: 8px;">Selected Planet</h4>
+          <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+            <button class="btn btn-secondary" id="btn-generate">Generate (+2 Forces)</button>
+            <button class="btn btn-secondary" id="btn-scan">Scan Adjacent</button>
+          </div>
+          <div id="send-forces-form" style="margin-top: 8px;">
+            <label style="font-size: 12px;">Send Forces to:</label>
+            <select id="target-planet-select" style="width: 100%; padding: 4px; margin: 4px 0; background: #0d1117; color: white; border: 1px solid #30363d; border-radius: 4px;"></select>
+            <input type="number" id="send-amount-input" min="1" value="1" style="width: 80px; padding: 4px; background: #0d1117; color: white; border: 1px solid #30363d; border-radius: 4px;">
+            <button class="btn btn-secondary" id="btn-send-forces">Send</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Pending Orders (<span id="pending-count">0</span>)</h3>
+        <ul id="pending-orders-list" style="list-style: none; font-size: 13px; margin-bottom: 8px;"></ul>
+        <button class="btn" id="btn-submit-ready" style="width: 100%;">Submit & Mark Ready</button>
+      </div>
+      <div class="panel" style="flex: 1; overflow-y: auto;">
+        <h3>Event Log</h3>
+        <div id="event-log"></div>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
