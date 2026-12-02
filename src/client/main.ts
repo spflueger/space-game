@@ -13,7 +13,9 @@ import {
   addScanOrder,
   removeDraftOrder,
   getPlanetActiveBubbleAction,
+  getPlanetGenerateCount,
   toggleOrSwitchBubbleAction,
+  decrementBubbleAction,
   type OrderDraftState,
 } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
@@ -287,6 +289,7 @@ function renderMap(view: PlayerView): void {
     if (selectedRenderPlanet) {
       const bonus = currentConfig?.generateBonus ?? 2;
       const activeAction = getPlanetActiveBubbleAction(orderDraft, selectedPlanetId);
+      const generateCount = getPlanetGenerateCount(orderDraft, selectedPlanetId);
       const bubbles = calculateActionBubbles(
         selectedRenderPlanet.x,
         selectedRenderPlanet.y,
@@ -294,7 +297,8 @@ function renderMap(view: PlayerView): void {
         bonus,
         model.width,
         model.height,
-        activeAction
+        activeAction,
+        generateCount
       );
 
       for (const b of bubbles) {
@@ -304,16 +308,31 @@ function renderMap(view: PlayerView): void {
         const handler = isGen
           ? `window.handleQuickGenerate(event, '${selectedPlanetId}')`
           : `window.handleQuickScan(event, '${selectedPlanetId}')`;
+        const contextHandler = isGen
+          ? `window.handleQuickBubbleContextMenu(event, '${selectedPlanetId}')`
+          : `window.handleQuickBubbleContextMenu(event, '${selectedPlanetId}')`;
 
-        const checkmarkBadge = b.isActive
-          ? `<circle cx="11" cy="-11" r="5" fill="#f1e05a" stroke="#0d1117" stroke-width="1.5" pointer-events="none" />
-             <text x="11" y="-8" font-size="7.5" font-weight="bold" fill="#0d1117" text-anchor="middle" pointer-events="none">✓</text>`
-          : "";
+        // Badge: if stacked > 1, show "×N" multiplier badge; if active == 1 or scan, show "✓"
+        let badgeHtml = "";
+        if (b.isActive) {
+          if (b.stackCount > 1) {
+            badgeHtml = `
+              <circle cx="12" cy="-12" r="7.5" fill="#f1e05a" stroke="#0d1117" stroke-width="1.5" pointer-events="none" />
+              <text x="12" y="-9" font-size="7.5" font-weight="900" fill="#0d1117" text-anchor="middle" pointer-events="none">×${b.stackCount}</text>
+            `;
+          } else {
+            badgeHtml = `
+              <circle cx="11" cy="-11" r="5" fill="#f1e05a" stroke="#0d1117" stroke-width="1.5" pointer-events="none" />
+              <text x="11" y="-8" font-size="7.5" font-weight="bold" fill="#0d1117" text-anchor="middle" pointer-events="none">✓</text>
+            `;
+          }
+        }
 
         // Action bubble button rendered with stable hit area, icon, active indicator and distinct text label
         html += `
           <g class="action-bubble ${bubbleClass} ${activeClass}"
              onclick="${handler}"
+             oncontextmenu="${contextHandler}"
              onpointerdown="event.stopPropagation()"
              transform="translate(${b.x}, ${b.y})"
              data-action-bubble="${b.type}">
@@ -322,8 +341,8 @@ function renderMap(view: PlayerView): void {
             <circle cx="0" cy="0" r="22" fill="transparent" stroke="none" />
             <!-- Visible background bubble circle -->
             <circle class="bubble-bg" cx="0" cy="0" r="18" pointer-events="none" />
-            <!-- Active checkmark badge -->
-            ${checkmarkBadge}
+            <!-- Active checkmark or stack count badge -->
+            ${badgeHtml}
             <!-- Icon/emoji -->
             <text x="0" y="-3" font-size="11" text-anchor="middle" pointer-events="none">${b.icon}</text>
             <!-- Clear text label ("+N" or "Scan") -->
@@ -524,8 +543,23 @@ function handleQuickScan(evt: MouseEvent, planetId: string): void {
   }
 }
 
+function handleQuickBubbleContextMenu(evt: MouseEvent, planetId: string): void {
+  evt.preventDefault();
+  evt.stopPropagation();
+  if (!orderDraft || !currentView) return;
+  const res = decrementBubbleAction(orderDraft, planetId);
+  if (res.success) {
+    orderDraft = res.nextState;
+    renderOrdersList();
+    const budgetInfo = document.getElementById("budget-info");
+    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    renderMap(currentView);
+  }
+}
+
 (window as any).handleQuickGenerate = handleQuickGenerate;
 (window as any).handleQuickScan = handleQuickScan;
+(window as any).handleQuickBubbleContextMenu = handleQuickBubbleContextMenu;
 
 function renderOrdersList(): void {
   const list = document.getElementById("pending-orders-list");

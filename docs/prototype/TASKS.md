@@ -201,6 +201,17 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
     - Keep planet selection active so bubbles show the updated active state and allow instant switching without touching the right-hand sidebar.
   - Tests: Unit tests for switching, cancelling, and visual model; `npm run check`, `npm test`, `npm run check:docs`.
 
+- [x] **T31. Stackable Generate orders on a single planet**
+  - Files: `src/client/orders.ts`, `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/orders.test.ts`, `src/client/render.test.ts`
+  - Build:
+    - Allow repeatedly clicking the `Generate` bubble to stack multiple `GENERATE` orders on the same planet up to remaining budget.
+    - Left-clicking adds a stack; when budget is exhausted, further left-clicking resets the stack to 0 (refunding all).
+    - Right-click / context menu decrements the stack by 1.
+    - Dynamic bubble display: shows total units (e.g. `+4`, `+6`), stack badge `×Count` when $>1$, and clear tooltips.
+    - Switching to `Scan` cancels all `GENERATE` orders and applies `SCAN`.
+  - Tests: Unit tests for stacking, decrementing, and wrapping; full check suite.
+
+
 
 ---
 

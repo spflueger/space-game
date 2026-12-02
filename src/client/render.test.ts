@@ -152,6 +152,14 @@ describe("toRenderModel", () => {
     const topGen = topBubbles.find((b) => b.type === "GENERATE")!;
     expect(topGen.y).toBeGreaterThan(20);
     expect(topGen.isActive).toBe(false);
+
+    // Test stacking: 3 stacks of +2 bonus -> label is +6, stackCount is 3
+    const stackedBubbles = calculateActionBubbles(200, 200, 22, 2, 600, 600, "GENERATE", 3);
+    const stackedGen = stackedBubbles.find((b) => b.type === "GENERATE")!;
+    expect(stackedGen.label).toBe("+6");
+    expect(stackedGen.stackCount).toBe(3);
+    expect(stackedGen.isActive).toBe(true);
+    expect(stackedGen.tooltip).toContain("3x stacked");
   });
 });
 

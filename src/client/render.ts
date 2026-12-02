@@ -93,6 +93,7 @@ export interface ActionBubble {
   icon: string;
   tooltip: string;
   isActive: boolean;
+  stackCount: number;
 }
 
 /**
@@ -105,7 +106,8 @@ export function calculateActionBubbles(
   generateBonus = 2,
   mapWidth = 600,
   mapHeight = 600,
-  activeAction?: "GENERATE" | "SCAN" | null
+  activeAction?: "GENERATE" | "SCAN" | null,
+  generateCount = 0
 ): ActionBubble[] {
   // Bubble offset: place them above-left and above-right of the planet
   // If too close to the top boundary, place them below
@@ -128,21 +130,29 @@ export function calculateActionBubbles(
   scanX = Math.max(30, Math.min(mapWidth - 30, scanX));
   scanY = Math.max(25, Math.min(mapHeight - 25, scanY));
 
-  const isGenActive = activeAction === "GENERATE";
+  const isGenActive = activeAction === "GENERATE" || generateCount > 0;
   const isScanActive = activeAction === "SCAN";
+  const totalGenUnits = generateCount > 0 ? generateCount * generateBonus : generateBonus;
+  const genLabel = `+${totalGenUnits}`;
+
+  let genTooltip = `Generate: produce +${generateBonus} units on this planet`;
+  if (generateCount > 1) {
+    genTooltip = `Generate (${generateCount}x stacked): +${totalGenUnits} units total. Click to add more / reset; Right-click to -1.`;
+  } else if (generateCount === 1 || isGenActive) {
+    genTooltip = `Generate (Active): +${totalGenUnits} units. Click to stack; Right-click to cancel.`;
+  }
 
   return [
     {
       type: "GENERATE",
       x: genX,
       y: genY,
-      label: `+${generateBonus}`,
+      label: genLabel,
       sublabel: "Gen",
       icon: "⚙️",
-      tooltip: isGenActive
-        ? `Generate (Active - click to cancel): produce +${generateBonus} units`
-        : `Generate: produce +${generateBonus} additional units on this planet`,
+      tooltip: genTooltip,
       isActive: isGenActive,
+      stackCount: generateCount,
     },
     {
       type: "SCAN",
@@ -155,6 +165,7 @@ export function calculateActionBubbles(
         ? "Scan (Active - click to cancel): reveals adjacent forces next round"
         : "Scan: reveal forces on adjacent connected planets next round",
       isActive: isScanActive,
+      stackCount: isScanActive ? 1 : 0,
     },
   ];
 }
