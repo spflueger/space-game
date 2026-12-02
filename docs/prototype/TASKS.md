@@ -121,7 +121,7 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
 
 ## Phase 6: Feedback loop
 
-- [ ] **T20. First playtest and tuning pass**
+- [x] **T20. First playtest and tuning pass**
   - Files: `docs/prototype/SPEC.md`, `src/config.ts`
   - Build: play several games (human and bot). Run the simulator. Record findings under [SPEC §8](./SPEC.md#8-assumptions-to-validate-in-playtest) and adjust `DEFAULT_CONFIG`.
   - Tests: `npm test` stays green with the updated defaults. Findings are written into the spec.
