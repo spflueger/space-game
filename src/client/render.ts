@@ -92,6 +92,7 @@ export interface ActionBubble {
   sublabel: string;
   icon: string;
   tooltip: string;
+  isActive: boolean;
 }
 
 /**
@@ -103,7 +104,8 @@ export function calculateActionBubbles(
   planetRadius: number,
   generateBonus = 2,
   mapWidth = 600,
-  mapHeight = 600
+  mapHeight = 600,
+  activeAction?: "GENERATE" | "SCAN" | null
 ): ActionBubble[] {
   // Bubble offset: place them above-left and above-right of the planet
   // If too close to the top boundary, place them below
@@ -126,6 +128,9 @@ export function calculateActionBubbles(
   scanX = Math.max(30, Math.min(mapWidth - 30, scanX));
   scanY = Math.max(25, Math.min(mapHeight - 25, scanY));
 
+  const isGenActive = activeAction === "GENERATE";
+  const isScanActive = activeAction === "SCAN";
+
   return [
     {
       type: "GENERATE",
@@ -134,7 +139,10 @@ export function calculateActionBubbles(
       label: `+${generateBonus}`,
       sublabel: "Gen",
       icon: "⚙️",
-      tooltip: `Generate: produce +${generateBonus} additional units on this planet`,
+      tooltip: isGenActive
+        ? `Generate (Active - click to cancel): produce +${generateBonus} units`
+        : `Generate: produce +${generateBonus} additional units on this planet`,
+      isActive: isGenActive,
     },
     {
       type: "SCAN",
@@ -143,7 +151,10 @@ export function calculateActionBubbles(
       label: "Scan",
       sublabel: "Intel",
       icon: "📡",
-      tooltip: "Scan: reveal forces on adjacent connected planets next round",
+      tooltip: isScanActive
+        ? "Scan (Active - click to cancel): reveals adjacent forces next round"
+        : "Scan: reveal forces on adjacent connected planets next round",
+      isActive: isScanActive,
     },
   ];
 }

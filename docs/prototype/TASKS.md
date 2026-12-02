@@ -191,6 +191,17 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Fix: Remove CSS `transform: scale()` on SVG `<g>` element (which conflicts with SVG's `transform="translate()"` attribute and causes elements to jump to origin or trigger jitter loops). Replace with smooth CSS transitions on `stroke-width`, `fill`, and localized glow filters, backed by an invisible stable hit-target circle.
   - Tests: Verified clean hover effects without jumping/flickering, tests and checks pass.
 
+- [x] **T30. Quick-action bubble order cancellation and seamless switching**
+  - Files: `src/client/orders.ts`, `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/orders.test.ts`, `src/client/render.test.ts`
+  - Build:
+    - Add `getPlanetActiveBubbleAction` and `toggleOrSwitchBubbleAction` to `src/client/orders.ts`.
+    - Clicking another action bubble than the one currently active on a planet cancels the existing order, refunds the budget, and immediately applies the new order.
+    - Clicking the already active action bubble cancels/toggles off the order on that planet.
+    - Display visual active state on bubbles (`.action-bubble-active` with glowing golden stroke and checkmark badge).
+    - Keep planet selection active so bubbles show the updated active state and allow instant switching without touching the right-hand sidebar.
+  - Tests: Unit tests for switching, cancelling, and visual model; `npm run check`, `npm test`, `npm run check:docs`.
+
+
 ---
 
 ## Parking Lot (not scheduled)

@@ -170,3 +170,92 @@ export function removeDraftOrder(state: OrderDraftState, index: number): OrderDr
     orders: newOrders,
   };
 }
+
+/**
+ * Returns the currently active bubble action ("GENERATE" | "SCAN") for a planet, or null if none.
+ */
+export function getPlanetActiveBubbleAction(
+  state: OrderDraftState | null,
+  planetId: string
+): "GENERATE" | "SCAN" | null {
+  if (!state) return null;
+  const order = state.orders.find(
+    (o) => o.planetId === planetId && (o.type === "GENERATE" || o.type === "SCAN")
+  );
+  if (!order) return null;
+  return order.type as "GENERATE" | "SCAN";
+}
+
+export interface ToggleBubbleActionResult {
+  success: boolean;
+  error?: string;
+  nextState: OrderDraftState;
+  action: "applied" | "switched" | "cancelled";
+}
+
+/**
+ * Toggles or switches quick-action bubble orders (GENERATE or SCAN) for a planet:
+ * - If the target action is already active on the planet, cancels it (toggles off).
+ * - If another bubble action is already active on the planet, cancels it (refunds budget) and applies the new target action.
+ * - If no bubble action is active on the planet, applies the target action within budget.
+ */
+export function toggleOrSwitchBubbleAction(
+  state: OrderDraftState,
+  view: PlayerView,
+  planetId: string,
+  targetAction: "GENERATE" | "SCAN"
+): ToggleBubbleActionResult {
+  const planet = view.planets[planetId];
+  if (!planet || planet.ownerId !== state.playerId) {
+    return {
+      success: false,
+      error: "Planet is not owned by player",
+      nextState: state,
+      action: "cancelled",
+    };
+  }
+
+  // Find any existing bubble orders on this planet and remove them, refunding budget
+  let cleanState = state;
+  let existingAction: "GENERATE" | "SCAN" | null = null;
+
+  while (true) {
+    const idx = cleanState.orders.findIndex(
+      (o) => o.planetId === planetId && (o.type === "GENERATE" || o.type === "SCAN")
+    );
+    if (idx === -1) break;
+    existingAction = cleanState.orders[idx]!.type as "GENERATE" | "SCAN";
+    cleanState = removeDraftOrder(cleanState, idx);
+  }
+
+  // 1. If user clicked the same action that was already active -> toggle off / cancelled
+  if (existingAction === targetAction) {
+    return {
+      success: true,
+      nextState: cleanState,
+      action: "cancelled",
+    };
+  }
+
+  // 2. Otherwise apply the target action on cleanState (which now has refunded budget)
+  const addRes =
+    targetAction === "GENERATE"
+      ? addGenerateOrder(cleanState, view, planetId)
+      : addScanOrder(cleanState, view, planetId);
+
+  if (!addRes.success) {
+    return {
+      success: false,
+      error: addRes.error,
+      nextState: state,
+      action: "cancelled",
+    };
+  }
+
+  return {
+    success: true,
+    nextState: addRes.nextState,
+    action: existingAction !== null ? "switched" : "applied",
+  };
+}
+

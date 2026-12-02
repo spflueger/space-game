@@ -12,6 +12,8 @@ import {
   addGenerateOrder,
   addScanOrder,
   removeDraftOrder,
+  getPlanetActiveBubbleAction,
+  toggleOrSwitchBubbleAction,
   type OrderDraftState,
 } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
@@ -284,25 +286,33 @@ function renderMap(view: PlayerView): void {
     const selectedRenderPlanet = model.planets.find((p) => p.id === selectedPlanetId);
     if (selectedRenderPlanet) {
       const bonus = currentConfig?.generateBonus ?? 2;
+      const activeAction = getPlanetActiveBubbleAction(orderDraft, selectedPlanetId);
       const bubbles = calculateActionBubbles(
         selectedRenderPlanet.x,
         selectedRenderPlanet.y,
         selectedRenderPlanet.radius,
         bonus,
         model.width,
-        model.height
+        model.height,
+        activeAction
       );
 
       for (const b of bubbles) {
         const isGen = b.type === "GENERATE";
         const bubbleClass = isGen ? "action-bubble-gen" : "action-bubble-scan";
+        const activeClass = b.isActive ? "action-bubble-active" : "";
         const handler = isGen
           ? `window.handleQuickGenerate(event, '${selectedPlanetId}')`
           : `window.handleQuickScan(event, '${selectedPlanetId}')`;
 
-        // Action bubble button rendered with stable hit area, icon and distinct text label
+        const checkmarkBadge = b.isActive
+          ? `<circle cx="11" cy="-11" r="5" fill="#f1e05a" stroke="#0d1117" stroke-width="1.5" pointer-events="none" />
+             <text x="11" y="-8" font-size="7.5" font-weight="bold" fill="#0d1117" text-anchor="middle" pointer-events="none">✓</text>`
+          : "";
+
+        // Action bubble button rendered with stable hit area, icon, active indicator and distinct text label
         html += `
-          <g class="action-bubble ${bubbleClass}"
+          <g class="action-bubble ${bubbleClass} ${activeClass}"
              onclick="${handler}"
              onpointerdown="event.stopPropagation()"
              transform="translate(${b.x}, ${b.y})"
@@ -312,6 +322,8 @@ function renderMap(view: PlayerView): void {
             <circle cx="0" cy="0" r="22" fill="transparent" stroke="none" />
             <!-- Visible background bubble circle -->
             <circle class="bubble-bg" cx="0" cy="0" r="18" pointer-events="none" />
+            <!-- Active checkmark badge -->
+            ${checkmarkBadge}
             <!-- Icon/emoji -->
             <text x="0" y="-3" font-size="11" text-anchor="middle" pointer-events="none">${b.icon}</text>
             <!-- Clear text label ("+N" or "Scan") -->
@@ -485,13 +497,13 @@ function selectPlanet(planetId: string): void {
 function handleQuickGenerate(evt: MouseEvent, planetId: string): void {
   evt.stopPropagation();
   if (!orderDraft || !currentView) return;
-  const res = addGenerateOrder(orderDraft, currentView, planetId);
+  const res = toggleOrSwitchBubbleAction(orderDraft, currentView, planetId, "GENERATE");
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
     const budgetInfo = document.getElementById("budget-info");
     if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
-    clearSelection();
+    renderMap(currentView);
   } else {
     alert(res.error);
   }
@@ -500,13 +512,13 @@ function handleQuickGenerate(evt: MouseEvent, planetId: string): void {
 function handleQuickScan(evt: MouseEvent, planetId: string): void {
   evt.stopPropagation();
   if (!orderDraft || !currentView) return;
-  const res = addScanOrder(orderDraft, currentView, planetId);
+  const res = toggleOrSwitchBubbleAction(orderDraft, currentView, planetId, "SCAN");
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
     const budgetInfo = document.getElementById("budget-info");
     if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
-    clearSelection();
+    renderMap(currentView);
   } else {
     alert(res.error);
   }
@@ -625,13 +637,13 @@ window.addEventListener("keydown", (evt) => {
 // Setup sidebar buttons
 document.getElementById("btn-generate")?.addEventListener("click", () => {
   if (!orderDraft || !currentView || !selectedPlanetId) return;
-  const res = addGenerateOrder(orderDraft, currentView, selectedPlanetId);
+  const res = toggleOrSwitchBubbleAction(orderDraft, currentView, selectedPlanetId, "GENERATE");
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
     const budgetInfo = document.getElementById("budget-info");
     if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
-    clearSelection();
+    renderMap(currentView);
   } else {
     alert(res.error);
   }
@@ -639,13 +651,13 @@ document.getElementById("btn-generate")?.addEventListener("click", () => {
 
 document.getElementById("btn-scan")?.addEventListener("click", () => {
   if (!orderDraft || !currentView || !selectedPlanetId) return;
-  const res = addScanOrder(orderDraft, currentView, selectedPlanetId);
+  const res = toggleOrSwitchBubbleAction(orderDraft, currentView, selectedPlanetId, "SCAN");
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
     const budgetInfo = document.getElementById("budget-info");
     if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
-    clearSelection();
+    renderMap(currentView);
   } else {
     alert(res.error);
   }
