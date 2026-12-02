@@ -172,6 +172,19 @@ export function removeDraftOrder(state: OrderDraftState, index: number): OrderDr
 }
 
 /**
+ * Returns the count of GENERATE orders currently drafted on a planet.
+ */
+export function getPlanetGenerateCount(
+  state: OrderDraftState | null,
+  planetId: string
+): number {
+  if (!state) return 0;
+  return state.orders.filter(
+    (o) => o.planetId === planetId && o.type === "GENERATE"
+  ).length;
+}
+
+/**
  * Returns the currently active bubble action ("GENERATE" | "SCAN") for a planet, or null if none.
  */
 export function getPlanetActiveBubbleAction(
@@ -190,14 +203,25 @@ export interface ToggleBubbleActionResult {
   success: boolean;
   error?: string;
   nextState: OrderDraftState;
-  action: "applied" | "switched" | "cancelled";
+  action: "applied" | "switched" | "cancelled" | "stacked" | "decremented";
 }
 
 /**
- * Toggles or switches quick-action bubble orders (GENERATE or SCAN) for a planet:
- * - If the target action is already active on the planet, cancels it (toggles off).
- * - If another bubble action is already active on the planet, cancels it (refunds budget) and applies the new target action.
- * - If no bubble action is active on the planet, applies the target action within budget.
+ * Handles clicking a quick-action bubble (GENERATE or SCAN) with support for stacking GENERATE orders:
+ *
+ * 1. For SCAN:
+ *    - If SCAN is already active, cancels it (toggle off).
+ *    - If GENERATE was active (single or stacked), cancels all GENERATE orders (refunds budget) and applies SCAN.
+ *    - If nothing was active, applies SCAN within budget.
+ *
+ * 2. For GENERATE:
+ *    - If SCAN was active, cancels SCAN and applies 1 GENERATE.
+ *    - If GENERATE is already active:
+ *        - If remainingBudget > 0: stacks another GENERATE order.
+ *        - If remainingBudget === 0: resets/cancels all GENERATE orders on this planet (refunds budget so you can easily unassign).
+ *    - If no bubble action was active:
+ *        - If remainingBudget > 0: applies 1 GENERATE.
+ *        - If remainingBudget === 0: returns error "Action budget reached".
  */
 export function toggleOrSwitchBubbleAction(
   state: OrderDraftState,
@@ -215,47 +239,108 @@ export function toggleOrSwitchBubbleAction(
     };
   }
 
-  // Find any existing bubble orders on this planet and remove them, refunding budget
-  let cleanState = state;
-  let existingAction: "GENERATE" | "SCAN" | null = null;
+  // Check what is currently on this planet
+  const existingScanIdx = state.orders.findIndex(
+    (o) => o.planetId === planetId && o.type === "SCAN"
+  );
+  const existingGenCount = state.orders.filter(
+    (o) => o.planetId === planetId && o.type === "GENERATE"
+  ).length;
 
-  while (true) {
-    const idx = cleanState.orders.findIndex(
-      (o) => o.planetId === planetId && (o.type === "GENERATE" || o.type === "SCAN")
-    );
-    if (idx === -1) break;
-    existingAction = cleanState.orders[idx]!.type as "GENERATE" | "SCAN";
-    cleanState = removeDraftOrder(cleanState, idx);
-  }
+  if (targetAction === "SCAN") {
+    // If SCAN was already active -> toggle off / cancel
+    if (existingScanIdx !== -1) {
+      const nextState = removeDraftOrder(state, existingScanIdx);
+      return { success: true, nextState, action: "cancelled" };
+    }
 
-  // 1. If user clicked the same action that was already active -> toggle off / cancelled
-  if (existingAction === targetAction) {
+    // If GENERATE was active -> cancel all GENERATE orders first, refunding budget
+    let cleanState = state;
+    while (true) {
+      const idx = cleanState.orders.findIndex(
+        (o) => o.planetId === planetId && o.type === "GENERATE"
+      );
+      if (idx === -1) break;
+      cleanState = removeDraftOrder(cleanState, idx);
+    }
+
+    // Now apply SCAN
+    const addRes = addScanOrder(cleanState, view, planetId);
+    if (!addRes.success) {
+      return { success: false, error: addRes.error, nextState: state, action: "cancelled" };
+    }
     return {
       success: true,
-      nextState: cleanState,
-      action: "cancelled",
+      nextState: addRes.nextState,
+      action: existingGenCount > 0 ? "switched" : "applied",
     };
   }
 
-  // 2. Otherwise apply the target action on cleanState (which now has refunded budget)
-  const addRes =
-    targetAction === "GENERATE"
-      ? addGenerateOrder(cleanState, view, planetId)
-      : addScanOrder(cleanState, view, planetId);
+  // targetAction === "GENERATE"
+  // 1. If SCAN was active -> cancel SCAN and apply 1 GENERATE
+  if (existingScanIdx !== -1) {
+    const cleanState = removeDraftOrder(state, existingScanIdx);
+    const addRes = addGenerateOrder(cleanState, view, planetId);
+    if (!addRes.success) {
+      return { success: false, error: addRes.error, nextState: state, action: "cancelled" };
+    }
+    return { success: true, nextState: addRes.nextState, action: "switched" };
+  }
 
+  // 2. If GENERATE is already active:
+  if (existingGenCount > 0) {
+    // If budget remains, stack another GENERATE order
+    if (state.remainingBudget > 0) {
+      const addRes = addGenerateOrder(state, view, planetId);
+      if (!addRes.success) {
+        return { success: false, error: addRes.error, nextState: state, action: "cancelled" };
+      }
+      return { success: true, nextState: addRes.nextState, action: "stacked" };
+    }
+
+    // If no budget remains, wrap around: cancel/reset all GENERATE on this planet
+    let resetState = state;
+    while (true) {
+      const idx = resetState.orders.findIndex(
+        (o) => o.planetId === planetId && o.type === "GENERATE"
+      );
+      if (idx === -1) break;
+      resetState = removeDraftOrder(resetState, idx);
+    }
+    return { success: true, nextState: resetState, action: "cancelled" };
+  }
+
+  // 3. No bubble action was active -> add first GENERATE
+  const addRes = addGenerateOrder(state, view, planetId);
   if (!addRes.success) {
-    return {
-      success: false,
-      error: addRes.error,
-      nextState: state,
-      action: "cancelled",
-    };
+    return { success: false, error: addRes.error, nextState: state, action: "cancelled" };
+  }
+  return { success: true, nextState: addRes.nextState, action: "applied" };
+}
+
+/**
+ * Decrements one GENERATE order on the given planet (or cancels SCAN).
+ */
+export function decrementBubbleAction(
+  state: OrderDraftState,
+  planetId: string
+): ToggleBubbleActionResult {
+  // Find last GENERATE or SCAN on this planet
+  let lastIdx = -1;
+  for (let i = state.orders.length - 1; i >= 0; i--) {
+    const o = state.orders[i]!;
+    if (o.planetId === planetId && (o.type === "GENERATE" || o.type === "SCAN")) {
+      lastIdx = i;
+      break;
+    }
   }
 
-  return {
-    success: true,
-    nextState: addRes.nextState,
-    action: existingAction !== null ? "switched" : "applied",
-  };
+  if (lastIdx === -1) {
+    return { success: true, nextState: state, action: "cancelled" };
+  }
+
+  const nextState = removeDraftOrder(state, lastIdx);
+  return { success: true, nextState, action: "decremented" };
 }
+
 
