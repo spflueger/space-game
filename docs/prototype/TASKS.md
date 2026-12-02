@@ -161,6 +161,14 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
     - Floating in-situ popup HUD over the target planet with presets (25%, 50%, All-1, ALL), numeric stepper, and quick confirm (`Enter` / click).
   - Tests: Unit tests for render helpers and preset calculation; UI interaction verification.
 
+- [x] **T26. Clean deselection and auto-reset after move or drag**
+  - Files: `src/client/main.ts`, `src/client/index.html`
+  - Build:
+    - Automatically deselect planet and clear all route highlights after an order is successfully dispatched or submitted.
+    - Allow easy deselection / cancel of move: clicking on map background / outside, clicking on already selected planet, or pressing Escape immediately deselects and hides the HUD.
+    - Drag release on empty space or invalid target immediately cancels drag and cleans up line / highlights.
+  - Tests: Verify clean deselection behavior, tests and checks passing.
+
 ---
 
 ## Parking Lot (not scheduled)

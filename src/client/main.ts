@@ -132,17 +132,25 @@ function getAvailableForces(planetId: string): number {
   return Math.max(0, (planet.forces ?? 0) - allocated);
 }
 
+function clearSelection(): void {
+  selectedPlanetId = null;
+  hideFloatingHud();
+  const actionsContainer = document.getElementById("planet-actions");
+  const actionHelp = document.getElementById("action-help");
+  if (actionsContainer) actionsContainer.style.display = "none";
+  if (actionHelp) actionHelp.style.display = "block";
+  if (currentView) {
+    renderMap(currentView);
+  }
+}
+
 function applySendForces(originId: string, targetId: string, amount: number): boolean {
   if (!orderDraft || !currentView) return false;
   const res = addSendForcesOrder(orderDraft, currentView, originId, targetId, amount);
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
-    hideFloatingHud();
-    renderMap(currentView);
-    if (getAvailableForces(originId) <= 0 || orderDraft.remainingBudget <= 0) {
-      selectPlanet(originId);
-    }
+    clearSelection();
     return true;
   } else {
     alert(res.error);
@@ -283,6 +291,12 @@ function handlePlanetClick(evt: MouseEvent, planetId: string): void {
     return;
   }
 
+  // If user clicks the already selected planet -> toggle/deselect it!
+  if (selectedPlanetId === planetId) {
+    clearSelection();
+    return;
+  }
+
   // If we already have an owned origin selected, and clicked a reachable neighbor -> Move!
   if (
     currentView &&
@@ -350,12 +364,26 @@ if (gameMapSvg) {
         const reachable = getReachablePlanetIds(currentView, dragOriginId);
         if (reachable.includes(dropTargetId)) {
           dispatchMove(dragOriginId, dropTargetId, evt);
+        } else {
+          // Dropped on invalid/unreachable planet -> cancel selection
+          clearSelection();
         }
+      } else {
+        // Dropped on empty space or same planet -> cancel selection
+        clearSelection();
       }
     }
 
     dragOriginId = null;
     dragMoved = false;
+  });
+
+  // Clicking empty map background deselects
+  gameMapSvg.addEventListener("click", (evt: MouseEvent) => {
+    const target = evt.target as HTMLElement | SVGElement | null;
+    if (target?.tagName === "svg" || target?.tagName === "line") {
+      clearSelection();
+    }
   });
 }
 
@@ -500,7 +528,7 @@ document.getElementById("hud-send-btn")?.addEventListener("click", () => {
 });
 
 document.getElementById("hud-cancel-btn")?.addEventListener("click", () => {
-  hideFloatingHud();
+  clearSelection();
 });
 
 document.getElementById("hud-amount-input")?.addEventListener("keydown", (evt) => {
@@ -508,13 +536,13 @@ document.getElementById("hud-amount-input")?.addEventListener("keydown", (evt) =
     evt.preventDefault();
     document.getElementById("hud-send-btn")?.click();
   } else if (evt.key === "Escape") {
-    hideFloatingHud();
+    clearSelection();
   }
 });
 
 window.addEventListener("keydown", (evt) => {
   if (evt.key === "Escape") {
-    hideFloatingHud();
+    clearSelection();
   }
 });
 
@@ -525,8 +553,7 @@ document.getElementById("btn-generate")?.addEventListener("click", () => {
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
-    renderMap(currentView);
-    selectPlanet(selectedPlanetId);
+    clearSelection();
   } else {
     alert(res.error);
   }
@@ -538,8 +565,7 @@ document.getElementById("btn-scan")?.addEventListener("click", () => {
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
-    renderMap(currentView);
-    selectPlanet(selectedPlanetId);
+    clearSelection();
   } else {
     alert(res.error);
   }
@@ -559,8 +585,7 @@ document.getElementById("btn-send-forces")?.addEventListener("click", () => {
   if (res.success) {
     orderDraft = res.nextState;
     renderOrdersList();
-    renderMap(currentView);
-    selectPlanet(selectedPlanetId);
+    clearSelection();
   } else {
     alert(res.error);
   }
