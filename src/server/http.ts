@@ -4,6 +4,7 @@ import path from "node:path";
 import { type GameConfig, DEFAULT_CONFIG, validateConfig } from "../config.js";
 import { GameSession } from "./session.js";
 import { validateOrders } from "../engine/orders.js";
+import { filterEventsForPlayer } from "../engine/log.js";
 import type { Order } from "../types.js";
 
 export interface HttpServerOptions {
@@ -154,12 +155,14 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           }
         }
         const roundInfo = session.getRoundInfo();
-        const events = session.getLastEvents();
+        // Battle log (SPEC §3.6): dev mode (revealAll) sees every action, players only their own.
+        const history = session.getEventHistory();
+        const eventLog = revealAll ? [...history] : filterEventsForPlayer(history, seat.id);
         return sendJson(200, {
           seat: { id: seat.id, name: seat.name, ready: seat.ready },
           roundInfo,
           view,
-          lastEvents: events,
+          eventLog,
         });
       }
 
