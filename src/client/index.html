@@ -102,10 +102,18 @@
       align-items: center;
       margin-bottom: 6px;
       font-size: 12px;
+      cursor: help;
     }
     .admin-form-group label {
       color: #8b949e;
       flex: 1;
+      cursor: help;
+    }
+    .admin-form-group label::after {
+      content: " ⓘ";
+      font-size: 10px;
+      color: #58a6ff;
+      opacity: 0.7;
     }
     .admin-form-group input, .admin-form-group select {
       background: #0d1117;
@@ -193,64 +201,64 @@
             <hr style="border: 0; border-top: 1px solid #30363d; margin: 4px 0;">
 
             <form id="admin-config-form">
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Seed for deterministic map generation and combat dice rolls.">
                 <label for="cfg-seed">Seed</label>
-                <input type="number" id="cfg-seed" name="seed" required>
+                <input type="number" id="cfg-seed" name="seed" value="1" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Number of players in the game (2 to 4).">
                 <label for="cfg-playerCount">Players (2–4)</label>
-                <input type="number" id="cfg-playerCount" name="playerCount" min="2" max="4" required>
+                <input type="number" id="cfg-playerCount" name="playerCount" min="2" max="4" value="2" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Total planets in the universe. Must be divisible by player count.">
                 <label for="cfg-planetCount">Planets</label>
-                <input type="number" id="cfg-planetCount" name="planetCount" min="2" step="2" required>
+                <input type="number" id="cfg-planetCount" name="planetCount" min="2" step="2" value="12" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Geometric distribution: 'scatter' for Poisson-spaced disks, 'ring' for concentric circles.">
                 <label for="cfg-distribution">Distribution</label>
                 <select id="cfg-distribution" name="distribution">
-                  <option value="scatter">scatter</option>
+                  <option value="scatter" selected>scatter</option>
                   <option value="ring">ring</option>
                 </select>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Fraction of short Gabriel graph edges added beyond the connecting backbone (0.0 to 1.0).">
                 <label for="cfg-extraRoutes">Extra Routes (0–1)</label>
-                <input type="number" id="cfg-extraRoutes" name="extraRoutes" min="0" max="1" step="0.05" required>
+                <input type="number" id="cfg-extraRoutes" name="extraRoutes" min="0" max="1" step="0.05" value="0.3" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Transit duration in rounds for fleets along each route (>= 1).">
                 <label for="cfg-routeDistance">Route Distance</label>
-                <input type="number" id="cfg-routeDistance" name="routeDistance" min="1" required>
+                <input type="number" id="cfg-routeDistance" name="routeDistance" min="1" value="1" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Duration in seconds for each planning phase before orders are automatically resolved.">
                 <label for="cfg-roundDurationSeconds">Round Time (s)</label>
-                <input type="number" id="cfg-roundDurationSeconds" name="roundDurationSeconds" min="5" required>
+                <input type="number" id="cfg-roundDurationSeconds" name="roundDurationSeconds" min="5" value="60" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Maximum rounds before the game ends and victory is evaluated.">
                 <label for="cfg-maxRounds">Max Rounds</label>
-                <input type="number" id="cfg-maxRounds" name="maxRounds" min="1" required>
+                <input type="number" id="cfg-maxRounds" name="maxRounds" min="1" value="30" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Starting force units stationed on each player's home planet.">
                 <label for="cfg-startingForces">Starting Forces</label>
-                <input type="number" id="cfg-startingForces" name="startingForces" min="1" required>
+                <input type="number" id="cfg-startingForces" name="startingForces" min="1" value="10" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Initial neutral garrison forces on uncontrolled planets.">
                 <label for="cfg-neutralForces">Neutral Forces</label>
-                <input type="number" id="cfg-neutralForces" name="neutralForces" min="0" required>
+                <input type="number" id="cfg-neutralForces" name="neutralForces" min="0" value="5" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Units produced automatically by each controlled planet every round.">
                 <label for="cfg-passiveProduction">Passive Prod</label>
-                <input type="number" id="cfg-passiveProduction" name="passiveProduction" min="0" required>
+                <input type="number" id="cfg-passiveProduction" name="passiveProduction" min="0" value="1" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Extra units produced when spending a budget point on a GENERATE action.">
                 <label for="cfg-generateBonus">Generate Bonus</label>
-                <input type="number" id="cfg-generateBonus" name="generateBonus" min="0" required>
+                <input type="number" id="cfg-generateBonus" name="generateBonus" min="0" value="2" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Action budget granted per controlled planet each round.">
                 <label for="cfg-actionsPerPlanet">Actions / Planet</label>
-                <input type="number" id="cfg-actionsPerPlanet" name="actionsPerPlanet" min="1" required>
+                <input type="number" id="cfg-actionsPerPlanet" name="actionsPerPlanet" min="1" value="1" required>
               </div>
-              <div class="admin-form-group">
+              <div class="admin-form-group" title="Hop distance revealed across adjacent routes by a SCAN action.">
                 <label for="cfg-scanRadius">Scan Radius</label>
-                <input type="number" id="cfg-scanRadius" name="scanRadius" min="1" required>
+                <input type="number" id="cfg-scanRadius" name="scanRadius" min="1" value="1" required>
               </div>
 
               <div id="admin-error" style="color: #f85149; font-size: 11px; margin-top: 4px; display: none;"></div>

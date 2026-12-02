@@ -146,6 +146,11 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
     - Add buttons: "Apply & Restart Game", "Toggle Fog of War (Reveal All)", and "Reroll Seed".
   - Tests: HTTP endpoint for config / restart behaves correctly, dev view includes unmasked forces when enabled, UI interactions work.
 
+- [x] **T24. Admin panel tooltips and static HTML defaults**
+  - Files: `src/client/index.html`, `src/client/main.ts`
+  - Build: Add descriptive `title` attributes (tooltips) explaining each knob's function and constraints to each form group in the Dev / Admin panel. Fill default HTML `value` attributes matching `DEFAULT_CONFIG` so all inputs are populated immediately before the first config fetch. Also add fallback to `DEFAULT_CONFIG` when submitting if an input is left blank.
+  - Tests: HTML and form inputs contain tooltips and default values; verification passes.
+
 ---
 
 ## Parking Lot (not scheduled)
