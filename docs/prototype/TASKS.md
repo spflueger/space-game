@@ -109,7 +109,7 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
   - Tests: Docker isn't available in the devcontainer, so **CI is the verification**. The new job is green on the pushed commit or PR. After merge to `main`, `:main` and `:sha-<short>` appear in GHCR, and `docker run -p 3000:3000 ghcr.io/<owner>/space-game:main` serves `/healthz`. Note any one-time GitHub setup in the PR description, such as package visibility ([SPEC §7.1](./SPEC.md#71-deployment)).
   - Depends on: T15 and T16. The Dockerfile and GHCR push job are already on `main`.
 
-- [ ] **T18. Browser UI: map and state**
+- [x] **T18. Browser UI: map and state**
   - Files: `src/client/index.html`, `src/client/main.ts`, `src/client/render.ts`; plus small build plumbing: add `DOM` to `tsconfig.json` `lib` and extend the `build` script to copy `index.html` into `dist/client/` (no bundler; the image copies `dist/` as is)
   - Build: render planets, routes, owner colours, visible forces, round countdown, and action budget from the player view. Poll the server for state. No framework. Pure render functions.
   - Tests: unit tests for the pure view-model functions (e.g. `toRenderModel(view)`). Manual smoke via `npm run build && npm start`, or the local `docker run` of the CI-built image.

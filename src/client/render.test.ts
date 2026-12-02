@@ -1,0 +1,64 @@
+import { describe, it, expect } from "vitest";
+import { toRenderModel, PLAYER_COLORS } from "./render.js";
+import type { PlayerView } from "../engine/view.js";
+
+describe("toRenderModel", () => {
+  const mockView: PlayerView = {
+    round: 1,
+    playerId: "player-1",
+    actionBudget: 1,
+    isGameOver: false,
+    winnerId: null,
+    players: {
+      "player-1": { id: "player-1", name: "P1", isAlive: true },
+      "player-2": { id: "player-2", name: "P2", isAlive: true },
+    },
+    fleets: [],
+    planets: {
+      "p-0": {
+        id: "p-0",
+        name: "Home 1",
+        ownerId: "player-1",
+        forces: 10,
+        productionRate: 1,
+        position: { x: 0.2, y: 0.2 },
+      },
+      "p-1": {
+        id: "p-1",
+        name: "Neutral 1",
+        ownerId: null,
+        forces: null, // fog hidden
+        productionRate: 1,
+        position: { x: 0.8, y: 0.8 },
+      },
+    },
+    routes: [
+      { from: "p-0", to: "p-1", distance: 1 },
+      { from: "p-1", to: "p-0", distance: 1 },
+    ],
+  };
+
+  it("converts normalized coordinates to pixel dimensions", () => {
+    const model = toRenderModel(mockView, 500, 500);
+    expect(model.width).toBe(500);
+    expect(model.height).toBe(500);
+    expect(model.planets).toHaveLength(2);
+
+    const p0 = model.planets.find((p) => p.id === "p-0")!;
+    expect(p0.isOwned).toBe(true);
+    expect(p0.forcesDisplay).toBe("10");
+    expect(p0.color).toBe(PLAYER_COLORS["player-1"]);
+
+    const p1 = model.planets.find((p) => p.id === "p-1")!;
+    expect(p1.isOwned).toBe(false);
+    expect(p1.forcesDisplay).toBe("?");
+    expect(p1.color).toBe(PLAYER_COLORS.neutral);
+  });
+
+  it("deduplicates bidirectional routes into single render routes", () => {
+    const model = toRenderModel(mockView, 500, 500);
+    expect(model.routes).toHaveLength(1);
+    expect(model.routes[0]!.fromId).toBe("p-0");
+    expect(model.routes[0]!.toId).toBe("p-1");
+  });
+});
