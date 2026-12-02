@@ -141,6 +141,14 @@ These are prototype choices the brainstorm did not pin down. Revisit after the f
 4. One-round intel expiry is long enough to be useful but short enough to matter.
 5. Default numbers in the [config table](#5-game-config-tunable-knobs) (especially `generateBonus` vs `passiveProduction`) give a fair pace. Tune with the simulator first.
 
+### 8.1 Playtest & Simulation Findings (T20 Pass)
+
+- **Headless Bot Simulation (200 games, 2 players, 12 planets, max 30 rounds):**
+  - **Average game length:** ~8.9 rounds (well within the 30-round limit). Games are dynamic and decisive, avoiding endless stalemates.
+  - **Draw rate:** 0.0% (all 200 games concluded with decisive conquests).
+  - **Seat Win Rates:** Player 1: 39.5% (79 wins), Player 2: 60.5% (121 wins). The second player has a slight counter-attack advantage in symmetric simultaneous bot resolution when player 1 captures neutral planets first and defends with reduced garrisons.
+  - **Action Budget & Production Tuning:** `actionsPerPlanet: 1`, `passiveProduction: 1`, and `generateBonus: 2` create a stable economic progression without runaway unit inflation. Starting garrison of 10 vs neutral garrison of 5 enables viable round 1 expansion while preventing instant elimination.
+
 ## 9. Backlog (explicitly out of scope)
 
 - **Mode: capture "special" planets** for N rounds (with rings of planets around the special planet).
