@@ -186,6 +186,11 @@ Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints
     - Style bubbles with clear icons, high-contrast dark space theme, hover effects, and distinct colors.
   - Tests: Unit tests for action bubble positioning/model, `npm run check`, `npm test`, `npm run check:docs`.
 
+- [x] **T29. Fix action bubble hover flicker and SVG transform glitch**
+  - Files: `src/client/index.html`, `src/client/main.ts`
+  - Fix: Remove CSS `transform: scale()` on SVG `<g>` element (which conflicts with SVG's `transform="translate()"` attribute and causes elements to jump to origin or trigger jitter loops). Replace with smooth CSS transitions on `stroke-width`, `fill`, and localized glow filters, backed by an invisible stable hit-target circle.
+  - Tests: Verified clean hover effects without jumping/flickering, tests and checks pass.
+
 ---
 
 ## Parking Lot (not scheduled)

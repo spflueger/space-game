@@ -300,19 +300,22 @@ function renderMap(view: PlayerView): void {
           ? `window.handleQuickGenerate(event, '${selectedPlanetId}')`
           : `window.handleQuickScan(event, '${selectedPlanetId}')`;
 
-        // Action bubble button rendered with icon and distinct text label
+        // Action bubble button rendered with stable hit area, icon and distinct text label
         html += `
           <g class="action-bubble ${bubbleClass}"
              onclick="${handler}"
+             onpointerdown="event.stopPropagation()"
              transform="translate(${b.x}, ${b.y})"
              data-action-bubble="${b.type}">
             <title>${b.tooltip}</title>
-            <!-- Background bubble circle -->
-            <circle cx="0" cy="0" r="18" />
+            <!-- Invisible hit target for smooth hover tracking -->
+            <circle cx="0" cy="0" r="22" fill="transparent" stroke="none" />
+            <!-- Visible background bubble circle -->
+            <circle class="bubble-bg" cx="0" cy="0" r="18" pointer-events="none" />
             <!-- Icon/emoji -->
             <text x="0" y="-3" font-size="11" text-anchor="middle" pointer-events="none">${b.icon}</text>
             <!-- Clear text label ("+N" or "Scan") -->
-            <text x="0" y="9" font-size="9" font-weight="bold" fill="#ffffff" text-anchor="middle" pointer-events="none">${b.label}</text>
+            <text class="bubble-label" x="0" y="9" font-size="9" font-weight="bold" fill="#ffffff" text-anchor="middle" pointer-events="none">${b.label}</text>
           </g>
         `;
       }
