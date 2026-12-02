@@ -1,0 +1,174 @@
+export type MapDistribution = "scatter" | "ring";
+
+export interface GameConfig {
+  /** Seeds map generation and combat dice */
+  seed: number;
+  /** Players count (2–4) */
+  playerCount: number;
+  /** Total planets, must be divisible by playerCount */
+  planetCount: number;
+  /** Layout distribution within a sector: 'scatter' or 'ring' */
+  distribution: MapDistribution;
+  /** Share of additional routes beyond a connecting backbone (0–1) */
+  extraRoutes: number;
+  /** Transit rounds per route (uniform in v1, >= 1) */
+  routeDistance: number;
+  /** Planning window length in seconds (> 0) */
+  roundDurationSeconds: number;
+  /** Round limit for victory (> 0) */
+  maxRounds: number;
+  /** Forces on each home planet (> 0) */
+  startingForces: number;
+  /** Forces on each neutral planet (>= 0) */
+  neutralForces: number;
+  /** Forces per owned planet per round (>= 0) */
+  passiveProduction: number;
+  /** Extra forces per GENERATE action (>= 0) */
+  generateBonus: number;
+  /** Action budget per owned planet (>= 1) */
+  actionsPerPlanet: number;
+  /** Route-hops revealed by SCAN (>= 1) */
+  scanRadius: number;
+}
+
+export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
+  seed: 1,
+  playerCount: 2,
+  planetCount: 12,
+  distribution: "scatter",
+  extraRoutes: 0.3,
+  routeDistance: 1,
+  roundDurationSeconds: 60,
+  maxRounds: 30,
+  startingForces: 10,
+  neutralForces: 5,
+  passiveProduction: 1,
+  generateBonus: 2,
+  actionsPerPlanet: 1,
+  scanRadius: 1,
+});
+
+export interface ConfigValidationError {
+  field: keyof GameConfig;
+  message: string;
+}
+
+export function validateConfig(config: GameConfig): ConfigValidationError[] {
+  const errors: ConfigValidationError[] = [];
+
+  if (!Number.isInteger(config.seed)) {
+    errors.push({ field: "seed", message: "seed must be an integer" });
+  }
+
+  if (!Number.isInteger(config.playerCount) || config.playerCount < 2 || config.playerCount > 4) {
+    errors.push({
+      field: "playerCount",
+      message: "playerCount must be an integer between 2 and 4",
+    });
+  }
+
+  if (!Number.isInteger(config.planetCount) || config.planetCount <= 0) {
+    errors.push({
+      field: "planetCount",
+      message: "planetCount must be a positive integer",
+    });
+  } else if (
+    Number.isInteger(config.playerCount) &&
+    config.playerCount >= 2 &&
+    config.playerCount <= 4 &&
+    config.planetCount % config.playerCount !== 0
+  ) {
+    errors.push({
+      field: "planetCount",
+      message: `planetCount (${config.planetCount}) must be divisible by playerCount (${config.playerCount})`,
+    });
+  }
+
+  if (config.distribution !== "scatter" && config.distribution !== "ring") {
+    errors.push({
+      field: "distribution",
+      message: "distribution must be 'scatter' or 'ring'",
+    });
+  }
+
+  if (
+    typeof config.extraRoutes !== "number" ||
+    Number.isNaN(config.extraRoutes) ||
+    config.extraRoutes < 0 ||
+    config.extraRoutes > 1
+  ) {
+    errors.push({
+      field: "extraRoutes",
+      message: "extraRoutes must be a number between 0 and 1",
+    });
+  }
+
+  if (!Number.isInteger(config.routeDistance) || config.routeDistance < 1) {
+    errors.push({
+      field: "routeDistance",
+      message: "routeDistance must be an integer >= 1",
+    });
+  }
+
+  if (
+    typeof config.roundDurationSeconds !== "number" ||
+    Number.isNaN(config.roundDurationSeconds) ||
+    config.roundDurationSeconds <= 0
+  ) {
+    errors.push({
+      field: "roundDurationSeconds",
+      message: "roundDurationSeconds must be a positive number",
+    });
+  }
+
+  if (!Number.isInteger(config.maxRounds) || config.maxRounds <= 0) {
+    errors.push({
+      field: "maxRounds",
+      message: "maxRounds must be an integer > 0",
+    });
+  }
+
+  if (!Number.isInteger(config.startingForces) || config.startingForces <= 0) {
+    errors.push({
+      field: "startingForces",
+      message: "startingForces must be an integer > 0",
+    });
+  }
+
+  if (!Number.isInteger(config.neutralForces) || config.neutralForces < 0) {
+    errors.push({
+      field: "neutralForces",
+      message: "neutralForces must be an integer >= 0",
+    });
+  }
+
+  if (!Number.isInteger(config.passiveProduction) || config.passiveProduction < 0) {
+    errors.push({
+      field: "passiveProduction",
+      message: "passiveProduction must be an integer >= 0",
+    });
+  }
+
+  if (!Number.isInteger(config.generateBonus) || config.generateBonus < 0) {
+    errors.push({
+      field: "generateBonus",
+      message: "generateBonus must be an integer >= 0",
+    });
+  }
+
+  if (!Number.isInteger(config.actionsPerPlanet) || config.actionsPerPlanet < 1) {
+    errors.push({
+      field: "actionsPerPlanet",
+      message: "actionsPerPlanet must be an integer >= 1",
+    });
+  }
+
+  if (!Number.isInteger(config.scanRadius) || config.scanRadius < 1) {
+    errors.push({
+      field: "scanRadius",
+      message: "scanRadius must be an integer >= 1",
+    });
+  }
+
+  return errors;
+}
