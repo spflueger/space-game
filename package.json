@@ -9,6 +9,7 @@
     "check": "tsc --noEmit",
     "check:docs": "node --experimental-strip-types scripts/check-doc-refs.ts",
     "check:commit-msg": "node scripts/verify-commit-msg.js",
+    "simulate": "npm run build && node --experimental-strip-types scripts/simulate.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
