@@ -4,6 +4,8 @@
     "anthropic/*",
     "openrouter/*",
     "google/*",
+    "openai/*",
+    "openai-codex/*",
     "llmproxy/*"
   ],
   "prompts": [

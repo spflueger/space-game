@@ -10,13 +10,19 @@ npm install -g \
   @anthropic-ai/claude-code \
   @ast-grep/cli
 
-# 2. Install repository dependencies if package.json exists
+# 2. Make the persisted Pi agent dir (named Docker volume, created root-owned) writable
+if [ -d "$HOME/.pi" ]; then
+  echo "==> Fixing ownership of ~/.pi..."
+  sudo chown -R "$(id -u):$(id -g)" "$HOME/.pi"
+fi
+
+# 3. Install repository dependencies if package.json exists
 if [ -f "package.json" ]; then
   echo "==> Installing project dependencies..."
   npm install
 fi
 
-# 3. Configure git hooks if .githooks directory exists
+# 4. Configure git hooks if .githooks directory exists
 if [ -d ".githooks" ]; then
   echo "==> Configuring git hooks..."
   git config core.hooksPath .githooks || true
