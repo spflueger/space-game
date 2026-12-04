@@ -156,8 +156,103 @@ function ringSector(planetsPerSector: number, playerCount: number): ProtoPlanetS
  *   to achieve a homogenous spatial distribution across the disk.
  * - Symmetrically rotated by `(2 * Math.PI * sector) / playerCount` for subsequent sectors.
  */
+/**
+ * Calculates neutral forces for each planet in sector 0, based on configuration.
+ * Because all sectors are exact rotations of sector 0, assigning forces per sector-0 index
+ * guarantees identical force values across corresponding planets in each sector (perfect rotational symmetry).
+ */
+function calculateSectorNeutralForces(
+  protoPlanets: ProtoPlanetShape[],
+  config: GameConfig,
+  rng: ReturnType<typeof createRng>
+): number[] {
+  const {
+    neutralForces,
+    neutralDistribution = "uniform",
+    neutralForcesMin = 3,
+    neutralForcesMax = 7,
+    neutralDistanceFocus = "center",
+    neutralJitter = 1,
+  } = config;
+
+  const count = protoPlanets.length;
+  const forces: number[] = new Array(count).fill(neutralForces);
+
+  // Index 0 is always the home planet, so neutral planets start at index 1.
+  if (count <= 1) {
+    return forces;
+  }
+
+  if (neutralDistribution === "uniform") {
+    for (let i = 1; i < count; i++) {
+      forces[i] = neutralForces;
+    }
+    return forces;
+  }
+
+  if (neutralDistribution === "random") {
+    for (let i = 1; i < count; i++) {
+      forces[i] = rng.int(neutralForcesMin, neutralForcesMax);
+    }
+    return forces;
+  }
+
+  if (neutralDistribution === "distance") {
+    const homeProto = protoPlanets[0]!;
+    const homeX = Math.cos(homeProto.theta) * homeProto.r;
+    const homeY = Math.sin(homeProto.theta) * homeProto.r;
+
+    // Distances of neutral planets
+    const neutralDists: number[] = [];
+    for (let i = 1; i < count; i++) {
+      const p = protoPlanets[i]!;
+      if (neutralDistanceFocus === "center") {
+        // Closer to center = stronger garrison. r is distance from center (0 to 1).
+        neutralDists.push(p.r);
+      } else {
+        // Further from home = stronger garrison.
+        const px = Math.cos(p.theta) * p.r;
+        const py = Math.sin(p.theta) * p.r;
+        neutralDists.push(Math.hypot(px - homeX, py - homeY));
+      }
+    }
+
+    const minDist = Math.min(...neutralDists);
+    const maxDist = Math.max(...neutralDists);
+    const distRange = maxDist - minDist;
+
+    for (let i = 1; i < count; i++) {
+      const rawDist = neutralDists[i - 1]!;
+      // fraction in [0, 1] representing strength: 0 = minimum garrison, 1 = maximum garrison
+      let fraction = 0.5;
+      if (distRange > 1e-6) {
+        if (neutralDistanceFocus === "center") {
+          // Closer to center (lower r) => higher garrison
+          fraction = (maxDist - rawDist) / distRange;
+        } else {
+          // Further from home (higher dist) => higher garrison
+          fraction = (rawDist - minDist) / distRange;
+        }
+      }
+
+      const baseVal = neutralForcesMin + fraction * (neutralForcesMax - neutralForcesMin);
+      let jitter = 0;
+      if (neutralJitter > 0) {
+        jitter = rng.int(-neutralJitter, neutralJitter);
+      }
+      const finalVal = Math.round(baseVal + jitter);
+      // Clamp between min and max
+      forces[i] = Math.max(neutralForcesMin, Math.min(neutralForcesMax, finalVal));
+    }
+
+    return forces;
+  }
+
+  return forces;
+}
+
 export function generateLayout(config: GameConfig): PlanetLayoutResult {
-  const { playerCount, planetCount, seed, distribution, startingForces, neutralForces, passiveProduction } = config;
+  const { playerCount, planetCount, seed, distribution, startingForces, passiveProduction } = config;
 
   if (planetCount % playerCount !== 0) {
     throw new Error(`planetCount (${planetCount}) must be divisible by playerCount (${playerCount})`);
@@ -177,6 +272,8 @@ export function generateLayout(config: GameConfig): PlanetLayoutResult {
   } else {
     protoPlanets.push(...scatterSector(planetsPerSector, playerCount, rng));
   }
+
+  const sectorForces = calculateSectorNeutralForces(protoPlanets, config, rng);
 
   const planets: Record<string, Planet> = {};
   const sectorPlanets: string[][] = [];
@@ -200,7 +297,7 @@ export function generateLayout(config: GameConfig): PlanetLayoutResult {
         id,
         name: isHome ? `Home ${s + 1}` : `Sector ${s + 1} - ${i}`,
         ownerId: isHome ? playerId : null,
-        forces: isHome ? startingForces : neutralForces,
+        forces: isHome ? startingForces : sectorForces[i]!,
         productionRate: passiveProduction,
         sector: s,
         position: { x, y },

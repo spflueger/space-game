@@ -1,4 +1,6 @@
 export type MapDistribution = "scatter" | "ring";
+export type NeutralDistributionStrategy = "uniform" | "random" | "distance";
+export type NeutralDistanceFocus = "center" | "home";
 
 export interface GameConfig {
   /** Seeds map generation and combat dice */
@@ -19,8 +21,18 @@ export interface GameConfig {
   maxRounds: number;
   /** Forces on each home planet (> 0) */
   startingForces: number;
-  /** Forces on each neutral planet (>= 0) */
+  /** Forces on each neutral planet when distribution is 'uniform' (>= 0) */
   neutralForces: number;
+  /** Strategy for neutral forces: 'uniform', 'random', or 'distance' */
+  neutralDistribution: NeutralDistributionStrategy;
+  /** Minimum neutral forces for random or distance distribution (>= 0) */
+  neutralForcesMin: number;
+  /** Maximum neutral forces for random or distance distribution (>= neutralForcesMin) */
+  neutralForcesMax: number;
+  /** For 'distance' distribution: 'center' (closer to center = stronger) or 'home' (further from home = stronger) */
+  neutralDistanceFocus: NeutralDistanceFocus;
+  /** Max random variation/jitter added to distance-scaled neutral garrisons (>= 0) */
+  neutralJitter: number;
   /** Forces per owned planet per round (>= 0) */
   passiveProduction: number;
   /** Extra forces per GENERATE action (>= 0) */
@@ -46,6 +58,11 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   maxRounds: 30,
   startingForces: 10,
   neutralForces: 5,
+  neutralDistribution: "uniform",
+  neutralForcesMin: 3,
+  neutralForcesMax: 7,
+  neutralDistanceFocus: "center",
+  neutralJitter: 1,
   passiveProduction: 1,
   generateBonus: 2,
   actionsPerPlanet: 1,
@@ -145,6 +162,54 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({
       field: "neutralForces",
       message: "neutralForces must be an integer >= 0",
+    });
+  }
+
+  if (
+    config.neutralDistribution !== "uniform" &&
+    config.neutralDistribution !== "random" &&
+    config.neutralDistribution !== "distance"
+  ) {
+    errors.push({
+      field: "neutralDistribution",
+      message: "neutralDistribution must be 'uniform', 'random', or 'distance'",
+    });
+  }
+
+  if (!Number.isInteger(config.neutralForcesMin) || config.neutralForcesMin < 0) {
+    errors.push({
+      field: "neutralForcesMin",
+      message: "neutralForcesMin must be an integer >= 0",
+    });
+  }
+
+  if (!Number.isInteger(config.neutralForcesMax) || config.neutralForcesMax < 0) {
+    errors.push({
+      field: "neutralForcesMax",
+      message: "neutralForcesMax must be an integer >= 0",
+    });
+  } else if (
+    Number.isInteger(config.neutralForcesMin) &&
+    config.neutralForcesMin >= 0 &&
+    config.neutralForcesMax < config.neutralForcesMin
+  ) {
+    errors.push({
+      field: "neutralForcesMax",
+      message: `neutralForcesMax (${config.neutralForcesMax}) must be >= neutralForcesMin (${config.neutralForcesMin})`,
+    });
+  }
+
+  if (config.neutralDistanceFocus !== "center" && config.neutralDistanceFocus !== "home") {
+    errors.push({
+      field: "neutralDistanceFocus",
+      message: "neutralDistanceFocus must be 'center' or 'home'",
+    });
+  }
+
+  if (!Number.isInteger(config.neutralJitter) || config.neutralJitter < 0) {
+    errors.push({
+      field: "neutralJitter",
+      message: "neutralJitter must be an integer >= 0",
     });
   }
 

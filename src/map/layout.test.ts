@@ -166,6 +166,126 @@ describe("generateLayout", () => {
     });
   });
 
+  describe("neutral force distributions", () => {
+    it("preserves exact rotational symmetry of neutral forces across sectors", () => {
+      for (const strategy of ["uniform", "random", "distance"] as const) {
+        for (const focus of ["center", "home"] as const) {
+          const config: GameConfig = {
+            ...DEFAULT_CONFIG,
+            playerCount: 3,
+            planetCount: 15, // 5 per sector: 1 home + 4 neutrals
+            neutralDistribution: strategy,
+            neutralForcesMin: 2,
+            neutralForcesMax: 9,
+            neutralDistanceFocus: focus,
+            neutralJitter: 2,
+            seed: 77,
+          };
+
+          const { planets } = generateLayout(config);
+
+          for (let i = 0; i < 5; i++) {
+            const f0 = planets[`p-0-${i}`]!.forces;
+            for (let s = 1; s < 3; s++) {
+              const fs = planets[`p-${s}-${i}`]!.forces;
+              expect(fs, `Strategy ${strategy} focus ${focus} planet index ${i} sector ${s}`).toBe(f0);
+            }
+          }
+        }
+      }
+    });
+
+    it("respects min and max bounds for random distribution", () => {
+      const config: GameConfig = {
+        ...DEFAULT_CONFIG,
+        playerCount: 2,
+        planetCount: 20,
+        neutralDistribution: "random",
+        neutralForcesMin: 3,
+        neutralForcesMax: 7,
+        seed: 42,
+      };
+
+      const { planets } = generateLayout(config);
+      const neutrals = Object.values(planets).filter((p) => p.ownerId === null);
+      expect(neutrals.length).toBe(18);
+
+      const forces = neutrals.map((p) => p.forces);
+      for (const f of forces) {
+        expect(f).toBeGreaterThanOrEqual(3);
+        expect(f).toBeLessThanOrEqual(7);
+      }
+      // Check that there is variance across neutrals
+      const uniqueForces = new Set(forces);
+      expect(uniqueForces.size).toBeGreaterThan(1);
+    });
+
+    it("scales neutral forces with distance (center focus)", () => {
+      const config: GameConfig = {
+        ...DEFAULT_CONFIG,
+        distribution: "scatter",
+        playerCount: 2,
+        planetCount: 16,
+        neutralDistribution: "distance",
+        neutralDistanceFocus: "center",
+        neutralForcesMin: 2,
+        neutralForcesMax: 10,
+        neutralJitter: 0,
+        seed: 123,
+      };
+
+      const { planets } = generateLayout(config);
+      const neutrals = Object.values(planets).filter((p) => p.ownerId === null);
+      for (const n of neutrals) {
+        expect(n.forces).toBeGreaterThanOrEqual(2);
+        expect(n.forces).toBeLessThanOrEqual(10);
+      }
+
+      // Check correlation: planets closer to center should generally have higher forces than outer ones
+      const sector0Neutrals = neutrals.filter((p) => p.id.startsWith("p-0-"));
+      sector0Neutrals.sort((a, b) => {
+        const ra = Math.hypot(a.position!.x - 0.5, a.position!.y - 0.5);
+        const rb = Math.hypot(b.position!.x - 0.5, b.position!.y - 0.5);
+        return ra - rb; // ascending distance from center
+      });
+
+      // The closest to center should have >= forces than the furthest from center
+      const closest = sector0Neutrals[0]!;
+      const furthest = sector0Neutrals[sector0Neutrals.length - 1]!;
+      expect(closest.forces).toBeGreaterThanOrEqual(furthest.forces);
+    });
+
+    it("scales neutral forces with distance (home focus)", () => {
+      const config: GameConfig = {
+        ...DEFAULT_CONFIG,
+        distribution: "scatter",
+        playerCount: 2,
+        planetCount: 16,
+        neutralDistribution: "distance",
+        neutralDistanceFocus: "home",
+        neutralForcesMin: 2,
+        neutralForcesMax: 10,
+        neutralJitter: 0,
+        seed: 123,
+      };
+
+      const { planets } = generateLayout(config);
+      const home0 = planets["p-0-0"]!;
+      const sector0Neutrals = Object.values(planets).filter((p) => p.id.startsWith("p-0-") && p.ownerId === null);
+
+      sector0Neutrals.sort((a, b) => {
+        const da = Math.hypot(a.position!.x - home0.position!.x, a.position!.y - home0.position!.y);
+        const db = Math.hypot(b.position!.x - home0.position!.x, b.position!.y - home0.position!.y);
+        return da - db; // ascending distance from home
+      });
+
+      const closestToHome = sector0Neutrals[0]!;
+      const furthestFromHome = sector0Neutrals[sector0Neutrals.length - 1]!;
+      // Further from home = stronger garrison
+      expect(furthestFromHome.forces).toBeGreaterThanOrEqual(closestToHome.forces);
+    });
+  });
+
   it("throws error if planetCount is not divisible by playerCount", () => {
     expect(() =>
       generateLayout({
