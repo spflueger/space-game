@@ -89,6 +89,13 @@
     }
     .btn:hover { background: #2ea043; }
     .btn:disabled { background: #484f58; cursor: not-allowed; }
+    .btn-ready-active {
+      background: #8957e5;
+      border-color: #a371f7;
+    }
+    .btn-ready-active:hover {
+      background: #7944d6;
+    }
     .btn-secondary { background: #30363d; }
     .btn-secondary:hover { background: #3c444d; }
     .planet-node { cursor: pointer; transition: transform 0.1s; }
@@ -431,7 +438,8 @@
       <div class="panel">
         <h3>Pending Orders (<span id="pending-count">0</span>)</h3>
         <ul id="pending-orders-list" style="list-style: none; font-size: 13px; margin-bottom: 8px;"></ul>
-        <button class="btn" id="btn-submit-ready" style="width: 100%;">Submit & Mark Ready</button>
+        <button class="btn" id="btn-submit-ready" style="width: 100%;">Ready (End Turn Early)</button>
+        <div id="orders-auto-saved-hint" style="font-size: 11px; color: #8b949e; text-align: center; margin-top: 6px;">Orders auto-execute on round timer</div>
       </div>
       <div class="panel" id="event-log-panel">
         <h3>Battle Log <span id="event-log-mode">your actions</span></h3>

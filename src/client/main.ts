@@ -31,6 +31,8 @@ let orderDraft: OrderDraftState | null = null;
 let selectedPlanetId: string | null = null;
 let revealAllForces = false;
 let currentConfig: Record<string, any> | null = null;
+let currentSeatReady = false;
+let isGameOver = false;
 
 // Battle log state: sections the user opened or closed survive the 2s polling re-render
 const logOpenState = new Map<string, boolean>();
@@ -113,13 +115,69 @@ function updateUI(data: {
     budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
   }
 
-  const btnReady = document.getElementById("btn-submit-ready") as HTMLButtonElement | null;
-  if (btnReady) {
-    btnReady.disabled = data.seat.ready || data.roundInfo.isGameOver;
-    btnReady.textContent = data.seat.ready ? "Waiting for Next Round..." : "Submit & Mark Ready";
-  }
+  currentSeatReady = data.seat.ready;
+  isGameOver = data.roundInfo.isGameOver;
+  updateReadyButton();
 
   updateEventLog(data.eventLog ?? [], data.view);
+}
+
+function updateReadyButton(): void {
+  const btnReady = document.getElementById("btn-submit-ready") as HTMLButtonElement | null;
+  if (!btnReady) return;
+
+  if (isGameOver) {
+    btnReady.disabled = true;
+    btnReady.textContent = "Game Over";
+    btnReady.classList.remove("btn-ready-active");
+    return;
+  }
+
+  btnReady.disabled = false;
+  if (currentSeatReady) {
+    btnReady.textContent = "Ready ✓ (Click to Undo)";
+    btnReady.classList.add("btn-ready-active");
+  } else {
+    btnReady.textContent = "Ready (End Turn Early)";
+    btnReady.classList.remove("btn-ready-active");
+  }
+}
+
+async function syncDraftOrdersToServer(): Promise<void> {
+  if (!orderDraft || !currentGameId || !playerToken) return;
+  try {
+    const res = await fetch(`/api/games/${currentGameId}/orders`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-player-token": playerToken,
+      },
+      body: JSON.stringify({ orders: orderDraft.orders }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (typeof data.ready === "boolean") {
+        currentSeatReady = data.ready;
+        updateReadyButton();
+      }
+    }
+  } catch (err) {
+    console.error("Failed to auto-sync orders:", err);
+  }
+}
+
+function onOrdersChanged(): void {
+  if (!orderDraft) return;
+  renderOrdersList();
+  const budgetInfo = document.getElementById("budget-info");
+  if (budgetInfo) {
+    budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+  }
+  if (currentSeatReady) {
+    currentSeatReady = false;
+    updateReadyButton();
+  }
+  syncDraftOrdersToServer();
 }
 
 /**
@@ -201,7 +259,7 @@ function applySendForces(originId: string, targetId: string, amount: number): bo
   const res = addSendForcesOrder(orderDraft, currentView, originId, targetId, amount);
   if (res.success) {
     orderDraft = res.nextState;
-    renderOrdersList();
+    onOrdersChanged();
     clearSelection();
     return true;
   } else {
@@ -588,9 +646,7 @@ function handleQuickGenerate(evt: MouseEvent, planetId: string): void {
   const res = toggleOrSwitchBubbleAction(orderDraft, currentView, planetId, "GENERATE");
   if (res.success) {
     orderDraft = res.nextState;
-    renderOrdersList();
-    const budgetInfo = document.getElementById("budget-info");
-    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    onOrdersChanged();
     renderMap(currentView);
   } else {
     alert(res.error);
@@ -603,9 +659,7 @@ function handleQuickScan(evt: MouseEvent, planetId: string): void {
   const res = toggleOrSwitchBubbleAction(orderDraft, currentView, planetId, "SCAN");
   if (res.success) {
     orderDraft = res.nextState;
-    renderOrdersList();
-    const budgetInfo = document.getElementById("budget-info");
-    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    onOrdersChanged();
     renderMap(currentView);
   } else {
     alert(res.error);
@@ -619,9 +673,7 @@ function handleQuickBubbleContextMenu(evt: MouseEvent, planetId: string): void {
   const res = decrementBubbleAction(orderDraft, planetId);
   if (res.success) {
     orderDraft = res.nextState;
-    renderOrdersList();
-    const budgetInfo = document.getElementById("budget-info");
-    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    onOrdersChanged();
     renderMap(currentView);
   }
 }
@@ -632,9 +684,7 @@ function handleQuickBubbleIncrement(evt: MouseEvent, planetId: string): void {
   const res = incrementGenerateAction(orderDraft, currentView, planetId);
   if (res.success) {
     orderDraft = res.nextState;
-    renderOrdersList();
-    const budgetInfo = document.getElementById("budget-info");
-    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    onOrdersChanged();
     renderMap(currentView);
   } else {
     alert(res.error);
@@ -647,9 +697,7 @@ function handleQuickBubbleDecrement(evt: MouseEvent, planetId: string): void {
   const res = decrementBubbleAction(orderDraft, planetId);
   if (res.success) {
     orderDraft = res.nextState;
-    renderOrdersList();
-    const budgetInfo = document.getElementById("budget-info");
-    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    onOrdersChanged();
     renderMap(currentView);
   }
 }
@@ -664,18 +712,14 @@ function handleQuickBubbleWheel(evt: WheelEvent, planetId: string): void {
     const res = incrementGenerateAction(orderDraft, currentView, planetId);
     if (res.success) {
       orderDraft = res.nextState;
-      renderOrdersList();
-      const budgetInfo = document.getElementById("budget-info");
-      if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+      onOrdersChanged();
       renderMap(currentView);
     }
   } else if (evt.deltaY > 0) {
     const res = decrementBubbleAction(orderDraft, planetId);
     if (res.success) {
       orderDraft = res.nextState;
-      renderOrdersList();
-      const budgetInfo = document.getElementById("budget-info");
-      if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+      onOrdersChanged();
       renderMap(currentView);
     }
   }
@@ -713,10 +757,8 @@ function renderOrdersList(): void {
 function removeOrder(idx: number): void {
   if (!orderDraft) return;
   orderDraft = removeDraftOrder(orderDraft, idx);
-  renderOrdersList();
+  onOrdersChanged();
   if (currentView) {
-    const budgetInfo = document.getElementById("budget-info");
-    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
     renderMap(currentView);
     if (selectedPlanetId) selectPlanet(selectedPlanetId);
   }
@@ -801,9 +843,7 @@ document.getElementById("btn-generate")?.addEventListener("click", () => {
   const res = toggleOrSwitchBubbleAction(orderDraft, currentView, selectedPlanetId, "GENERATE");
   if (res.success) {
     orderDraft = res.nextState;
-    renderOrdersList();
-    const budgetInfo = document.getElementById("budget-info");
-    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    onOrdersChanged();
     renderMap(currentView);
   } else {
     alert(res.error);
@@ -815,9 +855,7 @@ document.getElementById("btn-scan")?.addEventListener("click", () => {
   const res = toggleOrSwitchBubbleAction(orderDraft, currentView, selectedPlanetId, "SCAN");
   if (res.success) {
     orderDraft = res.nextState;
-    renderOrdersList();
-    const budgetInfo = document.getElementById("budget-info");
-    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    onOrdersChanged();
     renderMap(currentView);
   } else {
     alert(res.error);
@@ -837,9 +875,7 @@ document.getElementById("btn-send-forces")?.addEventListener("click", () => {
   const res = addSendForcesOrder(orderDraft, currentView, selectedPlanetId, targetId, amount);
   if (res.success) {
     orderDraft = res.nextState;
-    renderOrdersList();
-    const budgetInfo = document.getElementById("budget-info");
-    if (budgetInfo) budgetInfo.textContent = `Actions: ${orderDraft.remainingBudget}/${orderDraft.totalBudget}`;
+    onOrdersChanged();
     clearSelection();
   } else {
     alert(res.error);
@@ -847,25 +883,34 @@ document.getElementById("btn-send-forces")?.addEventListener("click", () => {
 });
 
 document.getElementById("btn-submit-ready")?.addEventListener("click", async () => {
-  if (!orderDraft) return;
+  if (!orderDraft || !currentGameId || !playerToken) return;
 
-  // 1. Submit orders
-  await fetch(`/api/games/${currentGameId}/orders`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-player-token": playerToken,
-    },
-    body: JSON.stringify({ orders: orderDraft.orders }),
-  });
-
-  // 2. Mark ready
-  await fetch(`/api/games/${currentGameId}/ready`, {
-    method: "POST",
-    headers: { "x-player-token": playerToken },
-  });
-
-  fetchState();
+  if (currentSeatReady) {
+    try {
+      await fetch(`/api/games/${currentGameId}/unready`, {
+        method: "POST",
+        headers: { "x-player-token": playerToken },
+      });
+      currentSeatReady = false;
+      updateReadyButton();
+      await fetchState();
+    } catch (err) {
+      console.error("Failed to unready:", err);
+    }
+  } else {
+    try {
+      await syncDraftOrdersToServer();
+      await fetch(`/api/games/${currentGameId}/ready`, {
+        method: "POST",
+        headers: { "x-player-token": playerToken },
+      });
+      currentSeatReady = true;
+      updateReadyButton();
+      await fetchState();
+    } catch (err) {
+      console.error("Failed to mark ready:", err);
+    }
+  }
 });
 
 // Admin / Dev Panel controls

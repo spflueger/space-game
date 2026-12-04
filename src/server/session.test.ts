@@ -102,6 +102,55 @@ describe("GameSession", () => {
     expect(events.length).toBeGreaterThan(0);
   });
 
+  it("executes pending orders at timer expiry even if player never marks ready", () => {
+    const clock = new FakeClock();
+    const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+
+    // Submit orders without marking ready
+    session.submitOrders("player-1", [
+      { type: "GENERATE", playerId: "player-1", planetId: "p-0-0" },
+    ]);
+    expect(session.getSeats()["player-1"]!.ready).toBe(false);
+
+    // Advance timer past round duration
+    clock.advanceTime(testConfig.roundDurationSeconds * 1000);
+
+    expect(session.getRoundInfo().round).toBe(2);
+    const events = session.getLastEvents();
+    expect(events.some((e) => e.type === "GENERATE_APPLIED" && e.playerId === "player-1")).toBe(true);
+  });
+
+  it("resets ready to false when player submits or modifies orders, preventing premature round advance", () => {
+    const clock = new FakeClock();
+    // 2 human players so ready check requires both
+    const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
+
+    // Player 1 marks ready
+    session.markReady("player-1");
+    expect(session.getSeats()["player-1"]!.ready).toBe(true);
+    expect(session.getRoundInfo().round).toBe(1);
+
+    // Player 1 modifies their orders -> ready must be reset to false
+    session.submitOrders("player-1", [
+      { type: "GENERATE", playerId: "player-1", planetId: "p-0-0" },
+    ]);
+    expect(session.getSeats()["player-1"]!.ready).toBe(false);
+
+    // Player 2 marks ready -> round should NOT advance because Player 1 modified orders
+    session.markReady("player-2");
+    expect(session.getSeats()["player-2"]!.ready).toBe(true);
+    expect(session.getRoundInfo().round).toBe(1);
+
+    // Player 1 unmarks ready explicitly
+    session.unmarkReady("player-2");
+    expect(session.getSeats()["player-2"]!.ready).toBe(false);
+
+    // Now both mark ready -> advances immediately
+    session.markReady("player-1");
+    session.markReady("player-2");
+    expect(session.getRoundInfo().round).toBe(2);
+  });
+
   it("retrieves player view and verifies seat token lookup", () => {
     const clock = new FakeClock();
     const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });

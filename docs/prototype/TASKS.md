@@ -257,6 +257,29 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - In `src/client/main.ts` and `src/client/index.html`, display formatted multi-line validation messages in `#admin-error` so users immediately see each failing constraint.
   - Tests: Integration tests for invalid config submissions verifying detailed error strings and details array in HTTP responses.
 
+## Phase 8: Strategic Fog of War & Fluid Order Flow
+
+- [x] **T37. Order auto-sync to server and undo-ready on modification**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/main.ts`, `src/client/index.html`, `src/server/session.test.ts`, `src/server/http.test.ts`
+  - Build:
+    - Submitting or changing orders automatically clears `seat.ready = false` in `GameSession` so a modified turn does not trigger premature turn end.
+    - Add `POST /api/games/:id/unready` (or allow ready toggle in HTTP API).
+    - Client automatically syncs drafted orders to the server on every draft modification (creation, bubble stacking, decrements, deletion) without needing to click submit.
+    - Orders are always executed on round timeout even if the player never clicks ready.
+    - Transform button into "Ready (End Turn Early)" / "Cancel Ready" toggle with clear status display.
+  - Tests: Server unit tests verify submitting orders resets ready to false, client auto-syncs orders, round auto-executes pending orders at timer expiry.
+
+- [ ] **T38. Fog of War: Hidden ownership, combat intel, and multi-round expiring locks with dev panel controls**
+  - Files: `src/config.ts`, `src/types.ts`, `src/engine/production.ts`, `src/engine/combat.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/client/main.ts`, `src/client/index.html`, plus engine, server, and client tests
+  - Build:
+    - Extend `GameConfig` with `fogHidesOwnership: boolean` (default `true`) and `scanDuration: number` (default `2`).
+    - Extend intel model so intel stores both `forces` and `ownerId`, plus the round observed, persisting for `scanDuration` rounds before expiring ("locking" back into fog).
+    - Attacking a planet (engaging in combat) grants combat intel for the attacker on the target planet (known defender forces & owner).
+    - In `getPlayerView`: when `fogHidesOwnership` is enabled, planets outside player ownership or active intel hide their owner (`ownerId: null` / masked) and forces (`null`).
+    - Dev / Admin panel controls: add inputs and tooltips for `fogHidesOwnership` and `scanDuration`, supporting dynamic live updates.
+  - Tests: Unit tests for multi-round intel expiry, combat intel generation, ownership masking, config validation, and dev panel controls.
+
+
 
 
 ---

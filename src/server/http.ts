@@ -246,15 +246,29 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             return sendError(400, "Game is over or orders cannot be accepted");
           }
 
-          return sendJson(200, { success: true, acceptedOrdersCount: validation.acceptedOrders.length });
+          return sendJson(200, {
+            success: true,
+            acceptedOrdersCount: validation.acceptedOrders.length,
+            ready: seat.ready,
+          });
         });
         return;
       }
 
       // POST /api/games/:id/ready
       if (method === "POST" && subpath === "ready") {
-        const success = session.markReady(seat.id);
-        return sendJson(200, { success, roundInfo: session.getRoundInfo() });
+        readBody((body) => {
+          const shouldReady = body?.ready !== false;
+          const success = session.setReady(seat.id, shouldReady);
+          return sendJson(200, { success, ready: seat.ready, roundInfo: session.getRoundInfo() });
+        });
+        return;
+      }
+
+      // POST /api/games/:id/unready
+      if (method === "POST" && subpath === "unready") {
+        const success = session.unmarkReady(seat.id);
+        return sendJson(200, { success, ready: seat.ready, roundInfo: session.getRoundInfo() });
       }
 
       return sendError(404, `Unsupported endpoint: ${method} ${pathname}`);
