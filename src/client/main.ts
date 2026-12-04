@@ -986,6 +986,8 @@ adminForm?.addEventListener("submit", async (e) => {
     generateBonus: parseField("generateBonus", currentConfig?.generateBonus ?? 2),
     actionsPerPlanet: parseField("actionsPerPlanet", currentConfig?.actionsPerPlanet ?? 1),
     scanRadius: parseField("scanRadius", currentConfig?.scanRadius ?? 1),
+    scanDuration: parseField("scanDuration", currentConfig?.scanDuration ?? 2),
+    fogHidesOwnership: formData.get("fogHidesOwnership") !== "false",
   };
 
   try {

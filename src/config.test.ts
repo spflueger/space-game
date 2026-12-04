@@ -84,6 +84,14 @@ describe("GameConfig and validation", () => {
     expect(validateConfig({ ...DEFAULT_CONFIG, scanRadius: 0 }).some((e) => e.field === "scanRadius")).toBe(true);
   });
 
+  it("rejects invalid scanDuration and fogHidesOwnership", () => {
+    expect(validateConfig({ ...DEFAULT_CONFIG, scanDuration: 0 }).some((e) => e.field === "scanDuration")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, scanDuration: -1 }).some((e) => e.field === "scanDuration")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, scanDuration: 1.5 }).some((e) => e.field === "scanDuration")).toBe(true);
+    // @ts-expect-error test non-boolean fogHidesOwnership
+    expect(validateConfig({ ...DEFAULT_CONFIG, fogHidesOwnership: "yes" }).some((e) => e.field === "fogHidesOwnership")).toBe(true);
+  });
+
   it("rejects non-integer seed", () => {
     expect(validateConfig({ ...DEFAULT_CONFIG, seed: 1.5 }).some((e) => e.field === "seed")).toBe(true);
   });

@@ -29,6 +29,10 @@ export interface GameConfig {
   actionsPerPlanet: number;
   /** Route-hops revealed by SCAN (>= 1) */
   scanRadius: number;
+  /** Number of rounds scan/combat intel remains active (>= 1) */
+  scanDuration: number;
+  /** Whether planets outside own control or active intel hide their true owner */
+  fogHidesOwnership: boolean;
 }
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -46,6 +50,8 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   generateBonus: 2,
   actionsPerPlanet: 1,
   scanRadius: 1,
+  scanDuration: 2,
+  fogHidesOwnership: true,
 });
 
 export interface ConfigValidationError {
@@ -167,6 +173,20 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({
       field: "scanRadius",
       message: "scanRadius must be an integer >= 1",
+    });
+  }
+
+  if (!Number.isInteger(config.scanDuration) || config.scanDuration < 1) {
+    errors.push({
+      field: "scanDuration",
+      message: "scanDuration must be an integer >= 1",
+    });
+  }
+
+  if (typeof config.fogHidesOwnership !== "boolean") {
+    errors.push({
+      field: "fogHidesOwnership",
+      message: "fogHidesOwnership must be a boolean",
     });
   }
 

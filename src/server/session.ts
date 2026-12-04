@@ -114,7 +114,7 @@ export class GameSession {
   }
 
   public getPlayerView(playerId: string): PlayerView {
-    return getPlayerView(this.state, playerId);
+    return getPlayerView(this.state, playerId, this.config);
   }
 
   public submitOrders(playerId: string, orders: Order[]): boolean {
@@ -181,7 +181,7 @@ export class GameSession {
     // Auto-fill bot orders
     for (const seat of Object.values(this.seats)) {
       if (seat.isBot) {
-        const view = getPlayerView(this.state, seat.id);
+        const view = getPlayerView(this.state, seat.id, this.config);
         this.pendingOrders[seat.id] = botOrders(view, seat.id, this.config, this.rng);
       }
     }

@@ -283,5 +283,34 @@ describe("resolveTurn", () => {
         }
       }
     });
+
+    it("gathers combat intel for attackers and expires intel after scanDuration rounds", () => {
+      const state = createTestState();
+      // Player 1 sends 1 force from p-0 to attack p-1 (neutral, 5 forces)
+      // Fleet arrives immediately (distance 1, routeDistance 1)
+      const attackOrders: Record<string, Order[]> = {
+        "player-1": [
+          { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 1 },
+        ],
+      };
+      const configWithDuration = { ...config, scanDuration: 2 };
+
+      // Round 1 resolves: battle occurs, player 1 loses the 1 force, neutral defense holds
+      const r1 = resolveTurn(state, attackOrders, configWithDuration, 1);
+      expect(r1.nextState.round).toBe(2);
+      // Player 1 fought on p-1, so they have combat intel on p-1!
+      const p1Intel = r1.nextState.scanIntel["player-1"];
+      expect(p1Intel).toBeDefined();
+      expect(p1Intel?.planets?.["p-1"]).toBeDefined();
+      expect(p1Intel?.planets?.["p-1"]?.round).toBe(1);
+      expect(p1Intel?.planetForces["p-1"]).toBeDefined();
+
+      // Round 2: no orders, advances to Round 3.
+      // scanDuration is 2: age at Round 3 is 3 - 1 = 2 >= 2 -> intel must EXPIRE!
+      const r2 = resolveTurn(r1.nextState, {}, configWithDuration, 2);
+      expect(r2.nextState.round).toBe(3);
+      const expiredIntel = r2.nextState.scanIntel["player-1"]?.planets?.["p-1"];
+      expect(expiredIntel).toBeUndefined();
+    });
   });
 });

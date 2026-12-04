@@ -518,6 +518,17 @@
                 <label for="cfg-scanRadius">Scan Radius</label>
                 <input type="number" id="cfg-scanRadius" name="scanRadius" min="1" value="1" required>
               </div>
+              <div class="admin-form-group" title="Number of rounds that scan and combat intel remains active before locking again (>= 1).">
+                <label for="cfg-scanDuration">Scan Duration</label>
+                <input type="number" id="cfg-scanDuration" name="scanDuration" min="1" value="2" required>
+              </div>
+              <div class="admin-form-group" title="When enabled, unscanned/unattacked enemy planets hide their true owner under fog.">
+                <label for="cfg-fogHidesOwnership">Hide Enemy Owners</label>
+                <select id="cfg-fogHidesOwnership" name="fogHidesOwnership">
+                  <option value="true" selected>true (fog hides owners)</option>
+                  <option value="false">false (public owners)</option>
+                </select>
+              </div>
 
               <div id="admin-error" style="color: #f85149; font-size: 11px; margin-top: 6px; white-space: pre-wrap; line-height: 1.4; display: none;"></div>
 

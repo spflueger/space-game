@@ -125,8 +125,10 @@ describe("HTTP API", () => {
     });
     expect(stateRes.status).toBe(200);
     expect(stateRes.body.view.playerId).toBe("player-1");
-    // Enemy forces hidden
-    const pEnemy = Object.values(stateRes.body.view.planets).find((p: any) => p.ownerId === "player-2") as any;
+    // Enemy planet (p-1-0) has ownership and forces hidden under fog
+    const pEnemy = stateRes.body.view.planets["p-1-0"];
+    expect(pEnemy).toBeDefined();
+    expect(pEnemy.ownerId).toBeNull();
     expect(pEnemy.forces).toBeNull();
   });
 
@@ -194,19 +196,20 @@ describe("HTTP API", () => {
     const createRes = await makeRequest(port, "/api/games", { method: "POST" });
     const { gameId, token } = createRes.body;
 
-    // 1. Get state normally -> enemy forces null
+    // 1. Get state normally -> enemy ownership and forces masked under fog
     const normalState = await makeRequest(port, `/api/games/${gameId}/state`, {
       headers: { "x-player-token": token },
     });
-    const enemyPlanetId = Object.keys(normalState.body.view.planets).find(
-      (id) => normalState.body.view.planets[id].ownerId === "player-2"
-    )!;
+    // Find the enemy home planet (p-1-0 in 2-player game)
+    const enemyPlanetId = "p-1-0";
+    expect(normalState.body.view.planets[enemyPlanetId].ownerId).toBeNull();
     expect(normalState.body.view.planets[enemyPlanetId].forces).toBeNull();
 
-    // 2. Get state with revealAll=true -> enemy forces revealed
+    // 2. Get state with revealAll=true -> enemy forces and ownership revealed
     const devState = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, {
       headers: { "x-player-token": token },
     });
+    expect(devState.body.view.planets[enemyPlanetId].ownerId).toBe("player-2");
     expect(devState.body.view.planets[enemyPlanetId].forces).toBeGreaterThan(0);
 
     // 3. GET /api/games/:id/config

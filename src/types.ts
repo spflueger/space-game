@@ -64,11 +64,22 @@ export interface TurnEvent {
   data?: Record<string, unknown>;
 }
 
-export interface ScanIntel {
+export interface PlanetIntel {
   /** Round when this intel was gathered */
+  round: number;
+  /** Observed forces count */
+  forces: number;
+  /** Observed ownerId (or null for neutral) */
+  ownerId: string | null;
+}
+
+export interface ScanIntel {
+  /** Round when this intel was gathered or refreshed */
   round: number;
   /** Map of planetId to observed forces */
   planetForces: Record<string, number>;
+  /** Detailed per-planet intel including observation round and owner */
+  planets?: Record<string, PlanetIntel>;
 }
 
 export interface GameState {

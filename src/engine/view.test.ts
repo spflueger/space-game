@@ -52,10 +52,35 @@ describe("getPlayerView (light fog)", () => {
     // Enemy planet p-3 has forces hidden (null)
     expect(view1.planets["p-3"]!.forces).toBeNull();
 
-    // Planet owners are always visible
+    // Planet owners are always visible when fogHidesOwnership is false (classic mode)
     expect(view1.planets["p-0"]!.ownerId).toBe("player-1");
     expect(view1.planets["p-3"]!.ownerId).toBe("player-2");
     expect(view1.planets["p-1"]!.ownerId).toBeNull();
+  });
+
+  it("hides enemy planet owner under fog when fogHidesOwnership is true unless scanned or owned", () => {
+    // Unscanned enemy p-3 has owner masked as null
+    const hiddenView = getPlayerView(state, "player-1", { fogHidesOwnership: true });
+    expect(hiddenView.planets["p-0"]!.ownerId).toBe("player-1");
+    expect(hiddenView.planets["p-3"]!.ownerId).toBeNull();
+    expect(hiddenView.planets["p-3"]!.forces).toBeNull();
+
+    // Now test with scanned enemy planet
+    const stateWithScannedEnemy: GameState = {
+      ...state,
+      scanIntel: {
+        "player-1": {
+          round: 1,
+          planetForces: { "p-3": 15 },
+          planets: {
+            "p-3": { round: 1, forces: 15, ownerId: "player-2" },
+          },
+        },
+      },
+    };
+    const revealedView = getPlayerView(stateWithScannedEnemy, "player-1", { fogHidesOwnership: true });
+    expect(revealedView.planets["p-3"]!.ownerId).toBe("player-2");
+    expect(revealedView.planets["p-3"]!.forces).toBe(15);
   });
 
   it("includes only own fleets in transit, never enemy fleets", () => {
