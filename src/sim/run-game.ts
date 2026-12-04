@@ -36,7 +36,7 @@ export function runGame(config: GameConfig): GameSimulationResult {
     for (const player of Object.values(state.players)) {
       if (!player.isAlive) continue;
 
-      const view = getPlayerView(state, player.id);
+      const view = getPlayerView(state, player.id, config);
       ordersByPlayer[player.id] = botOrders(view, player.id, config, rng);
     }
 

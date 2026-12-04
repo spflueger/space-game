@@ -1,4 +1,5 @@
 import type { Fleet, GameState, Player, Route } from "../types.js";
+import type { GameConfig } from "../config.js";
 
 export interface PlanetView {
   id: string;
@@ -36,8 +37,15 @@ export interface PlayerView {
  * - Fleets in transit are visible ONLY to their owner.
  * - Pure function: returns a new object without mutating `state`.
  */
-export function getPlayerView(state: GameState, playerId: string): PlayerView {
-  const intel = state.scanIntel[playerId]?.planetForces || {};
+export function getPlayerView(
+  state: GameState,
+  playerId: string,
+  config?: Pick<GameConfig, "fogHidesOwnership">
+): PlayerView {
+  const fogHidesOwnership = config?.fogHidesOwnership ?? false;
+  const playerIntel = state.scanIntel[playerId];
+  const intelForces = playerIntel?.planetForces || {};
+  const intelPlanets = playerIntel?.planets || {};
 
   const planetsView: Record<string, PlanetView> = {};
   let ownedCount = 0;
@@ -48,13 +56,31 @@ export function getPlayerView(state: GameState, playerId: string): PlayerView {
       ownedCount++;
     }
 
-    const isScanned = intel[id] !== undefined;
+    const planetIntel = intelPlanets[id];
+    const hasIntel = planetIntel !== undefined || intelForces[id] !== undefined;
+
+    const knownForces = isOwn
+      ? planet.forces
+      : planetIntel !== undefined
+      ? planetIntel.forces
+      : intelForces[id] !== undefined
+      ? intelForces[id]!
+      : null;
+
+    let visibleOwnerId: string | null;
+    if (isOwn) {
+      visibleOwnerId = playerId;
+    } else if (hasIntel) {
+      visibleOwnerId = planetIntel?.ownerId !== undefined ? planetIntel.ownerId : planet.ownerId;
+    } else {
+      visibleOwnerId = fogHidesOwnership ? null : planet.ownerId;
+    }
 
     planetsView[id] = {
       id: planet.id,
       name: planet.name,
-      ownerId: planet.ownerId,
-      forces: isOwn ? planet.forces : isScanned ? intel[id]! : null,
+      ownerId: visibleOwnerId,
+      forces: knownForces,
       productionRate: planet.productionRate,
       sector: planet.sector,
       position: planet.position ? { ...planet.position } : undefined,

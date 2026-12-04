@@ -54,11 +54,17 @@ Task progress: see [TASKS.md](./TASKS.md).
 - `Planet.productionRate` stays a per-planet field, but is set uniformly to `passiveProduction` in v1.
 
 ### 3.4 Visibility (light fog)
-- A player always sees: planet set, routes, and **owner** of every planet.
-- A player sees **forces** only on: their own planets, and planets revealed by a `SCAN` they ordered in the *previous* round (intel is a snapshot from the end of that round and expires after one round).
+- A player always sees: planet set and route network topology.
+- When `fogHidesOwnership` is enabled (default `true`):
+  - A player sees planet **ownership** only for: their own planets, and planets revealed by a recent `SCAN` or combat attack within `scanDuration` rounds. Unscanned, unattacked enemy planets hide their owner (displayed as neutral / unknown gray).
+  - When `fogHidesOwnership` is `false`, ownership of all planets is publicly visible immediately upon conquest.
+- A player sees **forces** only on: their own planets, and planets with active intel from a recent `SCAN` or combat engagement within `scanDuration` rounds.
+- **Intel Duration & Expiring Locks:**
+  - Intel gathered by a `SCAN` or combat battle remains valid for `scanDuration` rounds (default `2`).
+  - Once `scanDuration` rounds elapse without a new scan or attack, the planet "locks again", hiding forces (`null`) and owner (under fog).
 - Fleets in transit are visible only to their owner.
-- This is a *light* fog. Hidden topology and exploration are Milestone 2 and out of scope. See [Future Systems](../domain/future-systems.md).
 - A `SCAN` from a planet lost to combat that round is void.
+- **Dev mode** (the fog toggle, `revealAll=true`): reveals all forces and true owners across the galaxy.
 
 ### 3.5 Victory
 - **Elimination:** a player with no planets and no fleets in transit is eliminated. The last player standing wins.
@@ -102,6 +108,8 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `generateBonus` | `2` | Extra forces per `GENERATE` action |
 | `actionsPerPlanet` | `1` | Action budget per owned planet |
 | `scanRadius` | `1` | Route-hops revealed by `SCAN` |
+| `scanDuration` | `2` | Number of rounds that scan / combat intel remains active before locking |
+| `fogHidesOwnership` | `true` | Whether planets outside own control or active intel hide their true owner |
 
 ## 6. Round Loop
 

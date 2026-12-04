@@ -269,7 +269,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Transform button into "Ready (End Turn Early)" / "Cancel Ready" toggle with clear status display.
   - Tests: Server unit tests verify submitting orders resets ready to false, client auto-syncs orders, round auto-executes pending orders at timer expiry.
 
-- [ ] **T38. Fog of War: Hidden ownership, combat intel, and multi-round expiring locks with dev panel controls**
+- [x] **T38. Fog of War: Hidden ownership, combat intel, and multi-round expiring locks with dev panel controls**
   - Files: `src/config.ts`, `src/types.ts`, `src/engine/production.ts`, `src/engine/combat.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/client/main.ts`, `src/client/index.html`, plus engine, server, and client tests
   - Build:
     - Extend `GameConfig` with `fogHidesOwnership: boolean` (default `true`) and `scanDuration: number` (default `2`).

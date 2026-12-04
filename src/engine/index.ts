@@ -4,7 +4,9 @@ import type {
   GameState,
   GenerateOrder,
   Order,
+  PlanetIntel,
   Player,
+  ScanIntel,
   ScanOrder,
   SendForcesOrder,
   TurnEvent,
@@ -119,6 +121,7 @@ export function resolveTurn(
   const planetsWorking = { ...planetsAfterDepartures };
   const arrivalsByPlanet = groupArrivalsByPlanet(planetsWorking, arrivingFleets);
   const conqueredPlanetIds = new Set<string>();
+  const combatAttackersByPlanet: Record<string, Set<string>> = {};
 
   // Process arrivals deterministically by sorted planetId
   const arrivingPlanetIds = Object.keys(arrivalsByPlanet).sort();
@@ -144,6 +147,13 @@ export function resolveTurn(
     const hostilePlayerIds = Object.keys(arrival.totalHostileForcesByPlayer).sort();
     if (hostilePlayerIds.length === 0) {
       continue;
+    }
+
+    if (!combatAttackersByPlanet[pId]) {
+      combatAttackersByPlanet[pId] = new Set<string>();
+    }
+    for (const attackerId of hostilePlayerIds) {
+      combatAttackersByPlanet[pId].add(attackerId);
     }
 
     // Resolve battles player by player
@@ -296,8 +306,10 @@ export function resolveTurn(
     }
   }
 
-  // 6. Gather scan intel for the upcoming round
-  const scanIntel = resolveScans(
+  // 6. Gather scan and combat intel for the upcoming round
+  const scanDuration = config.scanDuration ?? 2;
+  const nextRound = round + 1;
+  const newScans = resolveScans(
     planetsAfterProduction,
     state.routes,
     validScanOrders,
@@ -305,6 +317,86 @@ export function resolveTurn(
     round,
     config
   );
+
+  const updatedScanIntel: Record<string, ScanIntel> = {};
+  const allPlayerIds = new Set<string>([
+    ...Object.keys(state.players),
+    ...Object.keys(state.scanIntel || {}),
+    ...Object.keys(newScans),
+  ]);
+
+  for (const pId of allPlayerIds) {
+    const carriedPlanets: Record<string, PlanetIntel> = {};
+    const carriedForces: Record<string, number> = {};
+
+    // 6a. Carry forward previous intel if not yet expired
+    const oldIntel = state.scanIntel?.[pId];
+    if (oldIntel) {
+      if (oldIntel.planets) {
+        for (const [planetId, intel] of Object.entries(oldIntel.planets)) {
+          if (nextRound - intel.round < scanDuration) {
+            carriedPlanets[planetId] = { ...intel };
+            carriedForces[planetId] = intel.forces;
+          }
+        }
+      } else if (oldIntel.planetForces) {
+        const fallbackRound = oldIntel.round ?? round;
+        if (nextRound - fallbackRound < scanDuration) {
+          for (const [planetId, f] of Object.entries(oldIntel.planetForces)) {
+            carriedForces[planetId] = f;
+            carriedPlanets[planetId] = {
+              round: fallbackRound,
+              forces: f,
+              ownerId: planetsAfterProduction[planetId]?.ownerId ?? null,
+            };
+          }
+        }
+      }
+    }
+
+    // 6b. Merge combat intel from this round (attackers observe defended planets)
+    for (const [planetId, attackers] of Object.entries(combatAttackersByPlanet)) {
+      if (attackers.has(pId)) {
+        const p = planetsAfterProduction[planetId];
+        if (p) {
+          carriedPlanets[planetId] = {
+            round,
+            forces: p.forces,
+            ownerId: p.ownerId,
+          };
+          carriedForces[planetId] = p.forces;
+        }
+      }
+    }
+
+    // 6c. Merge fresh scan intel from this round
+    const freshScan = newScans[pId];
+    if (freshScan) {
+      if (freshScan.planets) {
+        for (const [planetId, intel] of Object.entries(freshScan.planets)) {
+          carriedPlanets[planetId] = { ...intel };
+          carriedForces[planetId] = intel.forces;
+        }
+      } else if (freshScan.planetForces) {
+        for (const [planetId, f] of Object.entries(freshScan.planetForces)) {
+          carriedForces[planetId] = f;
+          carriedPlanets[planetId] = {
+            round,
+            forces: f,
+            ownerId: planetsAfterProduction[planetId]?.ownerId ?? null,
+          };
+        }
+      }
+    }
+
+    if (Object.keys(carriedPlanets).length > 0) {
+      updatedScanIntel[pId] = {
+        round,
+        planetForces: carriedForces,
+        planets: carriedPlanets,
+      };
+    }
+  }
 
   // 7. Update player elimination and victory conditions
   const updatedPlayers: Record<string, Player> = {};
@@ -400,7 +492,6 @@ export function resolveTurn(
     });
   }
 
-  const nextRound = round + 1;
   const nextState: GameState = {
     round: nextRound,
     turn: nextRound,
@@ -408,7 +499,7 @@ export function resolveTurn(
     routes: state.routes,
     players: updatedPlayers,
     fleets: inTransitFleets,
-    scanIntel,
+    scanIntel: updatedScanIntel,
     isGameOver,
     winnerId,
   };

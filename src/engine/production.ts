@@ -123,15 +123,24 @@ export function resolveScans(
       scanIntelByPlayer[order.playerId] = {
         round: currentRound,
         planetForces: {},
+        planets: {},
       };
     }
 
     const intel = scanIntelByPlayer[order.playerId]!;
+    if (!intel.planets) {
+      intel.planets = {};
+    }
     const scannedIds = getPlanetsWithinRadius(order.planetId, config.scanRadius);
     for (const pId of scannedIds) {
       const targetPlanet = planets[pId];
       if (targetPlanet) {
         intel.planetForces[pId] = targetPlanet.forces;
+        intel.planets[pId] = {
+          round: currentRound,
+          forces: targetPlanet.forces,
+          ownerId: targetPlanet.ownerId,
+        };
       }
     }
   }

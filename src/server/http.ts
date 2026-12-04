@@ -159,6 +159,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           for (const [pId, p] of Object.entries(rawState.planets)) {
             if (view.planets[pId]) {
               view.planets[pId]!.forces = p.forces;
+              view.planets[pId]!.ownerId = p.ownerId;
             }
           }
         }
