@@ -289,6 +289,19 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Update planet sizes, font sizes, and action bubble positioning for the roomy layout.
   - Tests: Unit tests for `toRenderModel` and `calculateActionBubbles`, checks passing cleanly.
 
+- [x] **T40. Symmetric neutral force distributions (uniform, random, distance-scaled) and admin panel knobs**
+  - Files: `src/config.ts`, `src/map/layout.ts`, `src/client/index.html`, `src/client/main.ts`, `src/config.test.ts`, `src/map/layout.test.ts`, `docs/prototype/SPEC.md`, `docs/prototype/TASKS.md`
+  - Build:
+    - Extend `GameConfig` with `neutralDistribution` (`'uniform' | 'random' | 'distance'`), `neutralForcesMin`, `neutralForcesMax`, `neutralDistanceFocus` (`'center' | 'home'`), and `neutralJitter`.
+    - Update `validateConfig` to ensure bounds (`neutralForcesMin >= 0`, `neutralForcesMax >= neutralForcesMin`, `neutralJitter >= 0`).
+    - In `generateLayout`: calculate neutral forces for sector 0 according to chosen strategy (replicated across all sectors for rotational symmetry and fairness):
+      - `uniform`: uses `neutralForces` (or fallback).
+      - `random`: uniform RNG draw between `neutralForcesMin` and `neutralForcesMax` per sector-0 planet index.
+      - `distance`: interpolate garrison between `neutralForcesMin` and `neutralForcesMax` based on normalized distance (closer to center or further from home), plus optional PRNG jitter within `[-neutralJitter, neutralJitter]`, clamped to `[neutralForcesMin, neutralForcesMax]`.
+    - Admin panel: add controls and descriptive tooltips for all new knobs in `index.html` and wire them up in `main.ts`.
+  - Tests: Unit tests verifying rotational symmetry, range limits, distance scaling, config validation, and dev panel support; `npm run check`, `npm test`, `npm run check:docs`.
+
+
 
 
 

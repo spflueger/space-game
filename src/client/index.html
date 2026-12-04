@@ -505,9 +505,36 @@
                 <label for="cfg-startingForces">Starting Forces</label>
                 <input type="number" id="cfg-startingForces" name="startingForces" min="1" value="10" required>
               </div>
-              <div class="admin-form-group" title="Initial neutral garrison forces on uncontrolled planets.">
-                <label for="cfg-neutralForces">Neutral Forces</label>
+              <div class="admin-form-group" title="Initial neutral garrison forces on uncontrolled planets when distribution is 'uniform'.">
+                <label for="cfg-neutralForces">Neutral Forces (Base)</label>
                 <input type="number" id="cfg-neutralForces" name="neutralForces" min="0" value="5" required>
+              </div>
+              <div class="admin-form-group" title="Strategy for neutral planet forces: 'uniform' (all identical), 'random' (varied per sector orbit), or 'distance' (scales with galaxy geography).">
+                <label for="cfg-neutralDistribution">Neutral Distribution</label>
+                <select id="cfg-neutralDistribution" name="neutralDistribution">
+                  <option value="uniform" selected>uniform (fixed garrison)</option>
+                  <option value="random">random (within min–max)</option>
+                  <option value="distance">distance (scaled by position)</option>
+                </select>
+              </div>
+              <div class="admin-form-group" title="Minimum neutral forces for random or distance-scaled distribution (>= 0).">
+                <label for="cfg-neutralForcesMin">Neutral Min</label>
+                <input type="number" id="cfg-neutralForcesMin" name="neutralForcesMin" min="0" value="3" required>
+              </div>
+              <div class="admin-form-group" title="Maximum neutral forces for random or distance-scaled distribution (>= min).">
+                <label for="cfg-neutralForcesMax">Neutral Max</label>
+                <input type="number" id="cfg-neutralForcesMax" name="neutralForcesMax" min="0" value="7" required>
+              </div>
+              <div class="admin-form-group" title="For distance-scaled distribution: 'center' (core/central planets are stronger) or 'home' (planets further from home are stronger).">
+                <label for="cfg-neutralDistanceFocus">Distance Focus</label>
+                <select id="cfg-neutralDistanceFocus" name="neutralDistanceFocus">
+                  <option value="center" selected>center (closer to core = stronger)</option>
+                  <option value="home">home (further from home = stronger)</option>
+                </select>
+              </div>
+              <div class="admin-form-group" title="Maximum random variation (+/-) applied on top of distance-scaled neutral garrisons (>= 0).">
+                <label for="cfg-neutralJitter">Distance Jitter (±)</label>
+                <input type="number" id="cfg-neutralJitter" name="neutralJitter" min="0" value="1" required>
               </div>
               <div class="admin-form-group" title="Units produced automatically by each controlled planet every round.">
                 <label for="cfg-passiveProduction">Passive Prod</label>

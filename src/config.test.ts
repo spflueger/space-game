@@ -92,6 +92,32 @@ describe("GameConfig and validation", () => {
     expect(validateConfig({ ...DEFAULT_CONFIG, fogHidesOwnership: "yes" }).some((e) => e.field === "fogHidesOwnership")).toBe(true);
   });
 
+  it("validates neutral distribution knobs", () => {
+    // @ts-expect-error test invalid neutralDistribution
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistribution: "unknown" }).some((e) => e.field === "neutralDistribution")).toBe(true);
+    // Valid strategies
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistribution: "uniform" })).toEqual([]);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistribution: "random" })).toEqual([]);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistribution: "distance" })).toEqual([]);
+
+    // Min & Max bounds
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForcesMin: -1 }).some((e) => e.field === "neutralForcesMin")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForcesMax: -1 }).some((e) => e.field === "neutralForcesMax")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForcesMin: 8, neutralForcesMax: 4 }).some((e) => e.field === "neutralForcesMax")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForcesMin: 5, neutralForcesMax: 5 })).toEqual([]);
+
+    // Distance focus
+    // @ts-expect-error test invalid focus
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistanceFocus: "invalid" }).some((e) => e.field === "neutralDistanceFocus")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistanceFocus: "center" })).toEqual([]);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistanceFocus: "home" })).toEqual([]);
+
+    // Jitter
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralJitter: -1 }).some((e) => e.field === "neutralJitter")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralJitter: 1.5 }).some((e) => e.field === "neutralJitter")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralJitter: 0 })).toEqual([]);
+  });
+
   it("rejects non-integer seed", () => {
     expect(validateConfig({ ...DEFAULT_CONFIG, seed: 1.5 }).some((e) => e.field === "seed")).toBe(true);
   });

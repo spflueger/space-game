@@ -110,6 +110,11 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `scanRadius` | `1` | Route-hops revealed by `SCAN` |
 | `scanDuration` | `2` | Number of rounds that scan / combat intel remains active before locking |
 | `fogHidesOwnership` | `true` | Whether planets outside own control or active intel hide their true owner |
+| `neutralDistribution` | `uniform` | Strategy for neutral forces: `uniform`, `random`, or `distance` |
+| `neutralForcesMin` | `3` | Minimum neutral forces for `random` / `distance` distributions (>= 0) |
+| `neutralForcesMax` | `7` | Maximum neutral forces for `random` / `distance` distributions (>= min) |
+| `neutralDistanceFocus` | `center` | For `distance` distribution: `center` (closer to center = stronger) or `home` (further from home = stronger) |
+| `neutralJitter` | `1` | Max random variance added to distance-scaled garrisons (>= 0) |
 
 ## 6. Round Loop
 
