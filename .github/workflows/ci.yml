@@ -122,11 +122,57 @@ jobs:
           fi
 
   # ----------------------------------------------------------------------------
-  # 3. Docker Build & Push to GHCR (runs on main branch and release tags)
+  # 3. Docker Image Build & Health Smoke Test (runs on every PR and main)
+  # ----------------------------------------------------------------------------
+  docker-smoke-test:
+    name: Docker Image Smoke Test
+    needs: [build-and-test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build local container image
+        run: |
+          docker build -t space-game:test .
+
+      - name: Run container and verify healthz
+        run: |
+          # Start container in background
+          CONTAINER_ID=$(docker run -d -p 3000:3000 -e PORT=3000 space-game:test)
+          echo "Started container $CONTAINER_ID"
+
+          # Poll health check
+          MAX_ATTEMPTS=20
+          ATTEMPT=0
+          HEALTHY=false
+
+          while [ $ATTEMPT -lt $MAX_ATTEMPTS ]; do
+            ATTEMPT=$((ATTEMPT + 1))
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/healthz || true)
+            echo "Attempt $ATTEMPT: HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              HEALTHY=true
+              break
+            fi
+            sleep 1
+          done
+
+          docker logs "$CONTAINER_ID" || true
+          docker stop "$CONTAINER_ID" || true
+
+          if [ "$HEALTHY" != "true" ]; then
+            echo "❌ Container failed health check on /healthz within timeout."
+            exit 1
+          fi
+          echo "✅ Container health check passed."
+
+  # ----------------------------------------------------------------------------
+  # 4. Docker Build & Push to GHCR (runs on main branch and release tags)
   # ----------------------------------------------------------------------------
   docker-build-push:
     name: Build & Push Docker Image (GHCR)
-    needs: [build-and-test]
+    needs: [docker-smoke-test]
     if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:

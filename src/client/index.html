@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Space Game: Risk in Space</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      background: #161b22;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #30363d;
+    }
+    .status-bar {
+      display: flex;
+      gap: 20px;
+      font-weight: 600;
+    }
+    .badge {
+      background: #21262d;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid #30363d;
+    }
+    main {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+    #map-container {
+      flex: 2;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      background: radial-gradient(circle at center, #1b2430 0%, #0d1117 80%);
+      overflow: hidden;
+      padding: 24px;
+      box-sizing: border-box;
+      min-width: 0;
+      min-height: 0;
+    }
+    svg#game-map {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      aspect-ratio: 1 / 1;
+      display: block;
+    }
+    #sidebar {
+      flex: 1;
+      min-width: 320px;
+      max-width: 420px;
+      background: #161b22;
+      border-left: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+      overflow-y: auto;
+      gap: 16px;
+    }
+    .panel {
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 12px;
+    }
+    .panel h3 {
+      font-size: 14px;
+      color: #58a6ff;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .btn {
+      background: #238636;
+      color: white;
+      border: 1px solid rgba(240, 246, 252, 0.1);
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .btn:hover { background: #2ea043; }
+    .btn:disabled { background: #484f58; cursor: not-allowed; }
+    .btn-ready-active {
+      background: #8957e5;
+      border-color: #a371f7;
+    }
+    .btn-ready-active:hover {
+      background: #7944d6;
+    }
+    .btn-secondary { background: #30363d; }
+    .btn-secondary:hover { background: #3c444d; }
+    .planet-node { cursor: pointer; transition: transform 0.1s; }
+    .planet-node:hover { filter: brightness(1.2); }
+    .planet-selected { stroke: #ffffff; stroke-width: 3px; }
+    .planet-reachable {
+      stroke: #58a6ff !important;
+      stroke-width: 3px !important;
+      stroke-dasharray: 4, 3;
+      animation: pulse-ring 1.5s infinite;
+    }
+    @keyframes pulse-ring {
+      0% { stroke-opacity: 0.6; }
+      50% { stroke-opacity: 1; }
+      100% { stroke-opacity: 0.6; }
+    }
+    /* Battle log: rounds > (dev) player groups > entries, colour-coded per player */
+    #event-log-panel { flex: 1; min-height: 160px; max-height: 480px; overflow-y: auto; }
+    #event-log-mode { font-size: 11px; color: #8b949e; text-transform: none; letter-spacing: 0; font-weight: 400; }
+    .log-empty { font-size: 12px; color: #8b949e; }
+    .log-round { margin-bottom: 6px; border: 1px solid #30363d; border-radius: 6px; background: #161b22; }
+    .log-round-title, .log-group-title {
+      cursor: pointer; user-select: none; display: flex; justify-content: space-between; align-items: center;
+    }
+    .log-round-title { font-size: 12px; font-weight: 700; color: #c9d1d9; padding: 6px 8px; }
+    .log-round[open] > .log-round-title { border-bottom: 1px solid #30363d; }
+    .log-group { margin: 6px 8px; }
+    .log-group-title { font-size: 12px; font-weight: 700; padding: 2px 6px; border-left: 3px solid; }
+    .log-count {
+      font-size: 10px; font-weight: 600; color: #8b949e; background: #21262d;
+      border-radius: 8px; padding: 0 6px;
+    }
+    .log-entries { padding: 4px 8px 6px; }
+    .log-group > .log-entries { padding: 4px 0 2px 10px; }
+    .log-entry {
+      font-size: 12px; color: #c9d1d9; margin-bottom: 3px; padding: 1px 0 1px 6px;
+      border-left: 3px solid #7f8c8d; display: flex; gap: 6px;
+    }
+    .log-icon { flex: none; }
+
+    /* In-situ floating unit dispatcher */
+    #floating-hud {
+      position: absolute;
+      background: #161b22;
+      border: 1px solid #58a6ff;
+      border-radius: 8px;
+      padding: 10px 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+      z-index: 100;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 200px;
+      transform: translate(-50%, -100%) translateY(-15px);
+      pointer-events: auto;
+    }
+    #floating-hud::after {
+      content: "";
+      position: absolute;
+      bottom: -6px;
+      left: 50%;
+      transform: translateX(-50%) rotate(45deg);
+      width: 10px;
+      height: 10px;
+      background: #161b22;
+      border-right: 1px solid #58a6ff;
+      border-bottom: 1px solid #58a6ff;
+    }
+    .hud-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #58a6ff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .hud-presets {
+      display: flex;
+      gap: 4px;
+    }
+    .preset-btn {
+      flex: 1;
+      background: #21262d;
+      border: 1px solid #30363d;
+      color: #c9d1d9;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 2px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .preset-btn:hover {
+      background: #30363d;
+      color: #ffffff;
+      border-color: #58a6ff;
+    }
+    .hud-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .hud-controls input {
+      flex: 1;
+      background: #0d1117;
+      color: white;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      padding: 4px;
+      font-size: 13px;
+      font-weight: bold;
+      text-align: center;
+      width: 60px;
+    }
+    .hud-stepper-btn {
+      background: #21262d;
+      border: 1px solid #30363d;
+      color: white;
+      border-radius: 4px;
+      width: 26px;
+      height: 26px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .hud-stepper-btn:hover { background: #30363d; }
+    .hud-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .hud-hint {
+      font-size: 10px;
+      color: #8b949e;
+      text-align: center;
+    }
+
+    /* On-planet quick action bubbles */
+    .action-bubble {
+      cursor: pointer;
+      user-select: none;
+    }
+    .action-bubble circle.bubble-bg {
+      transition: fill 0.15s ease, stroke 0.15s ease, stroke-width 0.15s ease, filter 0.15s ease;
+      filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
+    }
+    .action-bubble:hover circle.bubble-bg {
+      stroke-width: 2.5px;
+      filter: drop-shadow(0 0 8px rgba(88, 166, 255, 0.8)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9));
+    }
+    .action-bubble-gen circle.bubble-bg {
+      fill: #1f6feb;
+      stroke: #79b8ff;
+      stroke-width: 1.5;
+    }
+    .action-bubble-gen:hover circle.bubble-bg {
+      fill: #388bfd;
+      stroke: #a5d6ff;
+    }
+    .action-bubble-scan circle.bubble-bg {
+      fill: #8957e5;
+      stroke: #d2a8ff;
+      stroke-width: 1.5;
+    }
+    .action-bubble-scan:hover circle.bubble-bg {
+      fill: #a371f7;
+      stroke: #e8d5ff;
+      filter: drop-shadow(0 0 8px rgba(187, 128, 247, 0.8)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9));
+    }
+    .action-bubble text {
+      user-select: none;
+      transition: fill 0.15s ease;
+    }
+    .action-bubble:hover text.bubble-label {
+      fill: #ffffff;
+      font-weight: 800;
+    }
+
+    /* Active state for action bubble */
+    .action-bubble.action-bubble-active circle.bubble-bg {
+      stroke: #f1e05a !important;
+      stroke-width: 3px !important;
+      filter: drop-shadow(0 0 10px rgba(241, 224, 90, 0.9)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9)) !important;
+    }
+    .action-bubble.action-bubble-active text.bubble-label {
+      fill: #f1e05a !important;
+      font-weight: 800;
+    }
+    .action-bubble.action-bubble-active:hover circle.bubble-bg {
+      stroke: #fff275 !important;
+      filter: drop-shadow(0 0 14px rgba(241, 224, 90, 1)) drop-shadow(0 3px 8px rgba(0, 0, 0, 0.9)) !important;
+    }
+
+    /* Mini stepper bubbles */
+    .mini-stepper {
+      cursor: pointer;
+      user-select: none;
+      transition: filter 0.15s ease, transform 0.15s ease;
+    }
+    .mini-stepper circle.mini-stepper-bg {
+      fill: #21262d;
+      stroke: #58a6ff;
+      stroke-width: 1.5;
+      transition: fill 0.15s ease, stroke 0.15s ease, stroke-width 0.15s ease;
+    }
+    .mini-stepper:hover circle.mini-stepper-bg {
+      fill: #30363d;
+      stroke: #79b8ff;
+      stroke-width: 2;
+      filter: drop-shadow(0 0 6px rgba(88, 166, 255, 0.8));
+    }
+    .mini-stepper-dec circle.mini-stepper-bg {
+      stroke: #f85149;
+    }
+    .mini-stepper-dec:hover circle.mini-stepper-bg {
+      fill: #da3633;
+      stroke: #ff7b72;
+      filter: drop-shadow(0 0 6px rgba(248, 81, 73, 0.9));
+    }
+    .mini-stepper-inc circle.mini-stepper-bg {
+      stroke: #2ea043;
+    }
+    .mini-stepper-inc:hover circle.mini-stepper-bg {
+      fill: #238636;
+      stroke: #3fb950;
+      filter: drop-shadow(0 0 6px rgba(46, 160, 67, 0.9));
+    }
+    .mini-stepper text {
+      fill: #ffffff;
+      font-weight: 900;
+      pointer-events: none;
+    }
+
+    /* Dev panel styles */
+    .admin-form-group {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 12px;
+      cursor: help;
+    }
+    .admin-form-group label {
+      color: #8b949e;
+      flex: 1;
+      cursor: help;
+    }
+    .admin-form-group label::after {
+      content: " ⓘ";
+      font-size: 10px;
+      color: #58a6ff;
+      opacity: 0.7;
+    }
+    .admin-form-group input, .admin-form-group select {
+      background: #0d1117;
+      color: #c9d1d9;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      padding: 2px 6px;
+      width: 100px;
+      font-size: 12px;
+    }
+    details summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: #58a6ff;
+      user-select: none;
+    }
+    details summary:hover {
+      color: #79b8ff;
+    }
+    .btn-sm {
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .btn-warning {
+      background: #d29922;
+      color: #0d1117;
+    }
+    .btn-warning:hover {
+      background: #e3b341;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h2>Space Game</h2>
+    <div class="status-bar">
+      <div class="badge" id="seat-info">Player: -</div>
+      <div class="badge" id="round-info">Round 1</div>
+      <div class="badge" id="timer-info">Time: --s</div>
+      <div class="badge" id="budget-info">Actions: -/-</div>
+    </div>
+  </header>
+  <main>
+    <div id="map-container">
+      <svg id="game-map" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid meet">
+        <!-- SVG Trajectory drag line -->
+        <line id="drag-line" stroke="#58a6ff" stroke-width="2.5" stroke-dasharray="6,4" x1="0" y1="0" x2="0" y2="0" style="display:none; pointer-events: none;"></line>
+      </svg>
+      <!-- In-situ floating HUD over target planet -->
+      <div id="floating-hud">
+        <div class="hud-title">
+          <span id="hud-target-name">Target</span>
+          <span id="hud-avail-forces" style="font-size: 11px; color: #8b949e;">Avail: 10</span>
+        </div>
+        <div class="hud-presets">
+          <button type="button" class="preset-btn" id="preset-25">25%</button>
+          <button type="button" class="preset-btn" id="preset-50">50%</button>
+          <button type="button" class="preset-btn" id="preset-all-1">All-1</button>
+          <button type="button" class="preset-btn" id="preset-all">ALL</button>
+        </div>
+        <div class="hud-controls">
+          <button type="button" class="hud-stepper-btn" id="hud-step-down">-</button>
+          <input type="number" id="hud-amount-input" min="1" value="1">
+          <button type="button" class="hud-stepper-btn" id="hud-step-up">+</button>
+        </div>
+        <div class="hud-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="hud-cancel-btn" style="flex: 1;">Cancel</button>
+          <button type="button" class="btn btn-sm" id="hud-send-btn" style="flex: 1;">Send ↵</button>
+        </div>
+        <div class="hud-hint">Shift+Move = ALL · Ctrl/Alt = 50%</div>
+      </div>
+    </div>
+    <div id="sidebar">
+      <div class="panel" id="action-panel">
+        <h3>Orders & Actions</h3>
+        <p id="action-help">Click an owned planet to issue orders.</p>
+        <div id="planet-actions" style="display: none; margin-top: 10px;">
+          <h4 id="selected-planet-name" style="margin-bottom: 8px;">Selected Planet</h4>
+          <div style="display: flex; gap: 8px; margin-bottom: 8px;">
+            <button class="btn btn-secondary" id="btn-generate">Generate (+2 Forces)</button>
+            <button class="btn btn-secondary" id="btn-scan">Scan Adjacent</button>
+          </div>
+          <div id="send-forces-form" style="margin-top: 8px;">
+            <label style="font-size: 12px;">Send Forces to:</label>
+            <select id="target-planet-select" style="width: 100%; padding: 4px; margin: 4px 0; background: #0d1117; color: white; border: 1px solid #30363d; border-radius: 4px;"></select>
+            <input type="number" id="send-amount-input" min="1" value="1" style="width: 80px; padding: 4px; background: #0d1117; color: white; border: 1px solid #30363d; border-radius: 4px;">
+            <button class="btn btn-secondary" id="btn-send-forces">Send</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3>Pending Orders (<span id="pending-count">0</span>)</h3>
+        <ul id="pending-orders-list" style="list-style: none; font-size: 13px; margin-bottom: 8px;"></ul>
+        <button class="btn" id="btn-submit-ready" style="width: 100%;">Ready (End Turn Early)</button>
+        <div id="orders-auto-saved-hint" style="font-size: 11px; color: #8b949e; text-align: center; margin-top: 6px;">Orders auto-execute on round timer</div>
+      </div>
+      <div class="panel" id="event-log-panel">
+        <h3>Battle Log <span id="event-log-mode">your actions</span></h3>
+        <div id="event-log"></div>
+      </div>
+
+      <!-- Dev / Admin Panel -->
+      <div class="panel" id="admin-panel">
+        <details>
+          <summary>🛠️ Dev / Admin Panel</summary>
+          <div style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;">
+            <div style="display: flex; gap: 8px;">
+              <button class="btn btn-secondary btn-sm" id="btn-toggle-fog" style="flex: 1;">👁️ Toggle Fog (Off)</button>
+              <button class="btn btn-secondary btn-sm" id="btn-reroll-seed">🎲 Reroll Seed</button>
+            </div>
+
+            <hr style="border: 0; border-top: 1px solid #30363d; margin: 4px 0;">
+
+            <form id="admin-config-form">
+              <div class="admin-form-group" title="Seed for deterministic map generation and combat dice rolls.">
+                <label for="cfg-seed">Seed</label>
+                <input type="number" id="cfg-seed" name="seed" value="1" required>
+              </div>
+              <div class="admin-form-group" title="Number of players in the game (2 to 4).">
+                <label for="cfg-playerCount">Players (2–4)</label>
+                <input type="number" id="cfg-playerCount" name="playerCount" min="2" max="4" value="2" required>
+              </div>
+              <div class="admin-form-group" title="Total planets in the universe. Must be divisible by player count.">
+                <label for="cfg-planetCount">Planets</label>
+                <input type="number" id="cfg-planetCount" name="planetCount" min="2" step="2" value="12" required>
+              </div>
+              <div class="admin-form-group" title="Geometric distribution: 'scatter' for Poisson-spaced disks, 'ring' for concentric circles.">
+                <label for="cfg-distribution">Distribution</label>
+                <select id="cfg-distribution" name="distribution">
+                  <option value="scatter" selected>scatter</option>
+                  <option value="ring">ring</option>
+                </select>
+              </div>
+              <div class="admin-form-group" title="Fraction of short Gabriel graph edges added beyond the connecting backbone (0.0 to 1.0).">
+                <label for="cfg-extraRoutes">Extra Routes (0–1)</label>
+                <input type="number" id="cfg-extraRoutes" name="extraRoutes" min="0" max="1" step="0.05" value="0.3" required>
+              </div>
+              <div class="admin-form-group" title="Transit duration in rounds for fleets along each route (>= 1).">
+                <label for="cfg-routeDistance">Route Distance</label>
+                <input type="number" id="cfg-routeDistance" name="routeDistance" min="1" value="1" required>
+              </div>
+              <div class="admin-form-group" title="Duration in seconds for each planning phase before orders are automatically resolved.">
+                <label for="cfg-roundDurationSeconds">Round Time (s)</label>
+                <input type="number" id="cfg-roundDurationSeconds" name="roundDurationSeconds" min="5" value="60" required>
+              </div>
+              <div class="admin-form-group" title="Maximum rounds before the game ends and victory is evaluated.">
+                <label for="cfg-maxRounds">Max Rounds</label>
+                <input type="number" id="cfg-maxRounds" name="maxRounds" min="1" value="30" required>
+              </div>
+              <div class="admin-form-group" title="Starting force units stationed on each player's home planet.">
+                <label for="cfg-startingForces">Starting Forces</label>
+                <input type="number" id="cfg-startingForces" name="startingForces" min="1" value="10" required>
+              </div>
+              <div class="admin-form-group" title="Initial neutral garrison forces on uncontrolled planets when distribution is 'uniform'.">
+                <label for="cfg-neutralForces">Neutral Forces (Base)</label>
+                <input type="number" id="cfg-neutralForces" name="neutralForces" min="0" value="5" required>
+              </div>
+              <div class="admin-form-group" title="Strategy for neutral planet forces: 'uniform' (all identical), 'random' (varied per sector orbit), or 'distance' (scales with galaxy geography).">
+                <label for="cfg-neutralDistribution">Neutral Distribution</label>
+                <select id="cfg-neutralDistribution" name="neutralDistribution">
+                  <option value="uniform" selected>uniform (fixed garrison)</option>
+                  <option value="random">random (within min–max)</option>
+                  <option value="distance">distance (scaled by position)</option>
+                </select>
+              </div>
+              <div class="admin-form-group" title="Minimum neutral forces for random or distance-scaled distribution (>= 0).">
+                <label for="cfg-neutralForcesMin">Neutral Min</label>
+                <input type="number" id="cfg-neutralForcesMin" name="neutralForcesMin" min="0" value="3" required>
+              </div>
+              <div class="admin-form-group" title="Maximum neutral forces for random or distance-scaled distribution (>= min).">
+                <label for="cfg-neutralForcesMax">Neutral Max</label>
+                <input type="number" id="cfg-neutralForcesMax" name="neutralForcesMax" min="0" value="7" required>
+              </div>
+              <div class="admin-form-group" title="For distance-scaled distribution: 'center' (core/central planets are stronger) or 'home' (planets further from home are stronger).">
+                <label for="cfg-neutralDistanceFocus">Distance Focus</label>
+                <select id="cfg-neutralDistanceFocus" name="neutralDistanceFocus">
+                  <option value="center" selected>center (closer to core = stronger)</option>
+                  <option value="home">home (further from home = stronger)</option>
+                </select>
+              </div>
+              <div class="admin-form-group" title="Maximum random variation (+/-) applied on top of distance-scaled neutral garrisons (>= 0).">
+                <label for="cfg-neutralJitter">Distance Jitter (±)</label>
+                <input type="number" id="cfg-neutralJitter" name="neutralJitter" min="0" value="1" required>
+              </div>
+              <div class="admin-form-group" title="Units produced automatically by each controlled planet every round.">
+                <label for="cfg-passiveProduction">Passive Prod</label>
+                <input type="number" id="cfg-passiveProduction" name="passiveProduction" min="0" value="1" required>
+              </div>
+              <div class="admin-form-group" title="Extra units produced when spending a budget point on a GENERATE action.">
+                <label for="cfg-generateBonus">Generate Bonus</label>
+                <input type="number" id="cfg-generateBonus" name="generateBonus" min="0" value="2" required>
+              </div>
+              <div class="admin-form-group" title="Action budget granted per controlled planet each round.">
+                <label for="cfg-actionsPerPlanet">Actions / Planet</label>
+                <input type="number" id="cfg-actionsPerPlanet" name="actionsPerPlanet" min="1" value="1" required>
+              </div>
+              <div class="admin-form-group" title="Hop distance revealed across adjacent routes by a SCAN action.">
+                <label for="cfg-scanRadius">Scan Radius</label>
+                <input type="number" id="cfg-scanRadius" name="scanRadius" min="1" value="1" required>
+              </div>
+              <div class="admin-form-group" title="Number of rounds that scan and combat intel remains active before locking again (>= 1).">
+                <label for="cfg-scanDuration">Scan Duration</label>
+                <input type="number" id="cfg-scanDuration" name="scanDuration" min="1" value="2" required>
+              </div>
+              <div class="admin-form-group" title="When enabled, unscanned/unattacked enemy planets hide their true owner under fog.">
+                <label for="cfg-fogHidesOwnership">Hide Enemy Owners</label>
+                <select id="cfg-fogHidesOwnership" name="fogHidesOwnership">
+                  <option value="true" selected>true (fog hides owners)</option>
+                  <option value="false">false (public owners)</option>
+                </select>
+              </div>
+
+              <div id="admin-error" style="color: #f85149; font-size: 11px; margin-top: 6px; white-space: pre-wrap; line-height: 1.4; display: none;"></div>
+
+              <button type="submit" class="btn btn-warning btn-sm" style="width: 100%; margin-top: 8px;">
+                🔄 Apply & Restart Game
+              </button>
+            </form>
+          </div>
+        </details>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+import { describe, it, expect } from "vitest";
+import {
+  toRenderModel,
+  PLAYER_COLORS,
+  calculateForcePresets,
+  calculateActionBubbles,
+  getReachablePlanetIds,
+  getPlanetDisplayName,
+  formatOrderDisplay,
+} from "./render.js";
+import type { PlayerView } from "../engine/view.js";
+
+describe("toRenderModel", () => {
+  const mockView: PlayerView = {
+    round: 1,
+    playerId: "player-1",
+    actionBudget: 1,
+    isGameOver: false,
+    winnerId: null,
+    players: {
+      "player-1": { id: "player-1", name: "P1", isAlive: true },
+      "player-2": { id: "player-2", name: "P2", isAlive: true },
+    },
+    fleets: [],
+    planets: {
+      "p-0": {
+        id: "p-0",
+        name: "Home 1",
+        ownerId: "player-1",
+        forces: 10,
+        productionRate: 1,
+        position: { x: 0.2, y: 0.2 },
+      },
+      "p-1": {
+        id: "p-1",
+        name: "Neutral 1",
+        ownerId: null,
+        forces: null, // fog hidden
+        productionRate: 1,
+        position: { x: 0.8, y: 0.8 },
+      },
+    },
+    routes: [
+      { from: "p-0", to: "p-1", distance: 1 },
+      { from: "p-1", to: "p-0", distance: 1 },
+    ],
+  };
+
+  it("converts normalized coordinates to pixel dimensions", () => {
+    const model = toRenderModel(mockView, 500, 500);
+    expect(model.width).toBe(500);
+    expect(model.height).toBe(500);
+    expect(model.planets).toHaveLength(2);
+
+    const p0 = model.planets.find((p) => p.id === "p-0")!;
+    expect(p0.isOwned).toBe(true);
+    expect(p0.forcesDisplay).toBe("10");
+    expect(p0.color).toBe(PLAYER_COLORS["player-1"]);
+
+    const p1 = model.planets.find((p) => p.id === "p-1")!;
+    expect(p1.isOwned).toBe(false);
+    expect(p1.forcesDisplay).toBe("?");
+    expect(p1.color).toBe(PLAYER_COLORS.neutral);
+  });
+
+  it("deduplicates bidirectional routes into single render routes", () => {
+    const model = toRenderModel(mockView, 500, 500);
+    expect(model.routes).toHaveLength(1);
+    expect(model.routes[0]!.fromId).toBe("p-0");
+    expect(model.routes[0]!.toId).toBe("p-1");
+  });
+
+  it("scales planets outwards proportionally to fill the canvas with perimeter margins", () => {
+    const model = toRenderModel(mockView, 800, 800);
+    expect(model.width).toBe(800);
+    expect(model.height).toBe(800);
+
+    const p0 = model.planets.find((p) => p.id === "p-0")!;
+    const p1 = model.planets.find((p) => p.id === "p-1")!;
+
+    // Planets should be spaced comfortably across the 800x800 coordinate space
+    const distance = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    expect(distance).toBeGreaterThan(400);
+
+    // Both planets must remain comfortably inside the 800x800 boundary with margins
+    for (const p of [p0, p1]) {
+      expect(p.x).toBeGreaterThanOrEqual(40);
+      expect(p.x).toBeLessThanOrEqual(760);
+      expect(p.y).toBeGreaterThanOrEqual(40);
+      expect(p.y).toBeLessThanOrEqual(760);
+    }
+  });
+
+  it("calculates force presets properly", () => {
+    expect(calculateForcePresets(10)).toEqual({
+      quarter: 2,
+      half: 5,
+      allMinusOne: 9,
+      all: 10,
+    });
+
+    expect(calculateForcePresets(1)).toEqual({
+      quarter: 1,
+      half: 1,
+      allMinusOne: 1,
+      all: 1,
+    });
+
+    expect(calculateForcePresets(0)).toEqual({
+      quarter: 1,
+      half: 1,
+      allMinusOne: 1,
+      all: 0,
+    });
+  });
+
+  it("resolves reachable planet ids correctly", () => {
+    expect(getReachablePlanetIds(mockView, "p-0")).toEqual(["p-1"]);
+    expect(getReachablePlanetIds(mockView, "p-1")).toEqual(["p-0"]);
+    expect(getReachablePlanetIds(mockView, "unknown")).toEqual([]);
+  });
+
+  it("formats order display with planet names consistently", () => {
+    expect(getPlanetDisplayName(mockView, "p-0")).toBe("Home 1");
+    expect(getPlanetDisplayName(mockView, "p-1")).toBe("Neutral 1");
+    expect(getPlanetDisplayName(mockView, "unknown")).toBe("unknown");
+
+    expect(
+      formatOrderDisplay(mockView, {
+        type: "SEND_FORCES",
+        planetId: "p-0",
+        toPlanetId: "p-1",
+        forces: 5,
+      })
+    ).toBe("SEND 5 from Home 1 → Neutral 1");
+
+    expect(
+      formatOrderDisplay(mockView, {
+        type: "GENERATE",
+        planetId: "p-0",
+      })
+    ).toBe("GENERATE on Home 1");
+
+    expect(
+      formatOrderDisplay(mockView, {
+        type: "SCAN",
+        planetId: "p-0",
+      })
+    ).toBe("SCAN from Home 1");
+  });
+
+  it("calculates quick action bubbles with correct labels and offset", () => {
+    const bubbles = calculateActionBubbles(200, 200, 22, 3, 600, 600, "GENERATE");
+    expect(bubbles).toHaveLength(2);
+
+    const gen = bubbles.find((b) => b.type === "GENERATE")!;
+    expect(gen).toBeDefined();
+    expect(gen.label).toBe("+3");
+    expect(gen.icon).toBe("⚙️");
+    expect(gen.x).toBeLessThan(200);
+    expect(gen.isActive).toBe(true);
+    expect(gen.tooltip).toContain("Active");
+
+    const scan = bubbles.find((b) => b.type === "SCAN")!;
+    expect(scan).toBeDefined();
+    expect(scan.label).toBe("Scan");
+    expect(scan.icon).toBe("📡");
+    expect(scan.x).toBeGreaterThan(200);
+    expect(scan.isActive).toBe(false);
+
+    // If near top, positions below planet
+    const topBubbles = calculateActionBubbles(100, 20, 22, 2, 600, 600);
+    const topGen = topBubbles.find((b) => b.type === "GENERATE")!;
+    expect(topGen.y).toBeGreaterThan(20);
+    expect(topGen.isActive).toBe(false);
+
+    // Test stacking: 3 stacks of +2 bonus -> label is +6, stackCount is 3, includes decrement and increment steppers
+    const stackedBubbles = calculateActionBubbles(200, 200, 22, 2, 600, 600, "GENERATE", 3);
+    const stackedGen = stackedBubbles.find((b) => b.type === "GENERATE")!;
+    expect(stackedGen.label).toBe("+6");
+    expect(stackedGen.stackCount).toBe(3);
+    expect(stackedGen.isActive).toBe(true);
+    expect(stackedGen.tooltip).toContain("3x stacked");
+    expect(stackedGen.steppers).toHaveLength(2);
+    expect(stackedGen.steppers.some((s) => s.type === "decrement")).toBe(true);
+    expect(stackedGen.steppers.some((s) => s.type === "increment")).toBe(true);
+
+    // When 0 stacks, only '+' increment stepper is present
+    const zeroBubbles = calculateActionBubbles(200, 200, 22, 2, 600, 600, null, 0);
+    const zeroGen = zeroBubbles.find((b) => b.type === "GENERATE")!;
+    expect(zeroGen.steppers).toHaveLength(1);
+    expect(zeroGen.steppers[0]!.type).toBe("increment");
+  });
+});
+

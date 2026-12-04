@@ -5,15 +5,18 @@
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
-    "build": "tsc",
+    "build": "tsc && node -e \"require('fs').mkdirSync('dist/client', {recursive: true}); require('fs').copyFileSync('src/client/index.html', 'dist/client/index.html')\"",
     "check": "tsc --noEmit",
     "check:docs": "node --experimental-strip-types scripts/check-doc-refs.ts",
     "check:commit-msg": "node scripts/verify-commit-msg.js",
+    "simulate": "npm run build && node --experimental-strip-types scripts/simulate.ts",
+    "start": "node dist/server/main.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/node": "^26.6.11",
     "ts-morph": "^28.0.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"

@@ -54,15 +54,27 @@ Task progress: see [TASKS.md](./TASKS.md).
 - `Planet.productionRate` stays a per-planet field, but is set uniformly to `passiveProduction` in v1.
 
 ### 3.4 Visibility (light fog)
-- A player always sees: planet set, routes, and **owner** of every planet.
-- A player sees **forces** only on: their own planets, and planets revealed by a `SCAN` they ordered in the *previous* round (intel is a snapshot from the end of that round and expires after one round).
+- A player always sees: planet set and route network topology.
+- When `fogHidesOwnership` is enabled (default `true`):
+  - A player sees planet **ownership** only for: their own planets, and planets revealed by a recent `SCAN` or combat attack within `scanDuration` rounds. Unscanned, unattacked enemy planets hide their owner (displayed as neutral / unknown gray).
+  - When `fogHidesOwnership` is `false`, ownership of all planets is publicly visible immediately upon conquest.
+- A player sees **forces** only on: their own planets, and planets with active intel from a recent `SCAN` or combat engagement within `scanDuration` rounds.
+- **Intel Duration & Expiring Locks:**
+  - Intel gathered by a `SCAN` or combat battle remains valid for `scanDuration` rounds (default `2`).
+  - Once `scanDuration` rounds elapse without a new scan or attack, the planet "locks again", hiding forces (`null`) and owner (under fog).
 - Fleets in transit are visible only to their owner.
-- This is a *light* fog. Hidden topology and exploration are Milestone 2 and out of scope. See [Future Systems](../domain/future-systems.md).
 - A `SCAN` from a planet lost to combat that round is void.
+- **Dev mode** (the fog toggle, `revealAll=true`): reveals all forces and true owners across the galaxy.
 
 ### 3.5 Victory
 - **Elimination:** a player with no planets and no fleets in transit is eliminated. The last player standing wins.
 - **Round limit:** at `maxRounds`, the winner is the player with the most planets. Ties are broken by total forces. If still tied, the game is a draw.
+
+### 3.6 Battle Log
+- Every round's [events](../glossary.md#event-log) are kept for the whole game and grouped by round. Each event has one **actor** (the player who took the action) or none (game-level events).
+- Logged actions: rejected orders, fleet departures, reinforcements, battles, conquests, `GENERATE`, `SCAN`, production, eliminations, game over. A `GENERATE` or `SCAN` that became void (planet lost that round) is logged as void.
+- **Player mode:** a player sees only their **own** actions, plus public events (eliminations and game over, without scores). Actions of other players, including attacks against them, are not shown, so the log leaks no fog-hidden information.
+- **Dev mode** (the fog toggle, `revealAll=true`): the log shows **all** actions of all players, grouped by round, then by acting player, colour-coded per player.
 
 ## 4. Map
 
@@ -70,9 +82,10 @@ Task progress: see [TASKS.md](./TASKS.md).
 - **Symmetry:** the map is generated for one player "sector" and replicated for each player by rotation, so every player gets the same planet layout, neutral garrisons, and route structure. `planetCount` must be divisible by `playerCount`.
 - Each player starts on one home planet with `startingForces`. All other planets are neutral with `neutralForces`.
 - The route graph must be **connected**, and every home planet must have an identical shortest-path profile to every other home.
-- `distribution` controls how planets are placed within a sector:
-  - `scatter`: random positions within the sector.
-  - `ring`: planets placed on concentric rings.
+- `distribution` controls how planets are placed within a sector (the universe is a circle, and the other sectors are rotations of sector 0):
+  - `scatter`: evenly spaced, irregular positions. Seeded best-candidate sampling keeps every planet away from all others, including the rotated copies, so the whole disk is filled without overlaps or large holes.
+  - `ring`: regular concentric rings, planets spread by circumference, alternate rings offset like a hex pattern.
+- **Routes** link natural neighbours only: the **Gabriel graph** of all planets, so routes never cross and have similar lengths, with a connecting backbone so no planet is isolated and every planet can reach every other planet. `extraRoutes` is the share of the remaining short Gabriel edges that are added on top of the backbone. Edges are decided once and rotated to every sector, so the graph is symmetric.
 - The generator must expose a **fairness check** (pure function returning pass or fail) so bad maps are detectable by tests and by the simulation runner.
 
 ## 5. Game Config (tunable knobs)
@@ -95,6 +108,13 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `generateBonus` | `2` | Extra forces per `GENERATE` action |
 | `actionsPerPlanet` | `1` | Action budget per owned planet |
 | `scanRadius` | `1` | Route-hops revealed by `SCAN` |
+| `scanDuration` | `2` | Number of rounds that scan / combat intel remains active before locking |
+| `fogHidesOwnership` | `true` | Whether planets outside own control or active intel hide their true owner |
+| `neutralDistribution` | `uniform` | Strategy for neutral forces: `uniform`, `random`, or `distance` |
+| `neutralForcesMin` | `3` | Minimum neutral forces for `random` / `distance` distributions (>= 0) |
+| `neutralForcesMax` | `7` | Maximum neutral forces for `random` / `distance` distributions (>= min) |
+| `neutralDistanceFocus` | `center` | For `distance` distribution: `center` (closer to center = stronger) or `home` (further from home = stronger) |
+| `neutralJitter` | `1` | Max random variance added to distance-scaled garrisons (>= 0) |
 
 ## 6. Round Loop
 
@@ -140,6 +160,22 @@ These are prototype choices the brainstorm did not pin down. Revisit after the f
 3. Scan reveals neighbours within `scanRadius` hops, not arbitrary planets.
 4. One-round intel expiry is long enough to be useful but short enough to matter.
 5. Default numbers in the [config table](#5-game-config-tunable-knobs) (especially `generateBonus` vs `passiveProduction`) give a fair pace. Tune with the simulator first.
+
+### 8.1 Playtest & Simulation Findings (T20 Pass)
+
+- **Headless Bot Simulation (200 games, 2 players, 12 planets, max 30 rounds):**
+  - **Average game length:** ~8.9 rounds (well within the 30-round limit). Games are dynamic and decisive, avoiding endless stalemates.
+  - **Draw rate:** 0.0% (all 200 games concluded with decisive conquests).
+  - **Seat Win Rates:** Player 1: 39.5% (79 wins), Player 2: 60.5% (121 wins). The second player has a slight counter-attack advantage in symmetric simultaneous bot resolution when player 1 captures neutral planets first and defends with reduced garrisons.
+  - **Action Budget & Production Tuning:** `actionsPerPlanet: 1`, `passiveProduction: 1`, and `generateBonus: 2` create a stable economic progression without runaway unit inflation. Starting garrison of 10 vs neutral garrison of 5 enables viable round 1 expansion while preventing instant elimination.
+
+### 8.2 Map Topology: Evenly Spaced Circular Layout and Gabriel Routes (T21, corrected in T22)
+
+T21 first shipped without a geometric check, and its claims did not hold: measured on generated maps there were overlapping planets, an empty centre, up to 44 crossing routes and edge lengths from 0.03 to 0.44 of the map width. T22 replaced the generator and added sweep tests for each property (crossings, spacing, empty areas, edge-length spread, connectivity, symmetry).
+
+- Over seeds 1–100 × 2–4 players × 2–10 planets per sector, both distributions: 0 crossing routes, 0 unfair maps, no isolated planet, planet spacing at least 0.57 (scatter) or 0.77 (ring) of the ideal spacing, longest route at most 1.84 × the median route.
+- Dead ends (planets with a single route) still occur, more so at low `extraRoutes`. Whether that is good for the game is a playtest question.
+- **Balance shift to re-check:** with the sparser, planar graph, 200 bot games (2 players, 12 planets) took 24.1 rounds on average (was 8.9 before T21, limit 30), 0% draws, seat win rates 47% / 53%. Close to the round limit, so pacing knobs (`startingForces`, `generateBonus`, `maxRounds`) may need another tuning pass.
 
 ## 9. Backlog (explicitly out of scope)
 

@@ -81,7 +81,7 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
 
 | Feature | Claude Code Stack | Pi Agent Stack |
 |---|---|---|
-| **Ideal For** | Developers with Claude Pro / Team subscriptions | Developers using API keys (Gemini, OpenRouter), local models, and CI |
+| **Ideal For** | Developers with Claude Pro / Team subscriptions | Developers using ChatGPT Plus/Pro subscriptions, API keys (Gemini, OpenRouter), local models, and CI |
 | **CLI Command** | `claude` | `pi` |
 | **Instructions** | `AGENTS.md` (auto-discovered natively) | `AGENTS.md` |
 | **Skills / Commands** | `.claude/commands/*.md`<br>*(symlinked to `.pi/skills/*`)* | `.pi/skills/*/`<br>*(canonical definitions)* |
@@ -134,6 +134,21 @@ This repository provides dual, first-class support for both **Pi Coding Agent** 
    /skill:work-on-issue 42
    /skill:resolve-pr-feedback 15
    ```
+
+### Working with Pi Coding Agent (ChatGPT Plus / Pro Subscription)
+
+No API key or `.env` entry is needed. The project's `.pi/settings.json` already enables the `openai/*` and `openai-codex/*` model families, so you only need to sign in once:
+
+1. Launch Pi and run the login command:
+   ```bash
+   pi
+   /login openai
+   ```
+   Select **Sign in with ChatGPT** (provider `openai`). The separate **OpenAI Codex** login (`/login openai-codex`) also works with Plus/Pro.
+2. Complete the browser flow. The OAuth callback listens on `localhost:1455`; inside the devcontainer, if the browser can't reach it, paste the final redirect URL (or code) back into Pi when prompted. `openai-codex` also offers a headless device-code login.
+3. Pick a model with `/model` or `pi --model openai/gpt-6.1-sol` (or `openai-codex/gpt-6.1-sol`).
+
+Credentials are stored in `~/.pi/agent/auth.json`, which the devcontainer keeps in the `pi-agent-home` Docker volume. The login survives container rebuilds and stays outside the repo. Run `/logout` to remove it, or `docker volume rm` the volume to wipe all Pi state.
 
 ---
 

@@ -1,0 +1,124 @@
+import { describe, it, expect } from "vitest";
+import { DEFAULT_CONFIG, validateConfig, type GameConfig } from "./config.js";
+
+describe("GameConfig and validation", () => {
+  it("validates DEFAULT_CONFIG without errors", () => {
+    const errors = validateConfig(DEFAULT_CONFIG);
+    expect(errors).toEqual([]);
+  });
+
+  it("rejects playerCount outside 2-4", () => {
+    const tooLow = validateConfig({ ...DEFAULT_CONFIG, playerCount: 1 });
+    expect(tooLow.some((e) => e.field === "playerCount")).toBe(true);
+
+    const tooHigh = validateConfig({ ...DEFAULT_CONFIG, playerCount: 5, planetCount: 15 });
+    expect(tooHigh.some((e) => e.field === "playerCount")).toBe(true);
+
+    const floatCount = validateConfig({ ...DEFAULT_CONFIG, playerCount: 2.5 });
+    expect(floatCount.some((e) => e.field === "playerCount")).toBe(true);
+  });
+
+  it("rejects planetCount not divisible by playerCount", () => {
+    const errors = validateConfig({
+      ...DEFAULT_CONFIG,
+      playerCount: 3,
+      planetCount: 10,
+    });
+    expect(errors.some((e) => e.field === "planetCount")).toBe(true);
+  });
+
+  it("rejects planetCount <= 0 or non-integer", () => {
+    const zero = validateConfig({ ...DEFAULT_CONFIG, planetCount: 0 });
+    expect(zero.some((e) => e.field === "planetCount")).toBe(true);
+
+    const negative = validateConfig({ ...DEFAULT_CONFIG, planetCount: -4 });
+    expect(negative.some((e) => e.field === "planetCount")).toBe(true);
+
+    const float = validateConfig({ ...DEFAULT_CONFIG, planetCount: 12.5 });
+    expect(float.some((e) => e.field === "planetCount")).toBe(true);
+  });
+
+  it("rejects extraRoutes outside [0, 1]", () => {
+    const below = validateConfig({ ...DEFAULT_CONFIG, extraRoutes: -0.1 });
+    expect(below.some((e) => e.field === "extraRoutes")).toBe(true);
+
+    const above = validateConfig({ ...DEFAULT_CONFIG, extraRoutes: 1.1 });
+    expect(above.some((e) => e.field === "extraRoutes")).toBe(true);
+
+    const validZero = validateConfig({ ...DEFAULT_CONFIG, extraRoutes: 0 });
+    expect(validZero).toEqual([]);
+
+    const validOne = validateConfig({ ...DEFAULT_CONFIG, extraRoutes: 1 });
+    expect(validOne).toEqual([]);
+  });
+
+  it("rejects invalid distribution", () => {
+    const invalid = validateConfig({
+      ...DEFAULT_CONFIG,
+      // @ts-expect-error test invalid distribution
+      distribution: "spiral",
+    });
+    expect(invalid.some((e) => e.field === "distribution")).toBe(true);
+  });
+
+  it("rejects non-positive routeDistance, roundDurationSeconds, maxRounds, startingForces", () => {
+    expect(validateConfig({ ...DEFAULT_CONFIG, routeDistance: 0 }).some((e) => e.field === "routeDistance")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, roundDurationSeconds: 0 }).some((e) => e.field === "roundDurationSeconds")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, roundDurationSeconds: -5 }).some((e) => e.field === "roundDurationSeconds")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, maxRounds: 0 }).some((e) => e.field === "maxRounds")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, startingForces: 0 }).some((e) => e.field === "startingForces")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, startingForces: -1 }).some((e) => e.field === "startingForces")).toBe(true);
+  });
+
+  it("rejects negative neutralForces, passiveProduction, generateBonus", () => {
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForces: -1 }).some((e) => e.field === "neutralForces")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, passiveProduction: -1 }).some((e) => e.field === "passiveProduction")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, generateBonus: -1 }).some((e) => e.field === "generateBonus")).toBe(true);
+
+    // 0 is valid for these
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForces: 0, passiveProduction: 0, generateBonus: 0 })).toEqual([]);
+  });
+
+  it("rejects invalid actionsPerPlanet and scanRadius", () => {
+    expect(validateConfig({ ...DEFAULT_CONFIG, actionsPerPlanet: 0 }).some((e) => e.field === "actionsPerPlanet")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, scanRadius: 0 }).some((e) => e.field === "scanRadius")).toBe(true);
+  });
+
+  it("rejects invalid scanDuration and fogHidesOwnership", () => {
+    expect(validateConfig({ ...DEFAULT_CONFIG, scanDuration: 0 }).some((e) => e.field === "scanDuration")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, scanDuration: -1 }).some((e) => e.field === "scanDuration")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, scanDuration: 1.5 }).some((e) => e.field === "scanDuration")).toBe(true);
+    // @ts-expect-error test non-boolean fogHidesOwnership
+    expect(validateConfig({ ...DEFAULT_CONFIG, fogHidesOwnership: "yes" }).some((e) => e.field === "fogHidesOwnership")).toBe(true);
+  });
+
+  it("validates neutral distribution knobs", () => {
+    // @ts-expect-error test invalid neutralDistribution
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistribution: "unknown" }).some((e) => e.field === "neutralDistribution")).toBe(true);
+    // Valid strategies
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistribution: "uniform" })).toEqual([]);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistribution: "random" })).toEqual([]);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistribution: "distance" })).toEqual([]);
+
+    // Min & Max bounds
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForcesMin: -1 }).some((e) => e.field === "neutralForcesMin")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForcesMax: -1 }).some((e) => e.field === "neutralForcesMax")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForcesMin: 8, neutralForcesMax: 4 }).some((e) => e.field === "neutralForcesMax")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralForcesMin: 5, neutralForcesMax: 5 })).toEqual([]);
+
+    // Distance focus
+    // @ts-expect-error test invalid focus
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistanceFocus: "invalid" }).some((e) => e.field === "neutralDistanceFocus")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistanceFocus: "center" })).toEqual([]);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralDistanceFocus: "home" })).toEqual([]);
+
+    // Jitter
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralJitter: -1 }).some((e) => e.field === "neutralJitter")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralJitter: 1.5 }).some((e) => e.field === "neutralJitter")).toBe(true);
+    expect(validateConfig({ ...DEFAULT_CONFIG, neutralJitter: 0 })).toEqual([]);
+  });
+
+  it("rejects non-integer seed", () => {
+    expect(validateConfig({ ...DEFAULT_CONFIG, seed: 1.5 }).some((e) => e.field === "seed")).toBe(true);
+  });
+});

@@ -1,0 +1,508 @@
+import type { GameConfig } from "../config.js";
+import type {
+  Fleet,
+  GameState,
+  GenerateOrder,
+  Order,
+  PlanetIntel,
+  Player,
+  ScanIntel,
+  ScanOrder,
+  SendForcesOrder,
+  TurnEvent,
+} from "../types.js";
+import { createRng } from "../utils/prng.js";
+import { resolveBattle, type CombatSide } from "./combat.js";
+import { advanceFleets, executeDepartures, groupArrivalsByPlanet } from "./movement.js";
+import { validateOrders } from "./orders.js";
+import { applyProduction, resolveScans } from "./production.js";
+
+export { actionBudget, validateOrders } from "./orders.js";
+export { resolveBattle } from "./combat.js";
+export { advanceFleets, executeDepartures, groupArrivalsByPlanet } from "./movement.js";
+export { applyProduction, resolveScans } from "./production.js";
+
+export interface ResolveTurnResult {
+  nextState: GameState;
+  events: TurnEvent[];
+}
+
+/**
+ * Resolves one round of the game deterministically in DDR-001 order:
+ * 1. Validate orders & action budgets per player.
+ * 2. Deduct departures & launch fleets into transit.
+ * 3. Advance transiting fleets by 1 speed unit.
+ * 4. Resolve arrivals & battles on contested planets.
+ * 5. Update planet ownership based on battle outcomes.
+ * 6. Award production forces to current planet owners (voiding GENERATE/SCAN on captured planets).
+ * 7. Gather scan intel for the upcoming round.
+ * 8. Check victory / elimination conditions.
+ *
+ * Pure function: does not mutate `state`.
+ */
+export function resolveTurn(
+  state: GameState,
+  ordersByPlayer: Record<string, Order[]>,
+  config: GameConfig,
+  turnSeed?: number
+): ResolveTurnResult {
+  const round = state.round;
+  const events: TurnEvent[] = [];
+  const seed = turnSeed ?? config.seed + round * 10007;
+  const rng = createRng(seed);
+
+  // Human-readable names for event descriptions (never raw ids, never hidden counts)
+  const playerName = (id: string | null | undefined): string =>
+    id ? (state.players[id]?.name ?? id) : "Neutral";
+  const planetName = (id: string): string => state.planets[id]?.name ?? id;
+
+  // 1. Order validation per player
+  const acceptedOrders: Order[] = [];
+  const validSendOrders: SendForcesOrder[] = [];
+  const validGenerateOrders: GenerateOrder[] = [];
+  const validScanOrders: ScanOrder[] = [];
+
+  // Sort players for deterministic iteration order
+  const playerIds = Object.keys(state.players).sort();
+
+  for (const pId of playerIds) {
+    const rawOrders = ordersByPlayer[pId] || [];
+    const validation = validateOrders(state, pId, rawOrders, config);
+
+    for (const rej of validation.rejectedOrders) {
+      events.push({
+        type: "ORDER_REJECTED",
+        round,
+        playerId: pId,
+        planetId: rej.order.planetId,
+        description: `Order ${rej.order.type} rejected: ${rej.reason}`,
+      });
+    }
+
+    for (const order of validation.acceptedOrders) {
+      acceptedOrders.push(order);
+      if (order.type === "SEND_FORCES") {
+        validSendOrders.push(order as SendForcesOrder);
+      } else if (order.type === "GENERATE") {
+        validGenerateOrders.push(order as GenerateOrder);
+      } else if (order.type === "SCAN") {
+        validScanOrders.push(order as ScanOrder);
+      }
+    }
+  }
+
+  // 2. Deduct departures and launch fleets
+  // Counter for unique fleet ids: based on round and existing fleets
+  const fleetIdCounter = round * 1000 + state.fleets.length + 1;
+  const { updatedPlanets: planetsAfterDepartures, launchedFleets } = executeDepartures(
+    state.planets,
+    state.routes,
+    validSendOrders,
+    fleetIdCounter
+  );
+
+  for (const fleet of launchedFleets) {
+    events.push({
+      type: "FLEET_DEPARTED",
+      round,
+      playerId: fleet.ownerId,
+      planetId: fleet.from,
+      description: `${playerName(fleet.ownerId)} dispatched ${fleet.forces} forces from ${planetName(fleet.from)} to ${planetName(fleet.to)}`,
+      data: { fleetId: fleet.id, forces: fleet.forces, to: fleet.to },
+    });
+  }
+
+  // 3. Advance transiting fleets by 1 speed unit
+  // Fleets include previously in-transit fleets PLUS newly launched fleets
+  const allActiveFleets = [...state.fleets, ...launchedFleets];
+  const { inTransitFleets, arrivingFleets } = advanceFleets(allActiveFleets);
+
+  // 4. Resolve arrivals & battles on contested planets
+  const planetsWorking = { ...planetsAfterDepartures };
+  const arrivalsByPlanet = groupArrivalsByPlanet(planetsWorking, arrivingFleets);
+  const conqueredPlanetIds = new Set<string>();
+  const combatAttackersByPlanet: Record<string, Set<string>> = {};
+
+  // Process arrivals deterministically by sorted planetId
+  const arrivingPlanetIds = Object.keys(arrivalsByPlanet).sort();
+
+  for (const pId of arrivingPlanetIds) {
+    const arrival = arrivalsByPlanet[pId]!;
+    const planet = planetsWorking[pId]!;
+
+    // Friendly reinforcements arrive first
+    if (arrival.totalFriendlyForces > 0) {
+      planet.forces += arrival.totalFriendlyForces;
+      events.push({
+        type: "REINFORCEMENTS_ARRIVED",
+        round,
+        playerId: planet.ownerId!,
+        planetId: pId,
+        description: `${playerName(planet.ownerId)} reinforced ${planet.name} with ${arrival.totalFriendlyForces} forces`,
+        data: { forces: arrival.totalFriendlyForces },
+      });
+    }
+
+    // Hostile attackers by player
+    const hostilePlayerIds = Object.keys(arrival.totalHostileForcesByPlayer).sort();
+    if (hostilePlayerIds.length === 0) {
+      continue;
+    }
+
+    if (!combatAttackersByPlanet[pId]) {
+      combatAttackersByPlanet[pId] = new Set<string>();
+    }
+    for (const attackerId of hostilePlayerIds) {
+      combatAttackersByPlanet[pId].add(attackerId);
+    }
+
+    // Resolve battles player by player
+    // If multiple hostile players arrive simultaneously, they battle the defender in sequence,
+    // and if the defender is eliminated, subsequent attackers fight the newly established occupier.
+    for (const attackerId of hostilePlayerIds) {
+      const attackingForces = arrival.totalHostileForcesByPlayer[attackerId]!;
+      if (attackingForces <= 0) continue;
+
+      const previousOwnerId = planet.ownerId;
+      const defenderSide: CombatSide = {
+        playerId: previousOwnerId,
+        forces: planet.forces,
+      };
+      const attackerSide: CombatSide = {
+        playerId: attackerId,
+        forces: attackingForces,
+      };
+
+      // If planet has 0 defenders (e.g. evacuated or empty), attacker immediately captures it
+      if (defenderSide.forces === 0) {
+        planet.ownerId = attackerId;
+        planet.forces = attackingForces;
+        conqueredPlanetIds.add(pId);
+        events.push({
+          type: "PLANET_CONQUERED",
+          round,
+          playerId: attackerId,
+          planetId: pId,
+          description: `${playerName(attackerId)} occupied undefended ${planet.name} (${playerName(previousOwnerId)}) with ${attackingForces} forces`,
+          data: { previousOwnerId, forces: attackingForces },
+        });
+        continue;
+      }
+
+      const battle = resolveBattle(attackerSide, defenderSide, rng);
+
+      // The actor is the attacker. The text omits survivors, which would reveal
+      // the defender's remaining forces when the defense holds.
+      events.push({
+        type: "BATTLE_RESOLVED",
+        round,
+        playerId: attackerId,
+        planetId: pId,
+        description:
+          `${playerName(attackerId)} attacked ${planet.name} (${playerName(previousOwnerId)}) with ${attackingForces} forces: ` +
+          `lost ${battle.attackerLosses}, destroyed ${battle.defenderLosses}. ` +
+          (battle.winnerSide === "attacker" ? "Attacker won" : "Defense held"),
+        data: {
+          attackerId,
+          defenderId: defenderSide.playerId,
+          attackingForces,
+          attackerLosses: battle.attackerLosses,
+          defenderLosses: battle.defenderLosses,
+          winnerSide: battle.winnerSide,
+          roundsCount: battle.rounds.length,
+        },
+      });
+
+      if (battle.winnerSide === "attacker") {
+        planet.ownerId = attackerId;
+        planet.forces = battle.survivingForces;
+        conqueredPlanetIds.add(pId);
+        events.push({
+          type: "PLANET_CONQUERED",
+          round,
+          playerId: attackerId,
+          planetId: pId,
+          description: `${playerName(attackerId)} conquered ${planet.name} from ${playerName(previousOwnerId)}`,
+          data: { previousOwnerId },
+        });
+      } else {
+        planet.forces = battle.survivingForces;
+      }
+    }
+  }
+
+  // 5. Award production forces to current planet owners (post-combat)
+  const { updatedPlanets: planetsAfterProduction, productionGainedByPlanet } = applyProduction(
+    planetsWorking,
+    validGenerateOrders,
+    conqueredPlanetIds,
+    config
+  );
+
+  // GENERATE actions: one event per planet with the stacked count. Void if the planet changed hands.
+  const generateCountByPlanet = new Map<string, { playerId: string; count: number }>();
+  for (const order of validGenerateOrders) {
+    const entry = generateCountByPlanet.get(order.planetId);
+    if (entry) {
+      entry.count++;
+    } else {
+      generateCountByPlanet.set(order.planetId, { playerId: order.playerId, count: 1 });
+    }
+  }
+  for (const pId of [...generateCountByPlanet.keys()].sort()) {
+    const { playerId, count } = generateCountByPlanet.get(pId)!;
+    const name = planetName(pId);
+    const isVoid = conqueredPlanetIds.has(pId) || planetsAfterProduction[pId]?.ownerId !== playerId;
+    if (isVoid) {
+      events.push({
+        type: "GENERATE_VOID",
+        round,
+        playerId,
+        planetId: pId,
+        description: `${playerName(playerId)}'s generate at ${name} was void: the planet was lost`,
+        data: { count },
+      });
+    } else {
+      const forces = count * config.generateBonus;
+      events.push({
+        type: "GENERATE_APPLIED",
+        round,
+        playerId,
+        planetId: pId,
+        description: `${playerName(playerId)} generated +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}`,
+        data: { count, forces },
+      });
+    }
+  }
+
+  // SCAN actions: one event per order. Void if the scanning planet was lost this round.
+  for (const order of validScanOrders) {
+    const isVoid =
+      conqueredPlanetIds.has(order.planetId) ||
+      planetsAfterProduction[order.planetId]?.ownerId !== order.playerId;
+    events.push({
+      type: isVoid ? "SCAN_VOID" : "SCAN_PERFORMED",
+      round,
+      playerId: order.playerId,
+      planetId: order.planetId,
+      description: isVoid
+        ? `${playerName(order.playerId)}'s scan from ${planetName(order.planetId)} was void: the planet was lost`
+        : `${playerName(order.playerId)} scanned from ${planetName(order.planetId)} (radius ${config.scanRadius})`,
+      data: { radius: config.scanRadius },
+    });
+  }
+
+  for (const [pId, gained] of Object.entries(productionGainedByPlanet)) {
+    if (gained > 0) {
+      const p = planetsAfterProduction[pId]!;
+      events.push({
+        type: "PRODUCTION_AWARDED",
+        round,
+        playerId: p.ownerId!,
+        planetId: pId,
+        description: `${p.name} produced ${gained} forces`,
+        data: { forces: gained },
+      });
+    }
+  }
+
+  // 6. Gather scan and combat intel for the upcoming round
+  const scanDuration = config.scanDuration ?? 2;
+  const nextRound = round + 1;
+  const newScans = resolveScans(
+    planetsAfterProduction,
+    state.routes,
+    validScanOrders,
+    conqueredPlanetIds,
+    round,
+    config
+  );
+
+  const updatedScanIntel: Record<string, ScanIntel> = {};
+  const allPlayerIds = new Set<string>([
+    ...Object.keys(state.players),
+    ...Object.keys(state.scanIntel || {}),
+    ...Object.keys(newScans),
+  ]);
+
+  for (const pId of allPlayerIds) {
+    const carriedPlanets: Record<string, PlanetIntel> = {};
+    const carriedForces: Record<string, number> = {};
+
+    // 6a. Carry forward previous intel if not yet expired
+    const oldIntel = state.scanIntel?.[pId];
+    if (oldIntel) {
+      if (oldIntel.planets) {
+        for (const [planetId, intel] of Object.entries(oldIntel.planets)) {
+          if (nextRound - intel.round < scanDuration) {
+            carriedPlanets[planetId] = { ...intel };
+            carriedForces[planetId] = intel.forces;
+          }
+        }
+      } else if (oldIntel.planetForces) {
+        const fallbackRound = oldIntel.round ?? round;
+        if (nextRound - fallbackRound < scanDuration) {
+          for (const [planetId, f] of Object.entries(oldIntel.planetForces)) {
+            carriedForces[planetId] = f;
+            carriedPlanets[planetId] = {
+              round: fallbackRound,
+              forces: f,
+              ownerId: planetsAfterProduction[planetId]?.ownerId ?? null,
+            };
+          }
+        }
+      }
+    }
+
+    // 6b. Merge combat intel from this round (attackers observe defended planets)
+    for (const [planetId, attackers] of Object.entries(combatAttackersByPlanet)) {
+      if (attackers.has(pId)) {
+        const p = planetsAfterProduction[planetId];
+        if (p) {
+          carriedPlanets[planetId] = {
+            round,
+            forces: p.forces,
+            ownerId: p.ownerId,
+          };
+          carriedForces[planetId] = p.forces;
+        }
+      }
+    }
+
+    // 6c. Merge fresh scan intel from this round
+    const freshScan = newScans[pId];
+    if (freshScan) {
+      if (freshScan.planets) {
+        for (const [planetId, intel] of Object.entries(freshScan.planets)) {
+          carriedPlanets[planetId] = { ...intel };
+          carriedForces[planetId] = intel.forces;
+        }
+      } else if (freshScan.planetForces) {
+        for (const [planetId, f] of Object.entries(freshScan.planetForces)) {
+          carriedForces[planetId] = f;
+          carriedPlanets[planetId] = {
+            round,
+            forces: f,
+            ownerId: planetsAfterProduction[planetId]?.ownerId ?? null,
+          };
+        }
+      }
+    }
+
+    if (Object.keys(carriedPlanets).length > 0) {
+      updatedScanIntel[pId] = {
+        round,
+        planetForces: carriedForces,
+        planets: carriedPlanets,
+      };
+    }
+  }
+
+  // 7. Update player elimination and victory conditions
+  const updatedPlayers: Record<string, Player> = {};
+  for (const [pId, p] of Object.entries(state.players)) {
+    // Check if player owns any planets or has fleets in transit
+    const ownedPlanets = Object.values(planetsAfterProduction).filter((pl) => pl.ownerId === pId);
+    const ownedFleets = inTransitFleets.filter((fl) => fl.ownerId === pId);
+    const isAlive = ownedPlanets.length > 0 || ownedFleets.length > 0;
+
+    updatedPlayers[pId] = {
+      ...p,
+      isAlive,
+    };
+
+    if (p.isAlive && !isAlive) {
+      events.push({
+        type: "PLAYER_ELIMINATED",
+        round,
+        playerId: pId,
+        description: `${p.name} has been eliminated`,
+      });
+    }
+  }
+
+  // Check victory
+  const activePlayers = Object.values(updatedPlayers).filter((p) => p.isAlive);
+  let isGameOver = false;
+  let winnerId: string | null = null;
+
+  // Condition 1: Elimination victory (1 player remaining, or 0 in rare double elimination)
+  if (activePlayers.length <= 1) {
+    isGameOver = true;
+    winnerId = activePlayers.length === 1 ? activePlayers[0]!.id : null;
+    events.push({
+      type: "GAME_OVER",
+      round,
+      description: winnerId
+        ? `Game over: ${playerName(winnerId)} won by elimination`
+        : "Game over: All players eliminated (draw)",
+      data: { reason: "elimination", winnerId },
+    });
+  } else if (round >= config.maxRounds) {
+    // Condition 2: Round limit victory
+    isGameOver = true;
+
+    // Rank players by:
+    // 1. Planet count (descending)
+    // 2. Total forces on planets + fleets (descending)
+    interface PlayerScore {
+      id: string;
+      planetCount: number;
+      totalForces: number;
+    }
+
+    const scores: PlayerScore[] = activePlayers.map((p) => {
+      const pPlanets = Object.values(planetsAfterProduction).filter((pl) => pl.ownerId === p.id);
+      const planetForces = pPlanets.reduce((sum, pl) => sum + pl.forces, 0);
+      const fleetForces = inTransitFleets
+        .filter((fl) => fl.ownerId === p.id)
+        .reduce((sum, fl) => sum + fl.forces, 0);
+
+      return {
+        id: p.id,
+        planetCount: pPlanets.length,
+        totalForces: planetForces + fleetForces,
+      };
+    });
+
+    scores.sort((a, b) => {
+      if (b.planetCount !== a.planetCount) {
+        return b.planetCount - a.planetCount;
+      }
+      return b.totalForces - a.totalForces;
+    });
+
+    const top = scores[0]!;
+    const second = scores[1]!;
+
+    if (top.planetCount > second.planetCount || top.totalForces > second.totalForces) {
+      winnerId = top.id;
+    } else {
+      // Tied on both planets and total forces => draw
+      winnerId = null;
+    }
+
+    events.push({
+      type: "GAME_OVER",
+      round,
+      description: winnerId
+        ? `Game over: ${playerName(winnerId)} won by round limit`
+        : "Game over: Draw by round limit tiebreak",
+      data: { reason: "round_limit", winnerId, scores },
+    });
+  }
+
+  const nextState: GameState = {
+    round: nextRound,
+    turn: nextRound,
+    planets: planetsAfterProduction,
+    routes: state.routes,
+    players: updatedPlayers,
+    fleets: inTransitFleets,
+    scanIntel: updatedScanIntel,
+    isGameOver,
+    winnerId,
+  };
+
+  return { nextState, events };
+}

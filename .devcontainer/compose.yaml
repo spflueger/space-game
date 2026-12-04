@@ -5,4 +5,12 @@ services:
       - .env
     volumes:
       - ..:/workspaces/space-game
+      # Persist Pi's agent dir (OAuth logins, settings, sessions) across container rebuilds.
+      # Kept in a Docker volume rather than the workspace so credentials never land in the repo tree.
+      - pi-agent-home:/home/vscode/.pi/agent
+    ports:
+      - "3000:3000"
     command: sleep infinity
+
+volumes:
+  pi-agent-home:

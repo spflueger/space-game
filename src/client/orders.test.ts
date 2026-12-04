@@ -1,0 +1,255 @@
+import { describe, it, expect } from "vitest";
+import {
+  createOrderDraftState,
+  addSendForcesOrder,
+  addGenerateOrder,
+  addScanOrder,
+  removeDraftOrder,
+  getPlanetActiveBubbleAction,
+  getPlanetGenerateCount,
+  toggleOrSwitchBubbleAction,
+  incrementGenerateAction,
+  decrementBubbleAction,
+} from "./orders.js";
+import type { PlayerView } from "../engine/view.js";
+
+describe("OrderDraftState machine", () => {
+  const mockView: PlayerView = {
+    round: 1,
+    playerId: "player-1",
+    actionBudget: 2,
+    isGameOver: false,
+    winnerId: null,
+    players: {
+      "player-1": { id: "player-1", name: "P1", isAlive: true },
+      "player-2": { id: "player-2", name: "P2", isAlive: true },
+    },
+    fleets: [],
+    planets: {
+      "p-0": { id: "p-0", name: "Home 1", ownerId: "player-1", forces: 10, productionRate: 1 },
+      "p-1": { id: "p-1", name: "Neutral 1", ownerId: null, forces: null, productionRate: 1 },
+      "p-2": { id: "p-2", name: "Home 2", ownerId: "player-2", forces: null, productionRate: 1 },
+    },
+    routes: [
+      { from: "p-0", to: "p-1", distance: 1 },
+      { from: "p-1", to: "p-0", distance: 1 },
+    ],
+  };
+
+  it("tracks budget and disallows overspending", () => {
+    let state = createOrderDraftState(mockView);
+    expect(state.remainingBudget).toBe(2);
+
+    const gen1 = addGenerateOrder(state, mockView, "p-0");
+    expect(gen1.success).toBe(true);
+    state = gen1.nextState;
+    expect(state.remainingBudget).toBe(1);
+
+    const scan1 = addScanOrder(state, mockView, "p-0");
+    expect(scan1.success).toBe(true);
+    state = scan1.nextState;
+    expect(state.remainingBudget).toBe(0);
+
+    // Over budget
+    const gen2 = addGenerateOrder(state, mockView, "p-0");
+    expect(gen2.success).toBe(false);
+    expect(gen2.error).toContain("Action budget reached");
+  });
+
+  it("validates forces availability on SEND_FORCES", () => {
+    let state = createOrderDraftState(mockView);
+
+    // p-0 has 10 forces. Trying to send 12 should fail
+    const tooMany = addSendForcesOrder(state, mockView, "p-0", "p-1", 12);
+    expect(tooMany.success).toBe(false);
+    expect(tooMany.error).toContain("only 10 available");
+
+    // Sending non-adjacent planet should fail
+    const nonAdjacent = addSendForcesOrder(state, mockView, "p-0", "p-2", 4);
+    expect(nonAdjacent.success).toBe(false);
+    expect(nonAdjacent.error).toContain("No direct route");
+
+    // Valid send
+    const validSend = addSendForcesOrder(state, mockView, "p-0", "p-1", 6);
+    expect(validSend.success).toBe(true);
+    state = validSend.nextState;
+    expect(state.allocatedForcesByPlanet["p-0"]).toBe(6);
+
+    // Second send cannot exceed remaining (10 - 6 = 4)
+    const secondSendTooMany = addSendForcesOrder(state, mockView, "p-0", "p-1", 5);
+    expect(secondSendTooMany.success).toBe(false);
+  });
+
+  it("removes draft order and refunds budget and forces", () => {
+    let state = createOrderDraftState(mockView);
+    const send = addSendForcesOrder(state, mockView, "p-0", "p-1", 6);
+    state = send.nextState;
+    expect(state.remainingBudget).toBe(1);
+    expect(state.allocatedForcesByPlanet["p-0"]).toBe(6);
+
+    // Remove order
+    state = removeDraftOrder(state, 0);
+    expect(state.remainingBudget).toBe(2);
+    expect(state.allocatedForcesByPlanet["p-0"]).toBe(0);
+    expect(state.orders).toHaveLength(0);
+  });
+
+  describe("toggleOrSwitchBubbleAction", () => {
+    it("applies a bubble action when none is present", () => {
+      let state = createOrderDraftState(mockView);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBeNull();
+
+      const res = toggleOrSwitchBubbleAction(state, mockView, "p-0", "GENERATE");
+      expect(res.success).toBe(true);
+      expect(res.action).toBe("applied");
+      expect(res.nextState.orders).toHaveLength(1);
+      expect(res.nextState.orders[0]!.type).toBe("GENERATE");
+      expect(res.nextState.remainingBudget).toBe(1);
+      expect(getPlanetActiveBubbleAction(res.nextState, "p-0")).toBe("GENERATE");
+    });
+
+    it("seamlessly switches between GENERATE and SCAN, canceling the other and refunding budget", () => {
+      // Start with budget = 1 to test switching at 0 remaining budget
+      const singleBudgetView: PlayerView = { ...mockView, actionBudget: 1 };
+      let state = createOrderDraftState(singleBudgetView);
+      expect(state.remainingBudget).toBe(1);
+
+      // 1. Apply GENERATE
+      const genRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "GENERATE");
+      expect(genRes.success).toBe(true);
+      state = genRes.nextState;
+      expect(state.remainingBudget).toBe(0);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("GENERATE");
+      expect(state.orders).toHaveLength(1);
+
+      // 2. Click SCAN on the same planet -> should switch and NOT fail with budget error!
+      const scanRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "SCAN");
+      expect(scanRes.success).toBe(true);
+      expect(scanRes.action).toBe("switched");
+      state = scanRes.nextState;
+      expect(state.remainingBudget).toBe(0); // 0 -> +1 (cancelled gen) -> -1 (added scan) = 0
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("SCAN");
+      expect(state.orders).toHaveLength(1);
+      expect(state.orders[0]!.type).toBe("SCAN");
+
+      // 3. Click GENERATE again -> switches back to GENERATE
+      const genAgainRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "GENERATE");
+      expect(genAgainRes.success).toBe(true);
+      expect(genAgainRes.action).toBe("switched");
+      state = genAgainRes.nextState;
+      expect(state.remainingBudget).toBe(0);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("GENERATE");
+      expect(state.orders).toHaveLength(1);
+      expect(state.orders[0]!.type).toBe("GENERATE");
+    });
+
+    it("cancels/toggles off order when clicking the already active bubble action", () => {
+      let state = createOrderDraftState(mockView);
+      const applyRes = toggleOrSwitchBubbleAction(state, mockView, "p-0", "SCAN");
+      expect(applyRes.success).toBe(true);
+      state = applyRes.nextState;
+      expect(state.remainingBudget).toBe(1);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("SCAN");
+
+      // Click SCAN again -> toggles off and cancels order
+      const toggleOffRes = toggleOrSwitchBubbleAction(state, mockView, "p-0", "SCAN");
+      expect(toggleOffRes.success).toBe(true);
+      expect(toggleOffRes.action).toBe("cancelled");
+      state = toggleOffRes.nextState;
+      expect(state.remainingBudget).toBe(2);
+      expect(state.orders).toHaveLength(0);
+      expect(getPlanetActiveBubbleAction(state, "p-0")).toBeNull();
+    });
+
+    it("stacks multiple GENERATE orders on a single planet up to remaining budget, and resets when full", () => {
+      // Budget = 3
+      const multiBudgetView: PlayerView = { ...mockView, actionBudget: 3 };
+      let state = createOrderDraftState(multiBudgetView);
+      expect(state.remainingBudget).toBe(3);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(0);
+
+      // Click 1: 1st Generate
+      let res = toggleOrSwitchBubbleAction(state, multiBudgetView, "p-0", "GENERATE");
+      expect(res.success).toBe(true);
+      expect(res.action).toBe("applied");
+      state = res.nextState;
+      expect(state.remainingBudget).toBe(2);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(1);
+
+      // Click 2: 2nd Generate (stack)
+      res = toggleOrSwitchBubbleAction(state, multiBudgetView, "p-0", "GENERATE");
+      expect(res.success).toBe(true);
+      expect(res.action).toBe("stacked");
+      state = res.nextState;
+      expect(state.remainingBudget).toBe(1);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(2);
+
+      // Click 3: 3rd Generate (stack to budget limit)
+      res = toggleOrSwitchBubbleAction(state, multiBudgetView, "p-0", "GENERATE");
+      expect(res.success).toBe(true);
+      expect(res.action).toBe("stacked");
+      state = res.nextState;
+      expect(state.remainingBudget).toBe(0);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(3);
+
+      // Click 4: Budget is now 0 and already stacked -> resets/cancels all on this planet!
+      res = toggleOrSwitchBubbleAction(state, multiBudgetView, "p-0", "GENERATE");
+      expect(res.success).toBe(true);
+      expect(res.action).toBe("cancelled");
+      state = res.nextState;
+      expect(state.remainingBudget).toBe(3);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(0);
+      expect(state.orders).toHaveLength(0);
+    });
+
+    it("decrements bubble action one by one", () => {
+      const multiBudgetView: PlayerView = { ...mockView, actionBudget: 3 };
+      let state = createOrderDraftState(multiBudgetView);
+
+      // Stack 2 generates
+      state = toggleOrSwitchBubbleAction(state, multiBudgetView, "p-0", "GENERATE").nextState;
+      state = toggleOrSwitchBubbleAction(state, multiBudgetView, "p-0", "GENERATE").nextState;
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(2);
+      expect(state.remainingBudget).toBe(1);
+
+      // Decrement by 1
+      const decRes = decrementBubbleAction(state, "p-0");
+      expect(decRes.success).toBe(true);
+      expect(decRes.action).toBe("decremented");
+      state = decRes.nextState;
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(1);
+      expect(state.remainingBudget).toBe(2);
+
+      // Decrement remaining 1
+      const decRes2 = decrementBubbleAction(state, "p-0");
+      expect(decRes2.success).toBe(true);
+      state = decRes2.nextState;
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(0);
+      expect(state.remainingBudget).toBe(3);
+    });
+
+    it("increments generate action directly without wrapping", () => {
+      const singleBudgetView: PlayerView = { ...mockView, actionBudget: 1 };
+      let state = createOrderDraftState(singleBudgetView);
+
+      const inc1 = incrementGenerateAction(state, singleBudgetView, "p-0");
+      expect(inc1.success).toBe(true);
+      state = inc1.nextState;
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(1);
+      expect(state.remainingBudget).toBe(0);
+
+      // Incrementing again when budget is 0 fails with error instead of wrapping
+      const inc2 = incrementGenerateAction(state, singleBudgetView, "p-0");
+      expect(inc2.success).toBe(false);
+      expect(inc2.error).toContain("Action budget reached");
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(1);
+    });
+
+    it("rejects actions on unowned planets", () => {
+      let state = createOrderDraftState(mockView);
+      const res = toggleOrSwitchBubbleAction(state, mockView, "p-1", "GENERATE");
+      expect(res.success).toBe(false);
+      expect(res.error).toContain("not owned");
+    });
+  });
+});
