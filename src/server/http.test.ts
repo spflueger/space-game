@@ -165,6 +165,29 @@ describe("HTTP API", () => {
     });
     expect(readyRes.status).toBe(200);
     expect(readyRes.body.success).toBe(true);
+
+    // Unready via POST /unready
+    const unreadyRes = await makeRequest(port, `/api/games/${gameId}/unready`, {
+      method: "POST",
+      headers: { "x-player-token": token },
+    });
+    expect(unreadyRes.status).toBe(200);
+    expect(unreadyRes.body.ready).toBe(false);
+
+    // Submitting modified orders resets ready status
+    await makeRequest(port, `/api/games/${gameId}/ready`, {
+      method: "POST",
+      headers: { "x-player-token": token },
+    });
+    const orderRes = await makeRequest(port, `/api/games/${gameId}/orders`, {
+      method: "POST",
+      headers: { "x-player-token": token },
+      body: {
+        orders: [{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }],
+      },
+    });
+    expect(orderRes.status).toBe(200);
+    expect(orderRes.body.ready).toBe(false);
   });
 
   it("supports dev mode revealAll and game restart with config update", async () => {

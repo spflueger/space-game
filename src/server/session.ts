@@ -127,6 +127,9 @@ export class GameSession {
       return false;
     }
 
+    // Modifying or submitting orders automatically resets ready status
+    seat.ready = false;
+
     // Replace previous pending submission for this player
     this.pendingOrders[playerId] = orders;
     return true;
@@ -145,6 +148,24 @@ export class GameSession {
     seat.ready = true;
     this.checkAllReady();
     return true;
+  }
+
+  public unmarkReady(playerId: string): boolean {
+    if (this.state.isGameOver) {
+      return false;
+    }
+
+    const seat = this.seats[playerId];
+    if (!seat || seat.isBot) {
+      return false;
+    }
+
+    seat.ready = false;
+    return true;
+  }
+
+  public setReady(playerId: string, ready: boolean): boolean {
+    return ready ? this.markReady(playerId) : this.unmarkReady(playerId);
   }
 
   public advanceRound(): void {
