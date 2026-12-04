@@ -70,6 +70,27 @@ describe("toRenderModel", () => {
     expect(model.routes[0]!.toId).toBe("p-1");
   });
 
+  it("scales planets outwards proportionally to fill the canvas with perimeter margins", () => {
+    const model = toRenderModel(mockView, 800, 800);
+    expect(model.width).toBe(800);
+    expect(model.height).toBe(800);
+
+    const p0 = model.planets.find((p) => p.id === "p-0")!;
+    const p1 = model.planets.find((p) => p.id === "p-1")!;
+
+    // Planets should be spaced comfortably across the 800x800 coordinate space
+    const distance = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+    expect(distance).toBeGreaterThan(400);
+
+    // Both planets must remain comfortably inside the 800x800 boundary with margins
+    for (const p of [p0, p1]) {
+      expect(p.x).toBeGreaterThanOrEqual(40);
+      expect(p.x).toBeLessThanOrEqual(760);
+      expect(p.y).toBeGreaterThanOrEqual(40);
+      expect(p.y).toBeLessThanOrEqual(760);
+    }
+  });
+
   it("calculates force presets properly", () => {
     expect(calculateForcePresets(10)).toEqual({
       quarter: 2,

@@ -346,7 +346,7 @@ function renderMap(view: PlayerView): void {
   const svg = document.getElementById("game-map");
   if (!svg) return;
 
-  const model = toRenderModel(view, 600, 600);
+  const model = toRenderModel(view, 800, 800);
   const reachableIds =
     selectedPlanetId && view.planets[selectedPlanetId]?.ownerId === playerId
       ? new Set(getReachablePlanetIds(view, selectedPlanetId))
@@ -376,8 +376,8 @@ function renderMap(view: PlayerView): void {
          onclick="window.handlePlanetClick(event, '${p.id}')">
         <title>${p.name} (${p.id}) - ${p.forcesDisplay} forces</title>
         <circle cx="${p.x}" cy="${p.y}" r="${p.radius}" fill="${p.color}" stroke="${strokeColor}" stroke-width="${strokeWidth}" />
-        <text x="${p.x}" y="${p.y + 4}" font-size="12" font-weight="bold" fill="#ffffff" text-anchor="middle" pointer-events="none">${p.forcesDisplay}</text>
-        <text x="${p.x}" y="${p.y + p.radius + 12}" font-size="10" fill="#8b949e" text-anchor="middle" pointer-events="none">${p.name}</text>
+        <text x="${p.x}" y="${p.y + 5}" font-size="13" font-weight="bold" fill="#ffffff" text-anchor="middle" pointer-events="none">${p.forcesDisplay}</text>
+        <text x="${p.x}" y="${p.y + p.radius + 14}" font-size="11" fill="#8b949e" text-anchor="middle" pointer-events="none">${p.name}</text>
       </g>
     `;
   }
@@ -539,7 +539,7 @@ if (gameMapSvg) {
       }
 
       // Draw trajectory line from origin planet
-      const model = toRenderModel(currentView, 600, 600);
+      const model = toRenderModel(currentView, 800, 800);
       const originPlanet = model.planets.find((p) => p.id === dragOriginId);
       const dragLine = document.getElementById("drag-line") as SVGLineElement | null;
       if (originPlanet && dragLine) {

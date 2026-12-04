@@ -46,12 +46,19 @@
       align-items: center;
       position: relative;
       background: radial-gradient(circle at center, #1b2430 0%, #0d1117 80%);
+      overflow: hidden;
+      padding: 24px;
+      box-sizing: border-box;
+      min-width: 0;
+      min-height: 0;
     }
     svg#game-map {
       width: 100%;
       height: 100%;
-      max-width: 650px;
-      max-height: 650px;
+      max-width: 100%;
+      max-height: 100%;
+      aspect-ratio: 1 / 1;
+      display: block;
     }
     #sidebar {
       flex: 1;
@@ -389,7 +396,7 @@
   </header>
   <main>
     <div id="map-container">
-      <svg id="game-map" viewBox="0 0 600 600">
+      <svg id="game-map" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid meet">
         <!-- SVG Trajectory drag line -->
         <line id="drag-line" stroke="#58a6ff" stroke-width="2.5" stroke-dasharray="6,4" x1="0" y1="0" x2="0" y2="0" style="display:none; pointer-events: none;"></line>
       </svg>
