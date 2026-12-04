@@ -279,6 +279,16 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Dev / Admin panel controls: add inputs and tooltips for `fogHidesOwnership` and `scanDuration`, supporting dynamic live updates.
   - Tests: Unit tests for multi-round intel expiry, combat intel generation, ownership masking, config validation, and dev panel controls.
 
+- [x] **T39. Responsive map scaling: fill browser window with aspect-ratio containment and uncrowded planet spacing**
+  - Files: `src/client/index.html`, `src/client/render.ts`, `src/client/main.ts`, `src/client/render.test.ts`
+  - Build:
+    - Remove artificial `max-width: 650px; max-height: 650px` cap on `svg#game-map`.
+    - Apply `aspect-ratio: 1 / 1`, `width: 100%`, `height: 100%`, `max-width: 100%`, `max-height: 100%` on SVG with `padding: 24px` on `#map-container` so the map spans horizontal or vertical (whichever limit is reached first) while preserving clean margins.
+    - Expand virtual viewport from 600×600 to 800×800.
+    - Scale planet coordinates in `toRenderModel` to fill the available radius outwards with comfortable perimeter margin (68px), significantly increasing planet-to-planet spacing and reducing crowding.
+    - Update planet sizes, font sizes, and action bubble positioning for the roomy layout.
+  - Tests: Unit tests for `toRenderModel` and `calculateActionBubbles`, checks passing cleanly.
+
 
 
 

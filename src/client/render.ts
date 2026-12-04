@@ -113,20 +113,20 @@ export function calculateActionBubbles(
   planetY: number,
   planetRadius: number,
   generateBonus = 2,
-  mapWidth = 600,
-  mapHeight = 600,
+  mapWidth = 800,
+  mapHeight = 800,
   activeAction?: "GENERATE" | "SCAN" | null,
   generateCount = 0
 ): ActionBubble[] {
   // Bubble offset: place them above-left and above-right of the planet
   // If too close to the top boundary, place them below
-  const offsetDistance = planetRadius + 30;
+  const offsetDistance = planetRadius + 32;
   const isNearTop = planetY - offsetDistance < 40;
   const yDir = isNearTop ? 1 : -1;
 
   // Horizontal spread: left bubble and right bubble
-  const dx = 38;
-  const dy = 24 * yDir;
+  const dx = 40;
+  const dy = 26 * yDir;
 
   let genX = planetX - dx;
   let genY = planetY + dy;
@@ -218,9 +218,28 @@ export const PLAYER_COLORS: Record<string, string> = {
 
 /**
  * Transforms a PlayerView into an absolute 2D coordinate model for canvas or SVG rendering.
+ * Scales the galaxy outwards with comfortable perimeter margins so planets are not crowded.
  */
-export function toRenderModel(view: PlayerView, width = 600, height = 600): RenderMapModel {
-  const padding = 50;
+export function toRenderModel(view: PlayerView, width = 800, height = 800): RenderMapModel {
+  const cx = width / 2;
+  const cy = height / 2;
+  const margin = 68;
+  const targetRadius = Math.max(50, Math.min(width, height) / 2 - margin);
+
+  // Find max distance of any planet from center (0.5, 0.5) in normalized coordinates
+  let maxNormRadius = 0;
+  for (const planet of Object.values(view.planets)) {
+    const nx = (planet.position?.x ?? 0.5) - 0.5;
+    const ny = (planet.position?.y ?? 0.5) - 0.5;
+    const dist = Math.hypot(nx, ny);
+    if (dist > maxNormRadius) {
+      maxNormRadius = dist;
+    }
+  }
+
+  // Scale factor: expands the planets outwards proportionally so the outermost planet sits at targetRadius
+  const scale = maxNormRadius > 0.001 ? targetRadius / maxNormRadius : 1;
+
   const renderPlanets: RenderPlanet[] = [];
   const planetPositions: Record<string, { x: number; y: number }> = {};
 
@@ -228,8 +247,8 @@ export function toRenderModel(view: PlayerView, width = 600, height = 600): Rend
     const normX = planet.position?.x ?? 0.5;
     const normY = planet.position?.y ?? 0.5;
 
-    const x = Math.round(padding + normX * (width - 2 * padding));
-    const y = Math.round(padding + normY * (height - 2 * padding));
+    const x = Math.round(cx + (normX - 0.5) * scale);
+    const y = Math.round(cy + (normY - 0.5) * scale);
     planetPositions[planet.id] = { x, y };
 
     const isOwned = planet.ownerId === view.playerId;
@@ -245,7 +264,7 @@ export function toRenderModel(view: PlayerView, width = 600, height = 600): Rend
       color,
       x,
       y,
-      radius: isOwned ? 22 : 18,
+      radius: isOwned ? 24 : 20,
     });
   }
 
