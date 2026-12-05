@@ -41,6 +41,7 @@ export class GameSession {
   private state: GameState;
   private config: GameConfig;
   private status: SessionStatus;
+  private creatorSeatId: string = "player-1";
   private readonly clock: Clock;
   private rng: Rng;
   private readonly seats: Record<string, PlayerSeat> = {};
@@ -57,12 +58,14 @@ export class GameSession {
       humanPlayerCount?: number;
       sessionTokenGenerator?: (seatId: string) => string;
       startInLobby?: boolean;
+      creatorSeatId?: string;
     }
   ) {
     this.config = config;
     this.clock = options?.clock ?? systemClock;
     this.rng = createRng(config.seed);
     this.state = createInitialState(config);
+    this.creatorSeatId = options?.creatorSeatId ?? "player-1";
 
     const tokenGen = options?.sessionTokenGenerator ?? ((seatId) => `token-${seatId}`);
     const humanCount = options?.humanPlayerCount ?? 1;
@@ -180,6 +183,39 @@ export class GameSession {
         delete this.seats[seatId];
         delete this.pendingOrders[seatId];
       }
+    }
+
+    return true;
+  }
+
+  public getCreatorSeatId(): string {
+    return this.creatorSeatId;
+  }
+
+  public setCreatorSeatId(seatId: string): void {
+    if (this.seats[seatId]) {
+      this.creatorSeatId = seatId;
+    }
+  }
+
+  public resetToLobby(): boolean {
+    if (this.currentTimeoutId !== null) {
+      this.clock.clearTimeout(this.currentTimeoutId);
+      this.currentTimeoutId = null;
+    }
+
+    this.status = "lobby";
+    this.pendingOrders = {};
+    this.lastEvents = [];
+    this.eventHistory.length = 0;
+
+    // Reset state & RNG back to base
+    this.rng = createRng(this.config.seed);
+    this.state = createInitialState(this.config);
+
+    // Reset ready flags on all seats
+    for (const seat of Object.values(this.seats)) {
+      seat.ready = false;
     }
 
     return true;

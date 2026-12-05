@@ -152,6 +152,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           config: session.getConfig(),
           seats: session.getSeats(),
           roundInfo: session.getRoundInfo(),
+          creatorSeatId: session.getCreatorSeatId(),
           devMode,
         });
       }
@@ -257,6 +258,20 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         });
       }
 
+      // POST /api/games/:id/reset (creator or dev mode resets active game back to lobby)
+      if (method === "POST" && subpath === "reset") {
+        const isCreator = seat.id === session.getCreatorSeatId();
+        if (!isCreator && !devMode) {
+          return sendError(403, "Only the game creator or admin can reset the match to the lobby");
+        }
+        session.resetToLobby();
+        return sendJson(200, {
+          success: true,
+          status: session.getStatus(),
+          seats: session.getSeats(),
+        });
+      }
+
       // GET /api/games/:id/state
       if (method === "GET" && (subpath === "state" || subpath === "")) {
         const view = session.getPlayerView(seat.id);
@@ -280,6 +295,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           roundInfo,
           view,
           eventLog,
+          creatorSeatId: session.getCreatorSeatId(),
           devMode,
         });
       }

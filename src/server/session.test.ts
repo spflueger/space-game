@@ -266,5 +266,32 @@ describe("GameSession", () => {
       // the round should automatically advance!
       expect(session.getRoundInfo().round).toBe(2);
     });
+
+    it("resets an active game back to lobby via resetToLobby", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
+      expect(session.getStatus()).toBe("in_progress");
+
+      // Advance one round
+      clock.advanceTime(10000);
+      expect(session.getRoundInfo().round).toBe(2);
+
+      // Creator resets to lobby
+      expect(session.resetToLobby()).toBe(true);
+      expect(session.getStatus()).toBe("lobby");
+      expect(session.getRoundInfo().status).toBe("lobby");
+      expect(session.getRoundInfo().timeRemainingMs).toBe(0);
+      expect(session.getEventHistory()).toHaveLength(0);
+
+      // Seats are preserved but ready flags are reset
+      expect(session.getSeats()["player-1"]!.ready).toBe(false);
+      expect(session.getSeats()["player-2"]!.ready).toBe(false);
+
+      // Can update config and restart fresh
+      expect(session.updateConfig({ roundDurationSeconds: 40 })).toBe(true);
+      expect(session.startGame()).toBe(true);
+      expect(session.getStatus()).toBe("in_progress");
+      expect(session.getRoundInfo().round).toBe(1);
+    });
   });
 });

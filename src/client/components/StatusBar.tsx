@@ -7,7 +7,9 @@ interface StatusBarProps {
   timeRemainingMs: number;
   remainingBudget: number;
   totalBudget: number;
+  isCreator?: boolean;
   onQuit?: () => void;
+  onResetMatch?: () => void;
 }
 
 export function StatusBar({
@@ -19,7 +21,9 @@ export function StatusBar({
   timeRemainingMs,
   remainingBudget,
   totalBudget,
+  isCreator = false,
   onQuit,
+  onResetMatch,
 }: StatusBarProps) {
   const seconds = Math.max(0, Math.ceil(timeRemainingMs / 1000));
   const formatSecs = seconds < 10 ? `0${seconds}` : `${seconds}`;
@@ -91,18 +95,33 @@ export function StatusBar({
           <div class="budget-pips-container">{budgetPips}</div>
         </div>
 
-        {/* Quit / Return to Lobby Button */}
-        {onQuit && (
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm"
-            style={{ marginLeft: "auto", fontSize: "11px", padding: "4px 8px" }}
-            title="Leave this match and return to the game lobby"
-            onClick={onQuit}
-          >
-            🚪 Quit Game
-          </button>
-        )}
+        <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
+          {/* Creator / Host Cancel & Return All to Lobby Button */}
+          {isCreator && onResetMatch && (
+            <button
+              type="button"
+              class="btn btn-warning btn-sm"
+              style={{ fontSize: "11px", padding: "4px 8px" }}
+              title="Cancel current match and return all players to lobby"
+              onClick={onResetMatch}
+            >
+              🔄 End & Return to Lobby
+            </button>
+          )}
+
+          {/* Quit / Return to Lobby Button */}
+          {onQuit && (
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              style={{ fontSize: "11px", padding: "4px 8px" }}
+              title="Resign from this match and return to the game lobby"
+              onClick={onQuit}
+            >
+              🚪 Quit Game
+            </button>
+          )}
+        </div>
       </div>
     </header>
   );

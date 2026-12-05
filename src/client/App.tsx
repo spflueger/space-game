@@ -40,6 +40,7 @@ interface GameSessionState {
   roundInfo: { round: number; status?: string; isGameOver: boolean; winnerId: string | null; timeRemainingMs: number };
   view: PlayerView;
   eventLog: TurnEvent[];
+  creatorSeatId?: string;
   devMode?: boolean;
 }
 
@@ -48,6 +49,7 @@ interface LobbyData {
   status: "lobby" | "in_progress" | "game_over";
   seats: Record<string, LobbySeat>;
   config: Record<string, any>;
+  creatorSeatId?: string;
   devMode: boolean;
 }
 
@@ -323,6 +325,11 @@ export function App() {
     await fetchState();
   }, [currentGameId, playerToken, fetchState]);
 
+  const clearSelection = useCallback(() => {
+    setSelectedPlanetId(null);
+    setActiveHud(null);
+  }, []);
+
   const handleQuitGame = useCallback(async () => {
     if (confirm("Are you sure you want to resign and return to the lobby? Your fleet will be controlled by a bot.")) {
       try {
@@ -345,10 +352,30 @@ export function App() {
     }
   }, [currentGameId, playerToken, fetchLobby]);
 
-  const clearSelection = useCallback(() => {
-    setSelectedPlanetId(null);
-    setActiveHud(null);
-  }, []);
+  const handleResetMatchToLobby = useCallback(async () => {
+    if (confirm("End this active match and return all players to the lobby to configure a new game?")) {
+      try {
+        if (playerToken) {
+          const res = await fetch(`/api/games/${currentGameId}/reset`, {
+            method: "POST",
+            headers: { "x-player-token": playerToken },
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            alert(err.error || "Failed to reset match to lobby");
+            return;
+          }
+        }
+      } catch (err) {
+        console.error("Reset error:", err);
+      } finally {
+        setSessionState(null);
+        setOrderDraft(null);
+        clearSelection();
+        await fetchLobby();
+      }
+    }
+  }, [currentGameId, playerToken, clearSelection, fetchLobby]);
 
   const applySendForces = useCallback(
     (originId: string, targetId: string, amount: number): boolean => {
@@ -863,7 +890,13 @@ export function App() {
         timeRemainingMs={sessionState?.roundInfo.timeRemainingMs ?? 0}
         remainingBudget={orderDraft?.remainingBudget ?? 0}
         totalBudget={orderDraft?.totalBudget ?? 0}
+        isCreator={
+          (sessionState?.creatorSeatId && sessionState.seat.id === sessionState.creatorSeatId) ||
+          (lobbyData?.creatorSeatId && sessionState?.seat.id === lobbyData.creatorSeatId) ||
+          sessionState?.devMode === true
+        }
         onQuit={handleQuitGame}
+        onResetMatch={handleResetMatchToLobby}
       />
       <main>
         <div id="map-container" ref={mapContainerRef}>
@@ -1114,14 +1147,6 @@ export function App() {
               logOpenState.set(key, open);
               setLogUpdateCount((c) => c + 1);
             }}
-          />
-
-          <AdminPanel
-            config={currentConfig}
-            revealAll={revealAllForces}
-            devMode={sessionState?.devMode ?? false}
-            onToggleFog={() => setRevealAllForces((v) => !v)}
-            onRestart={handleRestart}
           />
         </div>
       </main>
