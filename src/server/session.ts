@@ -18,6 +18,8 @@ export const systemClock: Clock = {
   clearTimeout: (id) => (globalThis as unknown as { clearTimeout: (t: unknown) => void }).clearTimeout(id),
 };
 
+export type SessionStatus = "lobby" | "in_progress" | "game_over";
+
 export interface PlayerSeat {
   id: string;
   name: string;
@@ -28,6 +30,7 @@ export interface PlayerSeat {
 
 export interface RoundInfo {
   round: number;
+  status: SessionStatus;
   isGameOver: boolean;
   winnerId: string | null;
   roundEndsAt: number;
@@ -36,9 +39,10 @@ export interface RoundInfo {
 
 export class GameSession {
   private state: GameState;
-  private readonly config: GameConfig;
+  private config: GameConfig;
+  private status: SessionStatus;
   private readonly clock: Clock;
-  private readonly rng: Rng;
+  private rng: Rng;
   private readonly seats: Record<string, PlayerSeat> = {};
   private pendingOrders: Record<string, Order[]> = {};
   private roundEndsAt: number = 0;
@@ -52,6 +56,7 @@ export class GameSession {
       clock?: Clock;
       humanPlayerCount?: number;
       sessionTokenGenerator?: (seatId: string) => string;
+      startInLobby?: boolean;
     }
   ) {
     this.config = config;
@@ -74,7 +79,16 @@ export class GameSession {
       };
     }
 
-    this.startRound();
+    if (options?.startInLobby) {
+      this.status = "lobby";
+    } else {
+      this.status = "in_progress";
+      this.startRound();
+    }
+  }
+
+  public getStatus(): SessionStatus {
+    return this.status;
   }
 
   public getConfig(): Readonly<GameConfig> {
@@ -106,10 +120,11 @@ export class GameSession {
     const now = this.clock.now();
     return {
       round: this.state.round,
+      status: this.status,
       isGameOver: this.state.isGameOver ?? false,
       winnerId: this.state.winnerId ?? null,
       roundEndsAt: this.roundEndsAt,
-      timeRemainingMs: Math.max(0, this.roundEndsAt - now),
+      timeRemainingMs: this.status === "in_progress" ? Math.max(0, this.roundEndsAt - now) : 0,
     };
   }
 
@@ -117,8 +132,88 @@ export class GameSession {
     return getPlayerView(this.state, playerId, this.config);
   }
 
+  // --- Lobby Management Methods ---
+
+  public setPlayerName(seatId: string, name: string): boolean {
+    const seat = this.seats[seatId];
+    if (!seat) return false;
+    seat.name = name.trim() || seat.name;
+    return true;
+  }
+
+  public setSeatType(seatId: string, isBot: boolean): boolean {
+    if (this.status !== "lobby") return false;
+    const seat = this.seats[seatId];
+    if (!seat) return false;
+    seat.isBot = isBot;
+    seat.ready = false;
+    if (isBot && !seat.name.startsWith("Bot")) {
+      const idx = seatId.replace("player-", "");
+      seat.name = `Bot ${idx}`;
+    }
+    return true;
+  }
+
+  public updateConfig(newConfig: Partial<GameConfig>): boolean {
+    if (this.status !== "lobby") return false;
+    this.config = { ...this.config, ...newConfig };
+    this.rng = createRng(this.config.seed);
+    this.state = createInitialState(this.config);
+
+    // Sync seats count if playerCount changed
+    for (let s = 1; s <= this.config.playerCount; s++) {
+      const seatId = `player-${s}`;
+      if (!this.seats[seatId]) {
+        this.seats[seatId] = {
+          id: seatId,
+          name: `Bot ${s}`,
+          isBot: true,
+          token: `token-${seatId}`,
+          ready: false,
+        };
+      }
+    }
+    // Remove extra seats if playerCount shrunk
+    for (const seatId of Object.keys(this.seats)) {
+      const s = Number(seatId.replace("player-", ""));
+      if (s > this.config.playerCount) {
+        delete this.seats[seatId];
+        delete this.pendingOrders[seatId];
+      }
+    }
+
+    return true;
+  }
+
+  public startGame(): boolean {
+    if (this.status !== "lobby") return false;
+    // Regenerate state with settled config
+    this.rng = createRng(this.config.seed);
+    this.state = createInitialState(this.config);
+    this.status = "in_progress";
+    this.startRound();
+    return true;
+  }
+
+  public quitGame(seatId: string): boolean {
+    const seat = this.seats[seatId];
+    if (!seat) return false;
+
+    // Convert seat to bot so game can proceed
+    seat.isBot = true;
+    seat.ready = false;
+    const idx = seatId.replace("player-", "");
+    seat.name = `Bot ${idx} (Resigned)`;
+
+    if (this.status === "in_progress") {
+      // Check if all remaining human players are ready
+      this.checkAllReady();
+    }
+    return true;
+  }
+
   public submitOrders(playerId: string, orders: Order[]): boolean {
-    if (this.state.isGameOver) {
+    if (this.status !== "in_progress" || this.state.isGameOver) {
       return false;
     }
 
@@ -205,6 +300,8 @@ export class GameSession {
 
     if (!this.state.isGameOver) {
       this.startRound();
+    } else {
+      this.status = "game_over";
     }
   }
 
