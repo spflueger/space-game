@@ -476,6 +476,16 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Tests: Unit tests for `GameSession` inactivity tracking, HTTP server 15-minute lobby timeout cleanup with injected/fake clock, and initial empty server games list. Verify `npm run check`, `npm test`, `npm run build`, and `npm run check:docs`.
 
 
+- [x] **T56. Map fills its viewport with a slim edge margin**
+  - Files: `src/client/render.ts`, `src/client/render.test.ts`, `src/client/App.tsx`, `src/client/style.css`
+  - Why: the map was fixed at 800px after leaving the lobby (the sizing effect ran while the lobby was showing, found no container, and never attached its `ResizeObserver`). Planets also sat 85 units inside the 800-unit map, so on a 1400×900 window about 60px of dead space framed the top and bottom, and more at the sides.
+  - Build:
+    - Attach the sizing effect to the map container once it mounts (callback ref), and read its real CSS padding instead of a hardcoded 24. Extract the maths as pure `fitMapViewportSize`.
+    - `#map-container` padding 12px → 8px.
+    - `MAP_EDGE_MARGIN` (60 units, was 85) is the single edge margin. It fits the planet body plus its name label.
+    - Keep action bubbles and their `−`/`+` steppers inside the map for planets on the margin ring: the horizontal clamp now leaves room for a stepper disc instead of a fixed 40.
+  - Tests: `fitMapViewportSize`, outermost planet sits exactly at the margin, margin covers planet and label, bubbles and steppers stay in bounds around the whole margin ring (fails against the old clamp). Measured in headless Chromium: viewport 832px at 1400×900 (was 800), 1012px at 1920×1080, fits at 1100×650 (was clipped by 44px). Canvas, overlay and wrapper coincide.
+
 
 ## Parking Lot (not scheduled)
 

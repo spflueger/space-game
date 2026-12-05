@@ -204,7 +204,9 @@ main {
   box-sizing: border-box;
   min-width: 0;
   min-height: 0;
-  padding: 12px;
+  /* Only a slim frame: App.tsx reads this padding to size the map, so it stays the one place
+     that decides how much margin is left around the map. */
+  padding: 8px;
 }
 
 /* Width and height are set inline to the same square size (see App.tsx), which already

@@ -160,10 +160,12 @@ export function calculateActionBubbles(
   let scanX = planetX + dx;
   let scanY = planetY + dy;
 
-  // Clamp within map bounds
-  genX = Math.max(40, Math.min(mapWidth - 40, genX));
+  // Clamp within map bounds. The horizontal clamp leaves room for a stepper disc on either side
+  // of the bubble, so the "-" / "+" steppers are not cut off for planets near the left or right edge.
+  const padX = STEPPER_OFFSET + BUBBLE_GEOMETRY.stepperRadius + 4;
+  genX = Math.max(padX, Math.min(mapWidth - padX, genX));
   genY = Math.max(25, Math.min(mapHeight - 25, genY));
-  scanX = Math.max(40, Math.min(mapWidth - 40, scanX));
+  scanX = Math.max(padX, Math.min(mapWidth - padX, scanX));
   scanY = Math.max(25, Math.min(mapHeight - 25, scanY));
 
   const isGenActive = activeAction === "GENERATE" || generateCount > 0;
@@ -244,14 +246,39 @@ export const PLAYER_COLORS: Record<string, string> = {
 };
 
 /**
+ * Distance (map units, of the 800x800 virtual map) from the map edge to the centre of the
+ * outermost planet. It leaves room for the planet body (radius 24) and the name label under it
+ * (about 21 units), plus a small breathing gap.
+ */
+export const MAP_EDGE_MARGIN = 60;
+
+/** Smallest side (px) the square map viewport is ever given, so a tiny window can't collapse it. */
+export const MIN_MAP_VIEWPORT_PX = 300;
+
+/**
+ * Side length (px) of the square map viewport that fits a container: the largest square that
+ * fits both dimensions once the container's padding is taken off, never below `minSize`.
+ */
+export function fitMapViewportSize(
+  containerWidth: number,
+  containerHeight: number,
+  paddingX = 0,
+  paddingY = 0,
+  minSize = MIN_MAP_VIEWPORT_PX
+): number {
+  const availW = containerWidth - paddingX;
+  const availH = containerHeight - paddingY;
+  return Math.max(minSize, Math.floor(Math.min(availW, availH)));
+}
+
+/**
  * Transforms a PlayerView into an absolute 2D coordinate model for canvas or SVG rendering.
- * Scales the galaxy outwards with comfortable perimeter margins so planets are not crowded.
+ * Scales the galaxy outwards to `MAP_EDGE_MARGIN` from the edge so the map fills its viewport.
  */
 export function toRenderModel(view: PlayerView, width = 800, height = 800): RenderMapModel {
   const cx = width / 2;
   const cy = height / 2;
-  const margin = 85;
-  const targetRadius = Math.max(50, Math.min(width, height) / 2 - margin);
+  const targetRadius = Math.max(50, Math.min(width, height) / 2 - MAP_EDGE_MARGIN);
 
   // Find max distance of any planet from center (0.5, 0.5) in normalized coordinates
   let maxNormRadius = 0;
