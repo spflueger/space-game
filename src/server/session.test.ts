@@ -181,4 +181,90 @@ describe("GameSession", () => {
     expect(history.slice(afterRound1).every((e) => e.round === 2)).toBe(true);
     expect(session.getLastEvents().every((e) => e.round === 2)).toBe(true);
   });
+
+  describe("lobby state machine and slot management", () => {
+    it("starts in lobby when startInLobby is true", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+
+      expect(session.getStatus()).toBe("lobby");
+      expect(session.getRoundInfo().status).toBe("lobby");
+      expect(session.getRoundInfo().timeRemainingMs).toBe(0);
+
+      // Orders cannot be submitted in lobby
+      const orderOk = session.submitOrders("player-1", [
+        { type: "GENERATE", playerId: "player-1", planetId: "p-0-0" },
+      ]);
+      expect(orderOk).toBe(false);
+    });
+
+    it("allows updating player names and slot types in lobby", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+
+      expect(session.setPlayerName("player-1", "Commander Shepard")).toBe(true);
+      expect(session.getSeats()["player-1"]!.name).toBe("Commander Shepard");
+
+      // Toggle seat 2 from Bot to Human
+      expect(session.setSeatType("player-2", false)).toBe(true);
+      expect(session.getSeats()["player-2"]!.isBot).toBe(false);
+
+      // Toggle seat 2 back to Bot
+      expect(session.setSeatType("player-2", true)).toBe(true);
+      expect(session.getSeats()["player-2"]!.isBot).toBe(true);
+      expect(session.getSeats()["player-2"]!.name).toBe("Bot 2");
+    });
+
+    it("allows updating config in lobby and synchronizes seats", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+
+      // Change playerCount to 3
+      expect(session.updateConfig({ playerCount: 3, planetCount: 9 })).toBe(true);
+      expect(session.getConfig().playerCount).toBe(3);
+      expect(Object.keys(session.getSeats())).toHaveLength(3);
+      expect(session.getSeats()["player-3"]).toBeDefined();
+      expect(session.getSeats()["player-3"]!.isBot).toBe(true);
+
+      // Change playerCount back to 2
+      expect(session.updateConfig({ playerCount: 2, planetCount: 6 })).toBe(true);
+      expect(Object.keys(session.getSeats())).toHaveLength(2);
+      expect(session.getSeats()["player-3"]).toBeUndefined();
+    });
+
+    it("transitions from lobby to in_progress on startGame", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+
+      expect(session.getStatus()).toBe("lobby");
+      expect(session.startGame()).toBe(true);
+
+      expect(session.getStatus()).toBe("in_progress");
+      expect(session.getRoundInfo().round).toBe(1);
+      expect(session.getRoundInfo().timeRemainingMs).toBe(10000);
+
+      // Cannot start again once in progress
+      expect(session.startGame()).toBe(false);
+      // Cannot change seat types once in progress
+      expect(session.setSeatType("player-2", false)).toBe(false);
+    });
+
+    it("supports quitGame by converting human seat to bot and checking ready", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
+
+      // Player 2 marks ready, waiting for player 1
+      session.markReady("player-2");
+      expect(session.getRoundInfo().round).toBe(1);
+
+      // Player 1 quits
+      expect(session.quitGame("player-1")).toBe(true);
+      expect(session.getSeats()["player-1"]!.isBot).toBe(true);
+      expect(session.getSeats()["player-1"]!.name).toContain("Resigned");
+
+      // Because Player 1 became a bot and all remaining humans (Player 2) were ready,
+      // the round should automatically advance!
+      expect(session.getRoundInfo().round).toBe(2);
+    });
+  });
 });

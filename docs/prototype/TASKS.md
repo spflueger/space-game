@@ -384,7 +384,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - In UI (`App.tsx` and `AdminPanel.tsx`): hide the "Toggle Fog" button completely when `devMode` is `false`.
   - Tests: Unit tests for `env.ts` (`devMode` default and parsing) and `http.ts` (`revealAll` rejected in production devMode=false, allowed when true).
 
-- [ ] **T49. Game lobby state machine and CPU/Human slot management**
+- [x] **T49. Game lobby state machine and CPU/Human slot management**
   - Files: `src/server/session.ts`, `src/server/session.test.ts`
   - Build:
     - Extend `GameSession` with status: `"lobby" | "in_progress" | "game_over"`.
