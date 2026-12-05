@@ -20,6 +20,14 @@ export function PixiMap({
   const appRef = useRef<Application | null>(null);
   const isInitializedRef = useRef(false);
 
+  // Keep references to latest model and selections so initPixi() can draw immediately upon initialization
+  const modelRef = useRef(model);
+  modelRef.current = model;
+  const selectedPlanetIdRef = useRef(selectedPlanetId);
+  selectedPlanetIdRef.current = selectedPlanetId;
+  const reachablePlanetIdsRef = useRef(reachablePlanetIds);
+  reachablePlanetIdsRef.current = reachablePlanetIds;
+
   // The init effect and its ResizeObserver run once, so they must read the camera through a
   // ref. Reading the `camera` prop there would pin them to the first render's camera and snap
   // the map back to the default view on every resize while the overlay kept the real camera.
@@ -119,12 +127,20 @@ export function PixiMap({
       reticleContainerRef.current = reticleContainer;
       reticleLayerRef.current = reticle;
 
+      if (!containerRef.current || !isMounted) {
+        app.destroy(true);
+        return;
+      }
+
       containerRef.current.appendChild(view);
 
       // Deep space ambiance (nebulae and multi-tier starfield)
       setupCosmicBackground(bgContainer);
 
       applyCamera();
+
+      // Render the scene immediately upon initialization
+      drawScene();
 
       // Continuous ambient animation ticker
       let elapsed = 0;
@@ -279,8 +295,12 @@ export function PixiMap({
   }
 
   // Update routes, planets, and reticles whenever model or selections change
-  useEffect(() => {
-    if (!isInitializedRef.current || !model) return;
+  function drawScene() {
+    if (!isInitializedRef.current) return;
+    const currentModel = modelRef.current;
+    if (!currentModel) return;
+    const currentSelectedId = selectedPlanetIdRef.current;
+    const currentReachable = reachablePlanetIdsRef.current;
 
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const textResolution = Math.max(3, dpr * 2);
@@ -289,9 +309,9 @@ export function PixiMap({
     const routeG = routesLayerRef.current;
     if (routeG) {
       routeG.clear();
-      for (const r of model.routes) {
+      for (const r of currentModel.routes) {
         const isConnectedToSelected =
-          Boolean(selectedPlanetId && (r.fromId === selectedPlanetId || r.toId === selectedPlanetId));
+          Boolean(currentSelectedId && (r.fromId === currentSelectedId || r.toId === currentSelectedId));
 
         if (isConnectedToSelected) {
           // Hyperspace active route: outer electric glow + mid laser + core white beam
@@ -326,9 +346,9 @@ export function PixiMap({
     if (planetsContainer) {
       planetsContainer.removeChildren();
 
-      for (const p of model.planets) {
-        const isSelected = p.id === selectedPlanetId;
-        const isReachable = reachablePlanetIds.has(p.id);
+      for (const p of currentModel.planets) {
+        const isSelected = p.id === currentSelectedId;
+        const isReachable = currentReachable.has(p.id);
         const hexColor = parseInt(p.color.replace("#", ""), 16);
 
         const planetG = new Graphics();
@@ -434,7 +454,7 @@ export function PixiMap({
     // 3. Draw Selected Planet Tactical Reticle
     if (reticleG && reticleContainerRef.current) {
       reticleG.clear();
-      const selected = model.planets.find((p) => p.id === selectedPlanetId);
+      const selected = currentSelectedId ? currentModel.planets.find((p) => p.id === currentSelectedId) : null;
       if (selected) {
         reticleContainerRef.current.visible = true;
         reticleContainerRef.current.position.set(selected.x, selected.y);
@@ -474,6 +494,11 @@ export function PixiMap({
         reticleContainerRef.current.visible = false;
       }
     }
+  }
+
+  // Update routes, planets, and reticles whenever model or selections change
+  useEffect(() => {
+    drawScene();
   }, [model, selectedPlanetId, reachablePlanetIds]);
 
   return (
