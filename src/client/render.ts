@@ -250,7 +250,7 @@ export const PLAYER_COLORS: Record<string, string> = {
 export function toRenderModel(view: PlayerView, width = 800, height = 800): RenderMapModel {
   const cx = width / 2;
   const cy = height / 2;
-  const margin = 68;
+  const margin = 85;
   const targetRadius = Math.max(50, Math.min(width, height) / 2 - margin);
 
   // Find max distance of any planet from center (0.5, 0.5) in normalized coordinates

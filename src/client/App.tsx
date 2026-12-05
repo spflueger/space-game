@@ -1040,7 +1040,12 @@ export function App() {
       })
     : [];
 
-  const isLobbyMode = isViewingLobby || !sessionState || lobbyData?.status === "lobby" || !currentGameId;
+  const isLobbyMode =
+    isViewingLobby ||
+    !sessionState ||
+    sessionState.roundInfo?.status === "lobby" ||
+    lobbyData?.status === "lobby" ||
+    !currentGameId;
 
   if (isLobbyMode) {
     return (
