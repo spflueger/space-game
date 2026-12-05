@@ -373,6 +373,63 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Tests: `wheelZoomFactor` (direction, symmetry, trackpad accumulation, cap, delta modes, pinch gain), bubble geometry (steppers outside the disc, no overlap between bubbles, label fits), and a guard test that fails on camelCase SVG attributes in any `.tsx`. Browser check in headless Chromium against the old and new build: jitter click, trackpad swipe, right-button drag, Pixi/overlay sync at 100%, zoomed and after a resize, small windows, and label centring (old: up to 17.7px off-centre, new: 0.0px).
 
 
+## Phase 9: Container Deployment, Anti-Cheat, and Multiplayer Lobby
+
+- [x] **T48. Server Dev Mode gating & strict anti-cheat protection**
+  - Files: `src/server/env.ts`, `src/server/http.ts`, `src/server/env.test.ts`, `src/server/http.test.ts`, `src/client/App.tsx`, `src/client/components/AdminPanel.tsx`
+  - Build:
+    - Add `devMode: boolean` to `ServerConfig` in `src/server/env.ts` (controlled by `DEV_MODE` env var, default `false`, parsed case-insensitively; "true" or "1").
+    - In `createHttpServer`: pass `devMode`. When `devMode === false`, strictly block `revealAll=true` (return unmasked player view only, ignoring any `revealAll` param) and return filtered event log only.
+    - Expose `devMode: boolean` in state/lobby responses so client knows whether dev tools are permitted.
+    - In UI (`App.tsx` and `AdminPanel.tsx`): hide the "Toggle Fog" button completely when `devMode` is `false`.
+  - Tests: Unit tests for `env.ts` (`devMode` default and parsing) and `http.ts` (`revealAll` rejected in production devMode=false, allowed when true).
+
+- [ ] **T49. Game lobby state machine and CPU/Human slot management**
+  - Files: `src/server/session.ts`, `src/server/session.test.ts`
+  - Build:
+    - Extend `GameSession` with status: `"lobby" | "in_progress" | "game_over"`.
+    - Provide lobby methods:
+      - `setPlayerName(seatId: string, name: string)`: set display name.
+      - `setSeatType(seatId: string, isBot: boolean)`: toggle seat between Human and CPU Bot.
+      - `updateConfig(newConfig: Partial<GameConfig>)`: update knobs during lobby phase.
+      - `startGame()`: freezes config, initializes state and routes via `createInitialState(config)`, and begins round 1.
+      - `quitGame(seatId: string)`: resign/leave seat, convert seat to bot (`isBot = true`) so remaining players can continue smoothly.
+    - Prevent order submission or turn resolution while in `"lobby"`.
+  - Tests: Unit tests for slot toggling, starting game, transitioning statuses, quitting game with bot handover, and blocking orders in lobby.
+
+- [ ] **T50. Multiplayer Lobby & Session HTTP API**
+  - Files: `src/server/http.ts`, `src/server/http.test.ts`
+  - Build:
+    - Add lobby endpoints:
+      - `GET /api/games/:id/lobby`: returns `{ status, config, seats, devMode }`.
+      - `POST /api/games/:id/join`: `{ name: string }` claims first vacant human seat or creates one up to `playerCount`, returns `{ seatId, token, name }`.
+      - `POST /api/games/:id/slot`: `{ seatId, isBot, name? }` toggles slot between human and CPU bot.
+      - `POST /api/games/:id/start`: initiates game (`startGame()`).
+      - `POST /api/games/:id/quit`: frees/converts seat to bot (`quitGame()`).
+    - Guard in-game actions: reject orders and ready submissions when game is still in `"lobby"`.
+  - Tests: HTTP tests for join flow, slot management, start, quit/rejoin, and error conditions.
+
+- [ ] **T51. Lobby UI component & Quit/Rejoin flow**
+  - Files: `src/client/components/Lobby.tsx`, `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build:
+    - Preact `Lobby` component:
+      - Name entry for new players with storage in `localStorage`.
+      - Slot list displaying connected humans and bot assignments with toggle controls.
+      - Integrated game configuration controls before launch.
+      - "Ready" / "Start Game" buttons.
+    - Add "Quit Game" button in `StatusBar` to return to lobby cleanly.
+    - Seamless auto-rejoin on refresh if token matches an active game session.
+  - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+
+- [ ] **T52. Docker Compose & VM deployment documentation**
+  - Files: `docker-compose.yml`, `.env.example`, `docs/prototype/SPEC.md`
+  - Build:
+    - Add production-grade `docker-compose.yml` pulling `ghcr.io/${IMAGE_NAME:-earendil-works/space-game}:main`.
+    - Provide `.env.example` with `PORT=3000`, `DEV_MODE=false`.
+    - Document VM deployment procedures, Docker Compose startup, and Caddy/Nginx reverse proxy snippet in `SPEC.md`.
+  - Tests: Validate compose file syntax, verify all documentation links with `npm run check:docs`.
+
+
 ## Parking Lot (not scheduled)
 
 - Mode: capture special planets for N rounds (ring-based map generation).

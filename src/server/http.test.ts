@@ -64,7 +64,7 @@ describe("HTTP API", () => {
     fs.writeFileSync(path.join(tempDir, "index.html"), "<h1>Space Game</h1>");
     fs.writeFileSync(path.join(tempDir, "test.txt"), "hello text");
 
-    server = createHttpServer({ staticDir: tempDir });
+    server = createHttpServer({ staticDir: tempDir, devMode: true });
     await new Promise<void>((resolve) => {
       server.listen(0, "127.0.0.1", () => {
         const addr = server.address() as any;
@@ -373,6 +373,62 @@ describe("HTTP API", () => {
         headers: { "x-player-token": restart.body.token },
       });
       expect(state.body.eventLog).toEqual([]);
+    });
+  });
+
+  describe("devMode and anti-cheat gating", () => {
+    let prodServer: http.Server;
+    let prodPort: number;
+
+    beforeAll(async () => {
+      prodServer = createHttpServer({ devMode: false });
+      await new Promise<void>((resolve) => {
+        prodServer.listen(0, "127.0.0.1", () => {
+          const addr = prodServer.address() as any;
+          prodPort = addr.port;
+          resolve();
+        });
+      });
+    });
+
+    afterAll(async () => {
+      await new Promise<void>((resolve) => prodServer.close(() => resolve()));
+    });
+
+    it("rejects revealAll in production mode (devMode: false)", async () => {
+      const { body } = await makeRequest(prodPort, "/api/games", { method: "POST" });
+      const { gameId, token } = body;
+
+      const state = await makeRequest(prodPort, `/api/games/${gameId}/state?revealAll=true`, {
+        headers: { "x-player-token": token },
+      });
+
+      expect(state.status).toBe(200);
+      expect(state.body.devMode).toBe(false);
+
+      // Check that hidden planets remain hidden despite ?revealAll=true
+      const otherPlanets = Object.values(state.body.view.planets).filter(
+        (p: any) => p.ownerId !== "player-1"
+      );
+      expect(otherPlanets.length).toBeGreaterThan(0);
+      // All other planets should have null forces
+      expect(otherPlanets.every((p: any) => p.forces === null)).toBe(true);
+    });
+
+    it("allows revealAll when devMode is true", async () => {
+      const { body } = await makeRequest(port, "/api/games", { method: "POST" });
+      const { gameId, token } = body;
+
+      const state = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, {
+        headers: { "x-player-token": token },
+      });
+
+      expect(state.status).toBe(200);
+      expect(state.body.devMode).toBe(true);
+
+      const allPlanets = Object.values(state.body.view.planets);
+      // All planets should have forces revealed
+      expect(allPlanets.every((p: any) => typeof p.forces === "number")).toBe(true);
     });
   });
 });

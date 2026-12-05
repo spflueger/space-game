@@ -137,6 +137,8 @@ Players who submit nothing simply do nothing that round (planets still produce).
 
 ### 7.1 Deployment
 
+#### Anti-Cheat & Environment Modes
+
 The game is delivered continuously as a container image.
 
 - **Build and publish:** CI ([`ci.yml`](../../.github/workflows/ci.yml)) builds the image and pushes it to **GHCR**. Every push to `main` publishes `ghcr.io/<owner>/space-game:main` and `:sha-<short>`. `v*.*.*` tags publish the semver tag and `latest`.
@@ -144,9 +146,18 @@ The game is delivered continuously as a container image.
 - **Runtime contract** of the image:
   - One process serves both the API and the static browser client.
   - Listens on `PORT` (default `3000`).
+  - `DEV_MODE` (boolean, default `false` in production image, `true` in local dev):
+    - When `false`: server strictly rejects `?revealAll=true` and returns only fog-filtered player views. The client completely hides dev-mode cheats (e.g. fog of war reveal toggle).
+    - When `true`: dev controls are enabled for rapid local testing and tuning.
   - `GET /healthz` returns `200` once the server is ready.
   - `GAME_CONFIG` (optional JSON) overrides [config](#5-game-config-tunable-knobs) knobs without rebuilding. It is validated at startup and an invalid value fails fast.
   - Runs as non-root. No secrets and no volumes.
+- **Docker Compose for VM hosting:**
+  - Standard `docker-compose.yml` pulling `ghcr.io/<owner>/space-game:main` with health check and environment knobs.
+- **Multiplayer Lobby & Sessions:**
+  - Games start in a `lobby` phase where players choose call-signs, slots are allocated (human or bot), and game parameters can be configured.
+  - When started, the match transitions to `in_progress`.
+  - Rejoining is supported via stored player tokens in local storage. Players who quit can relinquish their slot to a bot.
 - **State is in memory in v1.** A redeploy or restart ends running games. This is accepted for the prototype. State is serializable ([ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md)), so persistence can be added later.
 - **Access:** GHCR packages are private by default. The pulling host needs a token with `read:packages`, or the package must be made public. Tokens are never committed.
 - **Rollback depth is shallow:** the CI cleanup job keeps only the latest 3 package versions.

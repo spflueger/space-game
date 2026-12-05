@@ -6,6 +6,7 @@ function start(): void {
   const server = createHttpServer({
     staticDir: config.staticDir,
     defaultGameConfig: config.gameConfig,
+    devMode: config.devMode,
   });
 
   server.listen(config.port, () => {

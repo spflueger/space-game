@@ -7,7 +7,17 @@ describe("loadServerConfig", () => {
     const config = loadServerConfig({});
     expect(config.port).toBe(3000);
     expect(config.staticDir).toBe("dist/client");
+    expect(config.devMode).toBe(false);
     expect(config.gameConfig).toEqual(DEFAULT_CONFIG);
+  });
+
+  it("parses DEV_MODE correctly", () => {
+    expect(loadServerConfig({ DEV_MODE: "true" }).devMode).toBe(true);
+    expect(loadServerConfig({ DEV_MODE: "True" }).devMode).toBe(true);
+    expect(loadServerConfig({ DEV_MODE: "1" }).devMode).toBe(true);
+    expect(loadServerConfig({ DEV_MODE: "false" }).devMode).toBe(false);
+    expect(loadServerConfig({ DEV_MODE: "0" }).devMode).toBe(false);
+    expect(loadServerConfig({ DEV_MODE: "random" }).devMode).toBe(false);
   });
 
   it("parses valid PORT", () => {
