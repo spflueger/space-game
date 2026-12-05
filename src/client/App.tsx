@@ -7,6 +7,7 @@ import { AdminPanel } from "./components/AdminPanel.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
 import { ActionBubble } from "./components/ActionBubble.js";
+import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import {
   CameraState,
   DEFAULT_CAMERA,
@@ -36,19 +37,33 @@ import type { TurnEvent } from "../types.js";
 
 interface GameSessionState {
   seat: { id: string; name: string; ready: boolean };
-  roundInfo: { round: number; isGameOver: boolean; winnerId: string | null; timeRemainingMs: number };
+  roundInfo: { round: number; status?: string; isGameOver: boolean; winnerId: string | null; timeRemainingMs: number };
   view: PlayerView;
   eventLog: TurnEvent[];
   devMode?: boolean;
 }
 
+interface LobbyData {
+  gameId: string;
+  status: "lobby" | "in_progress" | "game_over";
+  seats: Record<string, LobbySeat>;
+  config: Record<string, any>;
+  devMode: boolean;
+}
+
 export function App() {
   const [currentGameId, setCurrentGameId] = useState("game-1");
   const [playerToken, setPlayerToken] = useState(
-    () => localStorage.getItem("space_game_token") || "token-player-1"
+    () => localStorage.getItem("space_game_token") || ""
   );
-  const playerId = "player-1";
+  const [currentSeatId, setCurrentSeatId] = useState<string | null>(
+    () => localStorage.getItem("space_game_seat_id") || null
+  );
+  const [currentCommanderName, setCurrentCommanderName] = useState(
+    () => localStorage.getItem("space_game_commander_name") || ""
+  );
 
+  const [lobbyData, setLobbyData] = useState<LobbyData | null>(null);
   const [sessionState, setSessionState] = useState<GameSessionState | null>(null);
   const [orderDraft, setOrderDraft] = useState<OrderDraftState | null>(null);
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(null);
@@ -104,6 +119,7 @@ export function App() {
   }, []);
 
   const view = sessionState?.view ?? null;
+  const playerId = currentSeatId || sessionState?.seat.id || "player-1";
 
   const getAvailableForces = useCallback(
     (planetId: string): number => {
@@ -149,26 +165,34 @@ export function App() {
     [currentGameId, playerToken, syncOrders]
   );
 
+  const fetchLobby = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/games/${currentGameId}/lobby`);
+      if (res.ok) {
+        const data: LobbyData = await res.json();
+        setLobbyData(data);
+        setCurrentConfig(data.config);
+      }
+    } catch (err) {
+      console.error("Failed to fetch lobby:", err);
+    }
+  }, [currentGameId]);
+
   const fetchState = useCallback(async () => {
+    // If not authenticated with a token, fetch public lobby
+    if (!playerToken) {
+      await fetchLobby();
+      return;
+    }
+
     try {
       const url = `/api/games/${currentGameId}/state${revealAllForces ? "?revealAll=true" : ""}`;
       const res = await fetch(url, {
         headers: { "x-player-token": playerToken },
       });
       if (!res.ok) {
-        if (res.status === 404 || res.status === 401 || res.status === 403) {
-          const createRes = await fetch("/api/games", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ humanPlayerCount: 1 }),
-          });
-          const created = await createRes.json();
-          setCurrentGameId(created.gameId);
-          setPlayerToken(created.token);
-          localStorage.setItem("space_game_token", created.token);
-          logOpenState.clear();
-          return;
-        }
+        // Fallback to lobby fetch if unauthorized or session reset
+        await fetchLobby();
         return;
       }
 
@@ -182,16 +206,23 @@ export function App() {
         }
         return data;
       });
+      if (data.seat.id) {
+        setCurrentSeatId(data.seat.id);
+        localStorage.setItem("space_game_seat_id", data.seat.id);
+      }
       setIsReady(data.seat.ready);
+      // Also sync lobby data in case match status changes
+      await fetchLobby();
     } catch (err) {
       console.error("Failed to fetch state:", err);
+      await fetchLobby();
     }
-  }, [currentGameId, revealAllForces, playerToken, logOpenState]);
+  }, [currentGameId, revealAllForces, playerToken, fetchLobby]);
 
   const loadGameConfig = useCallback(async () => {
     try {
       const res = await fetch(`/api/games/${currentGameId}/config`, {
-        headers: { "x-player-token": playerToken },
+        headers: playerToken ? { "x-player-token": playerToken } : undefined,
       });
       if (!res.ok) return;
       const data = await res.json();
@@ -203,9 +234,116 @@ export function App() {
 
   useEffect(() => {
     loadGameConfig().then(() => fetchState());
-    const interval = setInterval(fetchState, 2000);
+    const interval = setInterval(fetchState, 1500);
     return () => clearInterval(interval);
   }, [fetchState, loadGameConfig]);
+
+  // Lobby actions
+  const handleLobbyJoin = useCallback(
+    async (name: string) => {
+      const res = await fetch(`/api/games/${currentGameId}/join`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(playerToken ? { "x-player-token": playerToken } : {}),
+        },
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to join game");
+      }
+      const data = await res.json();
+      setPlayerToken(data.token);
+      setCurrentSeatId(data.seatId);
+      setCurrentCommanderName(data.name);
+      localStorage.setItem("space_game_token", data.token);
+      localStorage.setItem("space_game_seat_id", data.seatId);
+      localStorage.setItem("space_game_commander_name", data.name);
+      await fetchLobby();
+    },
+    [currentGameId, playerToken, fetchLobby]
+  );
+
+  const handleLobbyToggleSlot = useCallback(
+    async (seatId: string, isBot: boolean) => {
+      if (!playerToken) return;
+      const res = await fetch(`/api/games/${currentGameId}/slot`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-player-token": playerToken,
+        },
+        body: JSON.stringify({ seatId, isBot }),
+      });
+      if (res.ok) {
+        await fetchLobby();
+      }
+    },
+    [currentGameId, playerToken, fetchLobby]
+  );
+
+  const handleLobbyUpdateConfig = useCallback(
+    async (newConfig: Record<string, any>) => {
+      if (!playerToken) {
+        return { ok: false, error: "Must join fleet before modifying configuration" };
+      }
+      const res = await fetch(`/api/games/${currentGameId}/config`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-player-token": playerToken,
+        },
+        body: JSON.stringify({ config: newConfig }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        return { ok: false, details: data.details, error: data.error };
+      }
+      await fetchLobby();
+      return { ok: true };
+    },
+    [currentGameId, playerToken, fetchLobby]
+  );
+
+  const handleLobbyStartGame = useCallback(async () => {
+    if (!playerToken) {
+      throw new Error("Must join fleet before launching game");
+    }
+    const res = await fetch(`/api/games/${currentGameId}/start`, {
+      method: "POST",
+      headers: {
+        "x-player-token": playerToken,
+      },
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || "Failed to start game");
+    }
+    await fetchState();
+  }, [currentGameId, playerToken, fetchState]);
+
+  const handleQuitGame = useCallback(async () => {
+    if (confirm("Are you sure you want to resign and return to the lobby? Your fleet will be controlled by a bot.")) {
+      try {
+        if (playerToken) {
+          await fetch(`/api/games/${currentGameId}/quit`, {
+            method: "POST",
+            headers: { "x-player-token": playerToken },
+          });
+        }
+      } catch (err) {
+        console.error("Quit error:", err);
+      } finally {
+        localStorage.removeItem("space_game_token");
+        localStorage.removeItem("space_game_seat_id");
+        setPlayerToken("");
+        setCurrentSeatId(null);
+        setSessionState(null);
+        await fetchLobby();
+      }
+    }
+  }, [currentGameId, playerToken, fetchLobby]);
 
   const clearSelection = useCallback(() => {
     setSelectedPlanetId(null);
@@ -695,6 +833,25 @@ export function App() {
       })
     : [];
 
+  const isLobbyMode = !sessionState || lobbyData?.status === "lobby";
+
+  if (isLobbyMode) {
+    return (
+      <Lobby
+        gameId={currentGameId}
+        currentSeatId={currentSeatId}
+        currentName={currentCommanderName}
+        seats={lobbyData?.seats ?? {}}
+        config={currentConfig}
+        devMode={lobbyData?.devMode ?? false}
+        onJoin={handleLobbyJoin}
+        onToggleSlot={handleLobbyToggleSlot}
+        onUpdateConfig={handleLobbyUpdateConfig}
+        onStartGame={handleLobbyStartGame}
+      />
+    );
+  }
+
   return (
     <>
       <StatusBar
@@ -706,6 +863,7 @@ export function App() {
         timeRemainingMs={sessionState?.roundInfo.timeRemainingMs ?? 0}
         remainingBudget={orderDraft?.remainingBudget ?? 0}
         totalBudget={orderDraft?.totalBudget ?? 0}
+        onQuit={handleQuitGame}
       />
       <main>
         <div id="map-container" ref={mapContainerRef}>

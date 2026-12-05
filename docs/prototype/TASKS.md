@@ -409,7 +409,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Guard in-game actions: reject orders and ready submissions when game is still in `"lobby"`.
   - Tests: HTTP tests for join flow, slot management, start, quit/rejoin, and error conditions.
 
-- [ ] **T51. Lobby UI component & Quit/Rejoin flow**
+- [x] **T51. Lobby UI component & Quit/Rejoin flow**
   - Files: `src/client/components/Lobby.tsx`, `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
   - Build:
     - Preact `Lobby` component:
