@@ -11,11 +11,13 @@ export interface HttpServerOptions {
   staticDir?: string;
   defaultGameConfig?: GameConfig;
   sessionTimeoutClock?: any;
+  devMode?: boolean;
 }
 
 export function createHttpServer(options?: HttpServerOptions): http.Server {
   const sessions = new Map<string, GameSession>();
   const staticDir = options?.staticDir ? path.resolve(options.staticDir) : null;
+  const devMode = options?.devMode ?? false;
   let nextGameId = 1;
 
   // Pre-seed a default game session "game-1" for instant play / testing
@@ -153,7 +155,8 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       // GET /api/games/:id/state
       if (method === "GET" && (subpath === "state" || subpath === "")) {
         const view = session.getPlayerView(seat.id);
-        const revealAll = parsedUrl.searchParams.get("revealAll") === "true";
+        const revealAllRequested = parsedUrl.searchParams.get("revealAll") === "true";
+        const revealAll = devMode && revealAllRequested;
         if (revealAll) {
           const rawState = session.getState();
           for (const [pId, p] of Object.entries(rawState.planets)) {
@@ -172,6 +175,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           roundInfo,
           view,
           eventLog,
+          devMode,
         });
       }
 

@@ -3,6 +3,7 @@ import { DEFAULT_CONFIG, validateConfig, type GameConfig } from "../config.js";
 export interface ServerConfig {
   port: number;
   staticDir: string;
+  devMode: boolean;
   gameConfig: GameConfig;
 }
 
@@ -12,6 +13,7 @@ export interface ServerConfig {
  * Variables:
  * - PORT: integer in [1, 65535], default 3000.
  * - STATIC_DIR: directory for static files, default "dist/client".
+ * - DEV_MODE: boolean ("true", "1", case-insensitive), default false.
  * - GAME_CONFIG: optional JSON partial merged over DEFAULT_CONFIG.
  *
  * Throws an Error on invalid PORT, malformed JSON, or invalid game config.
@@ -27,6 +29,9 @@ export function loadServerConfig(env: Record<string, string | undefined>): Serve
   }
 
   const staticDir = env.STATIC_DIR || "dist/client";
+
+  const devModeRaw = env.DEV_MODE?.trim().toLowerCase();
+  const devMode = devModeRaw === "true" || devModeRaw === "1";
 
   let gameConfig: GameConfig = { ...DEFAULT_CONFIG };
 
@@ -54,6 +59,7 @@ export function loadServerConfig(env: Record<string, string | undefined>): Serve
   return {
     port,
     staticDir,
+    devMode,
     gameConfig,
   };
 }

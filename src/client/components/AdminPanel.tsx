@@ -3,11 +3,12 @@ import { useState, useEffect } from "preact/hooks";
 interface AdminPanelProps {
   config: Record<string, any> | null;
   revealAll: boolean;
+  devMode?: boolean;
   onToggleFog: () => void;
   onRestart: (newConfig: Record<string, any>) => Promise<{ ok: boolean; details?: any[]; error?: string }>;
 }
 
-export function AdminPanel({ config, revealAll, onToggleFog, onRestart }: AdminPanelProps) {
+export function AdminPanel({ config, revealAll, devMode = false, onToggleFog, onRestart }: AdminPanelProps) {
   const [formData, setFormData] = useState<Record<string, any>>({});
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -106,17 +107,20 @@ export function AdminPanel({ config, revealAll, onToggleFog, onRestart }: AdminP
         <summary>🛠️ Dev / Admin Panel</summary>
         <div style={{ marginTop: "10px", display: "flex", flexDirection: "column", gap: "8px" }}>
           <div style={{ display: "flex", gap: "8px" }}>
+            {devMode && (
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                style={{ flex: 1 }}
+                onClick={onToggleFog}
+              >
+                {revealAll ? "👁️ Toggle Fog (On)" : "👁️ Toggle Fog (Off)"}
+              </button>
+            )}
             <button
               type="button"
               class="btn btn-secondary btn-sm"
-              style={{ flex: 1 }}
-              onClick={onToggleFog}
-            >
-              {revealAll ? "👁️ Toggle Fog (On)" : "👁️ Toggle Fog (Off)"}
-            </button>
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
+              style={devMode ? undefined : { flex: 1 }}
               onClick={handleRerollSeed}
             >
               🎲 Reroll Seed

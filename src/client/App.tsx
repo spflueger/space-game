@@ -39,6 +39,7 @@ interface GameSessionState {
   roundInfo: { round: number; isGameOver: boolean; winnerId: string | null; timeRemainingMs: number };
   view: PlayerView;
   eventLog: TurnEvent[];
+  devMode?: boolean;
 }
 
 export function App() {
@@ -960,6 +961,7 @@ export function App() {
           <AdminPanel
             config={currentConfig}
             revealAll={revealAllForces}
+            devMode={sessionState?.devMode ?? false}
             onToggleFog={() => setRevealAllForces((v) => !v)}
             onRestart={handleRestart}
           />
