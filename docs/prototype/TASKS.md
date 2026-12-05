@@ -444,6 +444,25 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
       - When match is reset to lobby, all connected players polling state automatically transition back to the `Lobby` view with the config ready to tune.
   - Tests: Session unit tests for `resetToLobby()`, HTTP unit tests for `POST /reset`, verification that in-game UI does not render admin panel.
 
+- [x] **T54. Dynamic game lifecycle: game creation, owner controls (kick players, add/remove bots), lobby ready gate, and auto-cleanup**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/App.tsx`, `src/client/components/Lobby.tsx`, `src/client/style.css`, `src/server/session.test.ts`, `src/server/http.test.ts`
+  - Build:
+    - Server game lifecycle & room management:
+      - Support creating a game from scratch when no game exists: creator provides commander name $\to$ creator becomes game owner/host (`creatorSeatId`).
+      - Endpoints:
+        - `GET /api/games`: list active games or return `{ games: [] }`.
+        - `POST /api/games`: creates game, assigns creator to seat 1, starts in lobby.
+        - `POST /api/games/:id/kick`: owner can kick a human player from lobby (converts to bot or frees slot).
+        - `POST /api/games/:id/bots`: owner can add a bot (increases `playerCount`, generates bot) or remove a bot (decreases `playerCount`).
+        - `POST /api/games/:id/lobby/ready`: human players toggle their ready status in the lobby.
+        - Start game condition: owner can only click start when all connected human players are ready.
+        - Auto-deletion: when all human players have quit/left the game, delete the session from memory.
+    - Fix quit & rejoin flow in frontend:
+      - Fix 1-click quit: instant client transition to lobby without race conditions or double clicks.
+      - In Lobby: if a game is in progress and player was in it, show prominent **"Rejoin Active Game as <Seat>"** button (seat played by bot in meantime).
+      - If game has ended/deleted, show "Create New Game" prompt.
+  - Tests: Comprehensive unit tests in `session.test.ts` and `http.test.ts` for kicking, bot add/remove, lobby ready gate, and auto-deletion when last human quits. Full frontend verification with `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+
 
 ## Parking Lot (not scheduled)
 
