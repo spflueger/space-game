@@ -249,13 +249,15 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - `main.ts` renders it into `#event-log`, remembers manual open and close state across the 2s polls (the newest round is open by default) and skips the DOM update when nothing changed.
   - Tests: grouping by round and player, newest round first, flat list in player mode, colours per player, HTML escaping, open and closed defaults. Manual smoke with the fog toggle on and off.
 
-- [x] **T36. Detailed config validation error reporting in server and dev panel**
-  - Files: `src/server/http.ts`, `src/client/main.ts`, `src/client/index.html`, `src/server/http.test.ts`
+- [x] **T37. Introduce Vite for client bundling, HMR, and CSS extraction**
+  - Files: `package.json`, `vite.config.ts`, `src/client/index.html`, `src/client/style.css`, `docs/prototype/TASKS.md`
   - Build:
-    - In `src/server/http.ts`, include specific validation error messages in the `error` string of 400 responses (e.g. `Invalid game config: planetCount (13) must be divisible by playerCount (2)`), alongside structured `details`.
-    - Catch initialization errors during game creation or restart (such as map fairness failures) and return 400 with the exact error message.
-    - In `src/client/main.ts` and `src/client/index.html`, display formatted multi-line validation messages in `#admin-error` so users immediately see each failing constraint.
-  - Tests: Integration tests for invalid config submissions verifying detailed error strings and details array in HTTP responses.
+    - Add `vite` as devDependency.
+    - Create `vite.config.ts` configured for bundling client assets from `src/client` into `dist/client`.
+    - Extract inline CSS from `src/client/index.html` into `src/client/style.css`.
+    - Update `package.json` build scripts: build server/engine with `tsc` and client with `vite build`. Provide `npm run dev` for Vite dev server (with proxy or standalone).
+  - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`. Verify built `dist/client/index.html` serves properly.
+
 
 ## Phase 8: Strategic Fog of War & Fluid Order Flow
 

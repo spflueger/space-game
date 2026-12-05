@@ -4,11 +4,14 @@
   "description": "A multiplayer, turn-based space strategy game",
   "type": "module",
   "scripts": {
-    "prepare": "git config core.hooksPath .githooks || true",
-    "build": "tsc && node -e \"require('fs').mkdirSync('dist/client', {recursive: true}); require('fs').copyFileSync('src/client/index.html', 'dist/client/index.html')\"",
+    "build": "tsc && vite build --config src/client/vite.config.ts",
+    "build:client": "vite build --config src/client/vite.config.ts",
+    "build:server": "tsc",
     "check": "tsc --noEmit",
     "check:docs": "node --experimental-strip-types scripts/check-doc-refs.ts",
     "check:commit-msg": "node scripts/verify-commit-msg.js",
+    "dev": "vite --config src/client/vite.config.ts",
+    "prepare": "git config core.hooksPath .githooks || true",
     "simulate": "npm run build && node --experimental-strip-types scripts/simulate.ts",
     "start": "node dist/server/main.js",
     "test": "vitest run",
@@ -19,6 +22,7 @@
     "@types/node": "^26.6.11",
     "ts-morph": "^28.0.0",
     "typescript": "^5.7.0",
+    "vite": "^7.3.8",
     "vitest": "^3.0.0"
   }
 }
