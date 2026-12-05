@@ -25,11 +25,11 @@ export function PixiMap({
   const worldContainerRef = useRef<Container | null>(null);
   const routesLayerRef = useRef<Graphics | null>(null);
   const planetsContainerRef = useRef<Container | null>(null);
+  const reticleContainerRef = useRef<Container | null>(null);
   const reticleLayerRef = useRef<Graphics | null>(null);
 
   // Animation and viewport tracking
   const viewportSizeRef = useRef({ width: 800, height: 800 });
-  const reticleAngleRef = useRef(0);
   const starsTwinkleRef = useRef<Graphics | null>(null);
 
   // Initialize Pixi Application
@@ -41,15 +41,14 @@ export function PixiMap({
       if (!containerRef.current) return;
 
       const rect = containerRef.current.getBoundingClientRect();
-      const initialWidth = Math.max(300, rect.width || 800);
-      const initialHeight = Math.max(300, rect.height || 800);
+      const initialSize = Math.max(200, Math.min(rect.width || 800, rect.height || 800));
       const dpr = Math.max(1, window.devicePixelRatio || 1);
 
-      viewportSizeRef.current = { width: initialWidth, height: initialHeight };
+      viewportSizeRef.current = { width: initialSize, height: initialSize };
 
       await app.init({
-        width: initialWidth,
-        height: initialHeight,
+        width: initialSize,
+        height: initialSize,
         backgroundColor: 0x070a12,
         backgroundAlpha: 1,
         antialias: true,
@@ -80,11 +79,14 @@ export function PixiMap({
       const world = new Container();
       const routes = new Graphics();
       const planets = new Container();
+      const reticleContainer = new Container();
       const reticle = new Graphics();
+      reticleContainer.addChild(reticle);
+      reticleContainer.visible = false;
 
       world.addChild(routes);
       world.addChild(planets);
-      world.addChild(reticle);
+      world.addChild(reticleContainer);
 
       app.stage.addChild(bgContainer);
       app.stage.addChild(world);
@@ -93,6 +95,7 @@ export function PixiMap({
       worldContainerRef.current = world;
       routesLayerRef.current = routes;
       planetsContainerRef.current = planets;
+      reticleContainerRef.current = reticleContainer;
       reticleLayerRef.current = reticle;
 
       containerRef.current.appendChild(view);
@@ -101,7 +104,7 @@ export function PixiMap({
       setupCosmicBackground(bgContainer);
 
       // Apply initial camera scale
-      const baseScale = initialWidth / 800;
+      const baseScale = initialSize / 800;
       world.position.set(camera.panX * baseScale, camera.panY * baseScale);
       world.scale.set(camera.zoom * baseScale);
 
@@ -110,9 +113,9 @@ export function PixiMap({
       app.ticker.add((ticker) => {
         elapsed += ticker.deltaTime;
 
-        // Rotate targeting reticle around selected planet
-        if (reticleLayerRef.current) {
-          reticleAngleRef.current += 0.015 * ticker.deltaTime;
+        // Smooth 60 FPS hardware rotation of targeting reticle around selected planet
+        if (reticleContainerRef.current && reticleContainerRef.current.visible) {
+          reticleContainerRef.current.rotation += 0.015 * ticker.deltaTime;
         }
 
         // Subtle cosmic twinkle
@@ -128,12 +131,13 @@ export function PixiMap({
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
-        if (width > 50 && height > 50 && appRef.current && isInitializedRef.current) {
-          viewportSizeRef.current = { width, height };
+        const size = Math.max(50, Math.min(width, height));
+        if (size > 50 && appRef.current && isInitializedRef.current) {
+          viewportSizeRef.current = { width: size, height: size };
           const currentDpr = Math.max(1, window.devicePixelRatio || 1);
-          appRef.current.renderer.resize(width, height, currentDpr);
+          appRef.current.renderer.resize(size, size, currentDpr);
 
-          const baseScale = width / 800;
+          const baseScale = size / 800;
           if (worldContainerRef.current) {
             worldContainerRef.current.position.set(camera.panX * baseScale, camera.panY * baseScale);
             worldContainerRef.current.scale.set(camera.zoom * baseScale);
@@ -162,8 +166,8 @@ export function PixiMap({
 
   // Update camera transforms whenever camera state changes
   useEffect(() => {
-    const width = viewportSizeRef.current.width || 800;
-    const baseScale = width / 800;
+    const size = Math.min(viewportSizeRef.current.width || 800, viewportSizeRef.current.height || 800);
+    const baseScale = size / 800;
 
     if (worldContainerRef.current) {
       worldContainerRef.current.position.set(camera.panX * baseScale, camera.panY * baseScale);
@@ -424,20 +428,22 @@ export function PixiMap({
     }
 
     // 3. Draw Selected Planet Tactical Reticle
-    if (reticleG) {
+    if (reticleG && reticleContainerRef.current) {
       reticleG.clear();
       const selected = model.planets.find((p) => p.id === selectedPlanetId);
       if (selected) {
+        reticleContainerRef.current.visible = true;
+        reticleContainerRef.current.position.set(selected.x, selected.y);
         const r = selected.radius + 8;
         // Outer pulsing beacon halo
-        reticleG.circle(selected.x, selected.y, r + 5);
-        reticleG.stroke({ color: 0xfef08a, width: 1.2, alpha: 0.6 });
+        reticleG.circle(0, 0, r + 5);
+        reticleG.stroke({ color: 0xfef08a, width: 1.2, alpha: 0.5 });
 
         // 4 corner targeting brackets
         const arcLen = 0.5; // in radians
         const corners = [0.25 * Math.PI, 0.75 * Math.PI, 1.25 * Math.PI, 1.75 * Math.PI];
         for (const angle of corners) {
-          reticleG.arc(selected.x, selected.y, r, angle - arcLen / 2, angle + arcLen / 2);
+          reticleG.arc(0, 0, r, angle - arcLen / 2, angle + arcLen / 2);
           reticleG.stroke({ color: 0xfacc15, width: 2.5, alpha: 0.95 });
         }
 
@@ -445,21 +451,23 @@ export function PixiMap({
         const tickDist = r + 3;
         const tickLen = 4;
         // North
-        reticleG.moveTo(selected.x, selected.y - tickDist);
-        reticleG.lineTo(selected.x, selected.y - tickDist - tickLen);
+        reticleG.moveTo(0, -tickDist);
+        reticleG.lineTo(0, -tickDist - tickLen);
         reticleG.stroke({ color: 0xfacc15, width: 2, alpha: 0.9 });
         // South
-        reticleG.moveTo(selected.x, selected.y + tickDist);
-        reticleG.lineTo(selected.x, selected.y + tickDist + tickLen);
+        reticleG.moveTo(0, tickDist);
+        reticleG.lineTo(0, tickDist + tickLen);
         reticleG.stroke({ color: 0xfacc15, width: 2, alpha: 0.9 });
         // East
-        reticleG.moveTo(selected.x + tickDist, selected.y);
-        reticleG.lineTo(selected.x + tickDist + tickLen, selected.y);
+        reticleG.moveTo(tickDist, 0);
+        reticleG.lineTo(tickDist + tickLen, 0);
         reticleG.stroke({ color: 0xfacc15, width: 2, alpha: 0.9 });
         // West
-        reticleG.moveTo(selected.x - tickDist, selected.y);
-        reticleG.lineTo(selected.x - tickDist - tickLen, selected.y);
+        reticleG.moveTo(-tickDist, 0);
+        reticleG.lineTo(-tickDist - tickLen, 0);
         reticleG.stroke({ color: 0xfacc15, width: 2, alpha: 0.9 });
+      } else {
+        reticleContainerRef.current.visible = false;
       }
     }
   }, [model, selectedPlanetId, reachablePlanetIds]);

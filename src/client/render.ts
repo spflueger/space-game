@@ -120,13 +120,13 @@ export function calculateActionBubbles(
 ): ActionBubble[] {
   // Bubble offset: place them above-left and above-right of the planet
   // If too close to the top boundary, place them below
-  const offsetDistance = planetRadius + 32;
+  const offsetDistance = planetRadius + 34;
   const isNearTop = planetY - offsetDistance < 40;
   const yDir = isNearTop ? 1 : -1;
 
-  // Horizontal spread: left bubble and right bubble
-  const dx = 40;
-  const dy = 26 * yDir;
+  // Horizontal spread: left bubble and right bubble with clear clearance from planet reticle
+  const dx = 42;
+  const dy = (isNearTop ? planetRadius + 38 : planetRadius + 28) * yDir;
 
   let genX = planetX - dx;
   let genY = planetY + dy;
@@ -156,7 +156,7 @@ export function calculateActionBubbles(
   if (generateCount >= 1) {
     genSteppers.push({
       type: "decrement",
-      x: -24,
+      x: -26,
       y: 0,
       label: "−",
       tooltip: "Decrement Generate (-1 stack, refunds action budget)",
@@ -164,7 +164,7 @@ export function calculateActionBubbles(
   }
   genSteppers.push({
     type: "increment",
-    x: 24,
+    x: 26,
     y: 0,
     label: "+",
     tooltip: `Increment Generate (+1 stack, adds +${generateBonus} forces)`,
