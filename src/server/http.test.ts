@@ -97,6 +97,12 @@ describe("HTTP API", () => {
     expect(resTraversal.status).toBe(403);
   });
 
+  it("starts with zero games on initial launch", async () => {
+    const listRes = await makeRequest(port, "/api/games");
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.games).toEqual([]);
+  });
+
   it("creates a game and retrieves fog-filtered player view", async () => {
     // 1. Create game
     const createRes = await makeRequest(port, "/api/games", {
@@ -627,6 +633,124 @@ describe("HTTP API", () => {
       // Check lobby returns 404 because game is deleted
       const checkDeleted = await makeRequest(port, `/api/games/${gameId}/lobby`);
       expect(checkDeleted.status).toBe(404);
+    });
+  });
+
+  describe("lobby inactivity timeout and auto-cleanup", () => {
+    class TestClock {
+      public currentTime = 1000000;
+      public now(): number {
+        return this.currentTime;
+      }
+      public setTimeout(_cb: () => void, _ms: number): any {
+        return 1;
+      }
+      public clearTimeout(_id: any): void {}
+    }
+
+    let timeoutServer: http.Server;
+    let timeoutPort: number;
+    let clock: TestClock;
+
+    beforeAll(async () => {
+      clock = new TestClock();
+      timeoutServer = createHttpServer({
+        devMode: true,
+        lobbyInactivityTimeoutMs: 15 * 60 * 1000,
+        sessionTimeoutClock: clock,
+      });
+      await new Promise<void>((resolve) => {
+        timeoutServer.listen(0, "127.0.0.1", () => {
+          const addr = timeoutServer.address() as any;
+          timeoutPort = addr.port;
+          resolve();
+        });
+      });
+    });
+
+    afterAll(async () => {
+      await new Promise<void>((resolve) => timeoutServer.close(() => resolve()));
+    });
+
+    it("cleans up lobby when no adjustments occur for 15 minutes", async () => {
+      const createRes = await makeRequest(timeoutPort, "/api/games", {
+        method: "POST",
+        body: { humanPlayerCount: 1 },
+      });
+      const gameId = createRes.body.gameId;
+
+      // 10 minutes pass: game still exists
+      clock.currentTime += 10 * 60 * 1000;
+      const midCheck = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
+      expect(midCheck.status).toBe(200);
+
+      // Polling GET /lobby does NOT reset the timer.
+      // Another 6 minutes pass (total 16 minutes from creation without adjustments)
+      clock.currentTime += 6 * 60 * 1000;
+
+      // The lobby should now be cleaned up (404) and games list empty
+      const expiredCheck = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
+      expect(expiredCheck.status).toBe(404);
+
+      const gamesList = await makeRequest(timeoutPort, "/api/games");
+      expect(gamesList.body.games.find((g: any) => g.id === gameId)).toBeUndefined();
+    });
+
+    it("resets 15-minute inactivity timer when interactive adjustments are made", async () => {
+      const createRes = await makeRequest(timeoutPort, "/api/games", {
+        method: "POST",
+        body: { humanPlayerCount: 1 },
+      });
+      const { gameId, token } = createRes.body;
+
+      // 10 minutes pass
+      clock.currentTime += 10 * 60 * 1000;
+
+      // Adjust config before timeout
+      const updateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/config`, {
+        method: "POST",
+        headers: { "x-player-token": token },
+        body: { config: { roundDurationSeconds: 40 } },
+      });
+      expect(updateRes.status).toBe(200);
+
+      // 10 more minutes pass (total 20 min from creation, but only 10 min from adjustment)
+      clock.currentTime += 10 * 60 * 1000;
+
+      // Lobby is still alive!
+      const checkStillAlive = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
+      expect(checkStillAlive.status).toBe(200);
+
+      // Now wait 16 minutes with no adjustments
+      clock.currentTime += 16 * 60 * 1000;
+
+      // Now it is cleaned up
+      const checkCleaned = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
+      expect(checkCleaned.status).toBe(404);
+    });
+
+    it("does not delete active matches in progress due to lobby inactivity timeout", async () => {
+      const createRes = await makeRequest(timeoutPort, "/api/games", {
+        method: "POST",
+        body: { humanPlayerCount: 1 },
+      });
+      const { gameId, token } = createRes.body;
+
+      // Start game
+      const startRes = await makeRequest(timeoutPort, `/api/games/${gameId}/start`, {
+        method: "POST",
+        headers: { "x-player-token": token },
+      });
+      expect(startRes.status).toBe(200);
+
+      // Advance clock by 30 minutes
+      clock.currentTime += 30 * 60 * 1000;
+
+      // In-progress game is NOT deleted by lobby timeout
+      const stateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/state`, {
+        headers: { "x-player-token": token },
+      });
+      expect(stateRes.status).toBe(200);
     });
   });
 });

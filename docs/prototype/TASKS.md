@@ -463,6 +463,19 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
       - If game has ended/deleted, show "Create New Game" prompt.
   - Tests: Comprehensive unit tests in `session.test.ts` and `http.test.ts` for kicking, bot add/remove, lobby ready gate, and auto-deletion when last human quits. Full frontend verification with `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
 
+- [x] **T55. Empty server startup, lobby inactivity timeout, and auto-cleanup**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/App.tsx`, `src/server/session.test.ts`, `src/server/http.test.ts`, `docs/prototype/TASKS.md`
+  - Build:
+    - Server startup: do not pre-seed `"game-1"`. The server starts with 0 active game sessions so the initial landing screen is "Create Game Lobby".
+    - Client initialization: `currentGameId` starts as `null` (or queries `GET /api/games` to discover any existing active games), showing "Create Game" when no rooms exist.
+    - Lobby inactivity tracking:
+      - Track `lastActivityAt` on `GameSession` (defaults to session creation time).
+      - Mark activity (updating `lastActivityAt`) on interactive lobby actions: creating game, joining, toggling slots, kicking players, adding/removing bots, changing config, or toggling ready. Passive polling (`GET /lobby`, `GET /games`) does NOT reset the timer.
+      - If a game remains in `"lobby"` status with no active adjustments for 15 minutes (`lobbyInactivityTimeoutMs`, default 15 minutes, configurable), the server destroys and cleans up the session.
+    - In-match auto-cleanup: retain auto-cleanup when all humans quit permanently.
+  - Tests: Unit tests for `GameSession` inactivity tracking, HTTP server 15-minute lobby timeout cleanup with injected/fake clock, and initial empty server games list. Verify `npm run check`, `npm test`, `npm run build`, and `npm run check:docs`.
+
+
 
 ## Parking Lot (not scheduled)
 
