@@ -19,6 +19,7 @@ import {
   toRenderModel,
   calculateActionBubbles,
   getReachablePlanetIds,
+  fitMapViewportSize,
 } from "./render.js";
 import {
   createOrderDraftState,
@@ -101,27 +102,34 @@ export function App() {
   const dragMovedRef = useRef(false);
   const dragStartPosRef = useRef({ x: 0, y: 0 });
   const justFinishedDragRef = useRef(false);
-  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  // The map container only exists once the lobby is replaced by the game screen, so the sizing
+  // effect below has to follow its mount. A plain `useEffect(..., [])` runs while the lobby is
+  // still showing, finds no container, and the map would stay at its default size forever.
+  const [mapContainerEl, setMapContainerEl] = useState<HTMLDivElement | null>(null);
+  const attachMapContainer = useCallback((el: HTMLDivElement | null) => {
+    mapContainerRef.current = el;
+    setMapContainerEl(el);
+  }, []);
   const viewportWrapperRef = useRef<HTMLDivElement | null>(null);
   const [mapViewportSize, setMapViewportSize] = useState<number>(800);
 
-  // Keep map viewport strictly square and responsive to container dimensions
+  // Keep map viewport strictly square and filling the container (minus its CSS padding)
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    if (!mapContainerEl) return;
     const updateSize = () => {
-      if (!mapContainerRef.current) return;
-      const rect = mapContainerRef.current.getBoundingClientRect();
-      const pad = 24;
-      const availW = Math.max(300, rect.width - pad);
-      const availH = Math.max(300, rect.height - pad);
-      const size = Math.floor(Math.min(availW, availH));
-      setMapViewportSize(size);
+      const style = getComputedStyle(mapContainerEl);
+      const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      setMapViewportSize(
+        fitMapViewportSize(mapContainerEl.clientWidth, mapContainerEl.clientHeight, padX || 0, padY || 0)
+      );
     };
     updateSize();
     const ro = new ResizeObserver(updateSize);
-    ro.observe(mapContainerRef.current);
+    ro.observe(mapContainerEl);
     return () => ro.disconnect();
-  }, []);
+  }, [mapContainerEl]);
 
   const view = sessionState?.view ?? null;
   const playerId = currentSeatId || sessionState?.seat.id || "player-1";
@@ -1092,7 +1100,7 @@ export function App() {
         onResetMatch={handleResetMatchToLobby}
       />
       <main>
-        <div id="map-container" ref={mapContainerRef}>
+        <div id="map-container" ref={attachMapContainer}>
           <div
             id="map-viewport-wrapper"
             ref={viewportWrapperRef}

@@ -9,6 +9,9 @@ import {
   formatOrderDisplay,
   BUBBLE_GEOMETRY,
   STEPPER_OFFSET,
+  MAP_EDGE_MARGIN,
+  MIN_MAP_VIEWPORT_PX,
+  fitMapViewportSize,
 } from "./render.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -84,13 +87,75 @@ describe("toRenderModel", () => {
     const distance = Math.hypot(p1.x - p0.x, p1.y - p0.y);
     expect(distance).toBeGreaterThan(400);
 
-    // Both planets must remain comfortably inside the 800x800 boundary with margins
+    // Both planets must remain inside the 800x800 boundary, no closer than MAP_EDGE_MARGIN
     for (const p of [p0, p1]) {
-      expect(p.x).toBeGreaterThanOrEqual(40);
-      expect(p.x).toBeLessThanOrEqual(760);
-      expect(p.y).toBeGreaterThanOrEqual(40);
-      expect(p.y).toBeLessThanOrEqual(760);
+      expect(p.x).toBeGreaterThanOrEqual(MAP_EDGE_MARGIN);
+      expect(p.x).toBeLessThanOrEqual(800 - MAP_EDGE_MARGIN);
+      expect(p.y).toBeGreaterThanOrEqual(MAP_EDGE_MARGIN);
+      expect(p.y).toBeLessThanOrEqual(800 - MAP_EDGE_MARGIN);
     }
+  });
+
+  it("puts the outermost planet exactly MAP_EDGE_MARGIN from the edge so the map fills its viewport", () => {
+    const model = toRenderModel(mockView, 800, 800);
+    const reach = Math.max(
+      ...model.planets.map((p) => Math.hypot(p.x - 400, p.y - 400))
+    );
+    // x and y are rounded to whole pixels separately, so allow under 1px of drift
+    expect(Math.abs(reach - (400 - MAP_EDGE_MARGIN))).toBeLessThan(1);
+  });
+
+  it("keeps action bubbles and their steppers inside the map for a planet anywhere on the margin ring", () => {
+    const ring = 400 - MAP_EDGE_MARGIN;
+    for (let deg = 0; deg < 360; deg += 5) {
+      const rad = (deg * Math.PI) / 180;
+      const px = Math.round(400 + ring * Math.cos(rad));
+      const py = Math.round(400 + ring * Math.sin(rad));
+      for (const generateCount of [0, 2]) {
+        for (const bubble of calculateActionBubbles(px, py, 24, 2, 800, 800, null, generateCount)) {
+          const discs = [
+            { x: bubble.x, y: bubble.y, r: BUBBLE_GEOMETRY.glowRadius },
+            ...bubble.steppers.map((s) => ({
+              x: bubble.x + s.x,
+              y: bubble.y + s.y,
+              r: BUBBLE_GEOMETRY.stepperRadius,
+            })),
+          ];
+          for (const d of discs) {
+            const where = `${bubble.type} at ${deg}deg, planet (${px}, ${py}), stack ${generateCount}`;
+            expect(d.x - d.r, where).toBeGreaterThanOrEqual(0);
+            expect(d.y - d.r, where).toBeGreaterThanOrEqual(0);
+            expect(d.x + d.r, where).toBeLessThanOrEqual(800);
+            expect(d.y + d.r, where).toBeLessThanOrEqual(800);
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps the planet body and its name label inside the map at the margin", () => {
+    // Planet radius (max 24) plus the label below it (offset 4 + height 17) must fit in the margin
+    expect(MAP_EDGE_MARGIN).toBeGreaterThanOrEqual(24 + 4 + 17);
+  });
+
+  describe("fitMapViewportSize", () => {
+    it("uses the shorter side of the container minus padding", () => {
+      expect(fitMapViewportSize(980, 848, 16, 16)).toBe(832);
+      expect(fitMapViewportSize(600, 900, 16, 16)).toBe(584);
+    });
+
+    it("works with different horizontal and vertical padding", () => {
+      expect(fitMapViewportSize(1000, 1000, 20, 40)).toBe(960);
+    });
+
+    it("floors fractional sizes to whole pixels", () => {
+      expect(fitMapViewportSize(500.7, 700, 0, 0)).toBe(500);
+    });
+
+    it("never goes below the minimum size", () => {
+      expect(fitMapViewportSize(100, 100, 16, 16)).toBe(MIN_MAP_VIEWPORT_PX);
+      expect(fitMapViewportSize(0, 0)).toBe(MIN_MAP_VIEWPORT_PX);
+    });
   });
 
   it("calculates force presets properly", () => {
