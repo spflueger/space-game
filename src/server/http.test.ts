@@ -533,6 +533,19 @@ describe("HTTP API", () => {
       });
       expect(state.status).toBe(200);
       expect(state.body.seat.name).toContain("Resigned");
+
+      // 9. Reset match back to lobby via POST /reset by creator (player-1)
+      const player1Token = createRes.body.token;
+      const resetRes = await makeRequest(port, `/api/games/${gameId}/reset`, {
+        method: "POST",
+        headers: { "x-player-token": player1Token },
+      });
+      expect(resetRes.status).toBe(200);
+      expect(resetRes.body.status).toBe("lobby");
+
+      // Verify lobby status is now lobby again
+      const checkLobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
+      expect(checkLobby.body.status).toBe("lobby");
     });
   });
 });

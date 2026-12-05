@@ -429,6 +429,21 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Document VM deployment procedures, Docker Compose startup, and Caddy/Nginx reverse proxy snippet in `SPEC.md`.
   - Tests: Validate compose file syntax, verify all documentation links with `npm run check:docs`.
 
+- [x] **T53. Remove in-game admin panel, add creator reset-to-lobby and player resign actions**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/App.tsx`, `src/client/components/StatusBar.tsx`, `src/server/session.test.ts`, `src/server/http.test.ts`
+  - Build:
+    - In `GameSession`: add `resetToLobby()` which halts round timers, resets `status = "lobby"`, clears order history and pending orders, and restores seats to lobby state while retaining connected players. Also track `creatorSeatId` (default `player-1` or first joining player).
+    - In HTTP API:
+      - Add `POST /api/games/:id/reset` (accessible by creator/host or in dev mode) that resets game back to lobby so players can reconfigure.
+      - Update `GET /api/games/:id/lobby` and state to report `creatorSeatId`.
+    - In Client:
+      - Remove `AdminPanel` from the in-game sidebar in `App.tsx` (it only belongs in `Lobby.tsx` before match launch).
+      - In `StatusBar.tsx`:
+        - For all players: keep/enhance "Quit / Resign" button (resign seat to bot, return to lobby).
+        - For the room creator/host: provide "End Match & Return All to Lobby" button.
+      - When match is reset to lobby, all connected players polling state automatically transition back to the `Lobby` view with the config ready to tune.
+  - Tests: Session unit tests for `resetToLobby()`, HTTP unit tests for `POST /reset`, verification that in-game UI does not render admin panel.
+
 
 ## Parking Lot (not scheduled)
 
