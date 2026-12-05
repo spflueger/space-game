@@ -7,6 +7,11 @@ import { AdminPanel } from "./components/AdminPanel.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
 import {
+  CameraState,
+  DEFAULT_CAMERA,
+  calculateZoom,
+} from "./camera.js";
+import {
   toRenderModel,
   calculateActionBubbles,
   getReachablePlanetIds,
@@ -46,6 +51,12 @@ export function App() {
   const [revealAllForces, setRevealAllForces] = useState(false);
   const [currentConfig, setCurrentConfig] = useState<Record<string, any> | null>(null);
   const [isReady, setIsReady] = useState(false);
+
+  // Map camera zoom and pan state
+  const [camera, setCamera] = useState<CameraState>(DEFAULT_CAMERA);
+  const isPanningRef = useRef(false);
+  const panMovedRef = useRef(false);
+  const panStartRef = useRef({ clientX: 0, clientY: 0, panX: 0, panY: 0 });
 
   // Floating HUD state
   const [activeHud, setActiveHud] = useState<{
@@ -242,6 +253,7 @@ export function App() {
   // Planet interactions
   const handlePlanetClick = useCallback(
     (evt: MouseEvent, planetId: string) => {
+      evt.stopPropagation();
       if (justFinishedDragRef.current) return;
       if (selectedPlanetId === planetId) {
         clearSelection();
@@ -269,6 +281,7 @@ export function App() {
 
   const handlePlanetPointerDown = useCallback(
     (evt: PointerEvent, planetId: string) => {
+      evt.stopPropagation();
       if (!view || view.planets[planetId]?.ownerId !== playerId) return;
       dragOriginIdRef.current = planetId;
       dragMovedRef.current = false;
@@ -279,33 +292,49 @@ export function App() {
 
   const handlePointerMove = useCallback(
     (evt: PointerEvent) => {
-      if (!dragOriginIdRef.current || !view) return;
-      const dist = Math.hypot(
-        evt.clientX - dragStartPosRef.current.x,
-        evt.clientY - dragStartPosRef.current.y
-      );
-      if (dist > 6) {
-        dragMovedRef.current = true;
-        if (selectedPlanetId !== dragOriginIdRef.current) {
-          setSelectedPlanetId(dragOriginIdRef.current);
-        }
+      if (dragOriginIdRef.current && view) {
+        const dist = Math.hypot(
+          evt.clientX - dragStartPosRef.current.x,
+          evt.clientY - dragStartPosRef.current.y
+        );
+        if (dist > 6) {
+          dragMovedRef.current = true;
+          if (selectedPlanetId !== dragOriginIdRef.current) {
+            setSelectedPlanetId(dragOriginIdRef.current);
+          }
 
-        const model = toRenderModel(view, 800, 800);
-        const originPlanet = model.planets.find((p) => p.id === dragOriginIdRef.current);
-        const dragLine = document.getElementById("drag-line") as SVGLineElement | null;
-        const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
-        if (originPlanet && dragLine && svg) {
-          const pt = svg.createSVGPoint();
-          pt.x = evt.clientX;
-          pt.y = evt.clientY;
-          const ctm = svg.getScreenCTM();
-          const svgPt = ctm ? pt.matrixTransform(ctm.inverse()) : { x: evt.clientX, y: evt.clientY };
-          dragLine.setAttribute("x1", String(originPlanet.x));
-          dragLine.setAttribute("y1", String(originPlanet.y));
-          dragLine.setAttribute("x2", String(svgPt.x));
-          dragLine.setAttribute("y2", String(svgPt.y));
-          dragLine.style.display = "block";
+          const model = toRenderModel(view, 800, 800);
+          const originPlanet = model.planets.find((p) => p.id === dragOriginIdRef.current);
+          const dragLine = document.getElementById("drag-line") as SVGLineElement | null;
+          const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
+          const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
+          if (originPlanet && dragLine && svg && worldG) {
+            const pt = svg.createSVGPoint();
+            pt.x = evt.clientX;
+            pt.y = evt.clientY;
+            const ctm = worldG.getScreenCTM();
+            const worldPt = ctm ? pt.matrixTransform(ctm.inverse()) : { x: evt.clientX, y: evt.clientY };
+            dragLine.setAttribute("x1", String(originPlanet.x));
+            dragLine.setAttribute("y1", String(originPlanet.y));
+            dragLine.setAttribute("x2", String(worldPt.x));
+            dragLine.setAttribute("y2", String(worldPt.y));
+            dragLine.style.display = "block";
+          }
         }
+      } else if (isPanningRef.current) {
+        const dx = evt.clientX - panStartRef.current.clientX;
+        const dy = evt.clientY - panStartRef.current.clientY;
+        if (Math.hypot(dx, dy) > 3) {
+          panMovedRef.current = true;
+        }
+        const wrapper = mapContainerRef.current;
+        const rect = wrapper?.getBoundingClientRect() || { width: 800, height: 800 };
+        const scale = 800 / (rect.width || 800);
+        setCamera((prev) => ({
+          ...prev,
+          panX: panStartRef.current.panX + dx * scale,
+          panY: panStartRef.current.panY + dy * scale,
+        }));
       }
     },
     [view, selectedPlanetId]
@@ -337,6 +366,8 @@ export function App() {
         } else {
           clearSelection();
         }
+      } else if (isPanningRef.current) {
+        isPanningRef.current = false;
       }
 
       dragOriginIdRef.current = null;
@@ -344,6 +375,59 @@ export function App() {
     },
     [view, dispatchMove, clearSelection]
   );
+
+  // Zoom and Camera Controls
+  const handleZoomIn = useCallback(() => {
+    setActiveHud(null);
+    setCamera((c) => calculateZoom(c, 400, 400, 1.25));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setActiveHud(null);
+    setCamera((c) => calculateZoom(c, 400, 400, 1 / 1.25));
+  }, []);
+
+  const handleResetView = useCallback(() => {
+    setActiveHud(null);
+    setCamera(DEFAULT_CAMERA);
+  }, []);
+
+  const handleOverlayWheel = useCallback(
+    (evt: WheelEvent) => {
+      evt.preventDefault();
+      setActiveHud(null);
+      const wrapper = mapContainerRef.current;
+      const rect = wrapper?.getBoundingClientRect() || { left: 0, top: 0, width: 800, height: 800 };
+      const scale = 800 / (rect.width || 800);
+      const focalX = (evt.clientX - rect.left) * scale;
+      const focalY = (evt.clientY - rect.top) * scale;
+      const factor = evt.deltaY < 0 ? 1.15 : 1 / 1.15;
+      setCamera((c) => calculateZoom(c, focalX, focalY, factor));
+    },
+    []
+  );
+
+  const handleBackgroundPointerDown = useCallback(
+    (evt: PointerEvent) => {
+      if (evt.button !== 0 && evt.button !== 1 && evt.button !== 2) return;
+      setActiveHud(null);
+      isPanningRef.current = true;
+      panMovedRef.current = false;
+      panStartRef.current = {
+        clientX: evt.clientX,
+        clientY: evt.clientY,
+        panX: camera.panX,
+        panY: camera.panY,
+      };
+      (evt.currentTarget as HTMLElement | SVGElement).setPointerCapture?.(evt.pointerId);
+    },
+    [camera.panX, camera.panY]
+  );
+
+  const handleBackgroundClick = useCallback(() => {
+    if (panMovedRef.current) return;
+    clearSelection();
+  }, [clearSelection]);
 
   // Quick Action Bubbles
   const handleQuickGenerate = useCallback(
@@ -537,198 +621,239 @@ export function App() {
       />
       <main>
         <div id="map-container" ref={mapContainerRef}>
-          <div id="map-viewport-wrapper">
+          <div
+            id="map-viewport-wrapper"
+            class={isPanningRef.current ? "panning" : ""}
+          >
             {/* High-performance Pixi.js WebGL canvas for routes, starfield, and planet bodies */}
             <PixiMap
               model={model}
               selectedPlanetId={selectedPlanetId}
               reachablePlanetIds={reachableIds}
-              dragLine={null}
-              onPlanetPointerDown={(e, pid) => handlePlanetPointerDown(e, pid)}
-              onPlanetClick={(e, pid) => handlePlanetClick(e, pid)}
-              onBackgroundClick={clearSelection}
-              onMapPointerMove={handlePointerMove}
-              onMapPointerUp={handlePointerUp}
+              camera={camera}
             />
 
-            {/* Transparent overlay for interactive hit-testing, drag line, and action bubbles */}
+            {/* Interactive SVG overlay for hit-testing, trajectory line, HUD, and action bubbles */}
             <svg
               id="game-map-overlay"
               viewBox="0 0 800 800"
               preserveAspectRatio="xMidYMid meet"
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
-              onClick={(e) => {
-                const tag = (e.target as HTMLElement | SVGElement).tagName;
-                if (tag === "svg" || tag === "line") {
-                  clearSelection();
-                }
-              }}
+              onWheel={handleOverlayWheel}
             >
-              <line
-                id="drag-line"
-                stroke="#58a6ff"
-                strokeWidth="2.5"
-                strokeDasharray="6,4"
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="0"
-                style={{ display: "none", pointerEvents: "none" }}
+              {/* Background hit area for map panning, deselection, and double-click reset */}
+              <rect
+                id="map-background-hit"
+                x="0"
+                y="0"
+                width="800"
+                height="800"
+                fill="transparent"
+                style={{ pointerEvents: "all" }}
+                onPointerDown={handleBackgroundPointerDown}
+                onClick={handleBackgroundClick}
+                onDblClick={handleResetView}
               />
 
-              {/* Interactive hit areas for planets */}
-              {model?.planets.map((p) => {
-                const isReachable = reachableIds.has(p.id);
-                const reachableClass = isReachable ? "planet-reachable" : "";
+              {/* Camera world group transforms planets, drag line, and action bubbles in sync with Pixi */}
+              <g
+                id="camera-world-group"
+                transform={`translate(${camera.panX}, ${camera.panY}) scale(${camera.zoom})`}
+              >
+                <line
+                  id="drag-line"
+                  stroke="#58a6ff"
+                  strokeWidth="2.5"
+                  strokeDasharray="6,4"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="0"
+                  style={{ display: "none", pointerEvents: "none" }}
+                />
 
-                return (
-                  <g
-                    key={p.id}
-                    class={`planet-node interactive ${reachableClass}`}
-                    data-planet-id={p.id}
-                    onPointerDown={(e) => handlePlanetPointerDown(e, p.id)}
-                    onClick={(e) => handlePlanetClick(e, p.id)}
-                  >
-                    <title>
-                      {p.name} ({p.id}) - {p.forcesDisplay} forces
-                    </title>
-                    {/* Transparent hit area matching the planet circle */}
-                    <circle
-                      cx={p.x}
-                      cy={p.y}
-                      r={p.radius + 6}
-                      fill="transparent"
-                      stroke="transparent"
-                    />
-                  </g>
-                );
-              })}
+                {/* Interactive hit areas for planets */}
+                {model?.planets.map((p) => {
+                  const isReachable = reachableIds.has(p.id);
+                  const reachableClass = isReachable ? "planet-reachable" : "";
 
-              {/* Action Bubbles (Preact interactive SVG overlay) */}
-              {actionBubbles.map((b) => {
-                const isGen = b.type === "GENERATE";
-                const bubbleClass = isGen ? "action-bubble-gen" : "action-bubble-scan";
-                const activeClass = b.isActive ? "action-bubble-active" : "";
-
-                return (
-                  <g
-                    key={b.type}
-                    class={`action-bubble interactive ${bubbleClass} ${activeClass}`}
-                    transform={`translate(${b.x}, ${b.y})`}
-                    onClick={(e) =>
-                      isGen
-                        ? handleQuickGenerate(e, selectedPlanetId!)
-                        : handleQuickScan(e, selectedPlanetId!)
-                    }
-                    onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!)}
-                    onWheel={(e) => isGen && handleQuickBubbleWheel(e, selectedPlanetId!)}
-                  >
-                    <title>{b.tooltip}</title>
-                    <circle cx="0" cy="0" r="22" class="bubble-bg" />
-                    <text
-                      x="0"
-                      y="-4"
-                      fontSize="13"
-                      class="bubble-icon"
-                      textAnchor="middle"
-                      pointerEvents="none"
+                  return (
+                    <g
+                      key={p.id}
+                      class={`planet-node interactive ${reachableClass}`}
+                      data-planet-id={p.id}
+                      onPointerDown={(e) => handlePlanetPointerDown(e, p.id)}
+                      onClick={(e) => handlePlanetClick(e, p.id)}
                     >
-                      {b.icon}
-                    </text>
-                    <text
-                      x="0"
-                      y="10"
-                      fontSize="11"
-                      fontWeight="bold"
-                      fill="#ffffff"
-                      textAnchor="middle"
-                      pointerEvents="none"
-                    >
-                      {b.label}
-                    </text>
+                      <title>
+                        {p.name} ({p.id}) - {p.forcesDisplay} forces
+                      </title>
+                      {/* Generous hit area matching the planet circle */}
+                      <circle
+                        cx={p.x}
+                        cy={p.y}
+                        r={p.radius + 8}
+                        fill="rgba(0, 0, 0, 0.001)"
+                        style={{ pointerEvents: "all", cursor: "pointer" }}
+                      />
+                    </g>
+                  );
+                })}
 
-                    {/* Active badge */}
-                    {b.isActive &&
-                      (b.stackCount > 1 ? (
-                        <>
-                          <circle
-                            cx="12"
-                            cy="-12"
-                            r="7.5"
-                            fill="#f1e05a"
-                            stroke="#0d1117"
-                            strokeWidth="1.5"
-                            pointerEvents="none"
-                          />
+                {/* Action Bubbles (Preact interactive SVG overlay) */}
+                {actionBubbles.map((b) => {
+                  const isGen = b.type === "GENERATE";
+                  const bubbleClass = isGen ? "action-bubble-gen" : "action-bubble-scan";
+                  const activeClass = b.isActive ? "action-bubble-active" : "";
+
+                  return (
+                    <g
+                      key={b.type}
+                      class={`action-bubble interactive ${bubbleClass} ${activeClass}`}
+                      transform={`translate(${b.x}, ${b.y})`}
+                      onClick={(e) =>
+                        isGen
+                          ? handleQuickGenerate(e, selectedPlanetId!)
+                          : handleQuickScan(e, selectedPlanetId!)
+                      }
+                      onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!)}
+                      onWheel={(e) => isGen && handleQuickBubbleWheel(e, selectedPlanetId!)}
+                    >
+                      <title>{b.tooltip}</title>
+                      <circle cx="0" cy="0" r="22" class="bubble-bg" />
+                      <text
+                        x="0"
+                        y="-4"
+                        fontSize="13"
+                        class="bubble-icon"
+                        textAnchor="middle"
+                        pointerEvents="none"
+                      >
+                        {b.icon}
+                      </text>
+                      <text
+                        x="0"
+                        y="10"
+                        fontSize="11"
+                        fontWeight="bold"
+                        fill="#ffffff"
+                        textAnchor="middle"
+                        pointerEvents="none"
+                      >
+                        {b.label}
+                      </text>
+
+                      {/* Active badge */}
+                      {b.isActive &&
+                        (b.stackCount > 1 ? (
+                          <>
+                            <circle
+                              cx="12"
+                              cy="-12"
+                              r="7.5"
+                              fill="#f1e05a"
+                              stroke="#0d1117"
+                              strokeWidth="1.5"
+                              pointerEvents="none"
+                            />
+                            <text
+                              x="12"
+                              y="-9"
+                              fontSize="9"
+                              fontWeight="bold"
+                              fill="#0d1117"
+                              textAnchor="middle"
+                              pointerEvents="none"
+                            >
+                              ×{b.stackCount}
+                            </text>
+                          </>
+                        ) : (
+                          <>
+                            <circle
+                              cx="12"
+                              cy="-12"
+                              r="6.5"
+                              fill="#2ea043"
+                              stroke="#0d1117"
+                              strokeWidth="1.5"
+                              pointerEvents="none"
+                            />
+                            <text
+                              x="12"
+                              y="-8.5"
+                              fontSize="9"
+                              fontWeight="bold"
+                              fill="#ffffff"
+                              textAnchor="middle"
+                              pointerEvents="none"
+                            >
+                              ✓
+                            </text>
+                          </>
+                        ))}
+
+                      {/* Steppers */}
+                      {b.steppers.map((s) => (
+                        <g
+                          key={s.type}
+                          class={`bubble-stepper bubble-stepper-${s.type} interactive`}
+                          transform={`translate(${s.x}, ${s.y})`}
+                          onClick={(e) =>
+                            s.type === "decrement"
+                              ? handleQuickBubbleDecrement(e, selectedPlanetId!)
+                              : handleQuickBubbleIncrement(e, selectedPlanetId!)
+                          }
+                        >
+                          <title>{s.tooltip}</title>
+                          <circle cx="0" cy="0" r="8" class="stepper-bg" />
                           <text
-                            x="12"
-                            y="-9"
-                            fontSize="9"
-                            fontWeight="bold"
-                            fill="#0d1117"
-                            textAnchor="middle"
-                            pointerEvents="none"
-                          >
-                            ×{b.stackCount}
-                          </text>
-                        </>
-                      ) : (
-                        <>
-                          <circle
-                            cx="12"
-                            cy="-12"
-                            r="6.5"
-                            fill="#2ea043"
-                            stroke="#0d1117"
-                            strokeWidth="1.5"
-                            pointerEvents="none"
-                          />
-                          <text
-                            x="12"
-                            y="-8.5"
-                            fontSize="9"
+                            x="0"
+                            y="3"
+                            fontSize="11"
                             fontWeight="bold"
                             fill="#ffffff"
                             textAnchor="middle"
                             pointerEvents="none"
                           >
-                            ✓
+                            {s.label}
                           </text>
-                        </>
+                        </g>
                       ))}
-
-                    {/* Steppers */}
-                    {b.steppers.map((s) => (
-                      <g
-                        key={s.type}
-                        class={`bubble-stepper bubble-stepper-${s.type} interactive`}
-                        transform={`translate(${s.x}, ${s.y})`}
-                        onClick={(e) =>
-                          s.type === "decrement"
-                            ? handleQuickBubbleDecrement(e, selectedPlanetId!)
-                            : handleQuickBubbleIncrement(e, selectedPlanetId!)
-                        }
-                      >
-                        <title>{s.tooltip}</title>
-                        <circle cx="0" cy="0" r="8" class="stepper-bg" />
-                        <text
-                          x="0"
-                          y="3"
-                          fontSize="11"
-                          fontWeight="bold"
-                          fill="#ffffff"
-                          textAnchor="middle"
-                          pointerEvents="none"
-                        >
-                          {s.label}
-                        </text>
-                      </g>
-                    ))}
-                  </g>
-                );
-              })}
+                    </g>
+                  );
+                })}
+              </g>
             </svg>
+
+            {/* Floating on-screen zoom and camera controls */}
+            <div class="map-controls">
+              <button
+                type="button"
+                class="map-control-btn"
+                title="Zoom In (+)"
+                onClick={handleZoomIn}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                class="map-control-btn"
+                title="Zoom Out (−)"
+                onClick={handleZoomOut}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                class="map-control-btn"
+                title="Reset View (⟲)"
+                onClick={handleResetView}
+              >
+                ⟲
+              </button>
+            </div>
           </div>
 
           {/* Floating HUD */}
