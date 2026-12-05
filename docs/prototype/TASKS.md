@@ -421,7 +421,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Seamless auto-rejoin on refresh if token matches an active game session.
   - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
 
-- [ ] **T52. Docker Compose & VM deployment documentation**
+- [x] **T52. Docker Compose & VM deployment documentation**
   - Files: `docker-compose.yml`, `.env.example`, `docs/prototype/SPEC.md`
   - Build:
     - Add production-grade `docker-compose.yml` pulling `ghcr.io/${IMAGE_NAME:-earendil-works/space-game}:main`.

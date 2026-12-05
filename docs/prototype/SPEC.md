@@ -154,6 +154,41 @@ The game is delivered continuously as a container image.
   - Runs as non-root. No secrets and no volumes.
 - **Docker Compose for VM hosting:**
   - Standard `docker-compose.yml` pulling `ghcr.io/<owner>/space-game:main` with health check and environment knobs.
+  - To deploy on any VM:
+    ```bash
+    # 1. Clone repository or download docker-compose.yml and .env.example
+    cp .env.example .env
+    # Adjust PORT or DEV_MODE in .env if desired
+
+    # 2. Start container in background
+    docker compose pull
+    docker compose up -d
+
+    # 3. Check health and logs
+    docker compose ps
+    docker compose logs -f
+    ```
+  - **Reverse Proxy Example (Caddy):**
+    ```caddy
+    game.example.com {
+        reverse_proxy 127.0.0.1:3000
+    }
+    ```
+  - **Reverse Proxy Example (Nginx):**
+    ```nginx
+    server {
+        listen 80;
+        server_name game.example.com;
+
+        location / {
+            proxy_pass http://127.0.0.1:3000;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+    ```
 - **Multiplayer Lobby & Sessions:**
   - Games start in a `lobby` phase where players choose call-signs, slots are allocated (human or bot), and game parameters can be configured.
   - When started, the match transitions to `in_progress`.

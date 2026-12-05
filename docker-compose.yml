@@ -1,0 +1,17 @@
+services:
+  space-game:
+    image: ${IMAGE_NAME:-ghcr.io/earendil-works/space-game:main}
+    container_name: space-game
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      - PORT=3000
+      - DEV_MODE=${DEV_MODE:-false}
+      - GAME_CONFIG=${GAME_CONFIG:-}
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://127.0.0.1:3000/healthz', (res) => process.exit(res.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))\""]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
