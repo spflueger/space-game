@@ -354,6 +354,24 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Dual-layer electric trajectory indicator: outer glow corridor, animated dashed beam, and destination targeting indicator.
   - Tests: Unit tests verifying 1:1 mathematical alignment between Pixi world transforms and SVG overlay transforms; `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
 
+- [x] **T47. Stop the map jumping on click and fix action bubble layout**
+  - Files: `src/client/App.tsx`, `src/client/camera.ts`, `src/client/camera.test.ts`, `src/client/components/ActionBubble.tsx`, `src/client/components/PixiMap.tsx`, `src/client/components/StatusBar.tsx`, `src/client/render.ts`, `src/client/render.test.ts`, `src/client/style.css`, `src/client/svg-attributes.test.ts`, `docs/prototype/TASKS.md`
+  - Why: the map moved and zoomed while clicking, and the `+2` / `Scan` bubble labels were misplaced. Reproduced in headless Chromium against the old build. Root causes:
+    - Pan started on any press with no dead zone, so a click with hand jitter nudged the map. It also started on the right button, whose release the page never receives after the context menu, so the map then followed the pointer.
+    - Wheel zoom used a fixed x1.15 per event. A trackpad swipe (many tiny events) zoomed to the 3.5x limit. Double-click on the background reset the camera.
+    - `PixiMap`'s resize handler read the camera from the first render, so any resize snapped the Pixi layer to 100% while the SVG overlay kept the real camera.
+    - `#map-viewport-wrapper` was clamped to a non-square box (800x776), and `#root` did not constrain `main` to the window height, so the map overflowed small windows. The stretched Pixi canvas drifted up to 12px from the SVG overlay's hit areas.
+    - Preact passes SVG props through verbatim. `textAnchor`, `fontSize`, `strokeWidth`, `pointerEvents` and similar were set as literal, ignored attributes. Labels rendered at 16px and start-anchored, so they sat off-centre and spilled out of the bubble. The drag line was never dashed either.
+  - Build:
+    - Pan only with left or middle button, after a 5px dead zone. Stop panning on pointer cancel, lost capture, or a button-less move.
+    - Wheel zoom factor scales with `deltaY` (`wheelZoomFactor` in `camera.ts`), is capped per event, and normalises line and page delta modes. ctrl+wheel (pinch) gets a higher gain.
+    - Remove double-click-to-reset (reset stays on the dock button and the `0` / `R` keys) and right-button pan. **This reverses two behaviours that T44 asked for.**
+    - `PixiMap` applies the camera through a ref (`applyCamera`), including on resize.
+    - Make the map wrapper strictly square (drop the `max-width` and `max-height` clamp) and make `#root` a flex column so the map fits the window.
+    - New `ActionBubble` component: one self-contained SVG group with icon above label, a badge, and steppers just outside the disc. Geometry comes from `BUBBLE_GEOMETRY` in `render.ts`, typography and `text-anchor` from CSS.
+    - Replace all camelCase SVG attributes with kebab-case.
+  - Tests: `wheelZoomFactor` (direction, symmetry, trackpad accumulation, cap, delta modes, pinch gain), bubble geometry (steppers outside the disc, no overlap between bubbles, label fits), and a guard test that fails on camelCase SVG attributes in any `.tsx`. Browser check in headless Chromium against the old and new build: jitter click, trackpad swipe, right-button drag, Pixi/overlay sync at 100%, zoomed and after a resize, small windows, and label centring (old: up to 17.7px off-centre, new: 0.0px).
+
 
 ## Parking Lot (not scheduled)
 

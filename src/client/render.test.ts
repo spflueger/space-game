@@ -7,6 +7,8 @@ import {
   getReachablePlanetIds,
   getPlanetDisplayName,
   formatOrderDisplay,
+  BUBBLE_GEOMETRY,
+  STEPPER_OFFSET,
 } from "./render.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -193,3 +195,34 @@ describe("toRenderModel", () => {
   });
 });
 
+
+describe("action bubble geometry", () => {
+  const { radius, stepperRadius } = BUBBLE_GEOMETRY;
+  const bubbles = calculateActionBubbles(400, 400, 22, 2, 800, 800, "GENERATE", 2);
+
+  it("places steppers outside their bubble disc, not overlapping it", () => {
+    const gen = bubbles.find((b) => b.type === "GENERATE")!;
+    expect(gen.steppers).toHaveLength(2);
+    for (const s of gen.steppers) {
+      expect(Math.hypot(s.x, s.y)).toBeGreaterThanOrEqual(radius + stepperRadius);
+      expect(Math.abs(s.x)).toBe(STEPPER_OFFSET);
+    }
+  });
+
+  it("keeps the two bubbles and the generate steppers from overlapping each other", () => {
+    const gen = bubbles.find((b) => b.type === "GENERATE")!;
+    const scan = bubbles.find((b) => b.type === "SCAN")!;
+    expect(Math.hypot(gen.x - scan.x, gen.y - scan.y)).toBeGreaterThanOrEqual(2 * radius);
+    for (const s of gen.steppers) {
+      const d = Math.hypot(gen.x + s.x - scan.x, gen.y + s.y - scan.y);
+      expect(d).toBeGreaterThanOrEqual(radius + stepperRadius);
+    }
+  });
+
+  it("fits the icon above the label inside the disc", () => {
+    const { iconY, labelY } = BUBBLE_GEOMETRY;
+    expect(iconY).toBeLessThan(0);
+    expect(labelY).toBeGreaterThan(0);
+    expect(labelY + 6).toBeLessThan(radius); // 11px text, half-height ~6
+  });
+});

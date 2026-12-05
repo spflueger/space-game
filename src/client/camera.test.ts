@@ -5,6 +5,7 @@ import {
   DEFAULT_CAMERA,
   MIN_ZOOM,
   MAX_ZOOM,
+  wheelZoomFactor,
 } from "./camera.js";
 
 describe("Camera zoom and pan calculations", () => {
@@ -69,5 +70,45 @@ describe("Camera zoom and pan calculations", () => {
     const panned2 = calculatePan(initial, 30, -15, 400, 800);
     expect(panned2.panX).toBe(60);
     expect(panned2.panY).toBe(-30);
+  });
+});
+
+describe("wheelZoomFactor", () => {
+  it("zooms in for negative deltaY and out for positive deltaY", () => {
+    expect(wheelZoomFactor(-100)).toBeGreaterThan(1);
+    expect(wheelZoomFactor(100)).toBeLessThan(1);
+    expect(wheelZoomFactor(0)).toBe(1);
+  });
+
+  it("is symmetric: zooming in then out by the same delta returns to the start", () => {
+    expect(wheelZoomFactor(-40) * wheelZoomFactor(40)).toBeCloseTo(1, 10);
+  });
+
+  it("gives a mouse-wheel notch (100px) a moderate step of 10-25%", () => {
+    const f = wheelZoomFactor(-100);
+    expect(f).toBeGreaterThan(1.1);
+    expect(f).toBeLessThan(1.25);
+  });
+
+  it("makes a trackpad's tiny events add up smoothly instead of one fixed step each", () => {
+    // 10 events of 2px used to be 10 fixed x1.15 steps (x4.05). Now it is a ~3% change.
+    let zoom = 1;
+    for (let i = 0; i < 10; i++) zoom *= wheelZoomFactor(-2);
+    expect(zoom).toBeGreaterThan(1);
+    expect(zoom).toBeLessThan(1.05);
+  });
+
+  it("caps the per-event step so a fast fling can't jump the zoom", () => {
+    expect(wheelZoomFactor(-5000)).toBe(wheelZoomFactor(-100));
+    expect(wheelZoomFactor(5000)).toBe(wheelZoomFactor(100));
+  });
+
+  it("normalises line and page delta modes to pixels", () => {
+    expect(wheelZoomFactor(-3, 1)).toBeCloseTo(wheelZoomFactor(-48, 0), 10);
+    expect(wheelZoomFactor(-1, 2)).toBeCloseTo(wheelZoomFactor(-100, 0), 10);
+  });
+
+  it("applies a higher gain to ctrl+wheel (trackpad pinch)", () => {
+    expect(wheelZoomFactor(-5, 0, true)).toBeGreaterThan(wheelZoomFactor(-5, 0, false));
   });
 });

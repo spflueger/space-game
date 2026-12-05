@@ -6,10 +6,13 @@ import { BattleLog } from "./components/BattleLog.js";
 import { AdminPanel } from "./components/AdminPanel.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
+import { ActionBubble } from "./components/ActionBubble.js";
 import {
   CameraState,
   DEFAULT_CAMERA,
   calculateZoom,
+  wheelZoomFactor,
+  PAN_DRAG_THRESHOLD_PX,
 } from "./camera.js";
 import {
   toRenderModel,
@@ -357,11 +360,19 @@ export function App() {
           }
         }
       } else if (isPanningRef.current) {
+        // The button was released somewhere we never heard about (context menu, window
+        // blur, ...). Stop instead of letting the map follow a button-less pointer.
+        if (evt.buttons === 0) {
+          isPanningRef.current = false;
+          return;
+        }
         const dx = evt.clientX - panStartRef.current.clientX;
         const dy = evt.clientY - panStartRef.current.clientY;
-        if (Math.hypot(dx, dy) > 3) {
-          panMovedRef.current = true;
+        // Dead zone: a click with a little hand jitter must stay a click and not nudge the map.
+        if (!panMovedRef.current && Math.hypot(dx, dy) < PAN_DRAG_THRESHOLD_PX) {
+          return;
         }
+        panMovedRef.current = true;
         const wrapper = viewportWrapperRef.current;
         const rect = wrapper?.getBoundingClientRect() || { width: 800, height: 800 };
         const scale = 800 / (rect.width || 800);
@@ -403,15 +414,18 @@ export function App() {
         } else {
           clearSelection();
         }
-      } else if (isPanningRef.current) {
-        isPanningRef.current = false;
       }
 
+      isPanningRef.current = false;
       dragOriginIdRef.current = null;
       dragMovedRef.current = false;
     },
     [view, dispatchMove, clearSelection]
   );
+
+  const handlePointerCancel = useCallback(() => {
+    isPanningRef.current = false;
+  }, []);
 
   // Zoom and Camera Controls
   const handleZoomIn = useCallback(() => {
@@ -432,13 +446,16 @@ export function App() {
   const handleOverlayWheel = useCallback(
     (evt: WheelEvent) => {
       evt.preventDefault();
+      if (evt.deltaY === 0) return;
       setActiveHud(null);
       const wrapper = viewportWrapperRef.current;
       const rect = wrapper?.getBoundingClientRect() || { left: 0, top: 0, width: 800, height: 800 };
       const scale = 800 / (rect.width || 800);
       const focalX = (evt.clientX - rect.left) * scale;
       const focalY = (evt.clientY - rect.top) * scale;
-      const factor = evt.deltaY < 0 ? 1.15 : 1 / 1.15;
+      // Scale with the wheel delta: a trackpad sends many tiny events and a fixed step per
+      // event made it zoom to the limit within a single two-finger swipe.
+      const factor = wheelZoomFactor(evt.deltaY, evt.deltaMode, evt.ctrlKey);
       setCamera((c) => calculateZoom(c, focalX, focalY, factor));
     },
     []
@@ -477,7 +494,9 @@ export function App() {
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
-      if (evt.button !== 0 && evt.button !== 1 && evt.button !== 2) return;
+      // Left or middle button only. Right-click opens the context menu and its release is
+      // never delivered to the page, which used to leave the map stuck to the pointer.
+      if (evt.button !== 0 && evt.button !== 1) return;
       setActiveHud(null);
       isPanningRef.current = true;
       panMovedRef.current = false;
@@ -713,9 +732,11 @@ export function App() {
               preserveAspectRatio="xMidYMid meet"
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
+              onPointerCancel={handlePointerCancel}
+              onLostPointerCapture={handlePointerCancel}
               onWheel={handleOverlayWheel}
             >
-              {/* Background hit area for map panning, deselection, and double-click reset */}
+              {/* Background hit area for map panning and deselection */}
               <rect
                 id="map-background-hit"
                 x="0"
@@ -726,7 +747,6 @@ export function App() {
                 style={{ pointerEvents: "all" }}
                 onPointerDown={handleBackgroundPointerDown}
                 onClick={handleBackgroundClick}
-                onDblClick={handleResetView}
               />
 
               {/* Camera world group transforms planets, drag line, and action bubbles in sync with Pixi */}
@@ -743,8 +763,8 @@ export function App() {
                     x2="0"
                     y2="0"
                     stroke="#1d4ed8"
-                    strokeWidth="6"
-                    strokeLinecap="round"
+                    stroke-width="6"
+                    stroke-linecap="round"
                     opacity="0.45"
                   />
                   <line
@@ -754,9 +774,9 @@ export function App() {
                     x2="0"
                     y2="0"
                     stroke="#38bdf8"
-                    strokeWidth="2.5"
-                    strokeDasharray="6,4"
-                    strokeLinecap="round"
+                    stroke-width="2.5"
+                    stroke-dasharray="6,4"
+                    stroke-linecap="round"
                   />
                   <circle
                     id="drag-target-indicator"
@@ -765,8 +785,8 @@ export function App() {
                     r="10"
                     fill="none"
                     stroke="#38bdf8"
-                    strokeWidth="1.5"
-                    strokeDasharray="3,3"
+                    stroke-width="1.5"
+                    stroke-dasharray="3,3"
                   />
                 </g>
 
@@ -798,145 +818,29 @@ export function App() {
                   );
                 })}
 
-                {/* Action Bubbles (Preact interactive SVG overlay) */}
-                {actionBubbles.map((b) => {
-                  const isGen = b.type === "GENERATE";
-                  const bubbleClass = isGen ? "action-bubble-gen" : "action-bubble-scan";
-                  const activeClass = b.isActive ? "action-bubble-active" : "";
-
-                  return (
-                    <g
-                      key={b.type}
-                      class={`action-bubble interactive ${bubbleClass} ${activeClass}`}
-                      transform={`translate(${b.x}, ${b.y})`}
-                      onClick={(e) =>
-                        isGen
-                          ? handleQuickGenerate(e, selectedPlanetId!)
-                          : handleQuickScan(e, selectedPlanetId!)
-                      }
-                      onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!)}
-                      onWheel={(e) => isGen && handleQuickBubbleWheel(e, selectedPlanetId!)}
-                    >
-                      <title>{b.tooltip}</title>
-
-                      {/* Ambient soft glow ring */}
-                      <circle cx="0" cy="0" r="26" class="bubble-glow-ring" />
-
-                      {/* Core bubble background */}
-                      <circle cx="0" cy="0" r="22" class="bubble-bg" />
-
-                      {/* High-contrast crisp vector icons */}
-                      {isGen ? (
-                        <path
-                          d="M-1 -8 L3 -8 L0.5 -1 L4 -1 L-2.5 8 L-1 1 L-4 1 Z"
-                          fill="#38bdf8"
-                          class="bubble-vector-icon"
-                          pointerEvents="none"
-                        />
-                      ) : (
-                        <g class="bubble-vector-icon" pointerEvents="none">
-                          <path
-                            d="M-5 -4 A7 7 0 0 1 5 -4 M-3 -1 A3.5 3.5 0 0 1 3 -1"
-                            stroke="#c084fc"
-                            strokeWidth="1.5"
-                            fill="none"
-                            strokeLinecap="round"
-                          />
-                          <circle cx="0" cy="3" r="1.8" fill="#c084fc" />
-                        </g>
-                      )}
-
-                      <text
-                        x="0"
-                        y="10"
-                        fontSize="11"
-                        fontWeight="bold"
-                        class="bubble-label"
-                        fill="#ffffff"
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        pointerEvents="none"
-                      >
-                        {b.label}
-                      </text>
-
-                      {/* Active badge */}
-                      {b.isActive &&
-                        (b.stackCount > 1 ? (
-                          <g class="bubble-active-badge" pointerEvents="none">
-                            <circle
-                              cx="14"
-                              cy="-13"
-                              r="8.5"
-                              fill="#facc15"
-                              stroke="#070a12"
-                              strokeWidth="2"
-                            />
-                            <text
-                              x="14"
-                              y="-10"
-                              fontSize="10"
-                              fontWeight="bold"
-                              fill="#070a12"
-                              textAnchor="middle"
-                            >
-                              ×{b.stackCount}
-                            </text>
-                          </g>
-                        ) : (
-                          <g class="bubble-active-badge" pointerEvents="none">
-                            <circle
-                              cx="14"
-                              cy="-13"
-                              r="7.5"
-                              fill="#22c55e"
-                              stroke="#070a12"
-                              strokeWidth="2"
-                            />
-                            <text
-                              x="14"
-                              y="-9"
-                              fontSize="9.5"
-                              fontWeight="bold"
-                              fill="#ffffff"
-                              textAnchor="middle"
-                            >
-                              ✓
-                            </text>
-                          </g>
-                        ))}
-
-                      {/* Flanking mini steppers */}
-                      {b.steppers.map((s) => (
-                        <g
-                          key={s.type}
-                          class={`bubble-stepper bubble-stepper-${s.type} interactive`}
-                          transform={`translate(${s.x}, ${s.y})`}
-                          onClick={(e) =>
-                            s.type === "decrement"
-                              ? handleQuickBubbleDecrement(e, selectedPlanetId!)
-                              : handleQuickBubbleIncrement(e, selectedPlanetId!)
-                          }
-                        >
-                          <title>{s.tooltip}</title>
-                          <circle cx="0" cy="0" r="10.5" class="stepper-bg" />
-                          <text
-                            x="0"
-                            y="0.5"
-                            fontSize="13"
-                            fontWeight="800"
-                            fill="#ffffff"
-                            textAnchor="middle"
-                            dominantBaseline="central"
-                            pointerEvents="none"
-                          >
-                            {s.label}
-                          </text>
-                        </g>
-                      ))}
-                    </g>
-                  );
-                })}
+                {/* Action bubbles: each one is a single self-contained SVG group */}
+                {actionBubbles.map((b) => (
+                  <ActionBubble
+                    key={b.type}
+                    bubble={b}
+                    onActivate={(e) =>
+                      b.type === "GENERATE"
+                        ? handleQuickGenerate(e, selectedPlanetId!)
+                        : handleQuickScan(e, selectedPlanetId!)
+                    }
+                    onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!)}
+                    onWheel={
+                      b.type === "GENERATE"
+                        ? (e) => handleQuickBubbleWheel(e, selectedPlanetId!)
+                        : undefined
+                    }
+                    onStep={(type, e) =>
+                      type === "decrement"
+                        ? handleQuickBubbleDecrement(e, selectedPlanetId!)
+                        : handleQuickBubbleIncrement(e, selectedPlanetId!)
+                    }
+                  />
+                ))}
               </g>
             </svg>
           </div>
@@ -972,11 +876,11 @@ export function App() {
             <button
               type="button"
               class="map-control-btn"
-              title="Reset View (Key: 0, R, or Double-click background)"
+              title="Reset View (Key: 0 or R)"
               onClick={handleResetView}
             >
               <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
-                <path fillRule="evenodd" d="M1.75 8a6.25 6.25 0 1 1 10.66 4.44.75.75 0 0 1-1.06-1.06 4.75 4.75 0 1 0-8.35-3.38H5.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1-.75-.75V5a.75.75 0 0 1 1.5 0v2.25A6.23 6.23 0 0 1 1.75 8Z" />
+                <path fill-rule="evenodd" d="M1.75 8a6.25 6.25 0 1 1 10.66 4.44.75.75 0 0 1-1.06-1.06 4.75 4.75 0 1 0-8.35-3.38H5.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1-.75-.75V5a.75.75 0 0 1 1.5 0v2.25A6.23 6.23 0 0 1 1.75 8Z" />
               </svg>
               <span class="control-key-hint">⟲</span>
             </button>
