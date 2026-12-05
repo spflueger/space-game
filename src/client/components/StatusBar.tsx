@@ -7,6 +7,7 @@ interface StatusBarProps {
   timeRemainingMs: number;
   remainingBudget: number;
   totalBudget: number;
+  onQuit?: () => void;
 }
 
 export function StatusBar({
@@ -18,6 +19,7 @@ export function StatusBar({
   timeRemainingMs,
   remainingBudget,
   totalBudget,
+  onQuit,
 }: StatusBarProps) {
   const seconds = Math.max(0, Math.ceil(timeRemainingMs / 1000));
   const formatSecs = seconds < 10 ? `0${seconds}` : `${seconds}`;
@@ -88,6 +90,19 @@ export function StatusBar({
           </span>
           <div class="budget-pips-container">{budgetPips}</div>
         </div>
+
+        {/* Quit / Return to Lobby Button */}
+        {onQuit && (
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            style={{ marginLeft: "auto", fontSize: "11px", padding: "4px 8px" }}
+            title="Leave this match and return to the game lobby"
+            onClick={onQuit}
+          >
+            🚪 Quit Game
+          </button>
+        )}
       </div>
     </header>
   );
