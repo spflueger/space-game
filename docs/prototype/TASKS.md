@@ -261,7 +261,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
 
 ## Phase 8: Strategic Fog of War & Fluid Order Flow
 
-- [x] **T37. Order auto-sync to server and undo-ready on modification**
+- [x] **T38. Order auto-sync to server and undo-ready on modification**
   - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/main.ts`, `src/client/index.html`, `src/server/session.test.ts`, `src/server/http.test.ts`
   - Build:
     - Submitting or changing orders automatically clears `seat.ready = false` in `GameSession` so a modified turn does not trigger premature turn end.
@@ -271,7 +271,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Transform button into "Ready (End Turn Early)" / "Cancel Ready" toggle with clear status display.
   - Tests: Server unit tests verify submitting orders resets ready to false, client auto-syncs orders, round auto-executes pending orders at timer expiry.
 
-- [x] **T38. Fog of War: Hidden ownership, combat intel, and multi-round expiring locks with dev panel controls**
+- [x] **T39. Fog of War: Hidden ownership, combat intel, and multi-round expiring locks with dev panel controls**
   - Files: `src/config.ts`, `src/types.ts`, `src/engine/production.ts`, `src/engine/combat.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/client/main.ts`, `src/client/index.html`, plus engine, server, and client tests
   - Build:
     - Extend `GameConfig` with `fogHidesOwnership: boolean` (default `true`) and `scanDuration: number` (default `2`).
@@ -281,7 +281,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Dev / Admin panel controls: add inputs and tooltips for `fogHidesOwnership` and `scanDuration`, supporting dynamic live updates.
   - Tests: Unit tests for multi-round intel expiry, combat intel generation, ownership masking, config validation, and dev panel controls.
 
-- [x] **T39. Responsive map scaling: fill browser window with aspect-ratio containment and uncrowded planet spacing**
+- [x] **T40. Responsive map scaling: fill browser window with aspect-ratio containment and uncrowded planet spacing**
   - Files: `src/client/index.html`, `src/client/render.ts`, `src/client/main.ts`, `src/client/render.test.ts`
   - Build:
     - Remove artificial `max-width: 650px; max-height: 650px` cap on `svg#game-map`.
@@ -291,7 +291,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Update planet sizes, font sizes, and action bubble positioning for the roomy layout.
   - Tests: Unit tests for `toRenderModel` and `calculateActionBubbles`, checks passing cleanly.
 
-- [x] **T40. Symmetric neutral force distributions (uniform, random, distance-scaled) and admin panel knobs**
+- [x] **T41. Symmetric neutral force distributions (uniform, random, distance-scaled) and admin panel knobs**
   - Files: `src/config.ts`, `src/map/layout.ts`, `src/client/index.html`, `src/client/main.ts`, `src/config.test.ts`, `src/map/layout.test.ts`, `docs/prototype/SPEC.md`, `docs/prototype/TASKS.md`
   - Build:
     - Extend `GameConfig` with `neutralDistribution` (`'uniform' | 'random' | 'distance'`), `neutralForcesMin`, `neutralForcesMax`, `neutralDistanceFocus` (`'center' | 'home'`), and `neutralJitter`.
@@ -302,6 +302,14 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
       - `distance`: interpolate garrison between `neutralForcesMin` and `neutralForcesMax` based on normalized distance (closer to center or further from home), plus optional PRNG jitter within `[-neutralJitter, neutralJitter]`, clamped to `[neutralForcesMin, neutralForcesMax]`.
     - Admin panel: add controls and descriptive tooltips for all new knobs in `index.html` and wire them up in `main.ts`.
   - Tests: Unit tests verifying rotational symmetry, range limits, distance scaling, config validation, and dev panel support; `npm run check`, `npm test`, `npm run check:docs`.
+
+- [x] **T42. Preact UI layer: declarative components for admin panel, HUD, status bar, and battle log**
+  - Files: `src/client/App.tsx`, `src/client/main.tsx`, `src/client/components/AdminPanel.tsx`, `src/client/components/BattleLog.tsx`, `src/client/components/FloatingHud.tsx`, `src/client/components/PendingOrders.tsx`, `src/client/components/PlanetActionPanel.tsx`, `src/client/components/StatusBar.tsx`, `src/client/vite.config.ts`, `tsconfig.json`, `package.json`
+  - Build:
+    - Introduce Preact (`preact` and `@preact/preset-vite`) for declarative DOM rendering.
+    - Break down the ~1,000-line imperative `main.ts` into modular, typed Preact components (`StatusBar`, `BattleLog`, `PendingOrders`, `PlanetActionPanel`, `FloatingHud`, `AdminPanel`).
+    - Keep DOM state (such as open/collapsed log sections and form inputs) reactive and declarative across 2-second polling cycles.
+  - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
 
 
 
