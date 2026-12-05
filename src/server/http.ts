@@ -88,6 +88,18 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
     // 2. API Routes
     if (pathname.startsWith("/api/")) {
+      // List active games: GET /api/games
+      if (method === "GET" && pathname === "/api/games") {
+        const gamesList = Array.from(sessions.entries()).map(([id, s]) => ({
+          id,
+          status: s.getStatus(),
+          playerCount: s.getConfig().playerCount,
+          humanCount: s.getHumanCount(),
+          creatorSeatId: s.getCreatorSeatId(),
+        }));
+        return sendJson(200, { games: gamesList });
+      }
+
       // Create new game: POST /api/games
       if (method === "POST" && pathname === "/api/games") {
         readBody((body) => {
@@ -108,10 +120,16 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
               clock: options?.sessionTimeoutClock,
               humanPlayerCount: body.humanPlayerCount ?? 1,
               startInLobby: body.startInLobby ?? true,
+              creatorSeatId: "player-1",
             });
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : String(err);
             return sendJson(400, { error: `Failed to initialize game: ${msg}` });
+          }
+
+          const requestedName = typeof body.name === "string" ? body.name.trim() : "";
+          if (requestedName) {
+            session.setPlayerName("player-1", requestedName);
           }
 
           const gameId = `game-${nextGameId++}`;
@@ -123,7 +141,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           return sendJson(201, {
             gameId,
             seatId: firstHuman?.id ?? "player-1",
+            name: firstHuman?.name ?? "Player 1",
             token: firstHuman?.token ?? "",
+            status: session.getStatus(),
             seats,
           });
         });
@@ -220,6 +240,10 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       if (method === "POST" && subpath === "slot") {
         readBody((body) => {
           const targetSeatId = typeof body.seatId === "string" ? body.seatId : seat.id;
+          const isCreator = seat.id === session.getCreatorSeatId();
+          if (!isCreator && targetSeatId !== seat.id && !devMode) {
+            return sendError(403, "Only the game creator or admin can modify other player slots");
+          }
           if (typeof body.isBot === "boolean") {
             const ok = session.setSeatType(targetSeatId, body.isBot);
             if (!ok) return sendError(400, "Cannot change seat type while game is in progress");
@@ -235,8 +259,79 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return;
       }
 
+      // POST /api/games/:id/lobby/ready (toggle ready state in lobby)
+      if (method === "POST" && subpath === "lobby/ready") {
+        readBody((body) => {
+          const ready = body.ready !== false;
+          const ok = session.setLobbyReady(seat.id, ready);
+          if (!ok) return sendError(400, "Cannot set lobby ready status");
+          return sendJson(200, {
+            success: true,
+            seatId: seat.id,
+            ready: seat.ready,
+            seats: session.getSeats(),
+          });
+        });
+        return;
+      }
+
+      // POST /api/games/:id/kick (creator kicks human player from lobby)
+      if (method === "POST" && subpath === "kick") {
+        readBody((body) => {
+          const isCreator = seat.id === session.getCreatorSeatId();
+          if (!isCreator && !devMode) {
+            return sendError(403, "Only the game creator can kick players");
+          }
+          const targetSeatId = body.seatId;
+          if (!targetSeatId) return sendError(400, "Missing 'seatId' to kick");
+          const ok = session.kickPlayer(targetSeatId);
+          if (!ok) return sendError(400, "Cannot kick this player");
+          return sendJson(200, {
+            success: true,
+            seats: session.getSeats(),
+          });
+        });
+        return;
+      }
+
+      // POST /api/games/:id/bots (creator adds or removes bots)
+      if (method === "POST" && subpath === "bots") {
+        readBody((body) => {
+          const isCreator = seat.id === session.getCreatorSeatId();
+          if (!isCreator && !devMode) {
+            return sendError(403, "Only the game creator can add or remove bots");
+          }
+          const action = body.action;
+          if (action === "add") {
+            const res = session.addBot();
+            if (!res.success) return sendError(400, res.reason || "Failed to add bot");
+          } else if (action === "remove") {
+            const res = session.removeBot();
+            if (!res.success) return sendError(400, res.reason || "Failed to remove bot");
+          } else {
+            return sendError(400, "Invalid action: must be 'add' or 'remove'");
+          }
+          return sendJson(200, {
+            success: true,
+            config: session.getConfig(),
+            seats: session.getSeats(),
+          });
+        });
+        return;
+      }
+
       // POST /api/games/:id/start
       if (method === "POST" && subpath === "start") {
+        const isCreator = seat.id === session.getCreatorSeatId();
+        if (!isCreator && !devMode) {
+          return sendError(403, "Only the game creator can start the game");
+        }
+        if (!devMode) {
+          const check = session.canStartGame();
+          if (!check.canStart) {
+            return sendError(400, check.reason || "Cannot start game");
+          }
+        }
         const ok = session.startGame();
         if (!ok) {
           return sendError(400, "Cannot start game: already started or invalid state");
@@ -248,14 +343,39 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         });
       }
 
-      // POST /api/games/:id/quit
-      if (method === "POST" && subpath === "quit") {
-        session.quitGame(seat.id);
+      // POST /api/games/:id/rejoin
+      if (method === "POST" && subpath === "rejoin") {
+        const rejoinedSeat = session.rejoinGame(token);
+        if (!rejoinedSeat) return sendError(404, "Seat not found for this token");
         return sendJson(200, {
           success: true,
-          message: "Left game, seat converted to bot",
+          seat: { id: rejoinedSeat.id, name: rejoinedSeat.name, isAway: false },
           status: session.getStatus(),
         });
+      }
+
+      // POST /api/games/:id/quit
+      if (method === "POST" && subpath === "quit") {
+        readBody((body) => {
+          const permanent = body?.permanent !== false;
+          session.quitGame(seat.id, { permanent });
+
+          // Auto-cleanup: If all human players have left permanently, delete the game session
+          let gameDeleted = false;
+          if (permanent && session.getHumanCount() === 0) {
+            session.destroy();
+            sessions.delete(gameId);
+            gameDeleted = true;
+          }
+
+          return sendJson(200, {
+            success: true,
+            message: permanent ? "Left game permanently" : "Stepped away to lobby",
+            status: session.getStatus(),
+            gameDeleted,
+          });
+        });
+        return;
       }
 
       // POST /api/games/:id/reset (creator or dev mode resets active game back to lobby)

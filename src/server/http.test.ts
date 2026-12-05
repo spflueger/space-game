@@ -547,5 +547,86 @@ describe("HTTP API", () => {
       const checkLobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
       expect(checkLobby.body.status).toBe("lobby");
     });
+
+    it("handles bot management, kick, lobby ready, rejoin, and auto-cleanup", async () => {
+      // 1. Create game
+      const createRes = await makeRequest(port, "/api/games", {
+        method: "POST",
+        body: { name: "Host Commander" },
+      });
+      const { gameId, token: hostToken } = createRes.body;
+      expect(createRes.body.name).toBe("Host Commander");
+
+      // 2. Add bot via /bots
+      const addBotRes = await makeRequest(port, `/api/games/${gameId}/bots`, {
+        method: "POST",
+        headers: { "x-player-token": hostToken },
+        body: { action: "add" },
+      });
+      expect(addBotRes.status).toBe(200);
+      expect(addBotRes.body.config.playerCount).toBe(3);
+
+      // 3. Join human player 2
+      const joinRes = await makeRequest(port, `/api/games/${gameId}/join`, {
+        method: "POST",
+        body: { name: "Guest" },
+      });
+      const guestToken = joinRes.body.token;
+
+      // 4. Host kicks guest player
+      const kickRes = await makeRequest(port, `/api/games/${gameId}/kick`, {
+        method: "POST",
+        headers: { "x-player-token": hostToken },
+        body: { seatId: "player-2" },
+      });
+      expect(kickRes.status).toBe(200);
+      expect(kickRes.body.seats["player-2"].isBot).toBe(true);
+
+      // 5. Host toggles lobby ready
+      const readyRes = await makeRequest(port, `/api/games/${gameId}/lobby/ready`, {
+        method: "POST",
+        headers: { "x-player-token": hostToken },
+        body: { ready: true },
+      });
+      expect(readyRes.status).toBe(200);
+      expect(readyRes.body.ready).toBe(true);
+
+      // 6. Host starts game
+      const startRes = await makeRequest(port, `/api/games/${gameId}/start`, {
+        method: "POST",
+        headers: { "x-player-token": hostToken },
+      });
+      expect(startRes.status).toBe(200);
+
+      // 7. Host temporarily steps away (quit with permanent: false)
+      const quitTemp = await makeRequest(port, `/api/games/${gameId}/quit`, {
+        method: "POST",
+        headers: { "x-player-token": hostToken },
+        body: { permanent: false },
+      });
+      expect(quitTemp.status).toBe(200);
+      expect(quitTemp.body.gameDeleted).toBe(false);
+
+      // 8. Host rejoins
+      const rejoinRes = await makeRequest(port, `/api/games/${gameId}/rejoin`, {
+        method: "POST",
+        headers: { "x-player-token": hostToken },
+      });
+      expect(rejoinRes.status).toBe(200);
+      expect(rejoinRes.body.seat.id).toBe("player-1");
+
+      // 9. Host permanently leaves -> last human leaves -> game is deleted
+      const quitPerm = await makeRequest(port, `/api/games/${gameId}/quit`, {
+        method: "POST",
+        headers: { "x-player-token": hostToken },
+        body: { permanent: true },
+      });
+      expect(quitPerm.status).toBe(200);
+      expect(quitPerm.body.gameDeleted).toBe(true);
+
+      // Check lobby returns 404 because game is deleted
+      const checkDeleted = await makeRequest(port, `/api/games/${gameId}/lobby`);
+      expect(checkDeleted.status).toBe(404);
+    });
   });
 });

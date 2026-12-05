@@ -26,6 +26,7 @@ export interface PlayerSeat {
   isBot: boolean;
   token: string;
   ready: boolean;
+  isAway?: boolean;
 }
 
 export interface RoundInfo {
@@ -221,6 +222,89 @@ export class GameSession {
     return true;
   }
 
+  public setLobbyReady(seatId: string, ready: boolean): boolean {
+    if (this.status !== "lobby") return false;
+    const seat = this.seats[seatId];
+    if (!seat || seat.isBot) return false;
+    seat.ready = ready;
+    return true;
+  }
+
+  public canStartGame(): { canStart: boolean; reason?: string } {
+    if (this.status !== "lobby") {
+      return { canStart: false, reason: "Game is not in lobby status" };
+    }
+    const humanSeats = Object.values(this.seats).filter((s) => !s.isBot);
+    if (humanSeats.length === 0) {
+      return { canStart: false, reason: "At least one human commander is required" };
+    }
+    const unreadyHumans = humanSeats.filter((s) => !s.ready);
+    if (unreadyHumans.length > 0) {
+      const names = unreadyHumans.map((s) => s.name).join(", ");
+      return { canStart: false, reason: `Waiting for players to ready up: ${names}` };
+    }
+    return { canStart: true };
+  }
+
+  public kickPlayer(seatId: string): boolean {
+    if (this.status !== "lobby") return false;
+    if (seatId === this.creatorSeatId) return false; // cannot kick room owner
+    const seat = this.seats[seatId];
+    if (!seat) return false;
+    const idx = seatId.replace("player-", "");
+    seat.isBot = true;
+    seat.name = `Bot ${idx}`;
+    seat.ready = false;
+    // Issue a new token so kicked player can no longer authenticate to this seat
+    seat.token = `token-${seatId}-${Date.now()}`;
+    return true;
+  }
+
+  public addBot(): { success: boolean; reason?: string } {
+    if (this.status !== "lobby") {
+      return { success: false, reason: "Can only add bots while in lobby" };
+    }
+    if (this.config.playerCount >= 4) {
+      return { success: false, reason: "Maximum player count is 4" };
+    }
+    const newPlayerCount = this.config.playerCount + 1;
+    // Keep planetCount divisible by new player count
+    const planetsPerPlayer = Math.max(3, Math.round(this.config.planetCount / this.config.playerCount));
+    const newPlanetCount = planetsPerPlayer * newPlayerCount;
+    this.updateConfig({
+      playerCount: newPlayerCount,
+      planetCount: newPlanetCount,
+    });
+    return { success: true };
+  }
+
+  public removeBot(): { success: boolean; reason?: string } {
+    if (this.status !== "lobby") {
+      return { success: false, reason: "Can only remove bots while in lobby" };
+    }
+    if (this.config.playerCount <= 2) {
+      return { success: false, reason: "Minimum player count is 2" };
+    }
+    // Check if the last seat is a bot
+    const lastSeatId = `player-${this.config.playerCount}`;
+    const lastSeat = this.seats[lastSeatId];
+    if (lastSeat && !lastSeat.isBot) {
+      return { success: false, reason: `Cannot remove slot ${lastSeatId} because a human player occupies it` };
+    }
+    const newPlayerCount = this.config.playerCount - 1;
+    const planetsPerPlayer = Math.max(3, Math.round(this.config.planetCount / this.config.playerCount));
+    const newPlanetCount = planetsPerPlayer * newPlayerCount;
+    this.updateConfig({
+      playerCount: newPlayerCount,
+      planetCount: newPlanetCount,
+    });
+    return { success: true };
+  }
+
+  public getHumanCount(): number {
+    return Object.values(this.seats).filter((s) => !s.isBot).length;
+  }
+
   public startGame(): boolean {
     if (this.status !== "lobby") return false;
     // Regenerate state with settled config
@@ -231,21 +315,36 @@ export class GameSession {
     return true;
   }
 
-  public quitGame(seatId: string): boolean {
+  public quitGame(seatId: string, options?: { permanent?: boolean }): boolean {
     const seat = this.seats[seatId];
     if (!seat) return false;
 
-    // Convert seat to bot so game can proceed
-    seat.isBot = true;
-    seat.ready = false;
-    const idx = seatId.replace("player-", "");
-    seat.name = `Bot ${idx} (Resigned)`;
+    const permanent = options?.permanent !== false;
+    if (permanent) {
+      // Permanently convert seat to bot
+      seat.isBot = true;
+      seat.ready = false;
+      seat.isAway = false;
+      const idx = seatId.replace("player-", "");
+      seat.name = `Bot ${idx} (Resigned)`;
+    } else {
+      // Temporarily away: bot plays on their behalf, but player can rejoin with same token
+      seat.isAway = true;
+      seat.ready = false;
+    }
 
     if (this.status === "in_progress") {
-      // Check if all remaining human players are ready
+      // Check if all remaining active human players are ready
       this.checkAllReady();
     }
     return true;
+  }
+
+  public rejoinGame(token: string): PlayerSeat | undefined {
+    const seat = Object.values(this.seats).find((s) => s.token === token);
+    if (!seat) return undefined;
+    seat.isAway = false;
+    return seat;
   }
 
   public submitOrders(playerId: string, orders: Order[]): boolean {
@@ -309,9 +408,9 @@ export class GameSession {
       this.currentTimeoutId = null;
     }
 
-    // Auto-fill bot orders
+    // Auto-fill bot orders (also for players temporarily away)
     for (const seat of Object.values(this.seats)) {
-      if (seat.isBot) {
+      if (seat.isBot || seat.isAway) {
         const view = getPlayerView(this.state, seat.id, this.config);
         this.pendingOrders[seat.id] = botOrders(view, seat.id, this.config, this.rng);
       }
@@ -351,8 +450,8 @@ export class GameSession {
   }
 
   private checkAllReady(): void {
-    const humanSeats = Object.values(this.seats).filter((s) => !s.isBot);
-    const allHumansReady = humanSeats.every((s) => s.ready);
+    const activeHumanSeats = Object.values(this.seats).filter((s) => !s.isBot && !s.isAway);
+    const allHumansReady = activeHumanSeats.length > 0 && activeHumanSeats.every((s) => s.ready);
 
     if (allHumansReady) {
       this.advanceRound();

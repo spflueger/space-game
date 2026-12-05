@@ -6,66 +6,133 @@ export interface LobbySeat {
   name: string;
   isBot: boolean;
   ready: boolean;
+  isAway?: boolean;
 }
 
 export interface LobbyProps {
-  gameId: string;
+  gameId: string | null;
   currentSeatId: string | null;
   currentName: string;
+  creatorSeatId?: string;
+  matchInProgress?: boolean;
   seats: Record<string, LobbySeat>;
   config: Record<string, any> | null;
   devMode: boolean;
+  onCreateGame?: (name: string) => Promise<void>;
   onJoin: (name: string) => Promise<void>;
   onToggleSlot: (seatId: string, isBot: boolean) => Promise<void>;
+  onKickPlayer?: (seatId: string) => Promise<void>;
+  onBotAction?: (action: "add" | "remove") => Promise<void>;
+  onToggleLobbyReady?: (ready: boolean) => Promise<void>;
   onUpdateConfig: (newConfig: Record<string, any>) => Promise<{ ok: boolean; details?: any[]; error?: string }>;
   onStartGame: () => Promise<void>;
+  onRejoinGame?: () => Promise<void>;
+  onLeavePermanently?: () => Promise<void>;
 }
 
 export function Lobby({
   gameId,
   currentSeatId,
   currentName,
+  creatorSeatId = "player-1",
+  matchInProgress = false,
   seats,
   config,
   devMode,
+  onCreateGame,
   onJoin,
   onToggleSlot,
+  onKickPlayer,
+  onBotAction,
+  onToggleLobbyReady,
   onUpdateConfig,
   onStartGame,
+  onRejoinGame,
+  onLeavePermanently,
 }: LobbyProps) {
   const [nameInput, setNameInput] = useState(currentName || "");
-  const [isJoining, setIsJoining] = useState(false);
-  const [isStarting, setIsStarting] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const seatList = Object.values(seats);
   const isJoined = Boolean(currentSeatId && seats[currentSeatId]);
+  const isCreator = Boolean(currentSeatId && currentSeatId === creatorSeatId) || devMode;
   const humanSeats = seatList.filter((s) => !s.isBot);
+  const mySeat = currentSeatId ? seats[currentSeatId] : undefined;
+  const allHumansReady = humanSeats.length > 0 && humanSeats.every((s) => s.ready);
+  const playerCount = config?.playerCount ?? seatList.length;
 
   const handleNameSubmit = async (e: Event) => {
     e.preventDefault();
     if (!nameInput.trim()) return;
-    setIsJoining(true);
+    setIsSubmitting(true);
     setErrorMsg(null);
     try {
-      await onJoin(nameInput.trim());
+      if (!gameId && onCreateGame) {
+        await onCreateGame(nameInput.trim());
+      } else {
+        await onJoin(nameInput.trim());
+      }
     } catch (err: any) {
-      setErrorMsg(err.message || "Failed to join lobby");
+      setErrorMsg(err.message || "Failed to submit");
     } finally {
-      setIsJoining(false);
+      setIsSubmitting(false);
     }
   };
 
   const handleStart = async () => {
-    setIsStarting(true);
+    setIsSubmitting(true);
     setErrorMsg(null);
     try {
       await onStartGame();
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to start match");
-      setIsStarting(false);
+      setIsSubmitting(false);
     }
   };
+
+  // 1. Initial State: No Game Exists -> Create Game Screen
+  if (!gameId) {
+    return (
+      <div class="lobby-container lobby-create-screen">
+        <div class="lobby-card lobby-create-card">
+          <div class="brand-section" style={{ justifyContent: "center", marginBottom: "16px" }}>
+            <svg class="brand-logo" width="40" height="40" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="5" fill="#38bdf8" />
+              <ellipse cx="12" cy="12" rx="11" ry="4" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.8" transform="rotate(-28 12 12)" />
+              <ellipse cx="12" cy="12" rx="11" ry="4" stroke="#818cf8" stroke-width="1.2" stroke-opacity="0.5" transform="rotate(28 12 12)" />
+            </svg>
+            <h1 class="lobby-title" style={{ fontSize: "24px" }}>SPACE GAME</h1>
+          </div>
+          <p style={{ color: "#94a3b8", fontSize: "14px", marginBottom: "20px" }}>
+            No active game room found. Create a new command center to begin.
+          </p>
+
+          {errorMsg && <div class="lobby-alert-error">{errorMsg}</div>}
+
+          <form onSubmit={handleNameSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <input
+              type="text"
+              class="lobby-input"
+              placeholder="Enter your commander name..."
+              value={nameInput}
+              onInput={(e) => setNameInput((e.target as HTMLInputElement).value)}
+              maxLength={24}
+              required
+              autoFocus
+            />
+            <button
+              type="submit"
+              class="btn btn-primary btn-large"
+              disabled={isSubmitting || !nameInput.trim()}
+            >
+              🌟 Create Game Lobby
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div class="lobby-container">
@@ -79,47 +146,114 @@ export function Lobby({
           </svg>
           <div>
             <h1 class="lobby-title">SPACE GAME LOBBY</h1>
-            <div class="lobby-subtitle">Room: <span class="lobby-room-code">{gameId}</span></div>
+            <div class="lobby-subtitle">
+              Room: <span class="lobby-room-code">{gameId}</span>
+              {matchInProgress && <span class="lobby-badge-inprogress">MATCH IN PROGRESS</span>}
+            </div>
           </div>
         </div>
       </div>
 
       {errorMsg && <div class="lobby-alert-error">{errorMsg}</div>}
 
+      {/* Rejoin Banner if Match is in Progress and Player holds a seat */}
+      {matchInProgress && isJoined && onRejoinGame && (
+        <div class="lobby-rejoin-banner">
+          <div>
+            <div style={{ fontWeight: 800, fontSize: "16px", color: "#38bdf8" }}>
+              ⚔️ Active Match in Progress!
+            </div>
+            <div style={{ fontSize: "13px", color: "#cbd5e1" }}>
+              Your fleet is currently holding position in sector {mySeat?.id}. An AI bot has taken temporary control.
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button
+              type="button"
+              class="btn btn-primary"
+              style={{ padding: "8px 16px", fontWeight: 700 }}
+              onClick={onRejoinGame}
+            >
+              🎮 Rejoin Active Match
+            </button>
+            {onLeavePermanently && (
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                onClick={onLeavePermanently}
+              >
+                Leave Permanently
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div class="lobby-body">
         {/* Left Column: Player Call-sign & Seat Manifest */}
         <div class="lobby-col lobby-col-left">
           {/* 1. Player Identity Form */}
-          <div class="lobby-card">
-            <h3 class="lobby-card-title">👨‍🚀 Commander Call-Sign</h3>
-            <form onSubmit={handleNameSubmit} class="lobby-name-form">
-              <input
-                type="text"
-                class="lobby-input"
-                placeholder="Enter your commander name..."
-                value={nameInput}
-                onInput={(e) => setNameInput((e.target as HTMLInputElement).value)}
-                maxLength={24}
-                required
-              />
-              <button
-                type="submit"
-                class="btn btn-primary"
-                disabled={isJoining || !nameInput.trim()}
-              >
-                {isJoined ? "Update Name" : "Join Fleet"}
-              </button>
-            </form>
-          </div>
-
-          {/* 2. Seat Manifest */}
-          <div class="lobby-card">
-            <div class="lobby-card-header">
-              <h3 class="lobby-card-title">🛰️ Player Manifest ({humanSeats.length} Humans, {seatList.length - humanSeats.length} Bots)</h3>
+          {!matchInProgress && (
+            <div class="lobby-card">
+              <h3 class="lobby-card-title">👨‍🚀 Commander Call-Sign</h3>
+              <form onSubmit={handleNameSubmit} class="lobby-name-form">
+                <input
+                  type="text"
+                  class="lobby-input"
+                  placeholder="Enter your commander name..."
+                  value={nameInput}
+                  onInput={(e) => setNameInput((e.target as HTMLInputElement).value)}
+                  maxLength={24}
+                  required
+                />
+                <button
+                  type="submit"
+                  class="btn btn-primary"
+                  disabled={isSubmitting || !nameInput.trim()}
+                >
+                  {isJoined ? "Update Name" : "Join Fleet"}
+                </button>
+              </form>
             </div>
+          )}
+
+          {/* 2. Seat Manifest & Slot Controls */}
+          <div class="lobby-card">
+            <div class="lobby-card-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "14px" }}>
+              <h3 class="lobby-card-title" style={{ margin: 0 }}>
+                🛰️ Player Manifest ({humanSeats.length} Humans, {seatList.length - humanSeats.length} Bots)
+              </h3>
+
+              {/* Owner Bot Controls */}
+              {isCreator && !matchInProgress && onBotAction && (
+                <div style={{ display: "flex", gap: "6px" }}>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    disabled={playerCount >= 4}
+                    onClick={() => onBotAction("add")}
+                    title="Add a CPU Bot slot (increases players up to 4)"
+                  >
+                    + Add Bot
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    disabled={playerCount <= 2}
+                    onClick={() => onBotAction("remove")}
+                    title="Remove a CPU Bot slot (down to 2 players)"
+                  >
+                    − Remove Bot
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div class="lobby-seats-list">
               {seatList.map((seat, index) => {
                 const isCurrent = seat.id === currentSeatId;
+                const isHost = seat.id === creatorSeatId;
+
                 return (
                   <div
                     key={seat.id}
@@ -129,14 +263,36 @@ export function Lobby({
                     <div class="lobby-seat-details">
                       <div class="lobby-seat-name">
                         {seat.name}
+                        {isHost && <span class="lobby-badge-host" title="Room Host / Game Owner">👑 HOST</span>}
                         {isCurrent && <span class="lobby-badge-you">YOU</span>}
+                        {!seat.isBot && (
+                          <span class={`lobby-badge-ready ${seat.ready ? "ready-yes" : "ready-no"}`}>
+                            {seat.ready ? "✓ Ready" : "⏳ Not Ready"}
+                          </span>
+                        )}
+                        {seat.isAway && <span class="lobby-badge-away">Away</span>}
                       </div>
                       <div class="lobby-seat-type">
                         {seat.isBot ? "🤖 CPU Bot" : "👤 Human Commander"}
                       </div>
                     </div>
+
                     <div class="lobby-seat-actions">
-                      {isJoined && !isCurrent && (
+                      {/* Host can kick other human players */}
+                      {isCreator && !isCurrent && !seat.isBot && !matchInProgress && onKickPlayer && (
+                        <button
+                          type="button"
+                          class="btn btn-secondary btn-sm"
+                          style={{ color: "#ef4444" }}
+                          onClick={() => onKickPlayer(seat.id)}
+                          title="Kick this player from the lobby"
+                        >
+                          Kick
+                        </button>
+                      )}
+
+                      {/* Host can toggle slots between bot and human */}
+                      {isCreator && !isCurrent && !matchInProgress && (
                         <button
                           type="button"
                           class="btn btn-secondary btn-sm"
@@ -153,35 +309,66 @@ export function Lobby({
             </div>
           </div>
 
-          {/* Start Game Action Bar */}
-          <div class="lobby-card lobby-start-card">
-            <div class="lobby-start-desc">
-              All unassigned slots will automatically be controlled by CPU bots.
+          {/* 3. Ready Toggle & Launch Operation Card */}
+          {!matchInProgress && (
+            <div class="lobby-card lobby-start-card">
+              {/* Ready Toggle for Joined Human Players */}
+              {isJoined && onToggleLobbyReady && (
+                <div style={{ marginBottom: "16px" }}>
+                  <button
+                    type="button"
+                    class={`btn btn-large ${mySeat?.ready ? "btn-secondary" : "btn-primary"}`}
+                    style={{ width: "100%", fontWeight: 800 }}
+                    onClick={() => onToggleLobbyReady(!mySeat?.ready)}
+                  >
+                    {mySeat?.ready ? "✓ Ready (Click to Cancel)" : "⚡ Mark Ready to Play"}
+                  </button>
+                </div>
+              )}
+
+              {/* Host Start Game Controls */}
+              {isCreator ? (
+                <>
+                  <div class="lobby-start-desc">
+                    {allHumansReady
+                      ? "All commanders are ready! You can now launch the operation."
+                      : "Waiting for all human commanders to mark Ready before launching."}
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-large lobby-start-btn"
+                    disabled={isSubmitting || !allHumansReady}
+                    onClick={handleStart}
+                  >
+                    🚀 Launch Operation (Start Game)
+                  </button>
+                </>
+              ) : (
+                <div class="lobby-start-desc" style={{ fontSize: "13px", color: "#94a3b8" }}>
+                  {allHumansReady
+                    ? "All commanders are ready. Waiting for the Host to launch operation..."
+                    : "Please click 'Mark Ready' above when you are set."}
+                </div>
+              )}
             </div>
-            <button
-              type="button"
-              class="btn btn-primary btn-large lobby-start-btn"
-              disabled={isStarting}
-              onClick={handleStart}
-            >
-              🚀 Launch Operation (Start Game)
-            </button>
-          </div>
+          )}
         </div>
 
         {/* Right Column: Mission Parameters (Admin Panel) */}
-        <div class="lobby-col lobby-col-right">
-          <div class="lobby-card">
-            <h3 class="lobby-card-title">⚙️ Mission & Planetary Parameters</h3>
-            <AdminPanel
-              config={config}
-              revealAll={false}
-              devMode={devMode}
-              onToggleFog={() => {}}
-              onRestart={onUpdateConfig}
-            />
+        {!matchInProgress && (
+          <div class="lobby-col lobby-col-right">
+            <div class="lobby-card">
+              <h3 class="lobby-card-title">⚙️ Mission & Planetary Parameters</h3>
+              <AdminPanel
+                config={config}
+                revealAll={false}
+                devMode={devMode}
+                onToggleFog={() => {}}
+                onRestart={onUpdateConfig}
+              />
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

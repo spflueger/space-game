@@ -54,7 +54,7 @@ interface LobbyData {
 }
 
 export function App() {
-  const [currentGameId, setCurrentGameId] = useState("game-1");
+  const [currentGameId, setCurrentGameId] = useState<string | null>("game-1");
   const [playerToken, setPlayerToken] = useState(
     () => localStorage.getItem("space_game_token") || ""
   );
@@ -65,6 +65,7 @@ export function App() {
     () => localStorage.getItem("space_game_commander_name") || ""
   );
 
+  const [isViewingLobby, setIsViewingLobby] = useState(false);
   const [lobbyData, setLobbyData] = useState<LobbyData | null>(null);
   const [sessionState, setSessionState] = useState<GameSessionState | null>(null);
   const [orderDraft, setOrderDraft] = useState<OrderDraftState | null>(null);
@@ -162,18 +163,47 @@ export function App() {
     (newDraft: OrderDraftState) => {
       setOrderDraft(newDraft);
       setIsReady(false);
-      syncOrders(newDraft, currentGameId, playerToken);
+      if (currentGameId && playerToken) {
+        syncOrders(newDraft, currentGameId, playerToken);
+      }
     },
     [currentGameId, playerToken, syncOrders]
   );
 
   const fetchLobby = useCallback(async () => {
     try {
+      if (!currentGameId) {
+        // Query list of active games
+        const listRes = await fetch("/api/games");
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          if (Array.isArray(listData.games) && listData.games.length > 0) {
+            setCurrentGameId(listData.games[0].id);
+          } else {
+            setLobbyData(null);
+          }
+        }
+        return;
+      }
+
       const res = await fetch(`/api/games/${currentGameId}/lobby`);
       if (res.ok) {
         const data: LobbyData = await res.json();
         setLobbyData(data);
         setCurrentConfig(data.config);
+      } else if (res.status === 404) {
+        // Game no longer exists on server (e.g. deleted or restarted)
+        const listRes = await fetch("/api/games");
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          if (Array.isArray(listData.games) && listData.games.length > 0) {
+            setCurrentGameId(listData.games[0].id);
+          } else {
+            setCurrentGameId(null);
+            setLobbyData(null);
+            setSessionState(null);
+          }
+        }
       }
     } catch (err) {
       console.error("Failed to fetch lobby:", err);
@@ -181,6 +211,11 @@ export function App() {
   }, [currentGameId]);
 
   const fetchState = useCallback(async () => {
+    if (!currentGameId) {
+      await fetchLobby();
+      return;
+    }
+
     // If not authenticated with a token, fetch public lobby
     if (!playerToken) {
       await fetchLobby();
@@ -193,7 +228,6 @@ export function App() {
         headers: { "x-player-token": playerToken },
       });
       if (!res.ok) {
-        // Fallback to lobby fetch if unauthorized or session reset
         await fetchLobby();
         return;
       }
@@ -213,7 +247,6 @@ export function App() {
         localStorage.setItem("space_game_seat_id", data.seat.id);
       }
       setIsReady(data.seat.ready);
-      // Also sync lobby data in case match status changes
       await fetchLobby();
     } catch (err) {
       console.error("Failed to fetch state:", err);
@@ -222,6 +255,7 @@ export function App() {
   }, [currentGameId, revealAllForces, playerToken, fetchLobby]);
 
   const loadGameConfig = useCallback(async () => {
+    if (!currentGameId) return;
     try {
       const res = await fetch(`/api/games/${currentGameId}/config`, {
         headers: playerToken ? { "x-player-token": playerToken } : undefined,
@@ -240,9 +274,36 @@ export function App() {
     return () => clearInterval(interval);
   }, [fetchState, loadGameConfig]);
 
+  // Create game when none exists
+  const handleCreateGame = useCallback(
+    async (name: string) => {
+      const res = await fetch("/api/games", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name }),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.error || "Failed to create game");
+      }
+      const data = await res.json();
+      setCurrentGameId(data.gameId);
+      setPlayerToken(data.token);
+      setCurrentSeatId(data.seatId);
+      setCurrentCommanderName(data.name);
+      localStorage.setItem("space_game_token", data.token);
+      localStorage.setItem("space_game_seat_id", data.seatId);
+      localStorage.setItem("space_game_commander_name", data.name);
+      setIsViewingLobby(false);
+      await fetchLobby();
+    },
+    [fetchLobby]
+  );
+
   // Lobby actions
   const handleLobbyJoin = useCallback(
     async (name: string) => {
+      if (!currentGameId) return;
       const res = await fetch(`/api/games/${currentGameId}/join`, {
         method: "POST",
         headers: {
@@ -269,7 +330,7 @@ export function App() {
 
   const handleLobbyToggleSlot = useCallback(
     async (seatId: string, isBot: boolean) => {
-      if (!playerToken) return;
+      if (!currentGameId || !playerToken) return;
       const res = await fetch(`/api/games/${currentGameId}/slot`, {
         method: "POST",
         headers: {
@@ -285,9 +346,63 @@ export function App() {
     [currentGameId, playerToken, fetchLobby]
   );
 
+  const handleKickPlayer = useCallback(
+    async (seatId: string) => {
+      if (!currentGameId || !playerToken) return;
+      const res = await fetch(`/api/games/${currentGameId}/kick`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-player-token": playerToken,
+        },
+        body: JSON.stringify({ seatId }),
+      });
+      if (res.ok) {
+        await fetchLobby();
+      }
+    },
+    [currentGameId, playerToken, fetchLobby]
+  );
+
+  const handleBotAction = useCallback(
+    async (action: "add" | "remove") => {
+      if (!currentGameId || !playerToken) return;
+      const res = await fetch(`/api/games/${currentGameId}/bots`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-player-token": playerToken,
+        },
+        body: JSON.stringify({ action }),
+      });
+      if (res.ok) {
+        await fetchLobby();
+      }
+    },
+    [currentGameId, playerToken, fetchLobby]
+  );
+
+  const handleToggleLobbyReady = useCallback(
+    async (ready: boolean) => {
+      if (!currentGameId || !playerToken) return;
+      const res = await fetch(`/api/games/${currentGameId}/lobby/ready`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-player-token": playerToken,
+        },
+        body: JSON.stringify({ ready }),
+      });
+      if (res.ok) {
+        await fetchLobby();
+      }
+    },
+    [currentGameId, playerToken, fetchLobby]
+  );
+
   const handleLobbyUpdateConfig = useCallback(
     async (newConfig: Record<string, any>) => {
-      if (!playerToken) {
+      if (!currentGameId || !playerToken) {
         return { ok: false, error: "Must join fleet before modifying configuration" };
       }
       const res = await fetch(`/api/games/${currentGameId}/config`, {
@@ -309,7 +424,7 @@ export function App() {
   );
 
   const handleLobbyStartGame = useCallback(async () => {
-    if (!playerToken) {
+    if (!currentGameId || !playerToken) {
       throw new Error("Must join fleet before launching game");
     }
     const res = await fetch(`/api/games/${currentGameId}/start`, {
@@ -322,6 +437,7 @@ export function App() {
       const err = await res.json();
       throw new Error(err.error || "Failed to start game");
     }
+    setIsViewingLobby(false);
     await fetchState();
   }, [currentGameId, playerToken, fetchState]);
 
@@ -330,23 +446,68 @@ export function App() {
     setActiveHud(null);
   }, []);
 
+  // One-click quit: immediate view transition to lobby, server informed (seat is temporarily away)
   const handleQuitGame = useCallback(async () => {
-    if (confirm("Are you sure you want to resign and return to the lobby? Your fleet will be controlled by a bot.")) {
+    if (confirm("Step out to the lobby? Your fleet will be temporarily managed by a CPU bot until you rejoin.")) {
+      setIsViewingLobby(true);
       try {
-        if (playerToken) {
+        if (currentGameId && playerToken) {
           await fetch(`/api/games/${currentGameId}/quit`, {
             method: "POST",
-            headers: { "x-player-token": playerToken },
+            headers: {
+              "Content-Type": "application/json",
+              "x-player-token": playerToken,
+            },
+            body: JSON.stringify({ permanent: false }),
           });
         }
       } catch (err) {
         console.error("Quit error:", err);
       } finally {
+        await fetchLobby();
+      }
+    }
+  }, [currentGameId, playerToken, fetchLobby]);
+
+  // Rejoin active match
+  const handleRejoinGame = useCallback(async () => {
+    if (!currentGameId || !playerToken) return;
+    try {
+      const res = await fetch(`/api/games/${currentGameId}/rejoin`, {
+        method: "POST",
+        headers: { "x-player-token": playerToken },
+      });
+      if (res.ok) {
+        setIsViewingLobby(false);
+        await fetchState();
+      }
+    } catch (err) {
+      console.error("Rejoin error:", err);
+    }
+  }, [currentGameId, playerToken, fetchState]);
+
+  // Leave active game permanently
+  const handleLeavePermanently = useCallback(async () => {
+    if (confirm("Permanently resign from this game? Your fleet will become a full CPU bot.")) {
+      try {
+        if (currentGameId && playerToken) {
+          await fetch(`/api/games/${currentGameId}/quit`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-player-token": playerToken,
+            },
+            body: JSON.stringify({ permanent: true }),
+          });
+        }
+      } catch (err) {
+        console.error("Leave permanently error:", err);
+      } finally {
         localStorage.removeItem("space_game_token");
         localStorage.removeItem("space_game_seat_id");
         setPlayerToken("");
         setCurrentSeatId(null);
-        setSessionState(null);
+        setIsViewingLobby(true);
         await fetchLobby();
       }
     }
@@ -355,7 +516,7 @@ export function App() {
   const handleResetMatchToLobby = useCallback(async () => {
     if (confirm("End this active match and return all players to the lobby to configure a new game?")) {
       try {
-        if (playerToken) {
+        if (currentGameId && playerToken) {
           const res = await fetch(`/api/games/${currentGameId}/reset`, {
             method: "POST",
             headers: { "x-player-token": playerToken },
@@ -372,6 +533,7 @@ export function App() {
         setSessionState(null);
         setOrderDraft(null);
         clearSelection();
+        setIsViewingLobby(false);
         await fetchLobby();
       }
     }
@@ -860,7 +1022,7 @@ export function App() {
       })
     : [];
 
-  const isLobbyMode = !sessionState || lobbyData?.status === "lobby";
+  const isLobbyMode = isViewingLobby || !sessionState || lobbyData?.status === "lobby" || !currentGameId;
 
   if (isLobbyMode) {
     return (
@@ -868,13 +1030,21 @@ export function App() {
         gameId={currentGameId}
         currentSeatId={currentSeatId}
         currentName={currentCommanderName}
+        creatorSeatId={lobbyData?.creatorSeatId ?? "player-1"}
+        matchInProgress={lobbyData?.status === "in_progress"}
         seats={lobbyData?.seats ?? {}}
         config={currentConfig}
         devMode={lobbyData?.devMode ?? false}
+        onCreateGame={handleCreateGame}
         onJoin={handleLobbyJoin}
         onToggleSlot={handleLobbyToggleSlot}
+        onKickPlayer={handleKickPlayer}
+        onBotAction={handleBotAction}
+        onToggleLobbyReady={handleToggleLobbyReady}
         onUpdateConfig={handleLobbyUpdateConfig}
         onStartGame={handleLobbyStartGame}
+        onRejoinGame={handleRejoinGame}
+        onLeavePermanently={handleLeavePermanently}
       />
     );
   }

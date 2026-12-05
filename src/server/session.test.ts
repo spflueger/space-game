@@ -293,5 +293,99 @@ describe("GameSession", () => {
       expect(session.getStatus()).toBe("in_progress");
       expect(session.getRoundInfo().round).toBe(1);
     });
+
+    it("enforces lobby ready gate before game can start", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 2, startInLobby: true });
+
+      // Initially, humans are not ready
+      const check1 = session.canStartGame();
+      expect(check1.canStart).toBe(false);
+      expect(check1.reason).toContain("Waiting for players to ready up");
+
+      // Player 1 readies
+      session.setLobbyReady("player-1", true);
+      const check2 = session.canStartGame();
+      expect(check2.canStart).toBe(false);
+      expect(check2.reason).toContain("Player 2");
+
+      // Player 2 readies
+      session.setLobbyReady("player-2", true);
+      const check3 = session.canStartGame();
+      expect(check3.canStart).toBe(true);
+
+      expect(session.startGame()).toBe(true);
+      expect(session.getStatus()).toBe("in_progress");
+    });
+
+    it("allows room creator to kick human players in lobby", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 2, startInLobby: true });
+
+      // Cannot kick creator
+      expect(session.kickPlayer("player-1")).toBe(false);
+
+      // Can kick player 2
+      expect(session.kickPlayer("player-2")).toBe(true);
+      expect(session.getSeats()["player-2"]!.isBot).toBe(true);
+      expect(session.getSeats()["player-2"]!.name).toBe("Bot 2");
+      expect(session.getHumanCount()).toBe(1);
+    });
+
+    it("supports adding and removing bots in lobby", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+      expect(session.getConfig().playerCount).toBe(2);
+
+      // Add a bot -> 3 players
+      const addRes1 = session.addBot();
+      expect(addRes1.success).toBe(true);
+      expect(session.getConfig().playerCount).toBe(3);
+      expect(session.getSeats()["player-3"]?.isBot).toBe(true);
+
+      // Add another bot -> 4 players (max)
+      const addRes2 = session.addBot();
+      expect(addRes2.success).toBe(true);
+      expect(session.getConfig().playerCount).toBe(4);
+
+      // Cannot add beyond 4
+      const addRes3 = session.addBot();
+      expect(addRes3.success).toBe(false);
+
+      // Remove bot -> 3 players
+      const removeRes1 = session.removeBot();
+      expect(removeRes1.success).toBe(true);
+      expect(session.getConfig().playerCount).toBe(3);
+
+      // Remove bot -> 2 players (min)
+      const removeRes2 = session.removeBot();
+      expect(removeRes2.success).toBe(true);
+      expect(session.getConfig().playerCount).toBe(2);
+
+      // Cannot remove below 2
+      const removeRes3 = session.removeBot();
+      expect(removeRes3.success).toBe(false);
+    });
+
+    it("supports temporary quit and rejoin", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
+      const p1Token = session.getSeats()["player-1"]!.token;
+
+      // Player 1 steps away (temporary quit)
+      expect(session.quitGame("player-1", { permanent: false })).toBe(true);
+      expect(session.getSeats()["player-1"]!.isAway).toBe(true);
+      expect(session.getSeats()["player-1"]!.isBot).toBe(false);
+
+      // Bot plays for them when round advances
+      clock.advanceTime(10000);
+      expect(session.getRoundInfo().round).toBe(2);
+
+      // Player 1 rejoins with token
+      const rejoined = session.rejoinGame(p1Token);
+      expect(rejoined).toBeDefined();
+      expect(rejoined!.isAway).toBe(false);
+      expect(rejoined!.id).toBe("player-1");
+    });
   });
 });
