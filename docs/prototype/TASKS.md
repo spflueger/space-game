@@ -329,6 +329,18 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Add on-screen zoom controls (`+`, `-`, `Reset view`) and double-click to reset.
   - Tests: Unit tests for camera calculations, zoom clamping, and component props; verify full build and tests.
 
+- [x] **T45. High-resolution Pixi.js rendering, dynamic DPR resize, atmospheric planets, and polished sci-fi UI controls**
+  - Files: `src/client/components/PixiMap.tsx`, `src/client/components/PixiMap.test.ts`, `src/client/components/FloatingHud.tsx`, `src/client/components/StatusBar.tsx`, `src/client/components/PlanetActionPanel.tsx`, `src/client/components/PendingOrders.tsx`, `src/client/App.tsx`, `src/client/style.css`, `docs/prototype/TASKS.md`
+  - Build:
+    - High-resolution dynamic DPR WebGL rendering: replace fixed 800x800 buffer with `ResizeObserver` tracking container dimensions and dynamic `app.renderer.resize(w, h, dpr)` matching native hardware pixels without blur or CSS distortion.
+    - High-DPI typography: set text resolution on Pixi `TextStyle` and center force count numbers in dark pill badges.
+    - Atmospheric planetary visuals: outer faction-colored atmospheric halos, 3D spherical lighting gradients (sunlit crescent and shadow depth), tactical targeting brackets with cardinal tick marks for selected planets, pulsing jump rings for reachable planets, and equatorial rings for large planets.
+    - Cosmic space environment: multi-layer nebulae gas clouds, tactical coordinate range rings, and 3-tier starfield with subtle ambient twinkling.
+    - Floating tactical camera dock: position zoom and recenter controls in the bottom-right corner of the container with glassmorphic styling, SVG icons, and a real-time zoom percentage badge.
+    - Floating in-situ unit HUD: add boundary clamping, top-edge inversion with upward pointer arrow, segmented force preset chips, and unified stepper control.
+    - Tactical command status bar: brand logo, active player badge, turn countdown warning/urgent pulse, and visual action budget token gauge.
+  - Tests: Unit tests for camera world scaling and model structures; `npm run check`, `npm test`, `npm run build`, and `npm run check:docs`.
+
 
 ## Parking Lot (not scheduled)
 

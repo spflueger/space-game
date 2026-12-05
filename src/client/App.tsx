@@ -728,6 +728,7 @@ export function App() {
                         fontSize="13"
                         class="bubble-icon"
                         textAnchor="middle"
+                        dominantBaseline="central"
                         pointerEvents="none"
                       >
                         {b.icon}
@@ -737,8 +738,10 @@ export function App() {
                         y="10"
                         fontSize="11"
                         fontWeight="bold"
+                        class="bubble-label"
                         fill="#ffffff"
                         textAnchor="middle"
+                        dominantBaseline="central"
                         pointerEvents="none"
                       >
                         {b.label}
@@ -807,14 +810,15 @@ export function App() {
                           }
                         >
                           <title>{s.tooltip}</title>
-                          <circle cx="0" cy="0" r="8" class="stepper-bg" />
+                          <circle cx="0" cy="0" r="9.5" class="stepper-bg" />
                           <text
                             x="0"
-                            y="3"
-                            fontSize="11"
+                            y="0"
+                            fontSize="12"
                             fontWeight="bold"
                             fill="#ffffff"
                             textAnchor="middle"
+                            dominantBaseline="central"
                             pointerEvents="none"
                           >
                             {s.label}
@@ -826,34 +830,44 @@ export function App() {
                 })}
               </g>
             </svg>
+          </div>
 
-            {/* Floating on-screen zoom and camera controls */}
-            <div class="map-controls">
-              <button
-                type="button"
-                class="map-control-btn"
-                title="Zoom In (+)"
-                onClick={handleZoomIn}
-              >
-                +
-              </button>
-              <button
-                type="button"
-                class="map-control-btn"
-                title="Zoom Out (−)"
-                onClick={handleZoomOut}
-              >
-                −
-              </button>
-              <button
-                type="button"
-                class="map-control-btn"
-                title="Reset View (⟲)"
-                onClick={handleResetView}
-              >
-                ⟲
-              </button>
+          {/* Floating on-screen tactical zoom and camera controls dock */}
+          <div class="map-controls">
+            <button
+              type="button"
+              class="map-control-btn"
+              title="Zoom In (Key: +)"
+              onClick={handleZoomIn}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M8 2a.75.75 0 0 1 .75.75v4.5h4.5a.75.75 0 0 1 0 1.5h-4.5v4.5a.75.75 0 0 1-1.5 0v-4.5h-4.5a.75.75 0 0 1 0-1.5h4.5v-4.5A.75.75 0 0 1 8 2Z" />
+              </svg>
+            </button>
+            <div class="zoom-level-badge" title="Current Zoom Factor">
+              {Math.round(camera.zoom * 100)}%
             </div>
+            <button
+              type="button"
+              class="map-control-btn"
+              title="Zoom Out (Key: −)"
+              onClick={handleZoomOut}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M2 8a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 8Z" />
+              </svg>
+            </button>
+            <div class="map-control-divider" />
+            <button
+              type="button"
+              class="map-control-btn"
+              title="Reset View (Double-click background or press ⟲)"
+              onClick={handleResetView}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path fillRule="evenodd" d="M1.75 8a6.25 6.25 0 1 1 10.66 4.44.75.75 0 0 1-1.06-1.06 4.75 4.75 0 1 0-8.35-3.38H5.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1-.75-.75V5a.75.75 0 0 1 1.5 0v2.25A6.23 6.23 0 0 1 1.75 8Z" />
+              </svg>
+            </button>
           </div>
 
           {/* Floating HUD */}

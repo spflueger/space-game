@@ -27,7 +27,9 @@ export function PlanetActionPanel({
     return (
       <div class="panel" id="action-panel">
         <h3>Orders & Actions</h3>
-        <p id="action-help">Click an owned planet to issue orders.</p>
+        <p id="action-help" style={{ fontSize: "12px", color: "#64748b" }}>
+          Click an owned planet on the map to issue quick orders or drag forces.
+        </p>
       </div>
     );
   }
@@ -39,7 +41,9 @@ export function PlanetActionPanel({
     return (
       <div class="panel" id="action-panel">
         <h3>Orders & Actions</h3>
-        <p id="action-help">Click an owned planet to issue orders.</p>
+        <p id="action-help" style={{ fontSize: "12px", color: "#64748b" }}>
+          Click an owned planet on the map to issue quick orders or drag forces.
+        </p>
       </div>
     );
   }
@@ -59,33 +63,56 @@ export function PlanetActionPanel({
 
   return (
     <div class="panel" id="action-panel">
-      <h3>Orders & Actions</h3>
-      <div id="planet-actions" style={{ marginTop: "10px" }}>
-        <h4 id="selected-planet-name" style={{ marginBottom: "8px" }}>
-          {planet.name} ({availableForces}/{planet.forces ?? 0} forces available)
-        </h4>
-        <div style={{ display: "flex", gap: "8px", marginBottom: "8px" }}>
-          <button type="button" class="btn btn-secondary" id="btn-generate" onClick={onGenerate}>
-            Generate (+2 Forces)
+      <h3>
+        <span>Planet Orders</span>
+        <span style={{ fontSize: "11px", color: "#38bdf8", fontWeight: "600" }}>{planet.name}</span>
+      </h3>
+      <div id="planet-actions" style={{ marginTop: "6px" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            background: "#090e1a",
+            padding: "6px 10px",
+            borderRadius: "6px",
+            marginBottom: "10px",
+            border: "1px solid #1e293b",
+          }}
+        >
+          <span style={{ fontSize: "12px", color: "#94a3b8" }}>Available Forces:</span>
+          <span style={{ fontSize: "13px", fontWeight: "800", color: "#38bdf8" }}>
+            {availableForces} <span style={{ fontSize: "11px", color: "#64748b", fontWeight: "400" }}>/ {planet.forces ?? 0}</span>
+          </span>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", marginBottom: "10px" }}>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-generate" onClick={onGenerate}>
+            ⚡ Generate
           </button>
-          <button type="button" class="btn btn-secondary" id="btn-scan" onClick={onScan}>
-            Scan Adjacent
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-scan" onClick={onScan}>
+            📡 Scan
           </button>
         </div>
-        <div id="send-forces-form" style={{ marginTop: "8px" }}>
-          <label style={{ fontSize: "12px" }}>Send Forces to:</label>
+
+        <div id="send-forces-form" style={{ marginTop: "10px", borderTop: "1px solid #1e293b", paddingTop: "10px" }}>
+          <label style={{ fontSize: "11px", fontWeight: "700", color: "#94a3b8", display: "block", marginBottom: "4px" }}>
+            DISPATCH FLEET TO:
+          </label>
           <select
             id="target-planet-select"
             value={currentTargetId}
             onChange={(e) => setTargetId((e.target as HTMLSelectElement).value)}
             style={{
               width: "100%",
-              padding: "4px",
-              margin: "4px 0",
-              background: "#0d1117",
-              color: "white",
-              border: "1px solid #30363d",
-              borderRadius: "4px",
+              padding: "6px 8px",
+              marginBottom: "8px",
+              background: "#090e1a",
+              color: "#f1f5f9",
+              border: "1px solid #334155",
+              borderRadius: "6px",
+              fontSize: "12px",
+              outline: "none",
             }}
           >
             {connected.map((t) => (
@@ -103,21 +130,26 @@ export function PlanetActionPanel({
               value={sendAmount}
               onInput={(e) => setSendAmount(Number((e.target as HTMLInputElement).value))}
               style={{
-                width: "80px",
-                padding: "4px",
-                background: "#0d1117",
-                color: "white",
-                border: "1px solid #30363d",
-                borderRadius: "4px",
+                width: "70px",
+                padding: "6px 8px",
+                background: "#090e1a",
+                color: "#ffffff",
+                border: "1px solid #334155",
+                borderRadius: "6px",
+                fontSize: "13px",
+                fontWeight: "700",
+                textAlign: "center",
+                outline: "none",
               }}
             />
             <button
               type="button"
-              class="btn btn-secondary"
+              class="btn btn-secondary btn-sm"
               id="btn-send-forces"
               onClick={handleSend}
+              style={{ flex: 1 }}
             >
-              Send
+              Dispatch Fleet
             </button>
           </div>
         </div>

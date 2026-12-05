@@ -38,8 +38,18 @@ export function FloatingHud({
     return null;
   }
 
-  const left = targetNodeRect.left + targetNodeRect.width / 2 - mapContainerRect.left;
-  const top = targetNodeRect.top - mapContainerRect.top;
+  const rawLeft = targetNodeRect.left + targetNodeRect.width / 2 - mapContainerRect.left;
+  const rawTop = targetNodeRect.top - mapContainerRect.top;
+
+  // If the target planet is near the top edge, flip the HUD below the planet
+  const isFlipped = rawTop < 190;
+  const hudWidth = 230;
+
+  // Clamped horizontal position so the popup never cuts off the screen edges
+  const left = Math.max(hudWidth / 2 + 12, Math.min(mapContainerRect.width - (hudWidth / 2 + 12), rawLeft));
+  const top = isFlipped
+    ? rawTop + targetNodeRect.height + 12
+    : Math.max(12, rawTop - 12);
 
   const presets = calculateForcePresets(availableForces);
 
@@ -64,57 +74,91 @@ export function FloatingHud({
     } else if (e.key === "Escape") {
       e.preventDefault();
       onCancel();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      handleStepUp();
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      handleStepDown();
     }
   };
 
   return (
     <div
       id="floating-hud"
+      class={isFlipped ? "hud-flipped" : ""}
       style={{
         display: "flex",
         left: `${left}px`,
         top: `${top}px`,
       }}
     >
-      <div class="hud-title">
-        <span id="hud-target-name">→ {targetName}</span>
-        <span id="hud-avail-forces" style={{ fontSize: "11px", color: "#8b949e" }}>
-          Avail: {availableForces}
-        </span>
+      <div class="hud-header">
+        <div class="hud-route-badge">
+          <span class="hud-route-icon">✈</span>
+          <span id="hud-target-name">{targetName}</span>
+        </div>
+        <div class="hud-avail-pill">
+          Avail: <strong id="hud-avail-forces">{availableForces}</strong>
+        </div>
       </div>
+
       <div class="hud-presets">
         <button
           type="button"
-          class="preset-btn"
-          onClick={() => onSend(originId, targetId, presets.quarter)}
+          class={`preset-btn ${amount === presets.quarter ? "active" : ""}`}
+          onClick={() => {
+            setAmount(presets.quarter);
+            onSend(originId, targetId, presets.quarter);
+          }}
+          title="Send 25% of forces"
         >
           25%
         </button>
         <button
           type="button"
-          class="preset-btn"
-          onClick={() => onSend(originId, targetId, presets.half)}
+          class={`preset-btn ${amount === presets.half ? "active" : ""}`}
+          onClick={() => {
+            setAmount(presets.half);
+            onSend(originId, targetId, presets.half);
+          }}
+          title="Send 50% of forces"
         >
           50%
         </button>
         <button
           type="button"
-          class="preset-btn"
-          onClick={() => onSend(originId, targetId, presets.allMinusOne)}
+          class={`preset-btn ${amount === presets.allMinusOne ? "active" : ""}`}
+          onClick={() => {
+            setAmount(presets.allMinusOne);
+            onSend(originId, targetId, presets.allMinusOne);
+          }}
+          title="Send All forces except 1"
         >
           All-1
         </button>
         <button
           type="button"
-          class="preset-btn"
-          onClick={() => onSend(originId, targetId, presets.all)}
+          class={`preset-btn ${amount === presets.all ? "active" : ""}`}
+          onClick={() => {
+            setAmount(presets.all);
+            onSend(originId, targetId, presets.all);
+          }}
+          title="Send 100% of available forces"
         >
           ALL
         </button>
       </div>
-      <div class="hud-controls">
-        <button type="button" class="hud-stepper-btn" onClick={handleStepDown}>
-          -
+
+      <div class="hud-stepper-control">
+        <button
+          type="button"
+          class="hud-stepper-btn hud-minus"
+          onClick={handleStepDown}
+          title="Decrease count (−)"
+          disabled={amount <= 1}
+        >
+          −
         </button>
         <input
           ref={inputRef}
@@ -123,32 +167,47 @@ export function FloatingHud({
           min={1}
           max={availableForces}
           value={amount}
-          onInput={(e) => setAmount(Number((e.target as HTMLInputElement).value))}
+          onInput={(e) => {
+            const val = Number((e.target as HTMLInputElement).value);
+            if (!isNaN(val)) {
+              setAmount(Math.max(1, Math.min(availableForces, val)));
+            }
+          }}
           onKeyDown={handleKeyDown}
         />
-        <button type="button" class="hud-stepper-btn" onClick={handleStepUp}>
+        <button
+          type="button"
+          class="hud-stepper-btn hud-plus"
+          onClick={handleStepUp}
+          title="Increase count (+)"
+          disabled={amount >= availableForces}
+        >
           +
         </button>
       </div>
+
       <div class="hud-actions">
         <button
           type="button"
           class="btn btn-secondary btn-sm"
-          style={{ flex: 1 }}
           onClick={onCancel}
         >
           Cancel
         </button>
         <button
           type="button"
-          class="btn btn-sm"
-          style={{ flex: 1 }}
+          class="btn btn-primary btn-sm hud-confirm-btn"
           onClick={handleConfirm}
         >
-          Send ↵
+          Dispatch ↵
         </button>
       </div>
-      <div class="hud-hint">Shift+Move = ALL · Ctrl/Alt = 50%</div>
+
+      <div class="hud-hint">
+        <span>Shift = ALL</span>
+        <span>·</span>
+        <span>Ctrl/Alt = 50%</span>
+      </div>
     </div>
   );
 }
