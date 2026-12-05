@@ -45,13 +45,39 @@ main {
   min-width: 0;
   min-height: 0;
 }
-svg#game-map {
+#map-viewport-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+#game-pixi-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+svg#game-map-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
   height: 100%;
   max-width: 100%;
   max-height: 100%;
   aspect-ratio: 1 / 1;
   display: block;
+  pointer-events: none; /* Let pointer events through except for interactive children */
+}
+svg#game-map-overlay .interactive {
+  pointer-events: auto;
 }
 #sidebar {
   flex: 1;

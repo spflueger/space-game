@@ -311,11 +311,14 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Keep DOM state (such as open/collapsed log sections and form inputs) reactive and declarative across 2-second polling cycles.
   - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
 
+- [x] **T43. Pixi.js WebGL map renderer with Preact interactive overlay**
+  - Files: `package.json`, `src/client/components/PixiMap.tsx`, `src/client/components/PixiMap.test.ts`, `src/client/App.tsx`, `src/client/style.css`, `docs/prototype/TASKS.md`
+  - Build:
+    - Introduce `pixi.js` (v8) as dependency for WebGL space map rendering.
+    - Implement `PixiMap` component to render starfield background, Gabriel route network (with active route highlights), and planet bodies with force counts and names.
+    - Maintain hybrid architecture: Preact SVG interactive overlay handles transparent hit testing, drag-to-move trajectory line, floating HUD, and action bubbles (`GENERATE`, `SCAN`, mini steppers).
+  - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
 
-
-
-
----
 
 ## Parking Lot (not scheduled)
 

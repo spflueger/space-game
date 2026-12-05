@@ -5,6 +5,7 @@ import { PendingOrders } from "./components/PendingOrders.js";
 import { BattleLog } from "./components/BattleLog.js";
 import { AdminPanel } from "./components/AdminPanel.js";
 import { FloatingHud } from "./components/FloatingHud.js";
+import { PixiMap } from "./components/PixiMap.js";
 import {
   toRenderModel,
   calculateActionBubbles,
@@ -292,7 +293,7 @@ export function App() {
         const model = toRenderModel(view, 800, 800);
         const originPlanet = model.planets.find((p) => p.id === dragOriginIdRef.current);
         const dragLine = document.getElementById("drag-line") as SVGLineElement | null;
-        const svg = document.getElementById("game-map") as unknown as SVGSVGElement | null;
+        const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
         if (originPlanet && dragLine && svg) {
           const pt = svg.createSVGPoint();
           pt.x = evt.clientX;
@@ -536,226 +537,199 @@ export function App() {
       />
       <main>
         <div id="map-container" ref={mapContainerRef}>
-          <svg
-            id="game-map"
-            viewBox="0 0 800 800"
-            preserveAspectRatio="xMidYMid meet"
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onClick={(e) => {
-              const tag = (e.target as HTMLElement | SVGElement).tagName;
-              if (tag === "svg" || tag === "line") {
-                clearSelection();
-              }
-            }}
-          >
-            <line
-              id="drag-line"
-              stroke="#58a6ff"
-              strokeWidth="2.5"
-              strokeDasharray="6,4"
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="0"
-              style={{ display: "none", pointerEvents: "none" }}
+          <div id="map-viewport-wrapper">
+            {/* High-performance Pixi.js WebGL canvas for routes, starfield, and planet bodies */}
+            <PixiMap
+              model={model}
+              selectedPlanetId={selectedPlanetId}
+              reachablePlanetIds={reachableIds}
+              dragLine={null}
+              onPlanetPointerDown={(e, pid) => handlePlanetPointerDown(e, pid)}
+              onPlanetClick={(e, pid) => handlePlanetClick(e, pid)}
+              onBackgroundClick={clearSelection}
+              onMapPointerMove={handlePointerMove}
+              onMapPointerUp={handlePointerUp}
             />
 
-            {/* Routes */}
-            {model?.routes.map((r, idx) => (
+            {/* Transparent overlay for interactive hit-testing, drag line, and action bubbles */}
+            <svg
+              id="game-map-overlay"
+              viewBox="0 0 800 800"
+              preserveAspectRatio="xMidYMid meet"
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onClick={(e) => {
+                const tag = (e.target as HTMLElement | SVGElement).tagName;
+                if (tag === "svg" || tag === "line") {
+                  clearSelection();
+                }
+              }}
+            >
               <line
-                key={idx}
-                x1={r.x1}
-                y1={r.y1}
-                x2={r.x2}
-                y2={r.y2}
-                stroke="#30363d"
-                strokeWidth="2"
+                id="drag-line"
+                stroke="#58a6ff"
+                strokeWidth="2.5"
+                strokeDasharray="6,4"
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="0"
+                style={{ display: "none", pointerEvents: "none" }}
               />
-            ))}
 
-            {/* Planets */}
-            {model?.planets.map((p) => {
-              const isSelected = p.id === selectedPlanetId;
-              const isReachable = reachableIds.has(p.id);
-              const strokeColor = isSelected
-                ? "#f1e05a"
-                : isReachable
-                ? "#58a6ff"
-                : p.isOwned
-                ? "#ffffff"
-                : "#30363d";
-              const strokeWidth = isSelected || isReachable ? "3" : p.isOwned ? "2" : "1";
-              const reachableClass = isReachable ? "planet-reachable" : "";
+              {/* Interactive hit areas for planets */}
+              {model?.planets.map((p) => {
+                const isReachable = reachableIds.has(p.id);
+                const reachableClass = isReachable ? "planet-reachable" : "";
 
-              return (
-                <g
-                  key={p.id}
-                  class={`planet-node ${reachableClass}`}
-                  data-planet-id={p.id}
-                  onPointerDown={(e) => handlePlanetPointerDown(e, p.id)}
-                  onClick={(e) => handlePlanetClick(e, p.id)}
-                >
-                  <title>
-                    {p.name} ({p.id}) - {p.forcesDisplay} forces
-                  </title>
-                  <circle
-                    cx={p.x}
-                    cy={p.y}
-                    r={p.radius}
-                    fill={p.color}
-                    stroke={strokeColor}
-                    strokeWidth={strokeWidth}
-                  />
-                  <text
-                    x={p.x}
-                    y={p.y + 5}
-                    fontSize="13"
-                    fontWeight="bold"
-                    fill="#ffffff"
-                    textAnchor="middle"
-                    pointerEvents="none"
+                return (
+                  <g
+                    key={p.id}
+                    class={`planet-node interactive ${reachableClass}`}
+                    data-planet-id={p.id}
+                    onPointerDown={(e) => handlePlanetPointerDown(e, p.id)}
+                    onClick={(e) => handlePlanetClick(e, p.id)}
                   >
-                    {p.forcesDisplay}
-                  </text>
-                  <text
-                    x={p.x}
-                    y={p.y + p.radius + 14}
-                    fontSize="11"
-                    fill="#8b949e"
-                    textAnchor="middle"
-                    pointerEvents="none"
-                  >
-                    {p.name}
-                  </text>
-                </g>
-              );
-            })}
+                    <title>
+                      {p.name} ({p.id}) - {p.forcesDisplay} forces
+                    </title>
+                    {/* Transparent hit area matching the planet circle */}
+                    <circle
+                      cx={p.x}
+                      cy={p.y}
+                      r={p.radius + 6}
+                      fill="transparent"
+                      stroke="transparent"
+                    />
+                  </g>
+                );
+              })}
 
-            {/* Action Bubbles */}
-            {actionBubbles.map((b) => {
-              const isGen = b.type === "GENERATE";
-              const bubbleClass = isGen ? "action-bubble-gen" : "action-bubble-scan";
-              const activeClass = b.isActive ? "action-bubble-active" : "";
+              {/* Action Bubbles (Preact interactive SVG overlay) */}
+              {actionBubbles.map((b) => {
+                const isGen = b.type === "GENERATE";
+                const bubbleClass = isGen ? "action-bubble-gen" : "action-bubble-scan";
+                const activeClass = b.isActive ? "action-bubble-active" : "";
 
-              return (
-                <g
-                  key={b.type}
-                  class={`action-bubble ${bubbleClass} ${activeClass}`}
-                  transform={`translate(${b.x}, ${b.y})`}
-                  onClick={(e) =>
-                    isGen
-                      ? handleQuickGenerate(e, selectedPlanetId!)
-                      : handleQuickScan(e, selectedPlanetId!)
-                  }
-                  onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!)}
-                  onWheel={(e) => isGen && handleQuickBubbleWheel(e, selectedPlanetId!)}
-                >
-                  <title>{b.tooltip}</title>
-                  <circle cx="0" cy="0" r="22" class="bubble-bg" />
-                  <text
-                    x="0"
-                    y="-4"
-                    fontSize="13"
-                    class="bubble-icon"
-                    textAnchor="middle"
-                    pointerEvents="none"
+                return (
+                  <g
+                    key={b.type}
+                    class={`action-bubble interactive ${bubbleClass} ${activeClass}`}
+                    transform={`translate(${b.x}, ${b.y})`}
+                    onClick={(e) =>
+                      isGen
+                        ? handleQuickGenerate(e, selectedPlanetId!)
+                        : handleQuickScan(e, selectedPlanetId!)
+                    }
+                    onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!)}
+                    onWheel={(e) => isGen && handleQuickBubbleWheel(e, selectedPlanetId!)}
                   >
-                    {b.icon}
-                  </text>
-                  <text
-                    x="0"
-                    y="10"
-                    fontSize="11"
-                    fontWeight="bold"
-                    fill="#ffffff"
-                    textAnchor="middle"
-                    pointerEvents="none"
-                  >
-                    {b.label}
-                  </text>
+                    <title>{b.tooltip}</title>
+                    <circle cx="0" cy="0" r="22" class="bubble-bg" />
+                    <text
+                      x="0"
+                      y="-4"
+                      fontSize="13"
+                      class="bubble-icon"
+                      textAnchor="middle"
+                      pointerEvents="none"
+                    >
+                      {b.icon}
+                    </text>
+                    <text
+                      x="0"
+                      y="10"
+                      fontSize="11"
+                      fontWeight="bold"
+                      fill="#ffffff"
+                      textAnchor="middle"
+                      pointerEvents="none"
+                    >
+                      {b.label}
+                    </text>
 
-                  {/* Active badge */}
-                  {b.isActive &&
-                    (b.stackCount > 1 ? (
-                      <>
-                        <circle
-                          cx="12"
-                          cy="-12"
-                          r="7.5"
-                          fill="#f1e05a"
-                          stroke="#0d1117"
-                          strokeWidth="1.5"
-                          pointerEvents="none"
-                        />
+                    {/* Active badge */}
+                    {b.isActive &&
+                      (b.stackCount > 1 ? (
+                        <>
+                          <circle
+                            cx="12"
+                            cy="-12"
+                            r="7.5"
+                            fill="#f1e05a"
+                            stroke="#0d1117"
+                            strokeWidth="1.5"
+                            pointerEvents="none"
+                          />
+                          <text
+                            x="12"
+                            y="-9"
+                            fontSize="9"
+                            fontWeight="bold"
+                            fill="#0d1117"
+                            textAnchor="middle"
+                            pointerEvents="none"
+                          >
+                            ×{b.stackCount}
+                          </text>
+                        </>
+                      ) : (
+                        <>
+                          <circle
+                            cx="12"
+                            cy="-12"
+                            r="6.5"
+                            fill="#2ea043"
+                            stroke="#0d1117"
+                            strokeWidth="1.5"
+                            pointerEvents="none"
+                          />
+                          <text
+                            x="12"
+                            y="-8.5"
+                            fontSize="9"
+                            fontWeight="bold"
+                            fill="#ffffff"
+                            textAnchor="middle"
+                            pointerEvents="none"
+                          >
+                            ✓
+                          </text>
+                        </>
+                      ))}
+
+                    {/* Steppers */}
+                    {b.steppers.map((s) => (
+                      <g
+                        key={s.type}
+                        class={`bubble-stepper bubble-stepper-${s.type} interactive`}
+                        transform={`translate(${s.x}, ${s.y})`}
+                        onClick={(e) =>
+                          s.type === "decrement"
+                            ? handleQuickBubbleDecrement(e, selectedPlanetId!)
+                            : handleQuickBubbleIncrement(e, selectedPlanetId!)
+                        }
+                      >
+                        <title>{s.tooltip}</title>
+                        <circle cx="0" cy="0" r="8" class="stepper-bg" />
                         <text
-                          x="12"
-                          y="-9"
-                          fontSize="9"
-                          fontWeight="bold"
-                          fill="#0d1117"
-                          textAnchor="middle"
-                          pointerEvents="none"
-                        >
-                          ×{b.stackCount}
-                        </text>
-                      </>
-                    ) : (
-                      <>
-                        <circle
-                          cx="12"
-                          cy="-12"
-                          r="6.5"
-                          fill="#2ea043"
-                          stroke="#0d1117"
-                          strokeWidth="1.5"
-                          pointerEvents="none"
-                        />
-                        <text
-                          x="12"
-                          y="-8.5"
-                          fontSize="9"
+                          x="0"
+                          y="3"
+                          fontSize="11"
                           fontWeight="bold"
                           fill="#ffffff"
                           textAnchor="middle"
                           pointerEvents="none"
                         >
-                          ✓
+                          {s.label}
                         </text>
-                      </>
+                      </g>
                     ))}
-
-                  {/* Steppers */}
-                  {b.steppers.map((s) => (
-                    <g
-                      key={s.type}
-                      class={`bubble-stepper bubble-stepper-${s.type}`}
-                      transform={`translate(${s.x}, ${s.y})`}
-                      onClick={(e) =>
-                        s.type === "decrement"
-                          ? handleQuickBubbleDecrement(e, selectedPlanetId!)
-                          : handleQuickBubbleIncrement(e, selectedPlanetId!)
-                      }
-                    >
-                      <title>{s.tooltip}</title>
-                      <circle cx="0" cy="0" r="8" class="stepper-bg" />
-                      <text
-                        x="0"
-                        y="3"
-                        fontSize="11"
-                        fontWeight="bold"
-                        fill="#ffffff"
-                        textAnchor="middle"
-                        pointerEvents="none"
-                      >
-                        {s.label}
-                      </text>
-                    </g>
-                  ))}
-                </g>
-              );
-            })}
-          </svg>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
 
           {/* Floating HUD */}
           {activeHud && (
