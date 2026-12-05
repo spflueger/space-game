@@ -51,6 +51,7 @@ export class GameSession {
   private currentTimeoutId: unknown = null;
   private lastEvents: TurnEvent[] = [];
   private readonly eventHistory: TurnEvent[] = [];
+  private lastActivityAt: number;
 
   constructor(
     config: GameConfig,
@@ -67,6 +68,7 @@ export class GameSession {
     this.rng = createRng(config.seed);
     this.state = createInitialState(config);
     this.creatorSeatId = options?.creatorSeatId ?? "player-1";
+    this.lastActivityAt = this.clock.now();
 
     const tokenGen = options?.sessionTokenGenerator ?? ((seatId) => `token-${seatId}`);
     const humanCount = options?.humanPlayerCount ?? 1;
@@ -136,12 +138,21 @@ export class GameSession {
     return getPlayerView(this.state, playerId, this.config);
   }
 
+  public touchActivity(): void {
+    this.lastActivityAt = this.clock.now();
+  }
+
+  public getLastActivityAt(): number {
+    return this.lastActivityAt;
+  }
+
   // --- Lobby Management Methods ---
 
   public setPlayerName(seatId: string, name: string): boolean {
     const seat = this.seats[seatId];
     if (!seat) return false;
     seat.name = name.trim() || seat.name;
+    this.touchActivity();
     return true;
   }
 
@@ -155,6 +166,7 @@ export class GameSession {
       const idx = seatId.replace("player-", "");
       seat.name = `Bot ${idx}`;
     }
+    this.touchActivity();
     return true;
   }
 
@@ -186,6 +198,7 @@ export class GameSession {
       }
     }
 
+    this.touchActivity();
     return true;
   }
 
@@ -196,6 +209,7 @@ export class GameSession {
   public setCreatorSeatId(seatId: string): void {
     if (this.seats[seatId]) {
       this.creatorSeatId = seatId;
+      this.touchActivity();
     }
   }
 
@@ -219,6 +233,7 @@ export class GameSession {
       seat.ready = false;
     }
 
+    this.touchActivity();
     return true;
   }
 
@@ -227,6 +242,7 @@ export class GameSession {
     const seat = this.seats[seatId];
     if (!seat || seat.isBot) return false;
     seat.ready = ready;
+    this.touchActivity();
     return true;
   }
 
@@ -257,6 +273,7 @@ export class GameSession {
     seat.ready = false;
     // Issue a new token so kicked player can no longer authenticate to this seat
     seat.token = `token-${seatId}-${Date.now()}`;
+    this.touchActivity();
     return true;
   }
 
@@ -311,6 +328,7 @@ export class GameSession {
     this.rng = createRng(this.config.seed);
     this.state = createInitialState(this.config);
     this.status = "in_progress";
+    this.touchActivity();
     this.startRound();
     return true;
   }
@@ -318,6 +336,7 @@ export class GameSession {
   public quitGame(seatId: string, options?: { permanent?: boolean }): boolean {
     const seat = this.seats[seatId];
     if (!seat) return false;
+    this.touchActivity();
 
     const permanent = options?.permanent !== false;
     if (permanent) {

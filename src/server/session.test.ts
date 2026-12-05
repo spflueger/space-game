@@ -387,5 +387,38 @@ describe("GameSession", () => {
       expect(rejoined!.isAway).toBe(false);
       expect(rejoined!.id).toBe("player-1");
     });
+
+    it("tracks lastActivityAt and updates it on lobby adjustments", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+      expect(session.getLastActivityAt()).toBe(1000000);
+
+      clock.advanceTime(5000);
+      expect(session.getLastActivityAt()).toBe(1000000);
+
+      // Explicit touch
+      session.touchActivity();
+      expect(session.getLastActivityAt()).toBe(1005000);
+
+      // Player name update
+      clock.advanceTime(10000);
+      session.setPlayerName("player-1", "Commander Rex");
+      expect(session.getLastActivityAt()).toBe(1015000);
+
+      // Config update
+      clock.advanceTime(20000);
+      session.updateConfig({ roundDurationSeconds: 45 });
+      expect(session.getLastActivityAt()).toBe(1035000);
+
+      // Slot toggle
+      clock.advanceTime(10000);
+      session.setSeatType("player-2", false);
+      expect(session.getLastActivityAt()).toBe(1045000);
+
+      // Lobby ready
+      clock.advanceTime(10000);
+      session.setLobbyReady("player-1", true);
+      expect(session.getLastActivityAt()).toBe(1055000);
+    });
   });
 });

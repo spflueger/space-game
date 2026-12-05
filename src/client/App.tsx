@@ -54,7 +54,9 @@ interface LobbyData {
 }
 
 export function App() {
-  const [currentGameId, setCurrentGameId] = useState<string | null>("game-1");
+  const [currentGameId, setCurrentGameId] = useState<string | null>(
+    () => localStorage.getItem("space_game_game_id") || null
+  );
   const [playerToken, setPlayerToken] = useState(
     () => localStorage.getItem("space_game_token") || ""
   );
@@ -178,9 +180,13 @@ export function App() {
         if (listRes.ok) {
           const listData = await listRes.json();
           if (Array.isArray(listData.games) && listData.games.length > 0) {
-            setCurrentGameId(listData.games[0].id);
+            const nextId = listData.games[0].id;
+            setCurrentGameId(nextId);
+            localStorage.setItem("space_game_game_id", nextId);
           } else {
             setLobbyData(null);
+            setSessionState(null);
+            localStorage.removeItem("space_game_game_id");
           }
         }
         return;
@@ -197,11 +203,16 @@ export function App() {
         if (listRes.ok) {
           const listData = await listRes.json();
           if (Array.isArray(listData.games) && listData.games.length > 0) {
-            setCurrentGameId(listData.games[0].id);
+            const nextId = listData.games[0].id;
+            setCurrentGameId(nextId);
+            localStorage.setItem("space_game_game_id", nextId);
           } else {
             setCurrentGameId(null);
             setLobbyData(null);
             setSessionState(null);
+            localStorage.removeItem("space_game_game_id");
+            localStorage.removeItem("space_game_token");
+            localStorage.removeItem("space_game_seat_id");
           }
         }
       }
@@ -291,6 +302,7 @@ export function App() {
       setPlayerToken(data.token);
       setCurrentSeatId(data.seatId);
       setCurrentCommanderName(data.name);
+      localStorage.setItem("space_game_game_id", data.gameId);
       localStorage.setItem("space_game_token", data.token);
       localStorage.setItem("space_game_seat_id", data.seatId);
       localStorage.setItem("space_game_commander_name", data.name);
@@ -320,6 +332,9 @@ export function App() {
       setPlayerToken(data.token);
       setCurrentSeatId(data.seatId);
       setCurrentCommanderName(data.name);
+      if (currentGameId) {
+        localStorage.setItem("space_game_game_id", currentGameId);
+      }
       localStorage.setItem("space_game_token", data.token);
       localStorage.setItem("space_game_seat_id", data.seatId);
       localStorage.setItem("space_game_commander_name", data.name);
@@ -505,8 +520,11 @@ export function App() {
       } finally {
         localStorage.removeItem("space_game_token");
         localStorage.removeItem("space_game_seat_id");
+        localStorage.removeItem("space_game_game_id");
         setPlayerToken("");
         setCurrentSeatId(null);
+        setCurrentGameId(null);
+        setSessionState(null);
         setIsViewingLobby(true);
         await fetchLobby();
       }

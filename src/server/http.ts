@@ -12,21 +12,36 @@ export interface HttpServerOptions {
   defaultGameConfig?: GameConfig;
   sessionTimeoutClock?: any;
   devMode?: boolean;
+  lobbyInactivityTimeoutMs?: number;
 }
 
 export function createHttpServer(options?: HttpServerOptions): http.Server {
   const sessions = new Map<string, GameSession>();
   const staticDir = options?.staticDir ? path.resolve(options.staticDir) : null;
   const devMode = options?.devMode ?? false;
+  const lobbyInactivityTimeoutMs = options?.lobbyInactivityTimeoutMs ?? 15 * 60 * 1000;
   let nextGameId = 1;
 
-  // Pre-seed a default game session "game-1" starting in lobby
-  const defaultSession = new GameSession(options?.defaultGameConfig ?? DEFAULT_CONFIG, {
-    clock: options?.sessionTimeoutClock,
-    humanPlayerCount: 1,
-    startInLobby: true,
-  });
-  sessions.set("game-1", defaultSession);
+  const cleanupInactiveLobbies = () => {
+    const now = options?.sessionTimeoutClock ? options.sessionTimeoutClock.now() : Date.now();
+    for (const [id, session] of sessions.entries()) {
+      if (session.getStatus() === "lobby") {
+        const idleTime = now - session.getLastActivityAt();
+        if (idleTime >= lobbyInactivityTimeoutMs) {
+          session.destroy();
+          sessions.delete(id);
+        }
+      }
+    }
+  };
+
+  const cleanupInterval = setInterval(
+    cleanupInactiveLobbies,
+    Math.min(30_000, Math.max(100, lobbyInactivityTimeoutMs))
+  );
+  if (typeof (cleanupInterval as any).unref === "function") {
+    (cleanupInterval as any).unref();
+  }
 
   const server = http.createServer((req, res) => {
     const parsedUrl = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
@@ -88,6 +103,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
     // 2. API Routes
     if (pathname.startsWith("/api/")) {
+      cleanupInactiveLobbies();
       // List active games: GET /api/games
       if (method === "GET" && pathname === "/api/games") {
         const gamesList = Array.from(sessions.entries()).map(([id, s]) => ({
@@ -590,6 +606,13 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
     }
 
     return sendError(404, "Not found");
+  });
+
+  server.on("close", () => {
+    clearInterval(cleanupInterval);
+    for (const session of sessions.values()) {
+      session.destroy();
+    }
   });
 
   return server;
