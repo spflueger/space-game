@@ -78,6 +78,26 @@ export function App() {
   const dragStartPosRef = useRef({ x: 0, y: 0 });
   const justFinishedDragRef = useRef(false);
   const mapContainerRef = useRef<HTMLDivElement>(null);
+  const viewportWrapperRef = useRef<HTMLDivElement | null>(null);
+  const [mapViewportSize, setMapViewportSize] = useState<number>(800);
+
+  // Keep map viewport strictly square and responsive to container dimensions
+  useEffect(() => {
+    if (!mapContainerRef.current) return;
+    const updateSize = () => {
+      if (!mapContainerRef.current) return;
+      const rect = mapContainerRef.current.getBoundingClientRect();
+      const pad = 24;
+      const availW = Math.max(300, rect.width - pad);
+      const availH = Math.max(300, rect.height - pad);
+      const size = Math.floor(Math.min(availW, availH));
+      setMapViewportSize(size);
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(mapContainerRef.current);
+    return () => ro.disconnect();
+  }, []);
 
   const view = sessionState?.view ?? null;
 
@@ -305,7 +325,10 @@ export function App() {
 
           const model = toRenderModel(view, 800, 800);
           const originPlanet = model.planets.find((p) => p.id === dragOriginIdRef.current);
+          const dragTrajectoryGroup = document.getElementById("drag-trajectory-group");
+          const dragLineGlow = document.getElementById("drag-line-glow") as SVGLineElement | null;
           const dragLine = document.getElementById("drag-line") as SVGLineElement | null;
+          const dragTargetIndicator = document.getElementById("drag-target-indicator") as SVGCircleElement | null;
           const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
           const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
           if (originPlanet && dragLine && svg && worldG) {
@@ -314,11 +337,23 @@ export function App() {
             pt.y = evt.clientY;
             const ctm = worldG.getScreenCTM();
             const worldPt = ctm ? pt.matrixTransform(ctm.inverse()) : { x: evt.clientX, y: evt.clientY };
+            if (dragLineGlow) {
+              dragLineGlow.setAttribute("x1", String(originPlanet.x));
+              dragLineGlow.setAttribute("y1", String(originPlanet.y));
+              dragLineGlow.setAttribute("x2", String(worldPt.x));
+              dragLineGlow.setAttribute("y2", String(worldPt.y));
+            }
             dragLine.setAttribute("x1", String(originPlanet.x));
             dragLine.setAttribute("y1", String(originPlanet.y));
             dragLine.setAttribute("x2", String(worldPt.x));
             dragLine.setAttribute("y2", String(worldPt.y));
-            dragLine.style.display = "block";
+            if (dragTargetIndicator) {
+              dragTargetIndicator.setAttribute("cx", String(worldPt.x));
+              dragTargetIndicator.setAttribute("cy", String(worldPt.y));
+            }
+            if (dragTrajectoryGroup) {
+              dragTrajectoryGroup.style.display = "block";
+            }
           }
         }
       } else if (isPanningRef.current) {
@@ -327,7 +362,7 @@ export function App() {
         if (Math.hypot(dx, dy) > 3) {
           panMovedRef.current = true;
         }
-        const wrapper = mapContainerRef.current;
+        const wrapper = viewportWrapperRef.current;
         const rect = wrapper?.getBoundingClientRect() || { width: 800, height: 800 };
         const scale = 800 / (rect.width || 800);
         setCamera((prev) => ({
@@ -342,6 +377,8 @@ export function App() {
 
   const handlePointerUp = useCallback(
     (evt: PointerEvent) => {
+      const dragTrajectoryGroup = document.getElementById("drag-trajectory-group");
+      if (dragTrajectoryGroup) dragTrajectoryGroup.style.display = "none";
       const dragLine = document.getElementById("drag-line");
       if (dragLine) dragLine.style.display = "none";
 
@@ -396,7 +433,7 @@ export function App() {
     (evt: WheelEvent) => {
       evt.preventDefault();
       setActiveHud(null);
-      const wrapper = mapContainerRef.current;
+      const wrapper = viewportWrapperRef.current;
       const rect = wrapper?.getBoundingClientRect() || { left: 0, top: 0, width: 800, height: 800 };
       const scale = 800 / (rect.width || 800);
       const focalX = (evt.clientX - rect.left) * scale;
@@ -406,6 +443,37 @@ export function App() {
     },
     []
   );
+
+  // Keyboard navigation shortcuts (+ / - for zoom, 0 / R for reset, Esc for cancel)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        e.target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
+
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        handleZoomIn();
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        handleZoomOut();
+      } else if (e.key === "0" || e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        handleResetView();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        setActiveHud(null);
+        clearSelection();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -623,6 +691,11 @@ export function App() {
         <div id="map-container" ref={mapContainerRef}>
           <div
             id="map-viewport-wrapper"
+            ref={viewportWrapperRef}
+            style={{
+              width: `${mapViewportSize}px`,
+              height: `${mapViewportSize}px`,
+            }}
             class={isPanningRef.current ? "panning" : ""}
           >
             {/* High-performance Pixi.js WebGL canvas for routes, starfield, and planet bodies */}
@@ -661,17 +734,41 @@ export function App() {
                 id="camera-world-group"
                 transform={`translate(${camera.panX}, ${camera.panY}) scale(${camera.zoom})`}
               >
-                <line
-                  id="drag-line"
-                  stroke="#58a6ff"
-                  strokeWidth="2.5"
-                  strokeDasharray="6,4"
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="0"
-                  style={{ display: "none", pointerEvents: "none" }}
-                />
+                {/* Trajectory indicator: glowing corridor + pulsing laser beam + target reticle */}
+                <g id="drag-trajectory-group" style={{ display: "none", pointerEvents: "none" }}>
+                  <line
+                    id="drag-line-glow"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="0"
+                    stroke="#1d4ed8"
+                    strokeWidth="6"
+                    strokeLinecap="round"
+                    opacity="0.45"
+                  />
+                  <line
+                    id="drag-line"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="0"
+                    stroke="#38bdf8"
+                    strokeWidth="2.5"
+                    strokeDasharray="6,4"
+                    strokeLinecap="round"
+                  />
+                  <circle
+                    id="drag-target-indicator"
+                    cx="0"
+                    cy="0"
+                    r="10"
+                    fill="none"
+                    stroke="#38bdf8"
+                    strokeWidth="1.5"
+                    strokeDasharray="3,3"
+                  />
+                </g>
 
                 {/* Interactive hit areas for planets */}
                 {model?.planets.map((p) => {
@@ -721,18 +818,34 @@ export function App() {
                       onWheel={(e) => isGen && handleQuickBubbleWheel(e, selectedPlanetId!)}
                     >
                       <title>{b.tooltip}</title>
+
+                      {/* Ambient soft glow ring */}
+                      <circle cx="0" cy="0" r="26" class="bubble-glow-ring" />
+
+                      {/* Core bubble background */}
                       <circle cx="0" cy="0" r="22" class="bubble-bg" />
-                      <text
-                        x="0"
-                        y="-4"
-                        fontSize="13"
-                        class="bubble-icon"
-                        textAnchor="middle"
-                        dominantBaseline="central"
-                        pointerEvents="none"
-                      >
-                        {b.icon}
-                      </text>
+
+                      {/* High-contrast crisp vector icons */}
+                      {isGen ? (
+                        <path
+                          d="M-1 -8 L3 -8 L0.5 -1 L4 -1 L-2.5 8 L-1 1 L-4 1 Z"
+                          fill="#38bdf8"
+                          class="bubble-vector-icon"
+                          pointerEvents="none"
+                        />
+                      ) : (
+                        <g class="bubble-vector-icon" pointerEvents="none">
+                          <path
+                            d="M-5 -4 A7 7 0 0 1 5 -4 M-3 -1 A3.5 3.5 0 0 1 3 -1"
+                            stroke="#c084fc"
+                            strokeWidth="1.5"
+                            fill="none"
+                            strokeLinecap="round"
+                          />
+                          <circle cx="0" cy="3" r="1.8" fill="#c084fc" />
+                        </g>
+                      )}
+
                       <text
                         x="0"
                         y="10"
@@ -750,54 +863,50 @@ export function App() {
                       {/* Active badge */}
                       {b.isActive &&
                         (b.stackCount > 1 ? (
-                          <>
+                          <g class="bubble-active-badge" pointerEvents="none">
                             <circle
-                              cx="12"
-                              cy="-12"
-                              r="7.5"
-                              fill="#f1e05a"
-                              stroke="#0d1117"
-                              strokeWidth="1.5"
-                              pointerEvents="none"
+                              cx="14"
+                              cy="-13"
+                              r="8.5"
+                              fill="#facc15"
+                              stroke="#070a12"
+                              strokeWidth="2"
                             />
                             <text
-                              x="12"
-                              y="-9"
-                              fontSize="9"
+                              x="14"
+                              y="-10"
+                              fontSize="10"
                               fontWeight="bold"
-                              fill="#0d1117"
+                              fill="#070a12"
                               textAnchor="middle"
-                              pointerEvents="none"
                             >
                               ×{b.stackCount}
                             </text>
-                          </>
+                          </g>
                         ) : (
-                          <>
+                          <g class="bubble-active-badge" pointerEvents="none">
                             <circle
-                              cx="12"
-                              cy="-12"
-                              r="6.5"
-                              fill="#2ea043"
-                              stroke="#0d1117"
-                              strokeWidth="1.5"
-                              pointerEvents="none"
+                              cx="14"
+                              cy="-13"
+                              r="7.5"
+                              fill="#22c55e"
+                              stroke="#070a12"
+                              strokeWidth="2"
                             />
                             <text
-                              x="12"
-                              y="-8.5"
-                              fontSize="9"
+                              x="14"
+                              y="-9"
+                              fontSize="9.5"
                               fontWeight="bold"
                               fill="#ffffff"
                               textAnchor="middle"
-                              pointerEvents="none"
                             >
                               ✓
                             </text>
-                          </>
+                          </g>
                         ))}
 
-                      {/* Steppers */}
+                      {/* Flanking mini steppers */}
                       {b.steppers.map((s) => (
                         <g
                           key={s.type}
@@ -810,12 +919,12 @@ export function App() {
                           }
                         >
                           <title>{s.tooltip}</title>
-                          <circle cx="0" cy="0" r="9.5" class="stepper-bg" />
+                          <circle cx="0" cy="0" r="10.5" class="stepper-bg" />
                           <text
                             x="0"
-                            y="0"
-                            fontSize="12"
-                            fontWeight="bold"
+                            y="0.5"
+                            fontSize="13"
+                            fontWeight="800"
                             fill="#ffffff"
                             textAnchor="middle"
                             dominantBaseline="central"
@@ -843,8 +952,9 @@ export function App() {
               <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M8 2a.75.75 0 0 1 .75.75v4.5h4.5a.75.75 0 0 1 0 1.5h-4.5v4.5a.75.75 0 0 1-1.5 0v-4.5h-4.5a.75.75 0 0 1 0-1.5h4.5v-4.5A.75.75 0 0 1 8 2Z" />
               </svg>
+              <span class="control-key-hint">+</span>
             </button>
-            <div class="zoom-level-badge" title="Current Zoom Factor">
+            <div class="zoom-level-badge" title="Current Zoom Factor (Key: 0 to reset)">
               {Math.round(camera.zoom * 100)}%
             </div>
             <button
@@ -856,17 +966,19 @@ export function App() {
               <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M2 8a.75.75 0 0 1 .75-.75h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 8Z" />
               </svg>
+              <span class="control-key-hint">−</span>
             </button>
             <div class="map-control-divider" />
             <button
               type="button"
               class="map-control-btn"
-              title="Reset View (Double-click background or press ⟲)"
+              title="Reset View (Key: 0, R, or Double-click background)"
               onClick={handleResetView}
             >
               <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
                 <path fillRule="evenodd" d="M1.75 8a6.25 6.25 0 1 1 10.66 4.44.75.75 0 0 1-1.06-1.06 4.75 4.75 0 1 0-8.35-3.38H5.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1-.75-.75V5a.75.75 0 0 1 1.5 0v2.25A6.23 6.23 0 0 1 1.75 8Z" />
               </svg>
+              <span class="control-key-hint">⟲</span>
             </button>
           </div>
 

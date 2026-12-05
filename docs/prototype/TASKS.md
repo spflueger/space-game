@@ -341,6 +341,19 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Tactical command status bar: brand logo, active player badge, turn countdown warning/urgent pulse, and visual action budget token gauge.
   - Tests: Unit tests for camera world scaling and model structures; `npm run check`, `npm test`, `npm run build`, and `npm run check:docs`.
 
+- [x] **T46. Fix Pixi.js / SVG control alignment, eliminate rendering artifacts, and upgrade sci-fi controls**
+  - Files: `src/client/App.tsx`, `src/client/components/PixiMap.tsx`, `src/client/components/PixiMap.test.ts`, `src/client/components/FloatingHud.tsx`, `src/client/render.ts`, `src/client/style.css`, `docs/prototype/TASKS.md`
+  - Build:
+    - Fix alignment root cause: constrain `#map-viewport-wrapper` to a strictly square aspect ratio (`width: size; height: size`) computed from available container bounds via `ResizeObserver`, ensuring Pixi canvas and SVG overlay share identical 1:1 pixel dimensions and mathematical coordinates at any window aspect ratio.
+    - Synchronize focal zoom and pan calculations to use viewport wrapper dimensions, eliminating camera drift.
+    - Eliminate SVG rendering artifacts: remove CSS `filter: drop-shadow(...)` on SVG circles that caused rectangular clipping glitches and ghost trails, replacing with clean dual-concentric SVG glow rings.
+    - Hardware-accelerated selection reticle: mount reticle on dedicated Pixi `reticleContainer` positioned at the selected planet with 60 FPS rotation in the ticker.
+    - Upgrade Action Bubbles: render crisp SVG vector icons (reactor energy core for Generate, radar pulse for Scan), clear badge counter (`×N`), and docked mini stepper buttons (`+` and `−`) with generous hit areas and proper clearance from planet name badges and reticles.
+    - Upgrade Fleet Dispatcher HUD: add visual percentage fill bar, force amounts on preset buttons, corner holographic accents, and keyboard navigation (`↑`/`↓`, `Enter`, `Esc`).
+    - Upgrade Map Controls Dock: glassmorphic HUD panel with glowing cyan outline, hotkey indicators (`+`, `−`, `0`, `R`), and global keyboard shortcuts.
+    - Dual-layer electric trajectory indicator: outer glow corridor, animated dashed beam, and destination targeting indicator.
+  - Tests: Unit tests verifying 1:1 mathematical alignment between Pixi world transforms and SVG overlay transforms; `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+
 
 ## Parking Lot (not scheduled)
 
