@@ -397,7 +397,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Prevent order submission or turn resolution while in `"lobby"`.
   - Tests: Unit tests for slot toggling, starting game, transitioning statuses, quitting game with bot handover, and blocking orders in lobby.
 
-- [ ] **T50. Multiplayer Lobby & Session HTTP API**
+- [x] **T50. Multiplayer Lobby & Session HTTP API**
   - Files: `src/server/http.ts`, `src/server/http.test.ts`
   - Build:
     - Add lobby endpoints:

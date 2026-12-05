@@ -20,10 +20,11 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
   const devMode = options?.devMode ?? false;
   let nextGameId = 1;
 
-  // Pre-seed a default game session "game-1" for instant play / testing
+  // Pre-seed a default game session "game-1" starting in lobby
   const defaultSession = new GameSession(options?.defaultGameConfig ?? DEFAULT_CONFIG, {
     clock: options?.sessionTimeoutClock,
     humanPlayerCount: 1,
+    startInLobby: true,
   });
   sessions.set("game-1", defaultSession);
 
@@ -106,6 +107,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             session = new GameSession(gameConfig, {
               clock: options?.sessionTimeoutClock,
               humanPlayerCount: body.humanPlayerCount ?? 1,
+              startInLobby: body.startInLobby ?? true,
             });
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : String(err);
@@ -142,6 +144,67 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendError(404, `Game '${gameId}' not found`);
       }
 
+      // 2a. Public Lobby / Session endpoints (no token required)
+      if (method === "GET" && subpath === "lobby") {
+        return sendJson(200, {
+          gameId,
+          status: session.getStatus(),
+          config: session.getConfig(),
+          seats: session.getSeats(),
+          roundInfo: session.getRoundInfo(),
+          devMode,
+        });
+      }
+
+      // Join game: POST /api/games/:id/join
+      if (method === "POST" && subpath === "join") {
+        readBody((body) => {
+          const requestedName = typeof body.name === "string" ? body.name.trim() : "";
+          const seats = session.getSeats();
+
+          // 1. Check if token already supplied matches existing seat
+          const existingToken = getToken();
+          if (existingToken) {
+            const existingSeat = session.getSeatByToken(existingToken);
+            if (existingSeat) {
+              if (requestedName) {
+                session.setPlayerName(existingSeat.id, requestedName);
+              }
+              return sendJson(200, {
+                success: true,
+                seatId: existingSeat.id,
+                name: existingSeat.name,
+                token: existingSeat.token,
+                status: session.getStatus(),
+                seats: session.getSeats(),
+              });
+            }
+          }
+
+          // 2. Find first bot seat to claim
+          const botSeat = Object.values(seats).find((s) => s.isBot);
+          if (!botSeat) {
+            return sendError(409, "Game is full, no available player slots");
+          }
+
+          session.setSeatType(botSeat.id, false);
+          if (requestedName) {
+            session.setPlayerName(botSeat.id, requestedName);
+          }
+
+          return sendJson(200, {
+            success: true,
+            seatId: botSeat.id,
+            name: botSeat.name,
+            token: botSeat.token,
+            status: session.getStatus(),
+            seats: session.getSeats(),
+          });
+        });
+        return;
+      }
+
+      // 2b. Authenticated endpoints (token required)
       const token = getToken();
       if (!token) {
         return sendError(401, "Missing authentication token");
@@ -150,6 +213,48 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       const seat = session.getSeatByToken(token);
       if (!seat) {
         return sendError(403, "Invalid player token for this game");
+      }
+
+      // POST /api/games/:id/slot (modify seat type or name)
+      if (method === "POST" && subpath === "slot") {
+        readBody((body) => {
+          const targetSeatId = typeof body.seatId === "string" ? body.seatId : seat.id;
+          if (typeof body.isBot === "boolean") {
+            const ok = session.setSeatType(targetSeatId, body.isBot);
+            if (!ok) return sendError(400, "Cannot change seat type while game is in progress");
+          }
+          if (typeof body.name === "string") {
+            session.setPlayerName(targetSeatId, body.name);
+          }
+          return sendJson(200, {
+            success: true,
+            seats: session.getSeats(),
+          });
+        });
+        return;
+      }
+
+      // POST /api/games/:id/start
+      if (method === "POST" && subpath === "start") {
+        const ok = session.startGame();
+        if (!ok) {
+          return sendError(400, "Cannot start game: already started or invalid state");
+        }
+        return sendJson(200, {
+          success: true,
+          status: session.getStatus(),
+          roundInfo: session.getRoundInfo(),
+        });
+      }
+
+      // POST /api/games/:id/quit
+      if (method === "POST" && subpath === "quit") {
+        session.quitGame(seat.id);
+        return sendJson(200, {
+          success: true,
+          message: "Left game, seat converted to bot",
+          status: session.getStatus(),
+        });
       }
 
       // GET /api/games/:id/state
@@ -186,6 +291,27 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         });
       }
 
+      // POST /api/games/:id/config (update config in lobby)
+      if (method === "POST" && subpath === "config") {
+        readBody((body) => {
+          if (!body.config) return sendError(400, "Missing 'config' in body");
+          const merged = { ...session.getConfig(), ...body.config };
+          const validationErrors = validateConfig(merged);
+          if (validationErrors.length > 0) {
+            const errorMsg = `Invalid game config: ${validationErrors.map((e) => e.message).join("; ")}`;
+            return sendJson(400, { error: errorMsg, details: validationErrors });
+          }
+          const ok = session.updateConfig(merged);
+          if (!ok) return sendError(400, "Cannot update config while game is in progress");
+          return sendJson(200, {
+            success: true,
+            config: session.getConfig(),
+            seats: session.getSeats(),
+          });
+        });
+        return;
+      }
+
       // POST /api/games/:id/restart
       if (method === "POST" && subpath === "restart") {
         readBody((body) => {
@@ -205,6 +331,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             newSession = new GameSession(newConfig, {
               clock: options?.sessionTimeoutClock,
               humanPlayerCount: body.humanPlayerCount ?? 1,
+              startInLobby: body.startInLobby ?? false,
             });
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : String(err);
