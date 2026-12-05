@@ -19,26 +19,74 @@ export function StatusBar({
   remainingBudget,
   totalBudget,
 }: StatusBarProps) {
-  const seconds = Math.ceil(timeRemainingMs / 1000);
+  const seconds = Math.max(0, Math.ceil(timeRemainingMs / 1000));
+  const formatSecs = seconds < 10 ? `0${seconds}` : `${seconds}`;
+
+  let timerClass = "timer-normal";
+  if (!isGameOver) {
+    if (seconds <= 5) {
+      timerClass = "timer-urgent";
+    } else if (seconds <= 15) {
+      timerClass = "timer-warning";
+    }
+  }
+
   const roundText = isGameOver
-    ? `Game Over: ${winnerId ? `Winner ${winnerId}` : "Draw"}`
-    : `Round ${round}`;
+    ? `VICTORY: ${winnerId ? `Player ${winnerId}` : "DRAW"}`
+    : `ROUND ${round}`;
+
+  const budgetPips = Array.from({ length: Math.max(1, totalBudget) }).map((_, i) => (
+    <span
+      key={i}
+      class={`budget-pip ${i < remainingBudget ? "pip-active" : "pip-spent"}`}
+      title={i < remainingBudget ? "Available Action Token" : "Allocated Action Token"}
+    />
+  ));
 
   return (
-    <header>
-      <h2>Space Game</h2>
+    <header class="tactical-header">
+      <div class="brand-section">
+        <svg class="brand-logo" width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="4" fill="#38bdf8" />
+          <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#38bdf8" strokeWidth="1.5" strokeOpacity="0.8" transform="rotate(-28 12 12)" />
+          <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#818cf8" strokeWidth="1.2" strokeOpacity="0.5" transform="rotate(28 12 12)" />
+        </svg>
+        <div class="brand-titles">
+          <span class="brand-main">SPACE GAME</span>
+          <span class="brand-tag">TACTICAL COMMAND</span>
+        </div>
+      </div>
+
       <div class="status-bar">
-        <div class="badge" id="seat-info">
-          {seatName ? `${seatName} (${seatId})` : "Player: -"}
+        {/* Commander Seat Identity */}
+        <div class="hud-pill pill-commander" id="seat-info">
+          <span class="status-dot dot-active" />
+          <span class="pill-label">COMMANDER:</span>
+          <span class="pill-value">{seatName ? `${seatName}` : "Unassigned"}</span>
+          <span class="pill-sub">({seatId || "-"})</span>
         </div>
-        <div class="badge" id="round-info">
-          {roundText}
+
+        {/* Round Counter */}
+        <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info">
+          <span class="pill-icon">⬡</span>
+          <span class="pill-value">{roundText}</span>
         </div>
-        <div class="badge" id="timer-info">
-          Time: {seconds}s
+
+        {/* Turn Countdown Timer */}
+        <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info">
+          <span class="pill-icon">⏱</span>
+          <span class="pill-label">TIME:</span>
+          <span class="pill-value">00:{formatSecs}</span>
         </div>
-        <div class="badge" id="budget-info">
-          Actions: {remainingBudget}/{totalBudget}
+
+        {/* Action Budget Gauge */}
+        <div class="hud-pill pill-budget" id="budget-info">
+          <span class="pill-icon">⚡</span>
+          <span class="pill-label">BUDGET:</span>
+          <span class="pill-value">
+            {remainingBudget} / {totalBudget}
+          </span>
+          <div class="budget-pips-container">{budgetPips}</div>
         </div>
       </div>
     </header>
