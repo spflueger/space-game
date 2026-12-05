@@ -1,29 +1,20 @@
 import { useEffect, useRef } from "preact/hooks";
 import { Application, Container, Graphics, Text, TextStyle } from "pixi.js";
-import type { RenderMapModel, RenderPlanet } from "../render.js";
+import type { RenderMapModel } from "../render.js";
+import type { CameraState } from "../camera.js";
 
 interface PixiMapProps {
   model: RenderMapModel | null;
   selectedPlanetId: string | null;
   reachablePlanetIds: Set<string>;
-  dragLine: { x1: number; y1: number; x2: number; y2: number } | null;
-  onPlanetPointerDown: (e: PointerEvent, planetId: string) => void;
-  onPlanetClick: (e: MouseEvent, planetId: string) => void;
-  onBackgroundClick: () => void;
-  onMapPointerMove: (e: PointerEvent) => void;
-  onMapPointerUp: (e: PointerEvent) => void;
+  camera: CameraState;
 }
 
 export function PixiMap({
   model,
   selectedPlanetId,
   reachablePlanetIds,
-  dragLine,
-  onPlanetPointerDown,
-  onPlanetClick,
-  onBackgroundClick,
-  onMapPointerMove,
-  onMapPointerUp,
+  camera,
 }: PixiMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
@@ -31,8 +22,8 @@ export function PixiMap({
 
   // Scene layers
   const backgroundLayerRef = useRef<Graphics | null>(null);
+  const worldContainerRef = useRef<Container | null>(null);
   const routesLayerRef = useRef<Graphics | null>(null);
-  const dragLineLayerRef = useRef<Graphics | null>(null);
   const planetsContainerRef = useRef<Container | null>(null);
 
   // Initialize Pixi Application
@@ -71,22 +62,28 @@ export function PixiMap({
       view.style.position = "absolute";
       view.style.top = "0";
       view.style.left = "0";
+      view.style.pointerEvents = "none";
 
       // Layers
       const bg = new Graphics();
+      const world = new Container();
       const routes = new Graphics();
-      const drag = new Graphics();
       const planets = new Container();
 
+      world.addChild(routes);
+      world.addChild(planets);
+
       app.stage.addChild(bg);
-      app.stage.addChild(routes);
-      app.stage.addChild(planets);
-      app.stage.addChild(drag);
+      app.stage.addChild(world);
 
       backgroundLayerRef.current = bg;
+      worldContainerRef.current = world;
       routesLayerRef.current = routes;
-      dragLineLayerRef.current = drag;
       planetsContainerRef.current = planets;
+
+      // Apply initial camera
+      world.position.set(camera.panX, camera.panY);
+      world.scale.set(camera.zoom);
 
       containerRef.current.appendChild(view);
 
@@ -105,6 +102,18 @@ export function PixiMap({
       }
     };
   }, []);
+
+  // Update camera transforms whenever camera state changes
+  useEffect(() => {
+    if (worldContainerRef.current) {
+      worldContainerRef.current.position.set(camera.panX, camera.panY);
+      worldContainerRef.current.scale.set(camera.zoom);
+    }
+    if (backgroundLayerRef.current) {
+      // Subtle deep-space parallax
+      backgroundLayerRef.current.position.set(camera.panX * 0.1, camera.panY * 0.1);
+    }
+  }, [camera.panX, camera.panY, camera.zoom]);
 
   // Static starfield background
   function drawStarfield(g: Graphics) {
@@ -125,7 +134,7 @@ export function PixiMap({
     }
   }
 
-  // Update routes, drag line, and planets whenever model or selections change
+  // Update routes and planets whenever model or selections change
   useEffect(() => {
     if (!isInitializedRef.current || !model) return;
 
@@ -150,18 +159,7 @@ export function PixiMap({
       }
     }
 
-    // 2. Draw Drag Line
-    const dragG = dragLineLayerRef.current;
-    if (dragG) {
-      dragG.clear();
-      if (dragLine) {
-        dragG.moveTo(dragLine.x1, dragLine.y1);
-        dragG.lineTo(dragLine.x2, dragLine.y2);
-        dragG.stroke({ color: 0x58a6ff, width: 2.5, alpha: 0.9 });
-      }
-    }
-
-    // 3. Draw Planets
+    // 2. Draw Planets
     const planetsContainer = planetsContainerRef.current;
     if (planetsContainer) {
       planetsContainer.removeChildren();
@@ -229,7 +227,7 @@ export function PixiMap({
         planetsContainer.addChild(nameText);
       }
     }
-  }, [model, selectedPlanetId, reachablePlanetIds, dragLine]);
+  }, [model, selectedPlanetId, reachablePlanetIds]);
 
   return (
     <div
@@ -238,20 +236,11 @@ export function PixiMap({
       style={{
         width: "100%",
         height: "100%",
-        position: "relative",
+        position: "absolute",
+        top: 0,
+        left: 0,
         aspectRatio: "1 / 1",
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-      }}
-      onPointerMove={onMapPointerMove}
-      onPointerUp={onMapPointerUp}
-      onClick={(e) => {
-        // If clicking empty area of wrapper, clear selection
-        const target = e.target as HTMLElement;
-        if (target === containerRef.current || target.id === "game-pixi-canvas" || target.id === "game-map-overlay") {
-          onBackgroundClick();
-        }
+        pointerEvents: "none",
       }}
     />
   );

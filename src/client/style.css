@@ -55,6 +55,8 @@ main {
   display: flex;
   justify-content: center;
   align-items: center;
+  user-select: none;
+  touch-action: none;
 }
 #game-pixi-canvas {
   position: absolute;
@@ -63,6 +65,7 @@ main {
   width: 100%;
   height: 100%;
   display: block;
+  pointer-events: none;
 }
 svg#game-map-overlay {
   position: absolute;
@@ -74,10 +77,59 @@ svg#game-map-overlay {
   max-height: 100%;
   aspect-ratio: 1 / 1;
   display: block;
-  pointer-events: none; /* Let pointer events through except for interactive children */
+  pointer-events: auto;
 }
 svg#game-map-overlay .interactive {
   pointer-events: auto;
+}
+#map-background-hit {
+  cursor: grab;
+}
+#map-viewport-wrapper.panning #map-background-hit {
+  cursor: grabbing;
+}
+.planet-node circle {
+  pointer-events: all;
+  cursor: pointer;
+}
+.action-bubble {
+  pointer-events: all;
+  cursor: pointer;
+}
+.map-controls {
+  position: absolute;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 10;
+}
+.map-control-btn {
+  width: 36px;
+  height: 36px;
+  background: rgba(22, 27, 34, 0.85);
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  color: #c9d1d9;
+  font-size: 18px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: all 0.15s ease;
+  user-select: none;
+}
+.map-control-btn:hover {
+  background: #21262d;
+  color: #58a6ff;
+  border-color: #58a6ff;
+  box-shadow: 0 0 8px rgba(88, 166, 255, 0.3);
+}
+.map-control-btn:active {
+  transform: scale(0.95);
 }
 #sidebar {
   flex: 1;

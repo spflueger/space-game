@@ -319,6 +319,16 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Maintain hybrid architecture: Preact SVG interactive overlay handles transparent hit testing, drag-to-move trajectory line, floating HUD, and action bubbles (`GENERATE`, `SCAN`, mini steppers).
   - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
 
+- [x] **T44. Fix Pixi.js map interactivity and add smooth zoom and pan controls**
+  - Files: `src/client/components/PixiMap.tsx`, `src/client/App.tsx`, `src/client/style.css`, `src/client/components/PixiMap.test.ts`, `docs/prototype/TASKS.md`
+  - Build:
+    - Fix SVG transparent hit areas (`pointer-events: all`, `fill="rgba(0,0,0,0.001)"`) and add `evt.stopPropagation()` to planet clicks/pointerdowns so planet selection, reachable targets, unit movement (drag-and-drop & click-to-move), floating HUD, and quick action bubbles (Scanning and Generating forces with mini-steppers) work reliably.
+    - Implement unified camera transform (`zoom`, `panX`, `panY`) shared between Pixi.js `worldContainer` and the SVG interactive overlay (`#camera-world-group`).
+    - Add smooth wheel zooming towards cursor position with clamped bounds (`0.5x` to `3.5x`).
+    - Add drag-to-pan on background/empty space (and middle/right-click pan) without triggering accidental deselection.
+    - Add on-screen zoom controls (`+`, `-`, `Reset view`) and double-click to reset.
+  - Tests: Unit tests for camera calculations, zoom clamping, and component props; verify full build and tests.
+
 
 ## Parking Lot (not scheduled)
 
