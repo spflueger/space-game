@@ -84,6 +84,33 @@ export interface RenderRoute {
   y2: number;
 }
 
+/**
+ * Geometry of an action bubble in its own local coordinates, with (0, 0) at the bubble centre.
+ * The whole bubble (ring, icon, label, badge, steppers) is laid out from these values
+ * and then placed on the map with a single translate.
+ */
+export const BUBBLE_GEOMETRY = {
+  /** Radius of the filled bubble disc. */
+  radius: 22,
+  /** Radius of the hover/active glow ring around the disc. */
+  glowRadius: 26,
+  /** Icon centre, above the middle so the label fits underneath. */
+  iconY: -7,
+  iconScale: 0.8,
+  /** Label centre line. */
+  labelY: 10,
+  /** Stack/check badge on the upper right of the disc. */
+  badge: { x: 14, y: -13, radius: 8.5 },
+  /** Radius of the mini stepper discs (their centres come from `MiniStepper.x/y`). */
+  stepperRadius: 10.5,
+  /** Gap between the bubble disc and a stepper disc. */
+  stepperGap: 2,
+} as const;
+
+/** Distance from the bubble centre to a stepper centre: just outside the disc. */
+export const STEPPER_OFFSET =
+  BUBBLE_GEOMETRY.radius + BUBBLE_GEOMETRY.stepperGap + BUBBLE_GEOMETRY.stepperRadius;
+
 export interface MiniStepper {
   type: "decrement" | "increment";
   x: number;
@@ -156,7 +183,7 @@ export function calculateActionBubbles(
   if (generateCount >= 1) {
     genSteppers.push({
       type: "decrement",
-      x: -26,
+      x: -STEPPER_OFFSET,
       y: 0,
       label: "−",
       tooltip: "Decrement Generate (-1 stack, refunds action budget)",
@@ -164,7 +191,7 @@ export function calculateActionBubbles(
   }
   genSteppers.push({
     type: "increment",
-    x: 26,
+    x: STEPPER_OFFSET,
     y: 0,
     label: "+",
     tooltip: `Increment Generate (+1 stack, adds +${generateBonus} forces)`,

@@ -15,6 +15,15 @@ body {
   user-select: none;
 }
 
+/* App root fills the window as a column (header + main), so `main` is bounded by the
+   viewport instead of growing with its content and being clipped by body's overflow. */
+#root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 /* Tactical Command Top Header */
 header.tactical-header {
   background: linear-gradient(180deg, #131b2e 0%, #0d121f 100%);
@@ -198,11 +207,14 @@ main {
   padding: 12px;
 }
 
+/* Width and height are set inline to the same square size (see App.tsx), which already
+   accounts for the container padding. Do not add max-width/max-height here: a clamp that
+   differs from that size makes the box non-square, and the Pixi canvas (stretched to fill
+   it) then drifts away from the SVG overlay (letterboxed with `meet`). */
 #map-viewport-wrapper {
   position: relative;
   aspect-ratio: 1 / 1;
-  max-width: calc(100% - 24px);
-  max-height: calc(100% - 24px);
+  flex: none;
   display: flex;
   justify-content: center;
   align-items: center;
@@ -632,9 +644,70 @@ svg#game-map-overlay .interactive {
   stroke-width: 2.2px;
 }
 
+/* Text inside a bubble is always centred on its (x, y) and never takes pointer events,
+   so clicks land on the bubble group. Size and weight are set per label class below. */
 .action-bubble text {
+  text-anchor: middle;
   user-select: none;
+  pointer-events: none;
+  font-family: inherit;
   transition: fill 0.15s ease;
+}
+
+.action-bubble .bubble-label {
+  font-size: 11px;
+  font-weight: 700;
+  fill: #ffffff;
+}
+
+.action-bubble .badge-label {
+  font-size: 10px;
+  font-weight: 700;
+  fill: #070a12;
+}
+
+.action-bubble .badge-bg {
+  stroke: #070a12;
+  stroke-width: 2px;
+  pointer-events: none;
+}
+
+.action-bubble .badge-stack {
+  fill: #facc15;
+}
+
+.action-bubble .badge-check {
+  fill: #22c55e;
+}
+
+.action-bubble .badge-check + .badge-label {
+  font-size: 9.5px;
+  fill: #ffffff;
+}
+
+.action-bubble .stepper-label {
+  font-size: 13px;
+  font-weight: 800;
+  fill: #ffffff;
+}
+
+.action-bubble .bubble-vector-icon {
+  pointer-events: none;
+}
+
+.bubble-icon-gen {
+  fill: #38bdf8;
+}
+
+.bubble-icon-scan {
+  fill: none;
+  stroke: #c084fc;
+  stroke-width: 1.8px;
+  stroke-linecap: round;
+}
+
+.bubble-icon-scan-dot {
+  fill: #c084fc;
 }
 
 /* Active state for action bubbles */
@@ -654,7 +727,10 @@ svg#game-map-overlay .interactive {
   font-weight: 800;
 }
 
+/* Scale about the icon's own centre. The outer wrapper group carries the translate. */
 .bubble-vector-icon {
+  transform-box: fill-box;
+  transform-origin: center;
   transition: transform 0.15s ease;
 }
 

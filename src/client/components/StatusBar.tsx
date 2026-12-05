@@ -48,8 +48,8 @@ export function StatusBar({
       <div class="brand-section">
         <svg class="brand-logo" width="22" height="22" viewBox="0 0 24 24" fill="none">
           <circle cx="12" cy="12" r="4" fill="#38bdf8" />
-          <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#38bdf8" strokeWidth="1.5" strokeOpacity="0.8" transform="rotate(-28 12 12)" />
-          <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#818cf8" strokeWidth="1.2" strokeOpacity="0.5" transform="rotate(28 12 12)" />
+          <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.8" transform="rotate(-28 12 12)" />
+          <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#818cf8" stroke-width="1.2" stroke-opacity="0.5" transform="rotate(28 12 12)" />
         </svg>
         <div class="brand-titles">
           <span class="brand-main">SPACE GAME</span>

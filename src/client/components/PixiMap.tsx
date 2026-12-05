@@ -20,6 +20,27 @@ export function PixiMap({
   const appRef = useRef<Application | null>(null);
   const isInitializedRef = useRef(false);
 
+  // The init effect and its ResizeObserver run once, so they must read the camera through a
+  // ref. Reading the `camera` prop there would pin them to the first render's camera and snap
+  // the map back to the default view on every resize while the overlay kept the real camera.
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
+
+  // Single place that maps the camera onto the Pixi scene (world + parallax background).
+  function applyCamera() {
+    const { width, height } = viewportSizeRef.current;
+    const baseScale = Math.min(width || 800, height || 800) / 800;
+    const { panX, panY, zoom } = cameraRef.current;
+    if (worldContainerRef.current) {
+      worldContainerRef.current.position.set(panX * baseScale, panY * baseScale);
+      worldContainerRef.current.scale.set(zoom * baseScale);
+    }
+    if (backgroundContainerRef.current) {
+      // Subtle deep-space parallax
+      backgroundContainerRef.current.position.set(panX * baseScale * 0.12, panY * baseScale * 0.12);
+    }
+  }
+
   // Scene layers
   const backgroundContainerRef = useRef<Container | null>(null);
   const worldContainerRef = useRef<Container | null>(null);
@@ -103,10 +124,7 @@ export function PixiMap({
       // Deep space ambiance (nebulae and multi-tier starfield)
       setupCosmicBackground(bgContainer);
 
-      // Apply initial camera scale
-      const baseScale = initialSize / 800;
-      world.position.set(camera.panX * baseScale, camera.panY * baseScale);
-      world.scale.set(camera.zoom * baseScale);
+      applyCamera();
 
       // Continuous ambient animation ticker
       let elapsed = 0;
@@ -137,14 +155,10 @@ export function PixiMap({
           const currentDpr = Math.max(1, window.devicePixelRatio || 1);
           appRef.current.renderer.resize(size, size, currentDpr);
 
-          const baseScale = size / 800;
-          if (worldContainerRef.current) {
-            worldContainerRef.current.position.set(camera.panX * baseScale, camera.panY * baseScale);
-            worldContainerRef.current.scale.set(camera.zoom * baseScale);
-          }
           if (backgroundContainerRef.current) {
             setupCosmicBackground(backgroundContainerRef.current);
           }
+          applyCamera();
         }
       }
     });
@@ -166,17 +180,7 @@ export function PixiMap({
 
   // Update camera transforms whenever camera state changes
   useEffect(() => {
-    const size = Math.min(viewportSizeRef.current.width || 800, viewportSizeRef.current.height || 800);
-    const baseScale = size / 800;
-
-    if (worldContainerRef.current) {
-      worldContainerRef.current.position.set(camera.panX * baseScale, camera.panY * baseScale);
-      worldContainerRef.current.scale.set(camera.zoom * baseScale);
-    }
-    if (backgroundContainerRef.current) {
-      // Subtle deep-space parallax
-      backgroundContainerRef.current.position.set(camera.panX * baseScale * 0.12, camera.panY * baseScale * 0.12);
-    }
+    applyCamera();
   }, [camera.panX, camera.panY, camera.zoom]);
 
   // Deep space background with nebulae and multi-tier starfield
