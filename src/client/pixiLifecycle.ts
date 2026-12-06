@@ -1,0 +1,91 @@
+/**
+ * Timing-sensitive helpers for the Pixi map, free of Pixi and the DOM so they can be unit tested.
+ * `app.init()` is asynchronous (it lazy-loads the renderer chunk, which takes long on a cold
+ * cache), so the container can resize while the renderer is still starting, and the start can
+ * fail on a flaky connection. `PixiMap` uses these to survive both.
+ */
+
+/** A container box with a shorter side than this (px) counts as "not laid out yet". */
+export const MIN_PIXI_VIEWPORT_PX = 50;
+/** Side (px) of the very first renderer when no usable measurement exists yet. */
+export const FALLBACK_PIXI_VIEWPORT_PX = 800;
+
+/** Square renderer side for a measured container box, or `null` if the box is not usable. */
+export function measurePixiViewport(width: number, height: number): number | null {
+  const side = Math.min(width, height);
+  return Number.isFinite(side) && side > MIN_PIXI_VIEWPORT_PX ? side : null;
+}
+
+/**
+ * Keeps the renderer size in step with the container, including resizes that happen while the
+ * renderer is still initialising. Those used to be dropped, which left the renderer (and the
+ * font and background scaling derived from it) at the size measured when the init started.
+ */
+export interface ViewportSizer {
+  /** Latest usable measurement, or `null` if there was none yet. */
+  readonly latest: number | null;
+  /**
+   * Record a container measurement. Returns the side to resize the renderer to right now, or
+   * `null` if nothing needs to happen (unusable box, renderer not ready, or already that size).
+   */
+  measure(width: number, height: number): number | null;
+  /**
+   * The renderer finished its async init at `size`. Returns the side it still has to be resized
+   * to when the container changed in the meantime, otherwise `null`.
+   */
+  rendererReady(size: number): number | null;
+}
+
+export function createViewportSizer(): ViewportSizer {
+  let latest: number | null = null;
+  // `null` while the renderer is still initialising
+  let rendererSize: number | null = null;
+
+  return {
+    get latest() {
+      return latest;
+    },
+    measure(width, height) {
+      const side = measurePixiViewport(width, height);
+      if (side === null) return null;
+      latest = side;
+      if (rendererSize === null || rendererSize === side) return null;
+      rendererSize = side;
+      return side;
+    },
+    rendererReady(size) {
+      rendererSize = size;
+      if (latest === null || latest === size) return null;
+      rendererSize = latest;
+      return latest;
+    },
+  };
+}
+
+export interface RetryOptions {
+  /** Total number of tries, at least 1. */
+  attempts: number;
+  /** Pause (ms) after the given failed attempt (1-based). */
+  delayMs: (failedAttempt: number) => number;
+  /** Checked before each retry. When true the last error is thrown instead of trying again. */
+  cancelled?: () => boolean;
+  onError?: (error: unknown, attempt: number) => void;
+  /** Injectable for tests. */
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** Runs `task` until it succeeds or the attempts are used up, then throws the last error. */
+export async function retryAsync<T>(task: () => Promise<T>, options: RetryOptions): Promise<T> {
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const attempts = Math.max(1, options.attempts);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await task();
+    } catch (error) {
+      options.onError?.(error, attempt);
+      if (attempt >= attempts || options.cancelled?.()) throw error;
+      await sleep(options.delayMs(attempt));
+      if (options.cancelled?.()) throw error;
+    }
+  }
+}

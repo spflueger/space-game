@@ -1,8 +1,9 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Application, Container, Graphics, Text, TextStyle } from "pixi.js";
 import { fontCounterScale, type RenderMapModel } from "../render.js";
 import type { CameraState } from "../camera.js";
 import { animationFps, MAP_ANIMATION_FPS, perfCounters } from "../perf.js";
+import { FALLBACK_PIXI_VIEWPORT_PX, createViewportSizer, retryAsync } from "../pixiLifecycle.js";
 
 /** Removes and frees all children (textures of labels included), so rebuilds do not pile up. */
 function destroyChildren(container: Container): void {
@@ -15,6 +16,10 @@ function countDisplayObjects(node: Container): number {
   for (const child of node.children) count += countDisplayObjects(child as Container);
   return count;
 }
+
+/** The renderer starts lazily and can fail on a flaky connection: try a few times before giving up. */
+const INIT_ATTEMPTS = 5;
+const INIT_RETRY_BASE_MS = 400;
 
 interface PixiMapProps {
   model: RenderMapModel | null;
@@ -35,6 +40,10 @@ export function PixiMap({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
   const isInitializedRef = useRef(false);
+  // "loading" covers the lazy renderer download, which is slow on a cold cache and would
+  // otherwise look like a broken map. "failed" means every attempt to start the renderer
+  // failed, so the player gets a way out.
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
 
   // Keep references to latest model and selections so initPixi() can draw immediately upon initialization
   const modelRef = useRef(model);
@@ -141,28 +150,74 @@ export function PixiMap({
   // Initialize Pixi Application
   useEffect(() => {
     let isMounted = true;
-    const app = new Application();
+    // Tracks the container size across the async init, see `createViewportSizer`
+    const sizer = createViewportSizer();
+
+    // Resize the renderer and everything derived from its size (background, camera, fonts)
+    function applyViewportSize(size: number) {
+      const app = appRef.current;
+      if (!app || !isInitializedRef.current) return;
+      viewportSizeRef.current = { width: size, height: size };
+      const currentDpr = Math.max(1, window.devicePixelRatio || 1);
+      app.renderer.resize(size, size, currentDpr);
+      if (backgroundContainerRef.current) {
+        setupCosmicBackground(backgroundContainerRef.current);
+      }
+      applyCamera();
+      drawScene();
+      requestRender();
+    }
+
+    async function startApplication(size: number): Promise<Application> {
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      // A failed init leaves an unusable Application behind, so every attempt gets a fresh one
+      const candidate = new Application();
+      try {
+        await candidate.init({
+          width: size,
+          height: size,
+          backgroundColor: 0x070a12,
+          backgroundAlpha: 1,
+          antialias: true,
+          resolution: dpr,
+          autoDensity: true,
+          // No continuous render loop: see requestRender()
+          autoStart: false,
+        });
+      } catch (err) {
+        try {
+          candidate.destroy(true);
+        } catch {
+          // nothing usable to clean up
+        }
+        throw err;
+      }
+      return candidate;
+    }
 
     async function initPixi() {
       if (!containerRef.current) return;
 
       const rect = containerRef.current.getBoundingClientRect();
-      const initialSize = Math.max(200, Math.min(rect.width || 800, rect.height || 800));
-      const dpr = Math.max(1, window.devicePixelRatio || 1);
-
+      sizer.measure(rect.width, rect.height);
+      const initialSize = sizer.latest ?? FALLBACK_PIXI_VIEWPORT_PX;
       viewportSizeRef.current = { width: initialSize, height: initialSize };
 
-      await app.init({
-        width: initialSize,
-        height: initialSize,
-        backgroundColor: 0x070a12,
-        backgroundAlpha: 1,
-        antialias: true,
-        resolution: dpr,
-        autoDensity: true,
-        // No continuous render loop: see requestRender()
-        autoStart: false,
-      });
+      let app: Application;
+      try {
+        app = await retryAsync(() => startApplication(initialSize), {
+          attempts: INIT_ATTEMPTS,
+          delayMs: (failedAttempt) => INIT_RETRY_BASE_MS * 2 ** (failedAttempt - 1),
+          cancelled: () => !isMounted,
+          onError: (err, attempt) => console.warn(`Map renderer init failed (attempt ${attempt})`, err),
+        });
+      } catch (err) {
+        if (isMounted) {
+          console.error("Map renderer could not be started", err);
+          setStatus("failed");
+        }
+        return;
+      }
 
       if (!isMounted) {
         app.destroy(true);
@@ -213,6 +268,14 @@ export function PixiMap({
 
       containerRef.current.appendChild(view);
 
+      // The container may have been resized while the renderer was starting (the lazy renderer
+      // chunk makes that window long on a cold cache). Catch up before the first draw.
+      const correction = sizer.rendererReady(initialSize);
+      if (correction !== null) {
+        viewportSizeRef.current = { width: correction, height: correction };
+        app.renderer.resize(correction, correction, Math.max(1, window.devicePixelRatio || 1));
+      }
+
       // Deep space ambiance (nebulae and multi-tier starfield)
       setupCosmicBackground(bgContainer);
 
@@ -224,32 +287,25 @@ export function PixiMap({
 
       startStarTimer();
       requestRender();
+
+      setStatus("ready");
     }
 
-    initPixi();
-
-    // ResizeObserver to handle container size changes smoothly without blur or distortion
+    // The first observation also reports the size at mount, even while the renderer is still
+    // starting. `sizer` remembers it, and `initPixi` applies it once the renderer is up.
     const resizeObserver = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const { width, height } = entry.contentRect;
-        const size = Math.max(50, Math.min(width, height));
-        if (size > 50 && appRef.current && isInitializedRef.current) {
-          viewportSizeRef.current = { width: size, height: size };
-          const currentDpr = Math.max(1, window.devicePixelRatio || 1);
-          appRef.current.renderer.resize(size, size, currentDpr);
-
-          if (backgroundContainerRef.current) {
-            setupCosmicBackground(backgroundContainerRef.current);
-          }
-          applyCamera();
-          requestRender();
-        }
+        const size = sizer.measure(width, height);
+        if (size !== null) applyViewportSize(size);
       }
     });
 
     if (containerRef.current) {
       resizeObserver.observe(containerRef.current);
     }
+
+    initPixi();
 
     return () => {
       isMounted = false;
@@ -590,18 +646,54 @@ export function PixiMap({
   }, [model, selectedPlanetId, reachablePlanetIds]);
 
   return (
-    <div
-      ref={containerRef}
-      id="pixi-viewport-wrapper"
-      style={{
-        width: "100%",
-        height: "100%",
-        position: "absolute",
-        top: 0,
-        left: 0,
-        aspectRatio: "1 / 1",
-        pointerEvents: "none",
-      }}
-    />
+    <>
+      <div
+        ref={containerRef}
+        id="pixi-viewport-wrapper"
+        style={{
+          width: "100%",
+          height: "100%",
+          position: "absolute",
+          top: 0,
+          left: 0,
+          aspectRatio: "1 / 1",
+          pointerEvents: "none",
+        }}
+      />
+      {status !== "ready" && (
+        <div
+          id="pixi-status"
+          role={status === "failed" ? "alert" : "status"}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            width: "100%",
+            height: "100%",
+            zIndex: 5,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "12px",
+            color: "#94a3b8",
+            textAlign: "center",
+            pointerEvents: "none",
+          }}
+        >
+          <span>{status === "failed" ? "The map could not be loaded." : "Loading map…"}</span>
+          {status === "failed" && (
+            <button
+              type="button"
+              class="btn btn-primary"
+              style={{ pointerEvents: "auto" }}
+              onClick={() => window.location.reload()}
+            >
+              Reload
+            </button>
+          )}
+        </div>
+      )}
+    </>
   );
 }
