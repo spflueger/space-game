@@ -539,3 +539,8 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Files: `src/server/http.ts`, `src/server/http.test.ts`, [SPEC §7.1](./SPEC.md#71-deployment) (one line)
   - Build: one inactivity timeout for every status, replacing the lobby-only rule. Rename the option `lobbyInactivityTimeoutMs` to `inactivityTimeoutMs`, default 30 minutes. Any authenticated request from a seat with `isBot === false` (state poll, orders, ready, rejoin, join with an existing token) calls `session.touchActivity()`. A join that claims a seat counts through the lobby edit it makes. Public `GET /lobby`, `GET /games` and requests from resigned (bot) seats do not count. Round advance does not count either. Sweep logic stays as is.
   - Tests: a lobby, an in-progress and a `game_over` game with no human request for 30 minutes are deleted. A game whose human polls `/state` every few minutes survives past 30 minutes. Public `/lobby` polling and resigned (bot) seats do not keep a game alive. `npm run check`, `npm test`, `npm run check:docs`.
+
+- [x] **T64. Reject join on a game that already started**
+  - Files: `src/server/http.ts`, `src/server/http.test.ts`
+  - Build: `POST /join` with a token that matches no seat returns `409 "Game already started"` unless the status is `lobby`. A request with a valid seat token still returns its seat (rejoin path, unchanged). Today it returns a bot seat's token that cannot submit orders. The client already shows the server error text from a failed join (`Lobby.tsx`), and hides the join form during a running match, so no client change.
+  - Tests: join on `in_progress` and `game_over` returns 409 and leaves the seat a bot, join in the lobby still claims a seat, join with an existing token still works.

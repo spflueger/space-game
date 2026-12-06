@@ -463,6 +463,91 @@ describe("HTTP API", () => {
   });
 
   describe("lobby HTTP endpoints and lifecycle", () => {
+    describe("POST /join once the game has started", () => {
+      const joinAs = (gameId: string, headers?: Record<string, string>) =>
+        makeRequest(port, `/api/games/${gameId}/join`, {
+          method: "POST",
+          headers,
+          body: { name: "Latecomer" },
+        });
+
+      const createLobby = async () => {
+        const createRes = await makeRequest(port, "/api/games", {
+          method: "POST",
+          body: { humanPlayerCount: 1, config: { playerCount: 3, planetCount: 9, maxRounds: 1 } },
+        });
+        return { gameId: createRes.body.gameId as string, hostToken: createRes.body.token as string };
+      };
+
+      it("claims a bot seat in the lobby", async () => {
+        const { gameId } = await createLobby();
+        const res = await joinAs(gameId);
+        expect(res.status).toBe(200);
+        expect(res.body.seatId).toBe("player-2");
+        expect(res.body.seats["player-2"].isBot).toBe(false);
+      });
+
+      it("rejects a seatless join with 409 on an in-progress game and keeps the bot seats", async () => {
+        const { gameId, hostToken } = await createLobby();
+        await makeRequest(port, `/api/games/${gameId}/start`, {
+          method: "POST",
+          headers: { "x-player-token": hostToken },
+        });
+
+        const res = await joinAs(gameId);
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe("Game already started");
+
+        const lobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
+        expect(lobby.body.status).toBe("in_progress");
+        expect(lobby.body.seats["player-2"].isBot).toBe(true);
+        expect(lobby.body.seats["player-3"].isBot).toBe(true);
+      });
+
+      it("rejects a seatless join with 409 on a finished game", async () => {
+        const { gameId, hostToken } = await createLobby();
+        await makeRequest(port, `/api/games/${gameId}/start`, {
+          method: "POST",
+          headers: { "x-player-token": hostToken },
+        });
+        await makeRequest(port, `/api/games/${gameId}/ready`, {
+          method: "POST",
+          headers: { "x-player-token": hostToken },
+        });
+        const lobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
+        expect(lobby.body.status).toBe("game_over");
+
+        const res = await joinAs(gameId);
+        expect(res.status).toBe(409);
+        const after = await makeRequest(port, `/api/games/${gameId}/lobby`);
+        expect(after.body.seats["player-2"].isBot).toBe(true);
+      });
+
+      it("still returns the seat for a join with a valid token (rejoin path)", async () => {
+        const { gameId, hostToken } = await createLobby();
+        await makeRequest(port, `/api/games/${gameId}/start`, {
+          method: "POST",
+          headers: { "x-player-token": hostToken },
+        });
+
+        const res = await joinAs(gameId, { "x-player-token": hostToken });
+        expect(res.status).toBe(200);
+        expect(res.body.seatId).toBe("player-1");
+        expect(res.body.token).toBe(hostToken);
+        expect(res.body.status).toBe("in_progress");
+      });
+
+      it("treats an unknown token like no token (409 on a running game)", async () => {
+        const { gameId, hostToken } = await createLobby();
+        await makeRequest(port, `/api/games/${gameId}/start`, {
+          method: "POST",
+          headers: { "x-player-token": hostToken },
+        });
+        const res = await joinAs(gameId, { "x-player-token": "token-from-another-game" });
+        expect(res.status).toBe(409);
+      });
+    });
+
     it("provides GET /lobby without token, and supports POST /join and /slot", async () => {
       // 1. Create game starting in lobby with 3 players
       const createRes = await makeRequest(port, "/api/games", {
