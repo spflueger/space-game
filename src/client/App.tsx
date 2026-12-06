@@ -9,6 +9,7 @@ import { PixiMap } from "./components/PixiMap.js";
 import { ActionBubble } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
+import { HowToPlay } from "./components/HowToPlay.js";
 import { useLayoutMode } from "./useLayoutMode.js";
 import { nextSeenEventCount, newEventBadge } from "./layout.js";
 import {
@@ -88,6 +89,7 @@ export function App() {
   // Responsive layout: published as `html[data-layout]` (wide | sheet | side) for the CSS
   const layout = useLayoutMode();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [seenEventCount, setSeenEventCount] = useState<number | null>(null);
 
   // Map camera zoom and pan state
@@ -1258,28 +1260,35 @@ export function App() {
   }, [seenEvents, seenEventCount]);
   const newLogEvents = eventTotal === null ? 0 : newEventBadge(seenEvents, eventTotal);
 
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
+  const helpDialog = helpOpen ? <HowToPlay config={currentConfig} onClose={closeHelp} /> : null;
+
   if (isLobbyMode) {
     return (
-      <Lobby
-        gameId={currentGameId}
-        currentSeatId={currentSeatId}
-        currentName={currentCommanderName}
-        creatorSeatId={lobbyData?.creatorSeatId ?? "player-1"}
-        matchInProgress={lobbyData?.status === "in_progress"}
-        seats={lobbyData?.seats ?? {}}
-        config={currentConfig}
-        devMode={lobbyData?.devMode ?? false}
-        onCreateGame={handleCreateGame}
-        onJoin={handleLobbyJoin}
-        onToggleSlot={handleLobbyToggleSlot}
-        onKickPlayer={handleKickPlayer}
-        onBotAction={handleBotAction}
-        onToggleLobbyReady={handleToggleLobbyReady}
-        onUpdateConfig={handleLobbyUpdateConfig}
-        onStartGame={handleLobbyStartGame}
-        onRejoinGame={handleRejoinGame}
-        onLeavePermanently={handleLeavePermanently}
-      />
+      <>
+        <Lobby
+          gameId={currentGameId}
+          currentSeatId={currentSeatId}
+          currentName={currentCommanderName}
+          creatorSeatId={lobbyData?.creatorSeatId ?? "player-1"}
+          matchInProgress={lobbyData?.status === "in_progress"}
+          seats={lobbyData?.seats ?? {}}
+          config={currentConfig}
+          devMode={lobbyData?.devMode ?? false}
+          onCreateGame={handleCreateGame}
+          onJoin={handleLobbyJoin}
+          onToggleSlot={handleLobbyToggleSlot}
+          onKickPlayer={handleKickPlayer}
+          onBotAction={handleBotAction}
+          onToggleLobbyReady={handleToggleLobbyReady}
+          onUpdateConfig={handleLobbyUpdateConfig}
+          onStartGame={handleLobbyStartGame}
+          onRejoinGame={handleRejoinGame}
+          onLeavePermanently={handleLeavePermanently}
+          onShowHelp={() => setHelpOpen(true)}
+        />
+        {helpDialog}
+      </>
     );
   }
 
@@ -1302,7 +1311,9 @@ export function App() {
         compact={layout !== "wide"}
         onQuit={handleQuitGame}
         onResetMatch={handleResetMatchToLobby}
+        onShowHelp={() => setHelpOpen(true)}
       />
+      {helpDialog}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
         <div id="map-container" ref={attachMapContainer}>
           <div
