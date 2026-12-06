@@ -42,6 +42,10 @@ export interface OrderArrow {
   labelY: number;
   forces: number;
   kind: OrderArrowKind;
+  /** The origin still has a unit that is not queued yet (enables +) */
+  canIncrease: boolean;
+  /** More than 1 unit on this route (enables −; going to 0 is the × button) */
+  canDecrease: boolean;
 }
 
 export type OrderBadgeKind = "generate" | "scan";
@@ -81,9 +85,11 @@ export function buildOrderMarkers(
   const sends = new Map<string, { fromId: string; toId: string; forces: number }>();
   const generateCounts = new Map<string, number>();
   const scans = new Set<string>();
+  const queuedByOrigin = new Map<string, number>();
 
   for (const order of orders) {
     if (order.type === "SEND_FORCES") {
+      queuedByOrigin.set(order.planetId, (queuedByOrigin.get(order.planetId) ?? 0) + order.forces);
       const key = `${order.planetId}->${order.toPlanetId}`;
       const entry = sends.get(key);
       if (entry) entry.forces += order.forces;
@@ -128,6 +134,8 @@ export function buildOrderMarkers(
       labelY: (y1 + y2) / 2,
       forces: send.forces,
       kind: targetOwner === view.playerId ? "reinforce" : "attack",
+      canIncrease: (view.planets[send.fromId]?.forces ?? 0) - (queuedByOrigin.get(send.fromId) ?? 0) > 0,
+      canDecrease: send.forces > 1,
     });
   }
 

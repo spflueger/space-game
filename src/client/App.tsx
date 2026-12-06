@@ -40,6 +40,8 @@ import {
   toggleOrSwitchBubbleAction,
   incrementGenerateAction,
   decrementBubbleAction,
+  adjustSendForces,
+  removeSendRoute,
   type OrderDraftState,
 } from "./orders.js";
 import { buildEventLog, type LogRound } from "./log.js";
@@ -1147,6 +1149,25 @@ export function App() {
     [orderDraft, handleOrdersChanged]
   );
 
+  // −/+/× on a planned-order arrow
+  const handleAdjustSend = useCallback(
+    (fromId: string, toId: string, delta: 1 | -1, evt: MouseEvent) => {
+      evt.stopPropagation();
+      if (!orderDraft || !view) return;
+      const res = adjustSendForces(orderDraft, view, fromId, toId, delta);
+      if (res.success) handleOrdersChanged(res.nextState);
+    },
+    [orderDraft, view, handleOrdersChanged]
+  );
+  const handleRemoveSend = useCallback(
+    (fromId: string, toId: string, evt: MouseEvent) => {
+      evt.stopPropagation();
+      if (!orderDraft) return;
+      handleOrdersChanged(removeSendRoute(orderDraft, fromId, toId));
+    },
+    [orderDraft, handleOrdersChanged]
+  );
+
   const handleQuickBubbleIncrement = useCallback(
     (evt: MouseEvent, planetId: string) => {
       evt.stopPropagation();
@@ -1450,17 +1471,6 @@ export function App() {
                   />
                 </g>
 
-                {/* Queued orders of this round, then the replay of the last round on top */}
-                <PlannedOrderMarkers markers={plannedMarkers} scale={feedbackLabelScale} />
-                {replay && (
-                  <RoundReplayLayer
-                    key={replay.runId}
-                    replay={replay.data}
-                    points={planetPoints}
-                    scale={feedbackLabelScale}
-                  />
-                )}
-
                 {/* Interactive hit areas for planets */}
                 {model?.planets.map((p) => {
                   const isReachable = reachableIds.has(p.id);
@@ -1488,6 +1498,23 @@ export function App() {
                     </g>
                   );
                 })}
+
+                {/* Queued orders of this round (above the planet hit areas, so −/+/× are clickable),
+                    then the replay of the last round on top */}
+                <PlannedOrderMarkers
+                  markers={plannedMarkers}
+                  scale={feedbackLabelScale}
+                  onAdjust={handleAdjustSend}
+                  onRemove={handleRemoveSend}
+                />
+                {replay && (
+                  <RoundReplayLayer
+                    key={replay.runId}
+                    replay={replay.data}
+                    points={planetPoints}
+                    scale={feedbackLabelScale}
+                  />
+                )}
 
                 {/* Action bubbles: each one is a single self-contained SVG group */}
                 {actionBubbles.map((b) => (

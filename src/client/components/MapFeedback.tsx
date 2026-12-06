@@ -18,41 +18,126 @@ function textWidth(text: string, pxPerChar: number): number {
 interface PlannedOrderMarkersProps {
   markers: OrderMarkers;
   scale: number;
+  /** +1 / −1 unit on a queued send route */
+  onAdjust: (fromId: string, toId: string, delta: 1 | -1, evt: MouseEvent) => void;
+  /** Remove every queued send on the route */
+  onRemove: (fromId: string, toId: string, evt: MouseEvent) => void;
 }
 
-/** Arrows for queued sends (⚔ attack / 🛡 reinforce with units) and badges for Generate and Scan. */
-export function PlannedOrderMarkers({ markers, scale }: PlannedOrderMarkersProps) {
-  if (markers.arrows.length === 0 && markers.badges.length === 0) return null;
+/** Pill height and font size (map units, before the counter-scale) of the planned-order labels. */
+const PILL_H = 32;
+const BUTTON_R = 12;
+
+function stop(evt: Event) {
+  evt.stopPropagation();
+}
+
+interface MarkerButtonProps {
+  x: number;
+  y: number;
+  label: string;
+  title: string;
+  kind: "step" | "remove";
+  enabled: boolean;
+  onActivate: (evt: MouseEvent) => void;
+}
+
+function MarkerButton({ x, y, label, title, kind, enabled, onActivate }: MarkerButtonProps) {
   return (
-    <g class="planned-orders" style={{ pointerEvents: "none" }}>
+    <g
+      class={`planned-btn planned-btn-${kind} ${enabled ? "" : "planned-btn-disabled"}`}
+      transform={`translate(${x}, ${y})`}
+      onPointerDown={stop}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (enabled) onActivate(e);
+      }}
+    >
+      <title>{title}</title>
+      {/* Larger invisible touch target */}
+      <circle r={BUTTON_R + 5} fill="rgba(0,0,0,0.001)" />
+      <circle class="planned-btn-bg" r={BUTTON_R} />
+      <text class="planned-btn-label" y={1}>
+        {label}
+      </text>
+    </g>
+  );
+}
+
+/**
+ * Arrows for queued sends (⚔ attack / 🛡 reinforce with units, − / + to change the units, × to
+ * remove) and badges for Generate and Scan.
+ */
+export function PlannedOrderMarkers({ markers, scale, onAdjust, onRemove }: PlannedOrderMarkersProps) {
+  if (markers.arrows.length === 0 && markers.badges.length === 0) return null;
+  const lineScale = Math.min(scale, 1.6);
+  return (
+    <g class="planned-orders">
       {markers.arrows.map((a) => {
         const color = a.kind === "attack" ? ATTACK_COLOR : REINFORCE_COLOR;
         const angle = (Math.atan2(a.y2 - a.y1, a.x2 - a.x1) * 180) / Math.PI;
         const label = `${a.kind === "attack" ? "⚔" : "🛡"} ${a.forces}`;
-        const w = textWidth(label, 8) + 12;
+        const textW = textWidth(label, 12.5);
+        // Pill: [−] label [+], with the × on the upper right corner
+        const w = textW + 2 * (BUTTON_R * 2 + 6) + 4;
+        const stepX = w / 2 - BUTTON_R - 4;
         return (
           <g key={a.key} class={`planned-arrow planned-${a.kind}`}>
-            <line x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={6 * Math.min(scale, 1.6)} opacity="0.18" stroke-linecap="round" />
-            <line class="planned-arrow-line" x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={2.2 * Math.min(scale, 1.6)} stroke-linecap="round" />
-            <g transform={`translate(${a.x2}, ${a.y2}) rotate(${angle}) scale(${Math.min(scale, 1.6)})`}>
-              <path d="M2,0 L-8,-5.5 L-5,0 L-8,5.5 Z" fill={color} />
+            <g style={{ pointerEvents: "none" }}>
+              <line x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={9 * lineScale} opacity="0.18" stroke-linecap="round" />
+              <line class="planned-arrow-line" x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={3.2 * lineScale} stroke-linecap="round" />
+              <g transform={`translate(${a.x2}, ${a.y2}) rotate(${angle}) scale(${lineScale * 1.7})`}>
+                <path d="M2,0 L-8,-5.5 L-5,0 L-8,5.5 Z" fill={color} />
+              </g>
             </g>
             <g transform={`translate(${a.labelX}, ${a.labelY}) scale(${scale})`}>
-              <rect x={-w / 2} y={-9} width={w} height={18} rx={9} class="planned-pill" stroke={color} />
-              <text class="planned-pill-text" y={0.5}>
+              <rect x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx={PILL_H / 2} class="planned-pill" stroke={color} style={{ pointerEvents: "none" }} />
+              <text class="planned-pill-text" y={1} style={{ pointerEvents: "none" }}>
                 {label}
               </text>
+              <MarkerButton
+                x={-stepX}
+                y={0}
+                label="−"
+                title="One unit less"
+                kind="step"
+                enabled={a.canDecrease}
+                onActivate={(e) => onAdjust(a.fromId, a.toId, -1, e)}
+              />
+              <MarkerButton
+                x={stepX}
+                y={0}
+                label="+"
+                title="One unit more"
+                kind="step"
+                enabled={a.canIncrease}
+                onActivate={(e) => onAdjust(a.fromId, a.toId, 1, e)}
+              />
+              <MarkerButton
+                x={w / 2 + 2}
+                y={-PILL_H / 2 - 4}
+                label="×"
+                title="Remove this order"
+                kind="remove"
+                enabled
+                onActivate={(e) => onRemove(a.fromId, a.toId, e)}
+              />
             </g>
           </g>
         );
       })}
       {markers.badges.map((b) => {
         const label = b.kind === "generate" ? `🏭${b.label}` : "📡";
-        const w = b.kind === "generate" ? textWidth(label, 8) + 10 : 20;
+        const w = b.kind === "generate" ? textWidth(label, 12.5) + 16 : PILL_H + 4;
         return (
-          <g key={b.key} transform={`translate(${b.x}, ${b.y}) scale(${scale})`} class={`planned-badge planned-badge-${b.kind}`}>
-            <rect x={-w / 2} y={-10} width={w} height={20} rx={10} class="planned-pill" />
-            <text class="planned-pill-text" y={0.5}>
+          <g
+            key={b.key}
+            transform={`translate(${b.x}, ${b.y}) scale(${scale})`}
+            class={`planned-badge planned-badge-${b.kind}`}
+            style={{ pointerEvents: "none" }}
+          >
+            <rect x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx={PILL_H / 2} class="planned-pill" />
+            <text class="planned-pill-text" y={1}>
               {label}
             </text>
           </g>

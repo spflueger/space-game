@@ -1756,17 +1756,49 @@ html[data-layout="side"] .lobby-container {
   stroke-width: 1.2;
 }
 
+.planned-pill { stroke-width: 2; }
 .planned-badge-generate .planned-pill { stroke: #4ade80; }
 .planned-badge-scan .planned-pill { stroke: #38bdf8; }
 
 .planned-pill-text {
   fill: #f1f5f9;
-  font-size: 11px;
+  font-size: 20px;
   font-weight: 700;
   text-anchor: middle;
   dominant-baseline: middle;
   font-family: system-ui, sans-serif;
 }
+
+.planned-btn {
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.planned-btn-bg {
+  fill: rgba(51, 65, 85, 0.95);
+  stroke: rgba(148, 163, 184, 0.8);
+  stroke-width: 1.2;
+  transition: fill 0.12s;
+}
+
+.planned-btn:hover .planned-btn-bg { fill: rgba(56, 189, 248, 0.45); }
+.planned-btn-remove .planned-btn-bg { fill: rgba(127, 29, 29, 0.95); stroke: #f87171; }
+.planned-btn-remove:hover .planned-btn-bg { fill: #dc2626; }
+
+.planned-btn-label {
+  fill: #f8fafc;
+  font-size: 18px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-family: system-ui, sans-serif;
+  pointer-events: none;
+}
+
+.planned-btn-disabled { cursor: not-allowed; }
+.planned-btn-disabled .planned-btn-bg { fill: rgba(30, 41, 59, 0.7); stroke: rgba(71, 85, 105, 0.6); }
+.planned-btn-disabled .planned-btn-label { fill: #475569; }
+.planned-btn-disabled:hover .planned-btn-bg { fill: rgba(30, 41, 59, 0.7); }
 
 /* Replay, phase 1: routes, ships and effects */
 .replay-route {
@@ -1818,7 +1850,7 @@ html[data-layout="side"] .lobby-container {
 
 .replay-clash-icon {
   opacity: 0;
-  font-size: 22px;
+  font-size: 44px;
   text-anchor: middle;
   dominant-baseline: middle;
   animation: replay-clash-icon 1.5s ease-out var(--delay) 1 none;
@@ -1853,7 +1885,7 @@ html[data-layout="side"] .lobby-container {
 }
 
 .replay-generate-icon {
-  font-size: 16px;
+  font-size: 32px;
   text-anchor: middle;
   animation: replay-generate-rise 1.8s ease-out 1 both;
 }

@@ -82,6 +82,14 @@ describe("buildOrderMarkers", () => {
     ]);
   });
 
+  it("enables + while the origin has unqueued units and − above 1 unit", () => {
+    const [arrow] = buildOrderMarkers([send("a", "b", 1)], view, points, 2).arrows;
+    expect(arrow).toMatchObject({ canIncrease: true, canDecrease: false });
+    const [full, other] = buildOrderMarkers([send("a", "b", 6), send("a", "c", 4)], view, points, 2).arrows;
+    expect(full).toMatchObject({ canIncrease: false, canDecrease: true });
+    expect(other).toMatchObject({ canIncrease: false, canDecrease: true });
+  });
+
   it("skips orders on planets without a position", () => {
     expect(buildOrderMarkers([send("a", "zzz", 1)], view, points, 2).arrows).toEqual([]);
   });
