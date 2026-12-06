@@ -27,6 +27,7 @@ import {
   getReachablePlanetIds,
   fitMapViewportSize,
   bubbleScale,
+  fontCounterScale,
   planetHitRadius,
   findClosestPlanetAtPoint,
 } from "./render.js";
@@ -42,6 +43,15 @@ import {
   type OrderDraftState,
 } from "./orders.js";
 import { buildEventLog, type LogRound } from "./log.js";
+import {
+  buildOrderMarkers,
+  buildRoundReplay,
+  latestEventRound,
+  REPLAY_TOTAL_MS,
+  type PlanetPoint,
+  type RoundReplay,
+} from "./feedback.js";
+import { PlannedOrderMarkers, RoundReplayLayer } from "./components/MapFeedback.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
@@ -161,6 +171,40 @@ export function App() {
 
   const view = sessionState?.view ?? null;
   const playerId = currentSeatId || sessionState?.seat.id || "player-1";
+
+  // Round replay: plays once when a newly resolved round shows up in the event log while watching.
+  // The first log of a game (page load, rejoin) only sets the baseline, so nothing replays on load.
+  const [replay, setReplay] = useState<{ data: RoundReplay; runId: number } | null>(null);
+  const lastSeenEventRoundRef = useRef<{ gameId: string | null; round: number | null } | null>(null);
+  const replayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startReplay = useCallback(
+    (events: TurnEvent[], round: number) => {
+      const players = sessionState?.view.players ?? {};
+      const data = buildRoundReplay(events, round, playerId, players);
+      if (replayTimerRef.current) clearTimeout(replayTimerRef.current);
+      setReplay({ data, runId: Date.now() });
+      replayTimerRef.current = setTimeout(() => setReplay(null), REPLAY_TOTAL_MS + 500);
+    },
+    [sessionState, playerId]
+  );
+  useEffect(() => {
+    if (!sessionState) return;
+    const latest = latestEventRound(sessionState.eventLog);
+    const seen = lastSeenEventRoundRef.current;
+    lastSeenEventRoundRef.current = { gameId: currentGameId, round: latest };
+    if (!seen || seen.gameId !== currentGameId) return;
+    if (latest !== null && (seen.round === null || latest > seen.round)) {
+      startReplay(sessionState.eventLog, latest);
+    }
+  }, [sessionState, currentGameId, startReplay]);
+  useEffect(() => () => {
+    if (replayTimerRef.current) clearTimeout(replayTimerRef.current);
+  }, []);
+  const handleReplayLastRound = useCallback(() => {
+    if (!sessionState) return;
+    const latest = latestEventRound(sessionState.eventLog);
+    if (latest !== null) startReplay(sessionState.eventLog, latest);
+  }, [sessionState, startReplay]);
 
   const getAvailableForces = useCallback(
     (planetId: string): number => {
@@ -1217,6 +1261,13 @@ export function App() {
       : new Set<string>();
 
   const currentBubbleScale = bubbleScale(mapViewportSize, camera.zoom);
+  const feedbackLabelScale = fontCounterScale(mapViewportSize, camera.zoom, 11, 11);
+  const planetPoints: Record<string, PlanetPoint> = {};
+  for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
+  const plannedMarkers =
+    view && orderDraft
+      ? buildOrderMarkers(orderDraft.orders, view, planetPoints, currentConfig?.generateBonus ?? 2)
+      : { arrows: [], badges: [] };
   const isCoarse =
     typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
@@ -1399,6 +1450,17 @@ export function App() {
                   />
                 </g>
 
+                {/* Queued orders of this round, then the replay of the last round on top */}
+                <PlannedOrderMarkers markers={plannedMarkers} scale={feedbackLabelScale} />
+                {replay && (
+                  <RoundReplayLayer
+                    key={replay.runId}
+                    replay={replay.data}
+                    points={planetPoints}
+                    scale={feedbackLabelScale}
+                  />
+                )}
+
                 {/* Interactive hit areas for planets */}
                 {model?.planets.map((p) => {
                   const isReachable = reachableIds.has(p.id);
@@ -1493,6 +1555,19 @@ export function App() {
                 <path fill-rule="evenodd" d="M1.75 8a6.25 6.25 0 1 1 10.66 4.44.75.75 0 0 1-1.06-1.06 4.75 4.75 0 1 0-8.35-3.38H5.5a.75.75 0 0 1 0 1.5H1.75a.75.75 0 0 1-.75-.75V5a.75.75 0 0 1 1.5 0v2.25A6.23 6.23 0 0 1 1.75 8Z" />
               </svg>
               <span class="control-key-hint">⟲</span>
+            </button>
+            <div class="map-control-divider" />
+            <button
+              type="button"
+              class={`map-control-btn ${replay ? "replay-active" : ""}`}
+              title="Replay last round"
+              onClick={handleReplayLastRound}
+              disabled={!sessionState || latestEventRound(sessionState.eventLog) === null}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M4 2.5v11a.5.5 0 0 0 .77.42l8.5-5.5a.5.5 0 0 0 0-.84l-8.5-5.5A.5.5 0 0 0 4 2.5Z" />
+              </svg>
+              <span class="control-key-hint">↻</span>
             </button>
           </div>
 

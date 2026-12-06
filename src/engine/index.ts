@@ -162,6 +162,11 @@ export function resolveTurn(
     for (const attackerId of hostilePlayerIds) {
       const attackingForces = arrival.totalHostileForcesByPlayer[attackerId]!;
       if (attackingForces <= 0) continue;
+      // Forces per origin planet, so clients can draw where the attack came from
+      const origins: Record<string, number> = {};
+      for (const fleet of arrival.hostileFleetsByPlayer[attackerId] ?? []) {
+        origins[fleet.from] = (origins[fleet.from] ?? 0) + fleet.forces;
+      }
 
       const previousOwnerId = planet.ownerId;
       const defenderSide: CombatSide = {
@@ -184,7 +189,7 @@ export function resolveTurn(
           playerId: attackerId,
           planetId: pId,
           description: `${playerName(attackerId)} occupied undefended ${planet.name} (${playerName(previousOwnerId)}) with ${attackingForces} forces`,
-          data: { previousOwnerId, forces: attackingForces },
+          data: { previousOwnerId, forces: attackingForces, origins },
         });
         continue;
       }
@@ -209,6 +214,7 @@ export function resolveTurn(
           attackerLosses: battle.attackerLosses,
           defenderLosses: battle.defenderLosses,
           winnerSide: battle.winnerSide,
+          origins,
           roundsCount: battle.rounds.length,
         },
       });
@@ -223,7 +229,7 @@ export function resolveTurn(
           playerId: attackerId,
           planetId: pId,
           description: `${playerName(attackerId)} conquered ${planet.name} from ${playerName(previousOwnerId)}`,
-          data: { previousOwnerId },
+          data: { previousOwnerId, attackerId },
         });
       } else {
         planet.forces = battle.survivingForces;

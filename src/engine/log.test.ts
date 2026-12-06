@@ -32,10 +32,9 @@ describe("filterEventsForPlayer", () => {
     ]);
   });
 
-  it("hides every action of other players, including attacks against the player", () => {
+  it("hides other players' actions that do not target the player", () => {
     const result = filterEventsForPlayer(events, "player-1");
     const types = result.map((e) => e.type);
-    expect(types).not.toContain("BATTLE_RESOLVED");
     expect(types).not.toContain("GENERATE_APPLIED");
     expect(types).not.toContain("PRODUCTION_AWARDED");
     expect(types).not.toContain("ORDER_REJECTED");
@@ -59,7 +58,17 @@ describe("filterEventsForPlayer", () => {
 
     expect(p2.filter((e) => e.type === "BATTLE_RESOLVED")).toHaveLength(1);
     expect(p2.some((e) => e.type === "SCAN_PERFORMED")).toBe(false);
-    expect(p1.some((e) => e.type === "BATTLE_RESOLVED")).toBe(false);
+  });
+
+  it("shows the defender battles and conquests on their own planets", () => {
+    const attacks: TurnEvent[] = [
+      { type: "BATTLE_RESOLVED", round: 2, playerId: "player-2", planetId: "p-0", description: "held", data: { attackerId: "player-2", defenderId: "player-1" } },
+      { type: "PLANET_CONQUERED", round: 2, playerId: "player-2", planetId: "p-1", description: "took", data: { previousOwnerId: "player-1" } },
+      { type: "BATTLE_RESOLVED", round: 2, playerId: "player-2", planetId: "p-5", description: "other", data: { attackerId: "player-2", defenderId: "player-3" } },
+      { type: "PLANET_CONQUERED", round: 2, playerId: "player-2", planetId: "p-6", description: "neutral", data: { previousOwnerId: null } },
+    ];
+    expect(filterEventsForPlayer(attacks, "player-1").map((e) => e.description)).toEqual(["held", "took"]);
+    expect(filterEventsForPlayer(attacks, "player-3").map((e) => e.description)).toEqual(["other"]);
   });
 
   it("returns nothing but public events for an unknown player", () => {
