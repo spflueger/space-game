@@ -1,0 +1,485 @@
+# Prototype Tasks: Done (archive)
+
+> ⚠️ Temporary document, owned by the `fast-track` skill. **Archive of finished tasks, T1–T56.** Do not read it to find work: open tasks live in [TASKS.md](./TASKS.md). Read a single task here only when you need its history (`grep -n 'T42\.' TASKS-DONE.md`). Spec: [SPEC.md](./SPEC.md).
+
+---
+
+## Phase 1: Foundations
+
+- [x] **T1. Seedable PRNG**
+  - Files: `src/utils/prng.ts`, `src/utils/prng.test.ts`
+  - Build: Mulberry32 `createRng(seed)` returning `next()` (float in [0,1)), `int(min, max)`, `rollDie()` (1–6). The state is explicit so it is serializable.
+  - Tests: same seed gives the same sequence. Different seeds diverge. `int` and `rollDie` stay within bounds over many draws. Snapshotting and restoring state continues the sequence.
+
+- [x] **T2. Game config and domain types**
+  - Files: `src/config.ts`, `src/types.ts` (extend), `src/config.test.ts`
+  - Build: `GameConfig`, `DEFAULT_CONFIG`, `validateConfig()` (see [SPEC §5](./SPEC.md#5-game-config-tunable-knobs)). Extend types with `Player`, `Fleet`, `Order` (`SEND_FORCES` | `GENERATE` | `SCAN`) and `TurnEvent`. Extend `GameState` with `players`, `fleets`, `round`, `scanIntel`.
+  - Tests: defaults are valid. Each invalid knob is rejected (`planetCount` not divisible by `playerCount`, `playerCount` outside 2–4, negative numbers, `extraRoutes` outside 0–1).
+
+## Phase 2: Map
+
+- [x] **T3. Symmetric planet layout**
+  - Files: `src/map/layout.ts`, `src/map/layout.test.ts`
+  - Build: `generateLayout(config)` returns planets with positions, replicated by rotation from one sector. Supports `scatter` and `ring`. Sets home planets (`startingForces`) and neutral garrisons (`neutralForces`).
+  - Tests: deterministic per seed. Planet count matches config. Each player owns exactly one home planet. All homes have identical stats. Layout is rotationally symmetric (each sector's planet set maps onto the next).
+
+- [x] **T4. Routes and fairness check**
+  - Files: `src/map/routes.ts`, `src/map/routes.test.ts`
+  - Build: `generateRoutes(planets, config)` builds a connected backbone, then adds `extraRoutes`, preserving symmetry. `isMapFair(state)` checks connectivity and that every home has an identical sorted shortest-path distance profile.
+  - Tests: the graph is connected across many seeds, player counts and distributions. `isMapFair` passes for generated maps. It fails for hand-built asymmetric and disconnected maps. Same seed gives the same routes.
+
+- [x] **T5. `generateMap` entry point**
+  - Files: `src/map/index.ts`, `src/map/index.test.ts`
+  - Build: `createInitialState(config)` composes layout and routes into a `GameState` (round 1) and throws if the map is not fair.
+  - Tests: a sweep over seeds 1–200 × player counts 2–4 × both distributions always yields a fair map.
+
+## Phase 3: Engine (per [DDR-001](../decisions/domain/DDR-001-turn-structure-and-phases.md) order)
+
+- [x] **T6. Order validation and action budget**
+  - Files: `src/engine/orders.ts`, `src/engine/orders.test.ts`
+  - Build: `actionBudget(state, playerId, config)` and `validateOrders(state, playerId, orders, config)` returns accepted orders and rejections with reasons ([SPEC §3.2](./SPEC.md#32-action-budget-deviation-from-the-domain-docs)).
+  - Tests: budget scales with planets owned. Orders over budget are rejected. Orders from planets the player doesn't own are rejected. Sending more than the planet holds (summed across orders) is rejected. Non-adjacent targets are rejected. Multiple actions on one planet are allowed within budget.
+
+- [x] **T7. Dice combat**
+  - Files: `src/engine/combat.ts`, `src/engine/combat.test.ts`
+  - Build: `resolveBattle(attackers, defenders, rng)` implementing [DDR-002](../decisions/domain/DDR-002-dice-combat-resolution.md). It returns survivors, the winner, and combat events.
+  - Tests: a scripted RNG gives exact expected outcomes. Ties go to the defender. Dice counts are capped at 3 and 2. A 1-force side rolls 1 die. It terminates with exactly one side at 0. Same seed gives the same result.
+
+- [x] **T8. Movement and arrivals**
+  - Files: `src/engine/movement.ts`, `src/engine/movement.test.ts`
+  - Build: departures deduct forces and create fleets. Fleets advance by 1. Arrivals are classified as friendly reinforcement or hostile. Several arrivals on one planet are grouped (multi-player contested arrivals).
+  - Tests: forces are deducted exactly once. With `routeDistance` 1, fleets arrive next resolution. With distance 2, they arrive after two. Friendly arrival reinforces. Multiple hostile fleets are grouped deterministically.
+
+- [x] **T9. Production, generate and scan**
+  - Files: `src/engine/production.ts`, `src/engine/production.test.ts`
+  - Build: passive production and `GENERATE` bonus for the owners after combat. Void `GENERATE` and `SCAN` on planets lost this round ([SPEC §3.3](./SPEC.md#33-production)). `SCAN` produces `scanIntel` for the next round.
+  - Tests: passive production applies to owners only. A generate bonus stacks per action. Generate on a conquered planet is void and not refunded. Scan intel covers exactly `scanRadius` hops. Scan from a lost planet is void.
+
+- [x] **T10. `resolveTurn` and victory**
+  - Files: `src/engine/index.ts`, `src/engine/index.test.ts`
+  - Build: `resolveTurn(state, ordersByPlayer, config, seed)` returns `{ nextState, events }`, composing T6–T9 in DDR-001 order. Includes elimination and round-limit victory ([SPEC §3.5](./SPEC.md#35-victory)).
+  - Tests: determinism (same inputs give an identical output, input state not mutated). Conquering a planet awards that round's production to the conqueror. Elimination ends the game. Round limit winner, tiebreak by forces, and draw. A full scripted 3-round scenario matches a snapshot.
+
+## Phase 4: Information and bots
+
+- [x] **T11. Fog-filtered player view**
+  - Files: `src/engine/view.ts`, `src/engine/view.test.ts`
+  - Build: `getPlayerView(state, playerId)` is a pure function ([SPEC §3.4](./SPEC.md#34-visibility-light-fog)).
+  - Tests: own planets show forces. Enemy and neutral forces are hidden unless scanned last round. Owners are always visible. Enemy fleets are never present. The view has no hidden fields (assert on serialized JSON).
+
+- [x] **T12. Simple bot**
+  - Files: `src/bot/greedy-bot.ts`, `src/bot/greedy-bot.test.ts`
+  - Build: `botOrders(view, playerId, config, rng)` uses only the fog-filtered view. It produces valid orders: spend the budget on attacks with a force advantage, else `GENERATE`.
+  - Tests: orders always pass `validateOrders`. It never exceeds the budget. It only reads the view (type-level: accepts `PlayerView`). Deterministic per seed.
+
+- [x] **T13. Headless simulator and balance stats**
+  - Files: `scripts/simulate.ts`, `src/sim/run-game.ts`, `src/sim/run-game.test.ts`
+  - Build: `runGame(config)` plays bot vs bot to completion. The CLI (`npm run simulate -- --games 200`) prints seat win rates, average game length, and draw rate.
+  - Tests: a game always terminates within `maxRounds`. Same config and seed give the same result. Stats aggregation is correct on a known set.
+
+## Phase 5: Playable web game and continuous deployment
+
+Transport and deployment decisions: [SPEC §7](./SPEC.md#7-technical-constraints) and [§7.1](./SPEC.md#71-deployment).
+
+- [x] **T14. Game session and round timer**
+  - Files: `src/server/session.ts`, `src/server/session.test.ts`
+  - Build: `GameSession` holds state, collects orders per player, and advances the round when the timer ends or all players are ready. The clock and scheduler are injected so tests can use fake timers. Missing bots fill empty seats.
+  - Tests: the round advances on timeout. It advances early when all are ready. Late or invalid orders are rejected. The latest submission wins. Seats filled by bots submit automatically.
+
+- [x] **T15. HTTP API**
+  - Files: `src/server/http.ts`, `src/server/http.test.ts`
+  - Build: minimal server on Node's built-in `http`, **no new dependencies**. Endpoints: create or join game, `GET` own view (fog-filtered) and round state (**client polls**, no WebSocket or SSE), `POST` orders, `POST` ready, and `GET /healthz`. It also serves static files from a configurable directory (used for the browser client).
+  - Tests: only a player's own view is returned. Another player's token can't read it or submit orders. Response JSON never contains hidden fields. Orders are validated server-side. `/healthz` returns 200. Static serving rejects path traversal (`../`) and unknown files return 404.
+
+- [x] **T16. Server entrypoint and env config**
+  - Files: `src/server/env.ts`, `src/server/env.test.ts`, `src/server/main.ts`; `package.json` (add `start` script)
+  - Build: `loadServerConfig(env)` is a pure function: `PORT` (default `3000`) and optional `GAME_CONFIG` (JSON partial merged over `DEFAULT_CONFIG`, checked by `validateConfig`). `main.ts` wires it to the HTTP server and the session, and `npm start` runs `node dist/server/main.js`. Contract: [SPEC §7.1](./SPEC.md#71-deployment).
+  - Tests: defaults apply with an empty env. `PORT` is parsed and bad values are rejected. `GAME_CONFIG` overrides only the given knobs. Malformed JSON or an invalid knob throws a clear error (fail fast at startup). Manual smoke: `npm run build && npm start`, then `curl localhost:3000/healthz`.
+
+- [x] **T17. Container image and CI smoke test**
+  - Files: `Dockerfile`, `.dockerignore` (if needed), `.github/workflows/ci.yml`
+  - **Explicit authorization:** this task commands changes to the container definition and CI workflow, which [AGENTS.md](../../AGENTS.md) §1.4 otherwise forbids. Scope is limited to the changes below. Do not touch credentials or secrets handling, and keep the existing `GITHUB_TOKEN`-based GHCR push.
+  - Build:
+    - `Dockerfile` (a multi-stage non-root scaffold already exists): replace the placeholder `CMD node dist/types.js` with `node dist/server/main.js`. Add `EXPOSE 3000`. Replace the no-op `HEALTHCHECK` with a real check of `GET /healthz` on `$PORT`.
+    - `ci.yml`: add a job that builds the image on every PR **without pushing**, runs it, polls `/healthz`, and fails if it doesn't return 200 (so a broken image is caught before merge). Leave the existing push-to-GHCR job (`main` and `v*` tags) as is.
+  - Tests: Docker isn't available in the devcontainer, so **CI is the verification**. The new job is green on the pushed commit or PR. After merge to `main`, `:main` and `:sha-<short>` appear in GHCR, and `docker run -p 3000:3000 ghcr.io/<owner>/space-game:main` serves `/healthz`. Note any one-time GitHub setup in the PR description, such as package visibility ([SPEC §7.1](./SPEC.md#71-deployment)).
+  - Depends on: T15 and T16. The Dockerfile and GHCR push job are already on `main`.
+
+- [x] **T18. Browser UI: map and state**
+  - Files: `src/client/index.html`, `src/client/main.ts`, `src/client/render.ts`; plus small build plumbing: add `DOM` to `tsconfig.json` `lib` and extend the `build` script to copy `index.html` into `dist/client/` (no bundler; the image copies `dist/` as is)
+  - Build: render planets, routes, owner colours, visible forces, round countdown, and action budget from the player view. Poll the server for state. No framework. Pure render functions.
+  - Tests: unit tests for the pure view-model functions (e.g. `toRenderModel(view)`). Manual smoke via `npm run build && npm start`, or the local `docker run` of the CI-built image.
+
+- [x] **T19. Browser UI: order entry**
+  - Files: `src/client/orders.ts`, `src/client/main.ts` (extend)
+  - Build: select a planet, choose `SEND_FORCES` (target and amount), `GENERATE` or `SCAN`, see remaining budget, then submit and mark ready. Show the event log after each round.
+  - Tests: unit tests for the order-draft state machine (budget tracking, can't overspend, can't send more than the planet holds). Manual two-browser playtest.
+
+## Phase 6: Feedback loop
+
+- [x] **T20. First playtest and tuning pass**
+  - Files: `docs/prototype/SPEC.md`, `src/config.ts`
+  - Build: play several games (human and bot). Run the simulator. Record findings under [SPEC §8](./SPEC.md#8-assumptions-to-validate-in-playtest) and adjust `DEFAULT_CONFIG`.
+  - Tests: `npm test` stays green with the updated defaults. Findings are written into the spec.
+
+- [x] **T21. Homogeneous circular universe layout and Gabriel route generation**
+  - Files: `src/map/layout.ts`, `src/map/layout.test.ts`, `src/map/routes.ts`, `src/map/routes.test.ts`
+  - Build: Generate a circular universe with homogeneous planet distribution inside using concentric rings with count proportional to ring radius. Generate sparse routes using Delaunay/Gabriel neighborhood conditions ensuring approximately uniform edge lengths, no isolated nodes, and guaranteed connectivity while preserving rotational symmetry and fairness.
+  - Tests: Layout spreads planets homogeneously inside the circle across seeds and player counts. Routes form a connected graph without isolated nodes. Map fairness verification (`isMapFair`) passes across all combinations.
+
+- [x] **T22. Fix map generator: evenly spaced layout and planar, symmetric routes**
+  - Files: `src/map/layout.ts`, `src/map/routes.ts`, plus tests in `src/map/layout.test.ts`, `src/map/routes.test.ts`, `src/map/index.test.ts`
+  - Why: T21 shipped without a geometric check. Measured defects: overlapping planets (min distance 0.025 on a 1.0-wide map), empty centre, up to 44 crossing routes, edge lengths 0.03 to 0.44.
+  - Build: `scatter` layout uses seeded best-candidate (Poisson-disk-like) sampling inside the disk, checked against every rotated copy, so planets are evenly spaced and fill the centre. Routes are the **Gabriel graph over all planets** (planar, so no crossings), built from rotation orbits so it stays symmetric. A symmetric Kruskal backbone guarantees connectivity. `extraRoutes` selects the share of the remaining short Gabriel edges. Edges well above the median length are only used when needed for connectivity.
+  - Tests (geometric, over a sweep of seeds, player counts, planet counts): no crossing routes, minimum planet spacing, bounded edge-length ratio, no isolated node, connected, `isMapFair`, and no large empty area in the disk.
+
+- [x] **T23. Dev / Admin Panel with live parameter tuning, fog-of-war toggle, and game restart**
+  - Files: `src/server/http.ts`, `src/client/index.html`, `src/client/main.ts`, `src/server/http.test.ts`
+  - Build:
+    - Add server endpoint `GET /api/games/:id/config` and support updating/restarting via `POST /api/games` or `POST /api/games/:id/restart` with arbitrary partial `GameConfig`.
+    - Support dev inspector mode: optional query param or endpoint `?revealAll=true` or view field in dev mode to show all planet forces (fog toggle).
+    - Add collapsable Dev / Admin panel in client UI with inputs for all `GameConfig` knobs (seed, playerCount, planetCount, distribution, extraRoutes, routeDistance, roundDurationSeconds, maxRounds, startingForces, neutralForces, passiveProduction, generateBonus, actionsPerPlanet, scanRadius).
+    - Add buttons: "Apply & Restart Game", "Toggle Fog of War (Reveal All)", and "Reroll Seed".
+  - Tests: HTTP endpoint for config / restart behaves correctly, dev view includes unmasked forces when enabled, UI interactions work.
+
+- [x] **T24. Admin panel tooltips and static HTML defaults**
+  - Files: `src/client/index.html`, `src/client/main.ts`
+  - Build: Add descriptive `title` attributes (tooltips) explaining each knob's function and constraints to each form group in the Dev / Admin panel. Fill default HTML `value` attributes matching `DEFAULT_CONFIG` so all inputs are populated immediately before the first config fetch. Also add fallback to `DEFAULT_CONFIG` when submitting if an input is left blank.
+  - Tests: HTML and form inputs contain tooltips and default values; verification passes.
+
+- [x] **T25. Map-based movement UX: Drag & drop, direct click-to-move, and floating preset dispatcher**
+  - Files: `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/render.test.ts`
+  - Build:
+    - Highlight valid adjacent destinations when an owned planet is selected or dragged from.
+    - Drag & drop from an owned planet to an adjacent target with an interactive SVG trajectory indicator line.
+    - Direct click-to-move: clicking an owned origin then clicking a highlighted adjacent target triggers movement.
+    - Modifier keys: Shift (send 100% / ALL forces), Ctrl/Cmd/Alt (send 50% forces) for 1-click moves.
+    - Floating in-situ popup HUD over the target planet with presets (25%, 50%, All-1, ALL), numeric stepper, and quick confirm (`Enter` / click).
+  - Tests: Unit tests for render helpers and preset calculation; UI interaction verification.
+
+- [x] **T26. Clean deselection and auto-reset after move or drag**
+  - Files: `src/client/main.ts`, `src/client/index.html`
+  - Build:
+    - Automatically deselect planet and clear all route highlights after an order is successfully dispatched or submitted.
+    - Allow easy deselection / cancel of move: clicking on map background / outside, clicking on already selected planet, or pressing Escape immediately deselects and hides the HUD.
+    - Drag release on empty space or invalid target immediately cancels drag and cleans up line / highlights.
+  - Tests: Verify clean deselection behavior, tests and checks passing.
+
+- [x] **T27. Consistent planet labeling between map, pending orders, and event log**
+  - Files: `src/client/main.ts`, `src/client/render.ts`, `src/client/render.test.ts`
+  - Build:
+    - Display consistent human-readable planet names everywhere (pending orders list, action panel, event log, floating HUD, and map tooltips/labels).
+    - If needed, display planet code/id alongside or ensure the pending order explicitly uses the exact planet names displayed on the map (`planet.name`).
+  - Tests: Test formatting helper and verify render list displays consistent planet names matching map nodes.
+
+- [x] **T28. On-planet quick-action bubbles for Scanning and Generating forces**
+  - Files: `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/render.test.ts`
+  - Build:
+    - When selecting an owned planet, display two clear floating action bubbles/buttons adjacent to the planet on the map:
+      - Scan bubble: radar/eye icon + `"Scan"` label to trigger `SCAN`.
+      - Generate bubble: factory/plus icon + `"+N"` label (showing the actual `generateBonus` units gained) to trigger `GENERATE`.
+    - Clicking a bubble immediately drafts the order, decrements remaining budget, refreshes orders list, and clears selection or updates view cleanly.
+    - Style bubbles with clear icons, high-contrast dark space theme, hover effects, and distinct colors.
+  - Tests: Unit tests for action bubble positioning/model, `npm run check`, `npm test`, `npm run check:docs`.
+
+- [x] **T29. Fix action bubble hover flicker and SVG transform glitch**
+  - Files: `src/client/index.html`, `src/client/main.ts`
+  - Fix: Remove CSS `transform: scale()` on SVG `<g>` element (which conflicts with SVG's `transform="translate()"` attribute and causes elements to jump to origin or trigger jitter loops). Replace with smooth CSS transitions on `stroke-width`, `fill`, and localized glow filters, backed by an invisible stable hit-target circle.
+  - Tests: Verified clean hover effects without jumping/flickering, tests and checks pass.
+
+- [x] **T30. Quick-action bubble order cancellation and seamless switching**
+  - Files: `src/client/orders.ts`, `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/orders.test.ts`, `src/client/render.test.ts`
+  - Build:
+    - Add `getPlanetActiveBubbleAction` and `toggleOrSwitchBubbleAction` to `src/client/orders.ts`.
+    - Clicking another action bubble than the one currently active on a planet cancels the existing order, refunds the budget, and immediately applies the new order.
+    - Clicking the already active action bubble cancels/toggles off the order on that planet.
+    - Display visual active state on bubbles (`.action-bubble-active` with glowing golden stroke and checkmark badge).
+    - Keep planet selection active so bubbles show the updated active state and allow instant switching without touching the right-hand sidebar.
+  - Tests: Unit tests for switching, cancelling, and visual model; `npm run check`, `npm test`, `npm run check:docs`.
+
+- [x] **T31. Stackable Generate orders on a single planet**
+  - Files: `src/client/orders.ts`, `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/orders.test.ts`, `src/client/render.test.ts`
+  - Build:
+    - Allow repeatedly clicking the `Generate` bubble to stack multiple `GENERATE` orders on the same planet up to remaining budget.
+    - Left-clicking adds a stack; when budget is exhausted, further left-clicking resets the stack to 0 (refunding all).
+    - Right-click / context menu decrements the stack by 1.
+    - Dynamic bubble display: shows total units (e.g. `+4`, `+6`), stack badge `×Count` when $>1$, and clear tooltips.
+    - Switching to `Scan` cancels all `GENERATE` orders and applies `SCAN`.
+  - Tests: Unit tests for stacking, decrementing, and wrapping; full check suite.
+
+- [x] **T32. Easy decrement and increment controls for Generate bubble (stepper bubbles and mouse scroll wheel)**
+  - Files: `src/client/render.ts`, `src/client/main.ts`, `src/client/index.html`, `src/client/render.test.ts`, `src/client/orders.ts`, `src/client/orders.test.ts`
+  - Build:
+    - Mini steppers on the Generate bubble:
+      - When Generate is active (count $\ge 1$), show a mini `"-"` bubble to easily decrement by 1 with 1 click.
+      - Show a mini `"+"` bubble to increment by 1.
+    - Mouse scroll wheel support:
+      - Scrolling down on the Generate bubble decrements the stack by 1.
+      - Scrolling up on the Generate bubble increments the stack by 1 (up to remaining budget).
+    - Styling: clear high-contrast mini stepper buttons with hover highlights, smooth click and scroll interactions.
+  - Tests: Unit tests for mini stepper calculations and scroll action handling; full verification suite.
+
+## Phase 7: Complete battle log
+
+Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the existing fog toggle (`revealAll=true`).
+
+- [x] **T33. Complete, attributable turn events**
+  - Files: `src/engine/index.ts`, `src/engine/index.test.ts`
+  - Build: every action of a round becomes a `TurnEvent` whose `playerId` is the **actor**. New events for accepted `GENERATE` (one per planet, stacked count, void if the planet was conquered) and `SCAN` (one per order, void if lost). `BATTLE_RESOLVED` gets the attacker as actor (it had none). Descriptions use player and planet **names**, not ids (rejection reasons stay as produced by `validateOrders`), and the battle text carries no hidden force counts (no survivors line).
+  - Tests: generate (single, stacked, void) and scan (ok, void) events, battle and conquest are attributed to the attacker, descriptions contain names and no ids, existing event types unchanged.
+
+- [x] **T34. Event history and per-player log API**
+  - Files: `src/engine/log.ts`, `src/engine/log.test.ts`, `src/server/session.ts`, `src/server/http.ts`, `src/server/session.test.ts`, `src/server/http.test.ts`, `docs/prototype/SPEC.md`
+  - Build:
+    - Pure `filterEventsForPlayer(events, playerId)`: keeps events whose actor is the player, plus public events without hidden data (`PLAYER_ELIMINATED`, `GAME_OVER`, with `GAME_OVER.data` reduced to `reason` and `winnerId`).
+    - `GameSession` accumulates the events of every resolved round (`getEventHistory()`).
+    - `GET /api/games/:id/state` returns `eventLog` (replacing `lastEvents`): the full history with `revealAll=true`, otherwise the filtered one.
+    - Document the rule in SPEC §3.6.
+  - Tests: filter keeps own and public events and hides other players' actions, no `scores` in the filtered JSON, history grows across rounds, a player's response has no other player's actions, `revealAll=true` returns all players' actions, a restart clears the history.
+
+- [x] **T35. Client: round-grouped, collapsible, colour-coded log**
+  - Files: `src/client/log.ts`, `src/client/log.test.ts`, `src/client/main.ts`, `src/client/index.html`
+  - Build:
+    - Pure `buildEventLog(events, { players, dev })` returns rounds (newest first). Dev: each round has one group per acting player (plus a "Game" group), so actions are grouped by player. Player mode: each round is a flat list.
+    - `renderEventLogHtml(rounds, openState)` builds escaped HTML with nested `<details>` (round, plus player group in dev), player colours from `PLAYER_COLORS`, and an icon per event type.
+    - `main.ts` renders it into `#event-log`, remembers manual open and close state across the 2s polls (the newest round is open by default) and skips the DOM update when nothing changed.
+  - Tests: grouping by round and player, newest round first, flat list in player mode, colours per player, HTML escaping, open and closed defaults. Manual smoke with the fog toggle on and off.
+
+- [x] **T37. Introduce Vite for client bundling, HMR, and CSS extraction**
+  - Files: `package.json`, `vite.config.ts`, `src/client/index.html`, `src/client/style.css`, `docs/prototype/TASKS.md`
+  - Build:
+    - Add `vite` as devDependency.
+    - Create `vite.config.ts` configured for bundling client assets from `src/client` into `dist/client`.
+    - Extract inline CSS from `src/client/index.html` into `src/client/style.css`.
+    - Update `package.json` build scripts: build server/engine with `tsc` and client with `vite build`. Provide `npm run dev` for Vite dev server (with proxy or standalone).
+  - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`. Verify built `dist/client/index.html` serves properly.
+
+
+## Phase 8: Strategic Fog of War & Fluid Order Flow
+
+- [x] **T38. Order auto-sync to server and undo-ready on modification**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/main.ts`, `src/client/index.html`, `src/server/session.test.ts`, `src/server/http.test.ts`
+  - Build:
+    - Submitting or changing orders automatically clears `seat.ready = false` in `GameSession` so a modified turn does not trigger premature turn end.
+    - Add `POST /api/games/:id/unready` (or allow ready toggle in HTTP API).
+    - Client automatically syncs drafted orders to the server on every draft modification (creation, bubble stacking, decrements, deletion) without needing to click submit.
+    - Orders are always executed on round timeout even if the player never clicks ready.
+    - Transform button into "Ready (End Turn Early)" / "Cancel Ready" toggle with clear status display.
+  - Tests: Server unit tests verify submitting orders resets ready to false, client auto-syncs orders, round auto-executes pending orders at timer expiry.
+
+- [x] **T39. Fog of War: Hidden ownership, combat intel, and multi-round expiring locks with dev panel controls**
+  - Files: `src/config.ts`, `src/types.ts`, `src/engine/production.ts`, `src/engine/combat.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/client/main.ts`, `src/client/index.html`, plus engine, server, and client tests
+  - Build:
+    - Extend `GameConfig` with `fogHidesOwnership: boolean` (default `true`) and `scanDuration: number` (default `2`).
+    - Extend intel model so intel stores both `forces` and `ownerId`, plus the round observed, persisting for `scanDuration` rounds before expiring ("locking" back into fog).
+    - Attacking a planet (engaging in combat) grants combat intel for the attacker on the target planet (known defender forces & owner).
+    - In `getPlayerView`: when `fogHidesOwnership` is enabled, planets outside player ownership or active intel hide their owner (`ownerId: null` / masked) and forces (`null`).
+    - Dev / Admin panel controls: add inputs and tooltips for `fogHidesOwnership` and `scanDuration`, supporting dynamic live updates.
+  - Tests: Unit tests for multi-round intel expiry, combat intel generation, ownership masking, config validation, and dev panel controls.
+
+- [x] **T40. Responsive map scaling: fill browser window with aspect-ratio containment and uncrowded planet spacing**
+  - Files: `src/client/index.html`, `src/client/render.ts`, `src/client/main.ts`, `src/client/render.test.ts`
+  - Build:
+    - Remove artificial `max-width: 650px; max-height: 650px` cap on `svg#game-map`.
+    - Apply `aspect-ratio: 1 / 1`, `width: 100%`, `height: 100%`, `max-width: 100%`, `max-height: 100%` on SVG with `padding: 24px` on `#map-container` so the map spans horizontal or vertical (whichever limit is reached first) while preserving clean margins.
+    - Expand virtual viewport from 600×600 to 800×800.
+    - Scale planet coordinates in `toRenderModel` to fill the available radius outwards with comfortable perimeter margin (68px), significantly increasing planet-to-planet spacing and reducing crowding.
+    - Update planet sizes, font sizes, and action bubble positioning for the roomy layout.
+  - Tests: Unit tests for `toRenderModel` and `calculateActionBubbles`, checks passing cleanly.
+
+- [x] **T41. Symmetric neutral force distributions (uniform, random, distance-scaled) and admin panel knobs**
+  - Files: `src/config.ts`, `src/map/layout.ts`, `src/client/index.html`, `src/client/main.ts`, `src/config.test.ts`, `src/map/layout.test.ts`, `docs/prototype/SPEC.md`, `docs/prototype/TASKS.md`
+  - Build:
+    - Extend `GameConfig` with `neutralDistribution` (`'uniform' | 'random' | 'distance'`), `neutralForcesMin`, `neutralForcesMax`, `neutralDistanceFocus` (`'center' | 'home'`), and `neutralJitter`.
+    - Update `validateConfig` to ensure bounds (`neutralForcesMin >= 0`, `neutralForcesMax >= neutralForcesMin`, `neutralJitter >= 0`).
+    - In `generateLayout`: calculate neutral forces for sector 0 according to chosen strategy (replicated across all sectors for rotational symmetry and fairness):
+      - `uniform`: uses `neutralForces` (or fallback).
+      - `random`: uniform RNG draw between `neutralForcesMin` and `neutralForcesMax` per sector-0 planet index.
+      - `distance`: interpolate garrison between `neutralForcesMin` and `neutralForcesMax` based on normalized distance (closer to center or further from home), plus optional PRNG jitter within `[-neutralJitter, neutralJitter]`, clamped to `[neutralForcesMin, neutralForcesMax]`.
+    - Admin panel: add controls and descriptive tooltips for all new knobs in `index.html` and wire them up in `main.ts`.
+  - Tests: Unit tests verifying rotational symmetry, range limits, distance scaling, config validation, and dev panel support; `npm run check`, `npm test`, `npm run check:docs`.
+
+- [x] **T42. Preact UI layer: declarative components for admin panel, HUD, status bar, and battle log**
+  - Files: `src/client/App.tsx`, `src/client/main.tsx`, `src/client/components/AdminPanel.tsx`, `src/client/components/BattleLog.tsx`, `src/client/components/FloatingHud.tsx`, `src/client/components/PendingOrders.tsx`, `src/client/components/PlanetActionPanel.tsx`, `src/client/components/StatusBar.tsx`, `src/client/vite.config.ts`, `tsconfig.json`, `package.json`
+  - Build:
+    - Introduce Preact (`preact` and `@preact/preset-vite`) for declarative DOM rendering.
+    - Break down the ~1,000-line imperative `main.ts` into modular, typed Preact components (`StatusBar`, `BattleLog`, `PendingOrders`, `PlanetActionPanel`, `FloatingHud`, `AdminPanel`).
+    - Keep DOM state (such as open/collapsed log sections and form inputs) reactive and declarative across 2-second polling cycles.
+  - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+
+- [x] **T43. Pixi.js WebGL map renderer with Preact interactive overlay**
+  - Files: `package.json`, `src/client/components/PixiMap.tsx`, `src/client/components/PixiMap.test.ts`, `src/client/App.tsx`, `src/client/style.css`, `docs/prototype/TASKS.md`
+  - Build:
+    - Introduce `pixi.js` (v8) as dependency for WebGL space map rendering.
+    - Implement `PixiMap` component to render starfield background, Gabriel route network (with active route highlights), and planet bodies with force counts and names.
+    - Maintain hybrid architecture: Preact SVG interactive overlay handles transparent hit testing, drag-to-move trajectory line, floating HUD, and action bubbles (`GENERATE`, `SCAN`, mini steppers).
+  - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+
+- [x] **T44. Fix Pixi.js map interactivity and add smooth zoom and pan controls**
+  - Files: `src/client/components/PixiMap.tsx`, `src/client/App.tsx`, `src/client/style.css`, `src/client/components/PixiMap.test.ts`, `docs/prototype/TASKS.md`
+  - Build:
+    - Fix SVG transparent hit areas (`pointer-events: all`, `fill="rgba(0,0,0,0.001)"`) and add `evt.stopPropagation()` to planet clicks/pointerdowns so planet selection, reachable targets, unit movement (drag-and-drop & click-to-move), floating HUD, and quick action bubbles (Scanning and Generating forces with mini-steppers) work reliably.
+    - Implement unified camera transform (`zoom`, `panX`, `panY`) shared between Pixi.js `worldContainer` and the SVG interactive overlay (`#camera-world-group`).
+    - Add smooth wheel zooming towards cursor position with clamped bounds (`0.5x` to `3.5x`).
+    - Add drag-to-pan on background/empty space (and middle/right-click pan) without triggering accidental deselection.
+    - Add on-screen zoom controls (`+`, `-`, `Reset view`) and double-click to reset.
+  - Tests: Unit tests for camera calculations, zoom clamping, and component props; verify full build and tests.
+
+- [x] **T45. High-resolution Pixi.js rendering, dynamic DPR resize, atmospheric planets, and polished sci-fi UI controls**
+  - Files: `src/client/components/PixiMap.tsx`, `src/client/components/PixiMap.test.ts`, `src/client/components/FloatingHud.tsx`, `src/client/components/StatusBar.tsx`, `src/client/components/PlanetActionPanel.tsx`, `src/client/components/PendingOrders.tsx`, `src/client/App.tsx`, `src/client/style.css`, `docs/prototype/TASKS.md`
+  - Build:
+    - High-resolution dynamic DPR WebGL rendering: replace fixed 800x800 buffer with `ResizeObserver` tracking container dimensions and dynamic `app.renderer.resize(w, h, dpr)` matching native hardware pixels without blur or CSS distortion.
+    - High-DPI typography: set text resolution on Pixi `TextStyle` and center force count numbers in dark pill badges.
+    - Atmospheric planetary visuals: outer faction-colored atmospheric halos, 3D spherical lighting gradients (sunlit crescent and shadow depth), tactical targeting brackets with cardinal tick marks for selected planets, pulsing jump rings for reachable planets, and equatorial rings for large planets.
+    - Cosmic space environment: multi-layer nebulae gas clouds, tactical coordinate range rings, and 3-tier starfield with subtle ambient twinkling.
+    - Floating tactical camera dock: position zoom and recenter controls in the bottom-right corner of the container with glassmorphic styling, SVG icons, and a real-time zoom percentage badge.
+    - Floating in-situ unit HUD: add boundary clamping, top-edge inversion with upward pointer arrow, segmented force preset chips, and unified stepper control.
+    - Tactical command status bar: brand logo, active player badge, turn countdown warning/urgent pulse, and visual action budget token gauge.
+  - Tests: Unit tests for camera world scaling and model structures; `npm run check`, `npm test`, `npm run build`, and `npm run check:docs`.
+
+- [x] **T46. Fix Pixi.js / SVG control alignment, eliminate rendering artifacts, and upgrade sci-fi controls**
+  - Files: `src/client/App.tsx`, `src/client/components/PixiMap.tsx`, `src/client/components/PixiMap.test.ts`, `src/client/components/FloatingHud.tsx`, `src/client/render.ts`, `src/client/style.css`, `docs/prototype/TASKS.md`
+  - Build:
+    - Fix alignment root cause: constrain `#map-viewport-wrapper` to a strictly square aspect ratio (`width: size; height: size`) computed from available container bounds via `ResizeObserver`, ensuring Pixi canvas and SVG overlay share identical 1:1 pixel dimensions and mathematical coordinates at any window aspect ratio.
+    - Synchronize focal zoom and pan calculations to use viewport wrapper dimensions, eliminating camera drift.
+    - Eliminate SVG rendering artifacts: remove CSS `filter: drop-shadow(...)` on SVG circles that caused rectangular clipping glitches and ghost trails, replacing with clean dual-concentric SVG glow rings.
+    - Hardware-accelerated selection reticle: mount reticle on dedicated Pixi `reticleContainer` positioned at the selected planet with 60 FPS rotation in the ticker.
+    - Upgrade Action Bubbles: render crisp SVG vector icons (reactor energy core for Generate, radar pulse for Scan), clear badge counter (`×N`), and docked mini stepper buttons (`+` and `−`) with generous hit areas and proper clearance from planet name badges and reticles.
+    - Upgrade Fleet Dispatcher HUD: add visual percentage fill bar, force amounts on preset buttons, corner holographic accents, and keyboard navigation (`↑`/`↓`, `Enter`, `Esc`).
+    - Upgrade Map Controls Dock: glassmorphic HUD panel with glowing cyan outline, hotkey indicators (`+`, `−`, `0`, `R`), and global keyboard shortcuts.
+    - Dual-layer electric trajectory indicator: outer glow corridor, animated dashed beam, and destination targeting indicator.
+  - Tests: Unit tests verifying 1:1 mathematical alignment between Pixi world transforms and SVG overlay transforms; `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+
+- [x] **T47. Stop the map jumping on click and fix action bubble layout**
+  - Files: `src/client/App.tsx`, `src/client/camera.ts`, `src/client/camera.test.ts`, `src/client/components/ActionBubble.tsx`, `src/client/components/PixiMap.tsx`, `src/client/components/StatusBar.tsx`, `src/client/render.ts`, `src/client/render.test.ts`, `src/client/style.css`, `src/client/svg-attributes.test.ts`, `docs/prototype/TASKS.md`
+  - Why: the map moved and zoomed while clicking, and the `+2` / `Scan` bubble labels were misplaced. Reproduced in headless Chromium against the old build. Root causes:
+    - Pan started on any press with no dead zone, so a click with hand jitter nudged the map. It also started on the right button, whose release the page never receives after the context menu, so the map then followed the pointer.
+    - Wheel zoom used a fixed x1.15 per event. A trackpad swipe (many tiny events) zoomed to the 3.5x limit. Double-click on the background reset the camera.
+    - `PixiMap`'s resize handler read the camera from the first render, so any resize snapped the Pixi layer to 100% while the SVG overlay kept the real camera.
+    - `#map-viewport-wrapper` was clamped to a non-square box (800x776), and `#root` did not constrain `main` to the window height, so the map overflowed small windows. The stretched Pixi canvas drifted up to 12px from the SVG overlay's hit areas.
+    - Preact passes SVG props through verbatim. `textAnchor`, `fontSize`, `strokeWidth`, `pointerEvents` and similar were set as literal, ignored attributes. Labels rendered at 16px and start-anchored, so they sat off-centre and spilled out of the bubble. The drag line was never dashed either.
+  - Build:
+    - Pan only with left or middle button, after a 5px dead zone. Stop panning on pointer cancel, lost capture, or a button-less move.
+    - Wheel zoom factor scales with `deltaY` (`wheelZoomFactor` in `camera.ts`), is capped per event, and normalises line and page delta modes. ctrl+wheel (pinch) gets a higher gain.
+    - Remove double-click-to-reset (reset stays on the dock button and the `0` / `R` keys) and right-button pan. **This reverses two behaviours that T44 asked for.**
+    - `PixiMap` applies the camera through a ref (`applyCamera`), including on resize.
+    - Make the map wrapper strictly square (drop the `max-width` and `max-height` clamp) and make `#root` a flex column so the map fits the window.
+    - New `ActionBubble` component: one self-contained SVG group with icon above label, a badge, and steppers just outside the disc. Geometry comes from `BUBBLE_GEOMETRY` in `render.ts`, typography and `text-anchor` from CSS.
+    - Replace all camelCase SVG attributes with kebab-case.
+  - Tests: `wheelZoomFactor` (direction, symmetry, trackpad accumulation, cap, delta modes, pinch gain), bubble geometry (steppers outside the disc, no overlap between bubbles, label fits), and a guard test that fails on camelCase SVG attributes in any `.tsx`. Browser check in headless Chromium against the old and new build: jitter click, trackpad swipe, right-button drag, Pixi/overlay sync at 100%, zoomed and after a resize, small windows, and label centring (old: up to 17.7px off-centre, new: 0.0px).
+
+
+## Phase 9: Container Deployment, Anti-Cheat, and Multiplayer Lobby
+
+- [x] **T48. Server Dev Mode gating & strict anti-cheat protection**
+  - Files: `src/server/env.ts`, `src/server/http.ts`, `src/server/env.test.ts`, `src/server/http.test.ts`, `src/client/App.tsx`, `src/client/components/AdminPanel.tsx`
+  - Build:
+    - Add `devMode: boolean` to `ServerConfig` in `src/server/env.ts` (controlled by `DEV_MODE` env var, default `false`, parsed case-insensitively; "true" or "1").
+    - In `createHttpServer`: pass `devMode`. When `devMode === false`, strictly block `revealAll=true` (return unmasked player view only, ignoring any `revealAll` param) and return filtered event log only.
+    - Expose `devMode: boolean` in state/lobby responses so client knows whether dev tools are permitted.
+    - In UI (`App.tsx` and `AdminPanel.tsx`): hide the "Toggle Fog" button completely when `devMode` is `false`.
+  - Tests: Unit tests for `env.ts` (`devMode` default and parsing) and `http.ts` (`revealAll` rejected in production devMode=false, allowed when true).
+
+- [x] **T49. Game lobby state machine and CPU/Human slot management**
+  - Files: `src/server/session.ts`, `src/server/session.test.ts`
+  - Build:
+    - Extend `GameSession` with status: `"lobby" | "in_progress" | "game_over"`.
+    - Provide lobby methods:
+      - `setPlayerName(seatId: string, name: string)`: set display name.
+      - `setSeatType(seatId: string, isBot: boolean)`: toggle seat between Human and CPU Bot.
+      - `updateConfig(newConfig: Partial<GameConfig>)`: update knobs during lobby phase.
+      - `startGame()`: freezes config, initializes state and routes via `createInitialState(config)`, and begins round 1.
+      - `quitGame(seatId: string)`: resign/leave seat, convert seat to bot (`isBot = true`) so remaining players can continue smoothly.
+    - Prevent order submission or turn resolution while in `"lobby"`.
+  - Tests: Unit tests for slot toggling, starting game, transitioning statuses, quitting game with bot handover, and blocking orders in lobby.
+
+- [x] **T50. Multiplayer Lobby & Session HTTP API**
+  - Files: `src/server/http.ts`, `src/server/http.test.ts`
+  - Build:
+    - Add lobby endpoints:
+      - `GET /api/games/:id/lobby`: returns `{ status, config, seats, devMode }`.
+      - `POST /api/games/:id/join`: `{ name: string }` claims first vacant human seat or creates one up to `playerCount`, returns `{ seatId, token, name }`.
+      - `POST /api/games/:id/slot`: `{ seatId, isBot, name? }` toggles slot between human and CPU bot.
+      - `POST /api/games/:id/start`: initiates game (`startGame()`).
+      - `POST /api/games/:id/quit`: frees/converts seat to bot (`quitGame()`).
+    - Guard in-game actions: reject orders and ready submissions when game is still in `"lobby"`.
+  - Tests: HTTP tests for join flow, slot management, start, quit/rejoin, and error conditions.
+
+- [x] **T51. Lobby UI component & Quit/Rejoin flow**
+  - Files: `src/client/components/Lobby.tsx`, `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build:
+    - Preact `Lobby` component:
+      - Name entry for new players with storage in `localStorage`.
+      - Slot list displaying connected humans and bot assignments with toggle controls.
+      - Integrated game configuration controls before launch.
+      - "Ready" / "Start Game" buttons.
+    - Add "Quit Game" button in `StatusBar` to return to lobby cleanly.
+    - Seamless auto-rejoin on refresh if token matches an active game session.
+  - Tests: `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+
+- [x] **T52. Docker Compose & VM deployment documentation**
+  - Files: `docker-compose.yml`, `.env.example`, `docs/prototype/SPEC.md`
+  - Build:
+    - Add production-grade `docker-compose.yml` pulling `ghcr.io/${IMAGE_NAME:-earendil-works/space-game}:main`.
+    - Provide `.env.example` with `PORT=3000`, `DEV_MODE=false`.
+    - Document VM deployment procedures, Docker Compose startup, and Caddy/Nginx reverse proxy snippet in `SPEC.md`.
+  - Tests: Validate compose file syntax, verify all documentation links with `npm run check:docs`.
+
+- [x] **T53. Remove in-game admin panel, add creator reset-to-lobby and player resign actions**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/App.tsx`, `src/client/components/StatusBar.tsx`, `src/server/session.test.ts`, `src/server/http.test.ts`
+  - Build:
+    - In `GameSession`: add `resetToLobby()` which halts round timers, resets `status = "lobby"`, clears order history and pending orders, and restores seats to lobby state while retaining connected players. Also track `creatorSeatId` (default `player-1` or first joining player).
+    - In HTTP API:
+      - Add `POST /api/games/:id/reset` (accessible by creator/host or in dev mode) that resets game back to lobby so players can reconfigure.
+      - Update `GET /api/games/:id/lobby` and state to report `creatorSeatId`.
+    - In Client:
+      - Remove `AdminPanel` from the in-game sidebar in `App.tsx` (it only belongs in `Lobby.tsx` before match launch).
+      - In `StatusBar.tsx`:
+        - For all players: keep/enhance "Quit / Resign" button (resign seat to bot, return to lobby).
+        - For the room creator/host: provide "End Match & Return All to Lobby" button.
+      - When match is reset to lobby, all connected players polling state automatically transition back to the `Lobby` view with the config ready to tune.
+  - Tests: Session unit tests for `resetToLobby()`, HTTP unit tests for `POST /reset`, verification that in-game UI does not render admin panel.
+
+- [x] **T54. Dynamic game lifecycle: game creation, owner controls (kick players, add/remove bots), lobby ready gate, and auto-cleanup**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/App.tsx`, `src/client/components/Lobby.tsx`, `src/client/style.css`, `src/server/session.test.ts`, `src/server/http.test.ts`
+  - Build:
+    - Server game lifecycle & room management:
+      - Support creating a game from scratch when no game exists: creator provides commander name $\to$ creator becomes game owner/host (`creatorSeatId`).
+      - Endpoints:
+        - `GET /api/games`: list active games or return `{ games: [] }`.
+        - `POST /api/games`: creates game, assigns creator to seat 1, starts in lobby.
+        - `POST /api/games/:id/kick`: owner can kick a human player from lobby (converts to bot or frees slot).
+        - `POST /api/games/:id/bots`: owner can add a bot (increases `playerCount`, generates bot) or remove a bot (decreases `playerCount`).
+        - `POST /api/games/:id/lobby/ready`: human players toggle their ready status in the lobby.
+        - Start game condition: owner can only click start when all connected human players are ready.
+        - Auto-deletion: when all human players have quit/left the game, delete the session from memory.
+    - Fix quit & rejoin flow in frontend:
+      - Fix 1-click quit: instant client transition to lobby without race conditions or double clicks.
+      - In Lobby: if a game is in progress and player was in it, show prominent **"Rejoin Active Game as <Seat>"** button (seat played by bot in meantime).
+      - If game has ended/deleted, show "Create New Game" prompt.
+  - Tests: Comprehensive unit tests in `session.test.ts` and `http.test.ts` for kicking, bot add/remove, lobby ready gate, and auto-deletion when last human quits. Full frontend verification with `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+
+- [x] **T55. Empty server startup, lobby inactivity timeout, and auto-cleanup**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/App.tsx`, `src/server/session.test.ts`, `src/server/http.test.ts`, `docs/prototype/TASKS.md`
+  - Build:
+    - Server startup: do not pre-seed `"game-1"`. The server starts with 0 active game sessions so the initial landing screen is "Create Game Lobby".
+    - Client initialization: `currentGameId` starts as `null` (or queries `GET /api/games` to discover any existing active games), showing "Create Game" when no rooms exist.
+    - Lobby inactivity tracking:
+      - Track `lastActivityAt` on `GameSession` (defaults to session creation time).
+      - Mark activity (updating `lastActivityAt`) on interactive lobby actions: creating game, joining, toggling slots, kicking players, adding/removing bots, changing config, or toggling ready. Passive polling (`GET /lobby`, `GET /games`) does NOT reset the timer.
+      - If a game remains in `"lobby"` status with no active adjustments for 15 minutes (`lobbyInactivityTimeoutMs`, default 15 minutes, configurable), the server destroys and cleans up the session.
+    - In-match auto-cleanup: retain auto-cleanup when all humans quit permanently.
+  - Tests: Unit tests for `GameSession` inactivity tracking, HTTP server 15-minute lobby timeout cleanup with injected/fake clock, and initial empty server games list. Verify `npm run check`, `npm test`, `npm run build`, and `npm run check:docs`.
+
+
+- [x] **T56. Map fills its viewport with a slim edge margin**
+  - Files: `src/client/render.ts`, `src/client/render.test.ts`, `src/client/App.tsx`, `src/client/style.css`
+  - Why: the map was fixed at 800px after leaving the lobby (the sizing effect ran while the lobby was showing, found no container, and never attached its `ResizeObserver`). Planets also sat 85 units inside the 800-unit map, so on a 1400×900 window about 60px of dead space framed the top and bottom, and more at the sides.
+  - Build:
+    - Attach the sizing effect to the map container once it mounts (callback ref), and read its real CSS padding instead of a hardcoded 24. Extract the maths as pure `fitMapViewportSize`.
+    - `#map-container` padding 12px → 8px.
+    - `MAP_EDGE_MARGIN` (60 units, was 85) is the single edge margin. It fits the planet body plus its name label.
+    - Keep action bubbles and their `−`/`+` steppers inside the map for planets on the margin ring: the horizontal clamp now leaves room for a stepper disc instead of a fixed 40.
+  - Tests: `fitMapViewportSize`, outermost planet sits exactly at the margin, margin covers planet and label, bubbles and steppers stay in bounds around the whole margin ring (fails against the old clamp). Measured in headless Chromium: viewport 832px at 1400×900 (was 800), 1012px at 1920×1080, fits at 1100×650 (was clipped by 44px). Canvas, overlay and wrapper coincide.
+
+
