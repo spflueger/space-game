@@ -527,3 +527,9 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Files: `src/client/howToPlay.ts` (+ test), `src/client/components/HowToPlay.tsx`, `StatusBar.tsx`, `Lobby.tsx`, `style.css`
   - Build: a small `?` button in the game header and the lobby opens a short dialog: goal, round flow, the three orders, fog. Numbers come from the game config. Closes on `✕`, backdrop tap or Esc. Works in the compact layouts.
   - Tests: pure `howToPlaySections(config)` reflects config values, falls back to defaults, stays short. `npm run check`, `npm test`, `npm run check:docs`.
+
+- [x] **T62. How-to-play: generic wording until the room config is known**
+  - Files: `src/client/howToPlay.ts`, `src/client/howToPlay.test.ts`, `docs/prototype/TASKS-DONE.md`
+  - Build: numbers stay driven by the room's game config. A value that is not known (no room yet on the create screen, config not loaded) is worded generically ("a time limit", "a few rounds") instead of falling back to the defaults, which could be wrong for the room. Supersedes the "falls back to defaults" part of T61.
+  - Tests: unknown config has no digits, partial config only generalises the missing values. `npm run check`, `npm test`, `npm run check:docs`.
+
