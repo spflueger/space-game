@@ -523,4 +523,7 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Pure helper `fontCounterScale` in Pixi (`PixiMap.tsx`) ensures force counts and planet name pills stay legible (>= 11px on screen) without enlarging on desktop.
   - Tests: unit tests for `bubbleScale`, `planetHitRadius`, `findClosestPlanetAtPoint`, `fontCounterScale`, scaled bubble clearance and margin ring clamping. `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
 
-
+- [x] **T61. How-to-play dialog**
+  - Files: `src/client/howToPlay.ts` (+ test), `src/client/components/HowToPlay.tsx`, `StatusBar.tsx`, `Lobby.tsx`, `style.css`
+  - Build: a small `?` button in the game header and the lobby opens a short dialog: goal, round flow, the three orders, fog. Numbers come from the game config. Closes on `✕`, backdrop tap or Esc. Works in the compact layouts.
+  - Tests: pure `howToPlaySections(config)` reflects config values, falls back to defaults, stays short. `npm run check`, `npm test`, `npm run check:docs`.

@@ -1,4 +1,5 @@
 import { useState, useEffect } from "preact/hooks";
+import { HelpButton } from "./HowToPlay.js";
 
 interface StatusBarProps {
   seatName: string;
@@ -14,6 +15,8 @@ interface StatusBarProps {
   compact?: boolean;
   onQuit?: () => void;
   onResetMatch?: () => void;
+  /** Opens the how-to-play dialog (the `?` button). */
+  onShowHelp?: () => void;
 }
 
 export function StatusBar({
@@ -29,6 +32,7 @@ export function StatusBar({
   compact = false,
   onQuit,
   onResetMatch,
+  onShowHelp,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   // The menu only exists in compact mode, so do not leave it open for the next time.
@@ -102,6 +106,8 @@ export function StatusBar({
             </span>
           </div>
         </div>
+
+        {onShowHelp && <HelpButton class="help-btn-header" onClick={onShowHelp} />}
 
         {(showResetMatch || onQuit) && (
           <div class="header-menu-wrapper">
@@ -198,6 +204,8 @@ export function StatusBar({
         </div>
 
         <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
+          {onShowHelp && <HelpButton class="btn-sm help-btn-header" onClick={onShowHelp} />}
+
           {/* Creator / Host Cancel & Return All to Lobby Button */}
           {isCreator && onResetMatch && (
             <button

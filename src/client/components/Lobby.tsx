@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { AdminPanel } from "./AdminPanel.js";
+import { HelpButton } from "./HowToPlay.js";
 
 export interface LobbySeat {
   id: string;
@@ -28,6 +29,8 @@ export interface LobbyProps {
   onStartGame: () => Promise<void>;
   onRejoinGame?: () => Promise<void>;
   onLeavePermanently?: () => Promise<void>;
+  /** Opens the how-to-play dialog (the `?` button). */
+  onShowHelp?: () => void;
 }
 
 export function Lobby({
@@ -49,6 +52,7 @@ export function Lobby({
   onStartGame,
   onRejoinGame,
   onLeavePermanently,
+  onShowHelp,
 }: LobbyProps) {
   const [nameInput, setNameInput] = useState(currentName || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -129,6 +133,11 @@ export function Lobby({
               🌟 Create Game Lobby
             </button>
           </form>
+          {onShowHelp && (
+            <button type="button" class="btn btn-secondary btn-sm lobby-help-link" onClick={onShowHelp}>
+              ? How to play
+            </button>
+          )}
         </div>
       </div>
     );
@@ -152,6 +161,7 @@ export function Lobby({
             </div>
           </div>
         </div>
+        {onShowHelp && <HelpButton onClick={onShowHelp} />}
       </div>
 
       {errorMsg && <div class="lobby-alert-error">{errorMsg}</div>}
