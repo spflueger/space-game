@@ -4,7 +4,7 @@
 >
 > Rules: one task = one commit on `main` = 1–3 files + tests. Tasks run in order. Each depends on the ones above it unless noted. Layout follows [Building Blocks](../architecture/05-building-blocks.md).
 
-Legend: `[x]` done, `[ ]` pending. **Next free task ID: T63** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
+Legend: `[x]` done, `[ ]` pending. **Next free task ID: T65** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
 
 Finished tasks (T1–T59, T61, T62) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
 
@@ -27,6 +27,22 @@ Decisions: one breakpoint (800px wide, coarse pointer extends it to 960px, see T
   - Build: **needs a human.** Play at least one full game on a real phone in portrait and landscape (join the lobby, select planets, send forces, generate, scan, mark ready, read the log, rotate the device). Record findings in SPEC §8 and fix small issues. Larger ones become new tasks.
   - Tests: findings are written into the spec. `npm run check`, `npm test`, `npm run check:docs`.
   - Depends on: T57, T58, T59. Stop at the human step after the code is done.
+  - **On hold:** the user asked to skip it for now. Do not pick it up unless asked.
+
+## Phase 11: Session hygiene
+
+Goal: abandoned games do not pile up in server memory, and a join that cannot work says so. Found when a player cleared their browser storage (so the seat token was gone) and could neither rejoin nor join the running game. Today only lobbies time out (15 minutes without lobby edits, `GET /lobby` polling does not count), while `in_progress` and `game_over` games live until the process restarts.
+
+- [ ] **T63. Delete games with no human seen for a while**
+  - Files: `src/server/http.ts`, `src/server/http.test.ts`, [SPEC §7.1](./SPEC.md#71-deployment) (one line)
+  - Build: one inactivity timeout for every status, replacing the lobby-only rule. Rename the option `lobbyInactivityTimeoutMs` to `inactivityTimeoutMs`, default 30 minutes. Any authenticated request from a seat with `isBot === false` (state poll, orders, ready, rejoin) and every `join` calls `session.touchActivity()`. Public `GET /lobby`, `GET /games` and requests from resigned (bot) seats do not count. Round advance does not count either. Sweep logic stays as is.
+  - Tests: a lobby, an in-progress and a `game_over` game with no human request for 30 minutes are deleted. A game whose human polls `/state` every few minutes survives past 30 minutes. Public `/lobby` polling does not keep a game alive. `npm run check`, `npm test`, `npm run check:docs`.
+
+- [ ] **T64. Reject join on a game that already started**
+  - Files: `src/server/http.ts`, `src/server/http.test.ts`
+  - Build: `POST /join` with a token that matches no seat returns `409 "Game already started"` unless the status is `lobby`. A request with a valid seat token still returns its seat (rejoin path, unchanged). Today it returns a bot seat's token that cannot submit orders. Check that the client shows the server error text, and fix only that if it does not.
+  - Tests: join on `in_progress` and `game_over` returns 409 and leaves the seat a bot, join in the lobby still claims a seat, join with an existing token still works.
+  - Depends on: T63.
 
 ## Parking Lot (not scheduled)
 
