@@ -503,3 +503,13 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - Lobby: make `.lobby-container` scroll inside `#root` (`overflow-y: auto`) and give inputs `user-select: text` (the body's `user-select: none` blocks typing on iOS).
   - Verified in headless Chromium: 360x640 (`sheet`, no header overflow, sheet overlays without resizing the map), 640x360 (`side`, 240px sidebar), 1280x800 (`wide`, unchanged). A real phone is still needed for T60.
   - Tests: unit tests for `isCompactLayout` (width and pointer cases), `layoutMode` (portrait, landscape, keyboard-open portrait stays `sheet`) and the badge helpers. `npm run check`, `npm test`, `npm run build`, `npm run check:docs`. Manual smoke at 360x640 and 640x360 in browser devtools.
+
+- [x] **T58. Touch map: pinch-zoom, two-finger pan, bottom-sheet send popup**
+  - Files: `src/client/camera.ts`, `src/client/camera.test.ts`, `src/client/App.tsx`, `src/client/components/FloatingHud.tsx`, `src/client/style.css`
+  - Build:
+    - Pure helper in `camera.ts`, e.g. `pinchCamera(start, startPointers, currentPointers, ...)`, that returns the new camera from two pointer positions (zoom by the distance ratio around the midpoint, pan by the midpoint movement), clamped to `MIN_ZOOM` / `MAX_ZOOM`.
+    - In `App.tsx`, track active pointers on the overlay (a `Map` by `pointerId`). With two pointers down, cancel any one-finger pan, planet drag or pending tap and run the pinch gesture. A pinch must not select planets or clear the selection on release. Keep one-finger pan and tap behaviour as is.
+    - On compact layouts, start at a zoom and pan that make planets finger-sized (e.g. fit the map width so the outer ring is readable), and keep the reset button returning to that view. Keep the desktop default at zoom 1.
+    - `FloatingHud`: do not autofocus or select the input on coarse pointers (no on-screen keyboard unless the user taps the input). In compact mode render it as a bottom sheet above the dock instead of a popup placed over the planet (full width, same presets and stepper, large Confirm and Cancel buttons).
+  - Tests: unit tests for the pinch helper (zoom around midpoint, clamping, pure pan with equal distance, degenerate zero distance). `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+

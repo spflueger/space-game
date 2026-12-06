@@ -3,9 +3,12 @@ import {
   calculateZoom,
   calculatePan,
   DEFAULT_CAMERA,
+  COMPACT_DEFAULT_CAMERA,
+  defaultCameraForLayout,
   MIN_ZOOM,
   MAX_ZOOM,
   wheelZoomFactor,
+  pinchCamera,
 } from "./camera.js";
 
 describe("Camera zoom and pan calculations", () => {
@@ -112,3 +115,80 @@ describe("wheelZoomFactor", () => {
     expect(wheelZoomFactor(-5, 0, true)).toBeGreaterThan(wheelZoomFactor(-5, 0, false));
   });
 });
+
+describe("pinchCamera", () => {
+  it("zooms in around stationary midpoint when fingers spread apart", () => {
+    const startCamera = { zoom: 1, panX: 0, panY: 0 };
+    // Start midpoint at (400, 400), distance 200
+    const startP1 = { x: 300, y: 400 };
+    const startP2 = { x: 500, y: 400 };
+    // Double distance to 400, same midpoint
+    const currP1 = { x: 200, y: 400 };
+    const currP2 = { x: 600, y: 400 };
+
+    const result = pinchCamera(startCamera, startP1, startP2, currP1, currP2, 800, 800);
+    expect(result.zoom).toBe(2);
+    // Center point (400, 400) remains invariant: pan = 400 - 400 * 2 = -400
+    expect(result.panX).toBe(-400);
+    expect(result.panY).toBe(-400);
+  });
+
+  it("handles simultaneous pinch-zoom and pan", () => {
+    const startCamera = { zoom: 1, panX: 0, panY: 0 };
+    const startP1 = { x: 100, y: 100 };
+    const startP2 = { x: 300, y: 100 }; // mid = (200, 100), dist = 200
+
+    // Zoom factor 1.5 (dist = 300), mid moves to (250, 150) (+50, +50 pan)
+    const currP1 = { x: 100, y: 150 };
+    const currP2 = { x: 400, y: 150 };
+
+    const result = pinchCamera(startCamera, startP1, startP2, currP1, currP2, 800, 800);
+    expect(result.zoom).toBe(1.5);
+    // World point at start: (200 - 0)/1 = 200, (100 - 0)/1 = 100
+    // After zoom and pan, projects to: 200 * 1.5 + panX = 250 => panX = -50
+    // 100 * 1.5 + panY = 150 => panY = 0
+    expect(result.panX).toBeCloseTo(-50, 5);
+    expect(result.panY).toBeCloseTo(0, 5);
+  });
+
+  it("clamps zoom to MIN_ZOOM and MAX_ZOOM", () => {
+    const startCamera = { zoom: 1, panX: 0, panY: 0 };
+    const startP1 = { x: 300, y: 400 };
+    const startP2 = { x: 500, y: 400 };
+
+    // Huge spread (factor 10)
+    const wideP1 = { x: 0, y: 400 };
+    const wideP2 = { x: 2000, y: 400 };
+    const clampedMax = pinchCamera(startCamera, startP1, startP2, wideP1, wideP2, 800, 800);
+    expect(clampedMax.zoom).toBe(MAX_ZOOM);
+
+    // Tiny pinch (factor 0.1)
+    const tinyP1 = { x: 395, y: 400 };
+    const tinyP2 = { x: 405, y: 400 };
+    const clampedMin = pinchCamera(startCamera, startP1, startP2, tinyP1, tinyP2, 800, 800);
+    expect(clampedMin.zoom).toBe(MIN_ZOOM);
+  });
+
+  it("handles degenerate zero distance gracefully as pure pan", () => {
+    const startCamera = { zoom: 1.2, panX: -20, panY: 30 };
+    const p1 = { x: 100, y: 100 };
+    const p2 = { x: 100, y: 100 };
+    const curr1 = { x: 150, y: 120 };
+    const curr2 = { x: 150, y: 120 };
+
+    const result = pinchCamera(startCamera, p1, p2, curr1, curr2, 800, 800);
+    expect(result.zoom).toBe(1.2);
+    expect(result.panX).toBe(startCamera.panX + 50);
+    expect(result.panY).toBe(startCamera.panY + 20);
+  });
+
+  it("provides appropriate default camera per layout", () => {
+    expect(defaultCameraForLayout(false)).toEqual(DEFAULT_CAMERA);
+    expect(defaultCameraForLayout(true)).toEqual(COMPACT_DEFAULT_CAMERA);
+    expect(COMPACT_DEFAULT_CAMERA.zoom).toBeGreaterThan(1);
+    // Preserves center at (400, 400)
+    expect(400 * COMPACT_DEFAULT_CAMERA.zoom + COMPACT_DEFAULT_CAMERA.panX).toBe(400);
+    expect(400 * COMPACT_DEFAULT_CAMERA.zoom + COMPACT_DEFAULT_CAMERA.panY).toBe(400);
+  });
+});
+
