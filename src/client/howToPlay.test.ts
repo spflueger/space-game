@@ -7,55 +7,76 @@ const text = (config?: Parameters<typeof howToPlaySections>[0]) =>
     .flatMap((s) => s.lines)
     .join("\n");
 
+const TUNED = {
+  maxRounds: 12,
+  roundDurationSeconds: 90,
+  actionsPerPlanet: 3,
+  generateBonus: 4,
+  scanRadius: 2,
+  scanDuration: 5,
+  passiveProduction: 2,
+};
+
 describe("howToPlaySections", () => {
   it("covers goal, round flow, orders and battles", () => {
     const titles = howToPlaySections().map((s) => s.title);
     expect(titles).toEqual(["Goal", "Each round", "Your orders", "Good to know"]);
   });
 
-  it("stays short and easy to read", () => {
-    const sections = howToPlaySections();
-    const lines = sections.flatMap((s) => s.lines);
-    expect(lines.length).toBeLessThanOrEqual(12);
-    expect(text().length).toBeLessThan(1100);
-    for (const line of lines) expect(line.length).toBeLessThanOrEqual(120);
-    for (const s of sections) expect(s.icon.length).toBeGreaterThan(0);
+  it("stays short and easy to read, with and without a config", () => {
+    for (const config of [undefined, TUNED]) {
+      const sections = howToPlaySections(config);
+      const lines = sections.flatMap((s) => s.lines);
+      expect(lines.length).toBeLessThanOrEqual(12);
+      expect(text(config).length).toBeLessThan(1100);
+      for (const line of lines) expect(line.length).toBeLessThanOrEqual(120);
+      for (const s of sections) expect(s.icon.length).toBeGreaterThan(0);
+    }
   });
 
-  it("falls back to the default config when none is loaded", () => {
-    expect(text(null)).toBe(text());
-    expect(text(undefined)).toBe(text({}));
-    expect(text()).toContain(`round ${DEFAULT_CONFIG.maxRounds}`);
-    expect(text()).toContain(`${DEFAULT_CONFIG.roundDurationSeconds} seconds`);
-    expect(text()).toContain(`+${DEFAULT_CONFIG.generateBonus} extra forces`);
-  });
-
-  it("reflects the tuned game config", () => {
-    const out = text({
-      maxRounds: 12,
-      roundDurationSeconds: 90,
-      actionsPerPlanet: 3,
-      generateBonus: 4,
-      scanRadius: 2,
-      scanDuration: 5,
-      passiveProduction: 2,
-    });
+  it("reflects the room's game config", () => {
+    const out = text(TUNED);
     expect(out).toContain("after round 12");
     expect(out).toContain("90 seconds");
+    expect(out).toContain("makes 2 forces per round");
     expect(out).toContain("3 actions per planet");
     expect(out).toContain("+4 extra forces");
     expect(out).toContain("within 2 jumps, for 5 rounds");
-    expect(out).toContain("makes 2 forces per round");
   });
 
   it("uses singular wording for 1", () => {
-    const out = text({ actionsPerPlanet: 1, scanRadius: 1, scanDuration: 1, passiveProduction: 1 });
+    const out = text({ ...TUNED, actionsPerPlanet: 1, scanRadius: 1, scanDuration: 1, passiveProduction: 1, generateBonus: 1 });
     expect(out).toContain("1 action per planet");
     expect(out).toContain("within 1 jump, for 1 round");
     expect(out).toContain("makes 1 force per round");
+    expect(out).toContain("+1 extra force on");
   });
 
-  it("ignores unusable config values", () => {
+  it("stays generic without a config, instead of guessing the defaults", () => {
+    const out = text(null);
+    expect(out).toBe(text());
+    expect(out).toBe(text({}));
+    expect(out).toContain("after the last round");
+    expect(out).toContain("a time limit");
+    expect(out).toContain("makes forces per round");
+    expect(out).toContain("actions per planet");
+    expect(out).toContain("Generate: extra forces on that planet");
+    expect(out).toContain("within a few jumps, for a few rounds");
+    // No digits at all: nothing here may look like a game setting
+    expect(out).not.toMatch(/\d/);
+    for (const value of [DEFAULT_CONFIG.maxRounds, DEFAULT_CONFIG.roundDurationSeconds]) {
+      expect(out).not.toContain(String(value));
+    }
+  });
+
+  it("makes only the unknown values generic", () => {
+    const out = text({ roundDurationSeconds: 45 });
+    expect(out).toContain("45 seconds");
+    expect(out).toContain("after the last round");
+    expect(out).toContain("a few rounds");
+  });
+
+  it("treats unusable config values as unknown", () => {
     const out = text({ maxRounds: Number.NaN, generateBonus: "5" as unknown as number });
     expect(out).toBe(text());
   });

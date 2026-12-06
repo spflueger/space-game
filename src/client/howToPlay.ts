@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG, type GameConfig } from "../config.js";
+import type { GameConfig } from "../config.js";
 
 export interface HowToPlaySection {
   icon: string;
@@ -26,22 +26,30 @@ function plural(n: number, word: string): string {
 
 /**
  * The rules in a nutshell for players who have never seen the game. Canonical rules live in
- * the domain docs and the prototype spec, this is only the short player-facing version. Numbers
- * come from the game config, because the host can tune them in the lobby. Missing or unusable
- * values (config not loaded yet) fall back to the defaults.
+ * the domain docs and the prototype spec, this is only the short player-facing version.
+ *
+ * Numbers come from the room's game config, because the host can tune them in the lobby. A
+ * value that is not known (no room yet, config not loaded) is never guessed from the defaults:
+ * that line is worded generically instead ("a time limit", "a few rounds").
  */
 export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySection[] {
-  const pick = <K extends keyof HowToPlayConfig>(key: K): number => {
+  const known = (key: keyof HowToPlayConfig): number | null => {
     const value = config?.[key];
-    return typeof value === "number" && Number.isFinite(value) ? value : DEFAULT_CONFIG[key];
+    return typeof value === "number" && Number.isFinite(value) ? value : null;
   };
-  const maxRounds = pick("maxRounds");
-  const seconds = pick("roundDurationSeconds");
-  const actions = pick("actionsPerPlanet");
-  const bonus = pick("generateBonus");
-  const radius = pick("scanRadius");
-  const duration = pick("scanDuration");
-  const production = pick("passiveProduction");
+  /** `n` with its unit (`3 actions`) when known, otherwise the generic wording. */
+  const count = (key: keyof HowToPlayConfig, unit: string, generic: string): string => {
+    const n = known(key);
+    return n === null ? generic : plural(n, unit);
+  };
+
+  const lastRound = known("maxRounds");
+  const timeLimit = count("roundDurationSeconds", "second", "a time limit");
+  const production = count("passiveProduction", "force", "forces");
+  const actions = count("actionsPerPlanet", "action", "actions");
+  const bonus = known("generateBonus");
+  const radius = count("scanRadius", "jump", "a few jumps");
+  const duration = count("scanDuration", "round", "a few rounds");
 
   return [
     {
@@ -49,26 +57,26 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       title: "Goal",
       lines: [
         "Conquer planets and be the last commander standing.",
-        `Still more than one left after round ${maxRounds}? Most planets wins.`,
+        `Still more than one left after ${lastRound === null ? "the last round" : `round ${lastRound}`}? Most planets wins.`,
       ],
     },
     {
       icon: "🔄",
       title: "Each round",
       lines: [
-        `You have ${plural(seconds, "second")} to give orders. Mark Ready to finish early.`,
+        `You have ${timeLimit} to give orders. Mark Ready to finish early.`,
         "Then everyone's orders play out at once.",
-        `Every planet you own makes ${plural(production, "force")} per round.`,
+        `Every planet you own makes ${production} per round.`,
       ],
     },
     {
       icon: "⚡",
       title: "Your orders",
       lines: [
-        `You get ${plural(actions, "action")} per planet you own (⚡ in the header). Unused actions are lost.`,
+        `You get ${actions} per planet you own (⚡ in the header). Unused actions are lost.`,
         "Send: select your planet, then a neighbouring one (or drag to it). Pick how many forces to send.",
-        `Generate: +${plural(bonus, "extra force")} on that planet.`,
-        `Scan: see forces on planets within ${plural(radius, "jump")}, for ${plural(duration, "round")}.`,
+        `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet.`,
+        `Scan: see forces on planets within ${radius}, for ${duration}.`,
       ],
     },
     {
