@@ -290,11 +290,72 @@ export function validateSkillCommandSymlinks(): ValidationIssue[] {
   return issues;
 }
 
+/**
+ * Prototype task ids must be unique across docs/prototype/TASKS.md and TASKS-DONE.md, and the
+ * "Next free task ID" line in TASKS.md must be higher than every id in use. Skipped when the
+ * prototype docs are gone (the prototype graduated).
+ */
+export function validateTaskIds(): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const files = ['docs/prototype/TASKS.md', 'docs/prototype/TASKS-DONE.md'];
+  const seen = new Map<number, string>();
+  let maxId = 0;
+  let nextFree: { id: number; line: number } | null = null;
+  let tasksFileExists = false;
+
+  for (const rel of files) {
+    const full = path.join(ROOT_DIR, rel);
+    if (!fs.existsSync(full)) continue;
+    if (rel.endsWith('TASKS.md')) tasksFileExists = true;
+    const lines = fs.readFileSync(full, 'utf-8').split('\n');
+    lines.forEach((text, i) => {
+      const task = text.match(/^- \[[ x]\] \*\*T(\d+)\./);
+      if (task) {
+        const id = Number(task[1]);
+        maxId = Math.max(maxId, id);
+        const first = seen.get(id);
+        if (first) {
+          issues.push({
+            sourceFile: rel,
+            line: i + 1,
+            rawText: text.slice(0, 80),
+            message: `Duplicate task id T${id} (first used at ${first}). Use the "Next free task ID" from TASKS.md.`,
+          });
+        } else {
+          seen.set(id, `${rel}:${i + 1}`);
+        }
+      }
+      const next = text.match(/Next free task ID: \*{0,2}T(\d+)/);
+      if (next && rel.endsWith('TASKS.md')) nextFree = { id: Number(next[1]), line: i + 1 };
+    });
+  }
+
+  if (tasksFileExists) {
+    const info = nextFree as { id: number; line: number } | null;
+    if (!info) {
+      issues.push({
+        sourceFile: files[0],
+        line: 1,
+        rawText: '',
+        message: 'Missing "Next free task ID: T<n>" line in TASKS.md.',
+      });
+    } else if (info.id <= maxId) {
+      issues.push({
+        sourceFile: files[0],
+        line: info.line,
+        rawText: `Next free task ID: T${info.id}`,
+        message: `"Next free task ID" must be above the highest used id (T${maxId}), expected T${maxId + 1} or higher.`,
+      });
+    }
+  }
+  return issues;
+}
+
 // CLI execution
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
   const docIssues = validateDocLinks();
   const symlinkIssues = validateSkillCommandSymlinks();
-  const allIssues = [...docIssues, ...symlinkIssues];
+  const allIssues = [...docIssues, ...symlinkIssues, ...validateTaskIds()];
 
   if (allIssues.length > 0) {
     console.error(`\x1b[31mFound ${allIssues.length} documentation / symlink issue(s):\x1b[0m\n`);
@@ -304,6 +365,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
     }
     process.exit(1);
   } else {
-    console.log('\x1b[32m✔ All documentation links, anchors, and skill/command symlinks are valid.\x1b[0m');
+    console.log('\x1b[32m✔ All documentation links, anchors, skill/command symlinks, and task ids are valid.\x1b[0m');
   }
 }
