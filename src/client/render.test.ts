@@ -12,6 +12,10 @@ import {
   MAP_EDGE_MARGIN,
   MIN_MAP_VIEWPORT_PX,
   fitMapViewportSize,
+  bubbleScale,
+  planetHitRadius,
+  findClosestPlanetAtPoint,
+  fontCounterScale,
 } from "./render.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -289,5 +293,122 @@ describe("action bubble geometry", () => {
     expect(iconY).toBeLessThan(0);
     expect(labelY).toBeGreaterThan(0);
     expect(labelY + 6).toBeLessThan(radius); // 11px text, half-height ~6
+  });
+
+  it("keeps scaled bubbles and steppers clear of each other at scale > 1", () => {
+    const scale = 1.6;
+    const scaledBubbles = calculateActionBubbles(400, 400, 22, 2, 800, 800, "GENERATE", 2, scale);
+    const gen = scaledBubbles.find((b) => b.type === "GENERATE")!;
+    const scan = scaledBubbles.find((b) => b.type === "SCAN")!;
+    for (const s of gen.steppers) {
+      // Scaled world position of stepper centre
+      const sx = gen.x + s.x * scale;
+      const sy = gen.y + s.y * scale;
+      const d = Math.hypot(sx - scan.x, sy - scan.y);
+      expect(d).toBeGreaterThanOrEqual((radius + stepperRadius) * scale);
+    }
+  });
+
+  it("keeps scaled bubbles and their steppers inside the map bounds on margin ring", () => {
+    const ring = 400 - MAP_EDGE_MARGIN;
+    const scale = 1.5;
+    for (let deg = 0; deg < 360; deg += 30) {
+      const rad = (deg * Math.PI) / 180;
+      const px = Math.round(400 + ring * Math.cos(rad));
+      const py = Math.round(400 + ring * Math.sin(rad));
+      for (const bubble of calculateActionBubbles(px, py, 24, 2, 800, 800, null, 2, scale)) {
+        const discs = [
+          { x: bubble.x, y: bubble.y, r: BUBBLE_GEOMETRY.glowRadius * scale },
+          ...bubble.steppers.map((s) => ({
+            x: bubble.x + s.x * scale,
+            y: bubble.y + s.y * scale,
+            r: BUBBLE_GEOMETRY.stepperRadius * scale,
+          })),
+        ];
+        for (const d of discs) {
+          expect(d.x - d.r).toBeGreaterThanOrEqual(-0.01);
+          expect(d.y - d.r).toBeGreaterThanOrEqual(-0.01);
+          expect(d.x + d.r).toBeLessThanOrEqual(800.01);
+          expect(d.y + d.r).toBeLessThanOrEqual(800.01);
+        }
+      }
+    }
+  });
+});
+
+describe("bubbleScale", () => {
+  it("returns 1.0 on desktop (viewport >= 800, zoom 1)", () => {
+    expect(bubbleScale(800, 1)).toBe(1);
+    expect(bubbleScale(1000, 1)).toBe(1);
+    expect(bubbleScale(1200, 1.2)).toBe(1);
+  });
+
+  it("scales up on small viewports so on-screen disc is at least 44px", () => {
+    const scale360 = bubbleScale(360, 1);
+    expect(scale360).toBeGreaterThan(1.5);
+    // On-screen size: base 44 * (360/800) * scale360 >= 44
+    const onScreenDisc = 44 * (360 / 800) * scale360;
+    expect(onScreenDisc).toBeGreaterThanOrEqual(43.9);
+  });
+
+  it("compensates when zoom changes (zooming in lowers counter-scale, zooming out raises it)", () => {
+    const scaleZoom1 = bubbleScale(360, 1);
+    const scaleZoomIn = bubbleScale(360, 2);
+    const scaleZoomOut = bubbleScale(360, 0.6);
+
+    expect(scaleZoomIn).toBeLessThan(scaleZoom1);
+    expect(scaleZoomOut).toBeGreaterThan(scaleZoom1);
+  });
+
+  it("clamps to maxScale", () => {
+    const clamped = bubbleScale(200, 0.2, 44, 2.4);
+    expect(clamped).toBe(2.4);
+  });
+});
+
+describe("planetHitRadius and findClosestPlanetAtPoint", () => {
+  it("uses default hit radius on fine pointer (desktop mouse)", () => {
+    expect(planetHitRadius(20, 800, 1, false)).toBe(28);
+    expect(planetHitRadius(24, 400, 1, false)).toBe(32);
+  });
+
+  it("enlarges hit radius on coarse pointers for small viewports to reach ~22px screen size", () => {
+    const hitR = planetHitRadius(20, 360, 1, true);
+    // At 360px viewport, 800 units -> screen scale is 0.45. To get 22px on screen, world radius needs to be >= 48.8
+    expect(hitR).toBeGreaterThan(45);
+    expect(hitR * (360 / 800)).toBeGreaterThanOrEqual(21.9);
+  });
+
+  it("chooses the closer planet when hit circles overlap", () => {
+    const planets = [
+      { id: "p1", x: 100, y: 100, radius: 20 },
+      { id: "p2", x: 140, y: 100, radius: 20 },
+    ];
+    // Tap at (115, 100) is closer to p1 (dist 15) than p2 (dist 25)
+    const hit1 = findClosestPlanetAtPoint(planets, 115, 100, 360, 1, true);
+    expect(hit1?.id).toBe("p1");
+
+    // Tap at (125, 100) is closer to p2 (dist 15) than p1 (dist 25)
+    const hit2 = findClosestPlanetAtPoint(planets, 125, 100, 360, 1, true);
+    expect(hit2?.id).toBe("p2");
+  });
+
+  it("returns null if point is outside all planet hit circles", () => {
+    const planets = [{ id: "p1", x: 100, y: 100, radius: 20 }];
+    const hit = findClosestPlanetAtPoint(planets, 500, 500, 800, 1, false);
+    expect(hit).toBeNull();
+  });
+});
+
+describe("fontCounterScale", () => {
+  it("returns 1 on desktop at zoom 1", () => {
+    expect(fontCounterScale(800, 1, 11, 11)).toBe(1);
+    expect(fontCounterScale(1000, 1, 11, 11)).toBe(1);
+  });
+
+  it("counter-scales on small viewports so on-screen font size is >= 11px", () => {
+    const scale = fontCounterScale(360, 1, 11, 11);
+    expect(scale).toBeGreaterThan(1);
+    expect(11 * (360 / 800) * scale).toBeGreaterThanOrEqual(10.9);
   });
 });

@@ -107,7 +107,97 @@ export const BUBBLE_GEOMETRY = {
   stepperGap: 2,
 } as const;
 
-/** Distance from the bubble centre to a stepper centre: just outside the disc. */
+/**
+ * Calculates a counter-scale factor so action bubbles and steppers maintain finger-sized
+ * targets on touch screens and small viewports without growing on standard desktop.
+ * - Minimum on-screen diameter for Generate/Scan discs is ~44px.
+ * - Target on-screen diameter for steppers is ~36px.
+ * - On desktop (viewport >= 800, zoom 1), returns 1.0.
+ * - As viewport shrinks or camera zooms out, counter-scales up so on-screen px stay usable.
+ */
+export function bubbleScale(
+  viewportSize: number,
+  zoom: number,
+  minDiscPx = 44,
+  maxScale = 2.4
+): number {
+  // Screen factor converts world units (out of 800) into actual screen pixels
+  const screenScale = (Math.max(200, viewportSize) / 800) * Math.max(0.2, zoom);
+  // Base disc diameter is 44 world units (radius 22)
+  const baseDiscUnits = BUBBLE_GEOMETRY.radius * 2;
+  const currentDiscPx = baseDiscUnits * screenScale;
+
+  if (currentDiscPx >= minDiscPx) {
+    return 1;
+  }
+  const needed = minDiscPx / currentDiscPx;
+  return Math.min(maxScale, Math.max(1, needed));
+}
+
+/**
+ * Calculates the hit area radius in world units for a planet.
+ * On coarse pointers (touch), guarantees a minimum on-screen radius of ~22px.
+ */
+export function planetHitRadius(
+  baseRadius: number,
+  viewportSize: number,
+  zoom: number,
+  coarsePointer: boolean,
+  minScreenRadiusPx = 22
+): number {
+  const defaultHit = baseRadius + 8;
+  if (!coarsePointer) return defaultHit;
+
+  const screenScale = (Math.max(200, viewportSize) / 800) * Math.max(0.2, zoom);
+  const minWorldRadius = minScreenRadiusPx / screenScale;
+  return Math.max(defaultHit, minWorldRadius);
+}
+
+/**
+ * Given a click/tap point in world coordinates, finds the closest planet whose hit circle covers it.
+ * Where multiple planet hit circles overlap, the closer planet to the touch point wins.
+ */
+export function findClosestPlanetAtPoint<T extends { id: string; x: number; y: number; radius: number }>(
+  planets: T[],
+  worldX: number,
+  worldY: number,
+  viewportSize: number,
+  zoom: number,
+  coarsePointer: boolean
+): T | null {
+  let closest: T | null = null;
+  let minDistance = Infinity;
+
+  for (const p of planets) {
+    const hitR = planetHitRadius(p.radius, viewportSize, zoom, coarsePointer);
+    const d = Math.hypot(p.x - worldX, p.y - worldY);
+    if (d <= hitR && d < minDistance) {
+      minDistance = d;
+      closest = p;
+    }
+  }
+
+  return closest;
+}
+
+/**
+ * Counter-scale for text elements in Pixi so font sizes stay legible (>= minScreenPx)
+ * on small viewports and zoomed-out views, without growing on desktop.
+ */
+export function fontCounterScale(
+  viewportSize: number,
+  zoom: number,
+  minScreenPx = 11,
+  baseWorldPx = 11,
+  maxScale = 2.5
+): number {
+  const screenScale = (Math.max(200, viewportSize) / 800) * Math.max(0.2, zoom);
+  const currentPx = baseWorldPx * screenScale;
+  if (currentPx >= minScreenPx) return 1;
+  return Math.min(maxScale, Math.max(1, minScreenPx / currentPx));
+}
+
+
 export const STEPPER_OFFSET =
   BUBBLE_GEOMETRY.radius + BUBBLE_GEOMETRY.stepperGap + BUBBLE_GEOMETRY.stepperRadius;
 
@@ -143,17 +233,19 @@ export function calculateActionBubbles(
   mapWidth = 800,
   mapHeight = 800,
   activeAction?: "GENERATE" | "SCAN" | null,
-  generateCount = 0
+  generateCount = 0,
+  scale = 1
 ): ActionBubble[] {
   // Bubble offset: place them above-left and above-right of the planet
   // If too close to the top boundary, place them below
-  const offsetDistance = planetRadius + 34;
-  const isNearTop = planetY - offsetDistance < 40;
+  const offsetDistance = planetRadius + 34 * scale;
+  const isNearTop = planetY - offsetDistance < 40 * scale;
   const yDir = isNearTop ? 1 : -1;
 
-  // Horizontal spread: left bubble and right bubble with clear clearance from planet reticle
-  const dx = 42;
-  const dy = (isNearTop ? planetRadius + 38 : planetRadius + 28) * yDir;
+  // Horizontal spread: ensure the right stepper on Generate doesn't overlap the Scan bubble when scaled
+  const minSeparation = (STEPPER_OFFSET + BUBBLE_GEOMETRY.stepperRadius + BUBBLE_GEOMETRY.radius + 6) * scale;
+  const dx = Math.max(42 * scale, minSeparation / 2);
+  const dy = (isNearTop ? planetRadius + 38 * scale : planetRadius + 28 * scale) * yDir;
 
   let genX = planetX - dx;
   let genY = planetY + dy;
@@ -162,11 +254,12 @@ export function calculateActionBubbles(
 
   // Clamp within map bounds. The horizontal clamp leaves room for a stepper disc on either side
   // of the bubble, so the "-" / "+" steppers are not cut off for planets near the left or right edge.
-  const padX = STEPPER_OFFSET + BUBBLE_GEOMETRY.stepperRadius + 4;
+  const padX = (STEPPER_OFFSET + BUBBLE_GEOMETRY.stepperRadius + 4) * scale;
+  const padY = Math.max(25, (BUBBLE_GEOMETRY.radius + 3) * scale);
   genX = Math.max(padX, Math.min(mapWidth - padX, genX));
-  genY = Math.max(25, Math.min(mapHeight - 25, genY));
+  genY = Math.max(padY, Math.min(mapHeight - padY, genY));
   scanX = Math.max(padX, Math.min(mapWidth - padX, scanX));
-  scanY = Math.max(25, Math.min(mapHeight - 25, scanY));
+  scanY = Math.max(padY, Math.min(mapHeight - padY, scanY));
 
   const isGenActive = activeAction === "GENERATE" || generateCount > 0;
   const isScanActive = activeAction === "SCAN";

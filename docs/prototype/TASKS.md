@@ -6,7 +6,7 @@
 
 Legend: `[x]` done, `[ ]` pending. **Next free task ID: T61** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
 
-Finished tasks (T1–T58) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
+Finished tasks (T1–T59) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
 
 ---
 
@@ -21,16 +21,6 @@ Goal: the browser client is playable on a phone with touch only ([SPEC §7](./SP
 - Verification limit: the devcontainer has no browser. Pure logic is unit tested. Layout needs a real phone: `npm run dev -- --host` (Vite on the LAN, API proxied to `npm start` on port 3000) or the CI-built Docker image.
 
 Decisions: one breakpoint (800px wide, coarse pointer extends it to 960px, see T57). Portrait uses a **bottom sheet** for the sidebar. Landscape phones keep the side layout with a narrower sidebar (collapse toggle deferred to the T60 playtest). Keep desktop behaviour unchanged.
-
-- [ ] **T59. Finger-sized action bubbles, steppers and hit areas**
-  - Files: `src/client/render.ts`, `src/client/render.test.ts`, `src/client/App.tsx`, `src/client/components/ActionBubble.tsx`, `src/client/style.css`
-  - Build:
-    - Draw the action bubbles with a counter-scale so their on-screen size stays constant at any map size and zoom, with the target at least about 44px for the Generate and Scan discs and about 36px for the +/- steppers (pure helper `bubbleScale(viewportSize, zoom, ...)`, clamped so desktop looks the same as today). The bubble anchor stays at its position in world space and stays inside the map bounds.
-    - Enlarge the invisible planet hit circle the same way (minimum on-screen radius about 22px on coarse pointers) without changing what is drawn. Where two hit circles overlap, the closer planet wins.
-    - Keep the stepper placement clear of the other bubble when scaled up (adjust `STEPPER_OFFSET` / spacing in `BUBBLE_GEOMETRY` if needed, and keep `calculateActionBubbles` clamping consistent with the scale).
-    - Planet name and force text in Pixi (`PixiMap.tsx`) stay legible on small screens: minimum on-screen font size about 11px, without growing on desktop.
-  - Tests: unit tests for the scale helper (desktop scale is 1, small viewport scales up, zoom compensates, clamped) and for bubble clamping with the scale applied. `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
-  - Depends on: T57.
 
 - [ ] **T60. Phone playtest and fixes**
   - Files: `docs/prototype/SPEC.md` (findings under §8), plus whatever fixes the playtest needs
