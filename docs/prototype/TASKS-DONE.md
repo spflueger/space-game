@@ -544,3 +544,8 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Files: `src/server/http.ts`, `src/server/http.test.ts`
   - Build: `POST /join` with a token that matches no seat returns `409 "Game already started"` unless the status is `lobby`. A request with a valid seat token still returns its seat (rejoin path, unchanged). Today it returns a bot seat's token that cannot submit orders. The client already shows the server error text from a failed join (`Lobby.tsx`), and hides the join form during a running match, so no client change.
   - Tests: join on `in_progress` and `game_over` returns 409 and leaves the seat a bot, join in the lobby still claims a seat, join with an existing token still works.
+
+- [x] **T65. Inactivity timeout scales with the round timer**
+  - Files: `src/server/http.ts`, `src/server/http.test.ts`, [SPEC §7.1](./SPEC.md#71-deployment)
+  - Build: supersedes the fixed 30 minutes of T63. The timeout is per game: 5 rounds (`inactivityRounds`), at most 15 minutes (`maxInactivityTimeoutMs`), so 5 minutes with the default 60 s rounds. It is read at every sweep, so a round duration changed in the lobby takes effect. The option `inactivityTimeoutMs` is gone. The sweep interval is a fixed 10 s. Backgrounded tabs stop polling and count as gone, which is intended. There is no lower bound, so very short rounds expire quickly.
+  - Tests: 30 s rounds expire after 150 s, 600 s rounds are capped at 15 minutes, a lobby round change moves the limit. The T63 tests run against the 5-minute default. `npm run check`, `npm test`, `npm run check:docs`.
