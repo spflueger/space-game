@@ -6,7 +6,7 @@
 
 Legend: `[x]` done, `[ ]` pending. **Next free task ID: T65** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
 
-Finished tasks (T1–T59, T61–T63) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
+Finished tasks (T1–T59, T61–T64) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
 
 ---
 
@@ -28,16 +28,6 @@ Decisions: one breakpoint (800px wide, coarse pointer extends it to 960px, see T
   - Tests: findings are written into the spec. `npm run check`, `npm test`, `npm run check:docs`.
   - Depends on: T57, T58, T59. Stop at the human step after the code is done.
   - **On hold:** the user asked to skip it for now. Do not pick it up unless asked.
-
-## Phase 11: Session hygiene
-
-Goal: abandoned games do not pile up in server memory, and a join that cannot work says so. Found when a player cleared their browser storage (so the seat token was gone) and could neither rejoin nor join the running game. T63 added a 30-minute inactivity timeout for every game status (before, only lobbies timed out).
-
-- [ ] **T64. Reject join on a game that already started**
-  - Files: `src/server/http.ts`, `src/server/http.test.ts`
-  - Build: `POST /join` with a token that matches no seat returns `409 "Game already started"` unless the status is `lobby`. A request with a valid seat token still returns its seat (rejoin path, unchanged). Today it returns a bot seat's token that cannot submit orders. Check that the client shows the server error text, and fix only that if it does not.
-  - Tests: join on `in_progress` and `game_over` returns 409 and leaves the seat a bot, join in the lobby still claims a seat, join with an existing token still works.
-  - Depends on: T63.
 
 ## Parking Lot (not scheduled)
 

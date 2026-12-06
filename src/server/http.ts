@@ -221,7 +221,13 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             }
           }
 
-          // 2. Find first bot seat to claim
+          // 2. New seats are only handed out in the lobby. Once the match runs, a seat cannot be
+          //    switched from bot to human, so a token for it would not work.
+          if (session.getStatus() !== "lobby") {
+            return sendError(409, "Game already started");
+          }
+
+          // 3. Find first bot seat to claim
           const botSeat = Object.values(seats).find((s) => s.isBot);
           if (!botSeat) {
             return sendError(409, "Game is full, no available player slots");
