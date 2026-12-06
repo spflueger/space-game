@@ -636,7 +636,9 @@ describe("HTTP API", () => {
     });
   });
 
-  describe("lobby inactivity timeout and auto-cleanup", () => {
+  describe("inactivity timeout and auto-cleanup", () => {
+    const THIRTY_MIN = 30 * 60 * 1000;
+
     class TestClock {
       public currentTime = 1000000;
       public now(): number {
@@ -656,7 +658,7 @@ describe("HTTP API", () => {
       clock = new TestClock();
       timeoutServer = createHttpServer({
         devMode: true,
-        lobbyInactivityTimeoutMs: 15 * 60 * 1000,
+        inactivityTimeoutMs: THIRTY_MIN,
         sessionTimeoutClock: clock,
       });
       await new Promise<void>((resolve) => {
@@ -672,41 +674,46 @@ describe("HTTP API", () => {
       await new Promise<void>((resolve) => timeoutServer.close(() => resolve()));
     });
 
-    it("cleans up lobby when no adjustments occur for 15 minutes", async () => {
-      const createRes = await makeRequest(timeoutPort, "/api/games", {
+    const createGame = async () => {
+      const res = await makeRequest(timeoutPort, "/api/games", {
         method: "POST",
         body: { humanPlayerCount: 1 },
       });
-      const gameId = createRes.body.gameId;
+      return { gameId: res.body.gameId as string, token: res.body.token as string };
+    };
 
-      // 10 minutes pass: game still exists
-      clock.currentTime += 10 * 60 * 1000;
+    const startGame = async (gameId: string, token: string) => {
+      const res = await makeRequest(timeoutPort, `/api/games/${gameId}/start`, {
+        method: "POST",
+        headers: { "x-player-token": token },
+      });
+      expect(res.status).toBe(200);
+    };
+
+    const gameExists = async (gameId: string) => {
+      const res = await makeRequest(timeoutPort, "/api/games");
+      return res.body.games.some((g: any) => g.id === gameId);
+    };
+
+    it("cleans up a lobby when no human is seen for 30 minutes", async () => {
+      const { gameId } = await createGame();
+
+      // 20 minutes pass: game still exists
+      clock.currentTime += 20 * 60 * 1000;
       const midCheck = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
       expect(midCheck.status).toBe(200);
 
-      // Polling GET /lobby does NOT reset the timer.
-      // Another 6 minutes pass (total 16 minutes from creation without adjustments)
-      clock.currentTime += 6 * 60 * 1000;
-
-      // The lobby should now be cleaned up (404) and games list empty
+      // Polling GET /lobby does NOT reset the timer (11 more minutes, 31 in total)
+      clock.currentTime += 11 * 60 * 1000;
       const expiredCheck = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
       expect(expiredCheck.status).toBe(404);
-
-      const gamesList = await makeRequest(timeoutPort, "/api/games");
-      expect(gamesList.body.games.find((g: any) => g.id === gameId)).toBeUndefined();
+      expect(await gameExists(gameId)).toBe(false);
     });
 
-    it("resets 15-minute inactivity timer when interactive adjustments are made", async () => {
-      const createRes = await makeRequest(timeoutPort, "/api/games", {
-        method: "POST",
-        body: { humanPlayerCount: 1 },
-      });
-      const { gameId, token } = createRes.body;
+    it("resets the timer on lobby adjustments by a human", async () => {
+      const { gameId, token } = await createGame();
 
-      // 10 minutes pass
-      clock.currentTime += 10 * 60 * 1000;
-
-      // Adjust config before timeout
+      clock.currentTime += 20 * 60 * 1000;
       const updateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/config`, {
         method: "POST",
         headers: { "x-player-token": token },
@@ -714,43 +721,107 @@ describe("HTTP API", () => {
       });
       expect(updateRes.status).toBe(200);
 
-      // 10 more minutes pass (total 20 min from creation, but only 10 min from adjustment)
-      clock.currentTime += 10 * 60 * 1000;
+      // 40 minutes after creation, but only 20 after the adjustment
+      clock.currentTime += 20 * 60 * 1000;
+      expect(await gameExists(gameId)).toBe(true);
 
-      // Lobby is still alive!
-      const checkStillAlive = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
-      expect(checkStillAlive.status).toBe(200);
-
-      // Now wait 16 minutes with no adjustments
-      clock.currentTime += 16 * 60 * 1000;
-
-      // Now it is cleaned up
-      const checkCleaned = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
-      expect(checkCleaned.status).toBe(404);
+      clock.currentTime += 11 * 60 * 1000;
+      expect(await gameExists(gameId)).toBe(false);
     });
 
-    it("does not delete active matches in progress due to lobby inactivity timeout", async () => {
-      const createRes = await makeRequest(timeoutPort, "/api/games", {
-        method: "POST",
-        body: { humanPlayerCount: 1 },
-      });
-      const { gameId, token } = createRes.body;
+    it("cleans up an in-progress game nobody has touched for 30 minutes", async () => {
+      const { gameId, token } = await createGame();
+      await startGame(gameId, token);
 
-      // Start game
-      const startRes = await makeRequest(timeoutPort, `/api/games/${gameId}/start`, {
-        method: "POST",
-        headers: { "x-player-token": token },
-      });
-      expect(startRes.status).toBe(200);
+      clock.currentTime += THIRTY_MIN - 1000;
+      expect(await gameExists(gameId)).toBe(true);
 
-      // Advance clock by 30 minutes
-      clock.currentTime += 30 * 60 * 1000;
-
-      // In-progress game is NOT deleted by lobby timeout
+      clock.currentTime += 1000;
+      expect(await gameExists(gameId)).toBe(false);
       const stateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/state`, {
         headers: { "x-player-token": token },
       });
-      expect(stateRes.status).toBe(200);
+      expect(stateRes.status).toBe(404);
+    });
+
+    it("keeps an in-progress game alive while its human polls /state", async () => {
+      const { gameId, token } = await createGame();
+      await startGame(gameId, token);
+
+      for (let i = 0; i < 8; i++) {
+        clock.currentTime += 10 * 60 * 1000;
+        const stateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/state`, {
+          headers: { "x-player-token": token },
+        });
+        expect(stateRes.status).toBe(200);
+      }
+      // 80 minutes in total, still alive
+      expect(await gameExists(gameId)).toBe(true);
+
+      // The human leaves: gone 30 minutes later
+      clock.currentTime += THIRTY_MIN;
+      expect(await gameExists(gameId)).toBe(false);
+    });
+
+    it("does not keep an in-progress game alive via public /lobby polling or the games list", async () => {
+      const { gameId, token } = await createGame();
+      await startGame(gameId, token);
+
+      for (let i = 0; i < 2; i++) {
+        clock.currentTime += 14 * 60 * 1000;
+        const lobbyRes = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
+        expect(lobbyRes.status).toBe(200);
+      }
+      clock.currentTime += 3 * 60 * 1000;
+      expect(await gameExists(gameId)).toBe(false);
+    });
+
+    it("cleans up a finished game once nobody is around", async () => {
+      const res = await makeRequest(timeoutPort, "/api/games", {
+        method: "POST",
+        body: { humanPlayerCount: 1, config: { maxRounds: 1 } },
+      });
+      const { gameId, token } = res.body;
+      await startGame(gameId, token);
+
+      const readyRes = await makeRequest(timeoutPort, `/api/games/${gameId}/ready`, {
+        method: "POST",
+        headers: { "x-player-token": token },
+      });
+      expect(readyRes.status).toBe(200);
+      const lobby = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
+      expect(lobby.body.status).toBe("game_over");
+
+      clock.currentTime += THIRTY_MIN;
+      expect(await gameExists(gameId)).toBe(false);
+    });
+
+    it("does not count requests from a resigned (bot) seat as human presence", async () => {
+      const { gameId, token: hostToken } = await createGame();
+      const joinRes = await makeRequest(timeoutPort, `/api/games/${gameId}/join`, {
+        method: "POST",
+        body: { name: "Guest" },
+      });
+      const guestToken = joinRes.body.token;
+      await startGame(gameId, hostToken);
+
+      const quitRes = await makeRequest(timeoutPort, `/api/games/${gameId}/quit`, {
+        method: "POST",
+        headers: { "x-player-token": guestToken },
+        body: { permanent: true },
+      });
+      expect(quitRes.body.gameDeleted).toBe(false);
+
+      // The host is gone, the resigned guest's tab keeps polling
+      for (let i = 0; i < 2; i++) {
+        clock.currentTime += 14 * 60 * 1000;
+        const stateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/state`, {
+          headers: { "x-player-token": guestToken },
+        });
+        expect(stateRes.status).toBe(200);
+      }
+      clock.currentTime += 3 * 60 * 1000;
+      expect(await gameExists(gameId)).toBe(false);
     });
   });
 });

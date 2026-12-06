@@ -533,3 +533,9 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: numbers stay driven by the room's game config. A value that is not known (no room yet on the create screen, config not loaded) is worded generically ("a time limit", "a few rounds") instead of falling back to the defaults, which could be wrong for the room. Supersedes the "falls back to defaults" part of T61.
   - Tests: unknown config has no digits, partial config only generalises the missing values. `npm run check`, `npm test`, `npm run check:docs`.
 
+## Phase 11: Session hygiene
+
+- [x] **T63. Delete games with no human seen for a while**
+  - Files: `src/server/http.ts`, `src/server/http.test.ts`, [SPEC §7.1](./SPEC.md#71-deployment) (one line)
+  - Build: one inactivity timeout for every status, replacing the lobby-only rule. Rename the option `lobbyInactivityTimeoutMs` to `inactivityTimeoutMs`, default 30 minutes. Any authenticated request from a seat with `isBot === false` (state poll, orders, ready, rejoin, join with an existing token) calls `session.touchActivity()`. A join that claims a seat counts through the lobby edit it makes. Public `GET /lobby`, `GET /games` and requests from resigned (bot) seats do not count. Round advance does not count either. Sweep logic stays as is.
+  - Tests: a lobby, an in-progress and a `game_over` game with no human request for 30 minutes are deleted. A game whose human polls `/state` every few minutes survives past 30 minutes. Public `/lobby` polling and resigned (bot) seats do not keep a game alive. `npm run check`, `npm test`, `npm run check:docs`.

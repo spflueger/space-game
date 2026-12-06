@@ -138,6 +138,11 @@ export class GameSession {
     return getPlayerView(this.state, playerId, this.config);
   }
 
+  /**
+   * Marks the session as in use by a human. Lobby edits call it, and so does the HTTP layer for
+   * every request from a seated human. Bot play and round advance do not, so the server can delete
+   * games nobody is attending.
+   */
   public touchActivity(): void {
     this.lastActivityAt = this.clock.now();
   }

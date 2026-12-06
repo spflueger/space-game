@@ -194,6 +194,7 @@ The game is delivered continuously as a container image.
   - Games start in a `lobby` phase where players choose call-signs, slots are allocated (human or bot), and game parameters can be configured.
   - When started, the match transitions to `in_progress`.
   - Rejoining is supported via stored player tokens in local storage. Players who quit can relinquish their slot to a bot.
+  - A game is deleted, whatever its status, once no seated human has made a request for 30 minutes (`inactivityTimeoutMs` of `createHttpServer`). Public lobby polling, resigned seats and bot play do not count. Humans keep a game alive just by having it open, since the client polls with its token.
 - **State is in memory in v1.** A redeploy or restart ends running games. This is accepted for the prototype. State is serializable ([ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md)), so persistence can be added later.
 - **Access:** GHCR packages are private by default. The pulling host needs a token with `read:packages`, or the package must be made public. Tokens are never committed.
 - **Rollback depth is shallow:** the CI cleanup job keeps only the latest 3 package versions.
