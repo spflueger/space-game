@@ -10,9 +10,25 @@ body {
   color: #e2e8f0;
   display: flex;
   flex-direction: column;
+  /* `100vh` is the fallback: on phones it includes the browser bars, `100dvh` does not. */
   height: 100vh;
+  height: 100dvh;
+  /* Keep content out of the notch and home-indicator areas (see `viewport-fit=cover`). */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
   overflow: hidden;
   user-select: none;
+  -webkit-user-select: none;
+  /* No pull-to-refresh or rubber banding while dragging the map. */
+  overscroll-behavior: none;
+}
+
+/* iOS refuses to put a caret into an input inside a `user-select: none` body. */
+input,
+textarea,
+select {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 /* App root fills the window as a column (header + main), so `main` is bounded by the
@@ -1030,8 +1046,16 @@ details summary:hover {
   max-width: 1200px;
   margin: 0 auto;
   padding: 24px;
-  min-height: 100vh;
   box-sizing: border-box;
+  /* Fills #root and scrolls inside it: the body clips its content, so a lobby taller than the
+     screen (small phones) could not be reached otherwise. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.lobby-container > * {
+  flex-shrink: 0;
 }
 
 .lobby-header {
@@ -1199,12 +1223,14 @@ details summary:hover {
 
 .lobby-create-screen {
   display: flex;
-  justify-content: center;
   align-items: center;
-  min-height: 80vh;
 }
 
+/* Auto margins center the card vertically but, unlike `justify-content: center`, never push
+   its top out of reach when the screen is shorter than the card. */
 .lobby-create-card {
+  margin-top: auto;
+  margin-bottom: auto;
   max-width: 440px;
   width: 100%;
   text-align: center;
@@ -1272,3 +1298,270 @@ details summary:hover {
   gap: 16px;
 }
 
+
+/* ==============================================================================
+ * Responsive layout (phones). The breakpoints live in `layout.ts`: `useLayoutMode` sets
+ * `html[data-layout]` to `wide` (desktop, nothing below applies), `sheet` (portrait phone,
+ * sidebar becomes a bottom sheet with a dock) or `side` (landscape phone, narrow sidebar).
+ * ============================================================================== */
+
+/* Outside the sheet layout the dock does not exist and the sheet body is transparent to the
+   layout, so the panels stay direct children of the sidebar as on desktop. */
+.sheet-dock {
+  display: none;
+}
+
+.sheet-body {
+  display: contents;
+}
+
+/* Compact header (sheet and side): logo, commander, round, timer, budget, menu. */
+header.header-compact {
+  height: 44px;
+  padding: 4px 8px;
+  gap: 6px;
+}
+
+.header-compact .brand-section {
+  flex: none;
+}
+
+.header-compact .status-bar {
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+
+.header-compact .hud-pill {
+  flex: none;
+  padding: 3px 7px;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.header-compact .pill-commander {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.header-compact .status-dot {
+  flex: none;
+}
+
+.header-compact .pill-timer {
+  min-width: 0;
+}
+
+.pill-ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-menu-wrapper {
+  position: relative;
+  flex: none;
+}
+
+.header-menu-btn {
+  width: 38px;
+  height: 34px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+.header-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+}
+
+.header-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 210px;
+  padding: 8px;
+  background: #0d1322;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75);
+}
+
+.header-menu-item {
+  min-height: 42px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+html[data-layout="sheet"] .map-controls,
+html[data-layout="side"] .map-controls {
+  right: 8px;
+  bottom: 8px;
+}
+
+html[data-layout="sheet"] #map-container,
+html[data-layout="side"] #map-container {
+  padding: 4px;
+}
+
+/* Portrait phone: the map takes the whole screen, the sidebar is a slim dock under it and its
+   body (planet, queue, log) is a sheet that slides over the map without resizing it. */
+html[data-layout="sheet"] {
+  --dock-h: 56px;
+}
+
+html[data-layout="sheet"] main {
+  flex-direction: column;
+}
+
+html[data-layout="sheet"] #map-container {
+  flex: 1 1 0;
+}
+
+html[data-layout="sheet"] #sidebar {
+  flex: none;
+  width: 100%;
+  height: var(--dock-h);
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  gap: 0;
+  border-left: 0;
+  border-top: 1px solid rgba(56, 189, 248, 0.3);
+  overflow: visible;
+}
+
+html[data-layout="sheet"] .sheet-dock {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: 100%;
+  padding: 6px 8px;
+}
+
+.dock-summary {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px 0;
+  background: #131b2e;
+  border: 1px solid #1e293b;
+  border-radius: 10px;
+  color: #e2e8f0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.dock-handle {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: #475569;
+}
+
+.dock-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dock-chevron {
+  color: #38bdf8;
+}
+
+.dock-stat strong {
+  color: #38bdf8;
+}
+
+.dock-badge {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.dock-ready {
+  flex: none;
+  min-width: 110px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+html[data-layout="sheet"] .sheet-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--dock-h);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  max-height: 70vh;
+  max-height: min(70dvh, calc(100% - var(--dock-h)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #0d1322;
+  border-top: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.6);
+}
+
+html[data-layout="sheet"] main[data-sheet="closed"] .sheet-body {
+  display: none;
+}
+
+html[data-layout="sheet"] .sheet-body > * {
+  flex-shrink: 0;
+}
+
+/* The dock carries the Ready button, and the sheet itself scrolls instead of the log panel. */
+html[data-layout="sheet"] #btn-submit-ready,
+html[data-layout="sheet"] #orders-auto-saved-hint {
+  display: none;
+}
+
+html[data-layout="sheet"] #event-log-panel {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+}
+
+/* Landscape phone: keep the side layout, but give the map more of the short screen. */
+html[data-layout="side"] #sidebar {
+  min-width: 240px;
+  max-width: 300px;
+  padding: 8px;
+  gap: 8px;
+}
+
+html[data-layout="side"] .panel {
+  padding: 10px;
+}
+
+html[data-layout="sheet"] .lobby-container,
+html[data-layout="side"] .lobby-container {
+  padding: 12px;
+}

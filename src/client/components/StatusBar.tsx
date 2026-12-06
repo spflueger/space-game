@@ -1,3 +1,5 @@
+import { useState, useEffect } from "preact/hooks";
+
 interface StatusBarProps {
   seatName: string;
   seatId: string;
@@ -8,6 +10,8 @@ interface StatusBarProps {
   remainingBudget: number;
   totalBudget: number;
   isCreator?: boolean;
+  /** Phone layouts: logo only, short pills, Quit and End & Return in a `⋮` menu. */
+  compact?: boolean;
   onQuit?: () => void;
   onResetMatch?: () => void;
 }
@@ -22,9 +26,15 @@ export function StatusBar({
   remainingBudget,
   totalBudget,
   isCreator = false,
+  compact = false,
   onQuit,
   onResetMatch,
 }: StatusBarProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  // The menu only exists in compact mode, so do not leave it open for the next time.
+  useEffect(() => {
+    if (!compact) setMenuOpen(false);
+  }, [compact]);
   const seconds = Math.max(0, Math.ceil(timeRemainingMs / 1000));
   const formatSecs = seconds < 10 ? `0${seconds}` : `${seconds}`;
 
@@ -38,8 +48,14 @@ export function StatusBar({
   }
 
   const roundText = isGameOver
-    ? `VICTORY: ${winnerId ? `Player ${winnerId}` : "DRAW"}`
-    : `ROUND ${round}`;
+    ? compact
+      ? winnerId
+        ? `🏆 ${winnerId}`
+        : "DRAW"
+      : `VICTORY: ${winnerId ? `Player ${winnerId}` : "DRAW"}`
+    : compact
+      ? `R${round}`
+      : `ROUND ${round}`;
 
   const budgetPips = Array.from({ length: Math.max(1, totalBudget) }).map((_, i) => (
     <span
@@ -49,14 +65,100 @@ export function StatusBar({
     />
   ));
 
+  const showResetMatch = isCreator && !!onResetMatch;
+  const closeMenu = () => setMenuOpen(false);
+
+  const logo = (
+    <svg class="brand-logo" width="22" height="22" viewBox="0 0 24 24" fill="none">
+      <circle cx="12" cy="12" r="4" fill="#38bdf8" />
+      <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.8" transform="rotate(-28 12 12)" />
+      <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#818cf8" stroke-width="1.2" stroke-opacity="0.5" transform="rotate(28 12 12)" />
+    </svg>
+  );
+
+  if (compact) {
+    return (
+      <header class="tactical-header header-compact">
+        <div class="brand-section">{logo}</div>
+
+        <div class="status-bar">
+          <div class="hud-pill pill-commander" id="seat-info" title={`${seatName} (${seatId || "-"})`}>
+            <span class="status-dot dot-active" />
+            <span class="pill-value pill-ellipsis">{seatName || "Unassigned"}</span>
+          </div>
+
+          <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info">
+            <span class="pill-value">{roundText}</span>
+          </div>
+
+          <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info">
+            <span class="pill-value">00:{formatSecs}</span>
+          </div>
+
+          <div class="hud-pill pill-budget" id="budget-info" title="Action budget left">
+            <span class="pill-icon">⚡</span>
+            <span class="pill-value">
+              {remainingBudget}/{totalBudget}
+            </span>
+          </div>
+        </div>
+
+        {(showResetMatch || onQuit) && (
+          <div class="header-menu-wrapper">
+            <button
+              type="button"
+              class="btn btn-secondary header-menu-btn"
+              id="btn-header-menu"
+              aria-haspopup="true"
+              aria-expanded={menuOpen}
+              title="Menu"
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              ⋮
+            </button>
+            {menuOpen && (
+              <>
+                <div class="header-menu-backdrop" onClick={closeMenu} />
+                <div class="header-menu" role="menu">
+                  {showResetMatch && (
+                    <button
+                      type="button"
+                      class="btn btn-warning header-menu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onResetMatch?.();
+                      }}
+                    >
+                      🔄 End & Return to Lobby
+                    </button>
+                  )}
+                  {onQuit && (
+                    <button
+                      type="button"
+                      class="btn btn-secondary header-menu-item"
+                      role="menuitem"
+                      onClick={() => {
+                        closeMenu();
+                        onQuit();
+                      }}
+                    >
+                      🚪 Quit Game
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </header>
+    );
+  }
+
   return (
     <header class="tactical-header">
       <div class="brand-section">
-        <svg class="brand-logo" width="22" height="22" viewBox="0 0 24 24" fill="none">
-          <circle cx="12" cy="12" r="4" fill="#38bdf8" />
-          <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.8" transform="rotate(-28 12 12)" />
-          <ellipse cx="12" cy="12" rx="10" ry="3.5" stroke="#818cf8" stroke-width="1.2" stroke-opacity="0.5" transform="rotate(28 12 12)" />
-        </svg>
+        {logo}
         <div class="brand-titles">
           <span class="brand-main">SPACE GAME</span>
           <span class="brand-tag">TACTICAL COMMAND</span>
