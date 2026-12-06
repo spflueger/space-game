@@ -131,6 +131,7 @@ Players who submit nothing simply do nothing that round (planets still produce).
 - Engine and map generation are fully **locally testable** with Vitest and no mocks.
 - **Round timer, sessions, and transport live outside the engine**, in a thin server layer (`src/server/`). Visibility filtering is a pure function so the server never leaks hidden state.
 - **Play interface for v1: small web server + browser UI** with a real round timer.
+- **The browser UI must be playable on phones** (portrait and landscape, touch only): the sidebar collapses so the map gets the screen, the map supports pinch-zoom, and tap targets are finger-sized. Tracked in [TASKS Phase 10](./TASKS.md#phase-10-mobile-play).
 - **Transport for v1: plain HTTP with client polling.** The client `GET`s its fog-filtered state every ~2s and `POST`s orders. No WebSocket and no SSE in v1. This favours iteration speed, and the load is negligible at 2–4 players per game. Revisit (SSE before WebSocket) only if poll latency hurts playtests.
 - **No new runtime dependencies for the server**: Node's built-in `http` only. If one seems necessary, record it with `/skill:draft-decision adr` first.
 - **Bot players + headless simulator**: a simple bot lets one person playtest solo and lets us collect balance stats (win rate by seat, game length) without a UI.
