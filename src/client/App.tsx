@@ -8,6 +8,9 @@ import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
 import { ActionBubble } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
+import { SheetDock } from "./components/SheetDock.js";
+import { useLayoutMode } from "./useLayoutMode.js";
+import { nextSeenEventCount, newEventBadge } from "./layout.js";
 import {
   CameraState,
   DEFAULT_CAMERA,
@@ -76,6 +79,11 @@ export function App() {
   const [revealAllForces, setRevealAllForces] = useState(false);
   const [currentConfig, setCurrentConfig] = useState<Record<string, any> | null>(null);
   const [isReady, setIsReady] = useState(false);
+
+  // Responsive layout: published as `html[data-layout]` (wide | sheet | side) for the CSS
+  const layout = useLayoutMode();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [seenEventCount, setSeenEventCount] = useState<number | null>(null);
 
   // Map camera zoom and pan state
   const [camera, setCamera] = useState<CameraState>(DEFAULT_CAMERA);
@@ -1055,6 +1063,16 @@ export function App() {
     lobbyData?.status === "lobby" ||
     !currentGameId;
 
+  // Badge on the collapsed dock for log events that arrived while the sheet was closed
+  const eventTotal = sessionState ? sessionState.eventLog.length : null;
+  const sidebarVisible = isLobbyMode || layout !== "sheet" || sheetOpen;
+  const seenEvents =
+    eventTotal === null ? null : nextSeenEventCount(seenEventCount, eventTotal, sidebarVisible);
+  useEffect(() => {
+    if (seenEvents !== seenEventCount) setSeenEventCount(seenEvents);
+  }, [seenEvents, seenEventCount]);
+  const newLogEvents = eventTotal === null ? 0 : newEventBadge(seenEvents, eventTotal);
+
   if (isLobbyMode) {
     return (
       <Lobby
@@ -1096,10 +1114,11 @@ export function App() {
           (lobbyData?.creatorSeatId && sessionState?.seat.id === lobbyData.creatorSeatId) ||
           sessionState?.devMode === true
         }
+        compact={layout !== "wide"}
         onQuit={handleQuitGame}
         onResetMatch={handleResetMatchToLobby}
       />
-      <main>
+      <main data-sheet={sheetOpen ? "open" : "closed"}>
         <div id="map-container" ref={attachMapContainer}>
           <div
             id="map-viewport-wrapper"
@@ -1295,60 +1314,74 @@ export function App() {
         </div>
 
         <div id="sidebar">
-          <PlanetActionPanel
-            selectedPlanetId={selectedPlanetId}
-            view={view}
-            playerId={playerId}
-            availableForces={selectedPlanetId ? getAvailableForces(selectedPlanetId) : 0}
-            onGenerate={() => {
-              if (orderDraft && view && selectedPlanetId) {
-                const res = toggleOrSwitchBubbleAction(
-                  orderDraft,
-                  view,
-                  selectedPlanetId,
-                  "GENERATE"
-                );
-                if (res.success) handleOrdersChanged(res.nextState);
-                else alert(res.error);
-              }
-            }}
-            onScan={() => {
-              if (orderDraft && view && selectedPlanetId) {
-                const res = toggleOrSwitchBubbleAction(orderDraft, view, selectedPlanetId, "SCAN");
-                if (res.success) handleOrdersChanged(res.nextState);
-                else alert(res.error);
-              }
-            }}
-            onSendForces={(targetId, amount) => {
-              if (selectedPlanetId) {
-                applySendForces(selectedPlanetId, targetId, amount);
-              }
-            }}
-          />
-
-          <PendingOrders
-            orders={orderDraft?.orders ?? []}
-            view={view}
+          <SheetDock
+            orderCount={orderDraft?.orders.length ?? 0}
+            remainingBudget={orderDraft?.remainingBudget ?? 0}
+            totalBudget={orderDraft?.totalBudget ?? 0}
+            newEvents={newLogEvents}
+            open={sheetOpen}
             isReady={isReady}
             isGameOver={sessionState?.roundInfo.isGameOver ?? false}
-            onRemoveOrder={(idx) => {
-              if (orderDraft) {
-                const updated = removeDraftOrder(orderDraft, idx);
-                handleOrdersChanged(updated);
-              }
-            }}
+            onToggleOpen={() => setSheetOpen((o) => !o)}
             onToggleReady={handleToggleReady}
           />
 
-          <BattleLog
-            rounds={logRounds}
-            revealAll={revealAllForces}
-            openState={logOpenState}
-            onToggleSection={(key, open) => {
-              logOpenState.set(key, open);
-              setLogUpdateCount((c) => c + 1);
-            }}
-          />
+          <div class="sheet-body" id="sheet-body">
+            <PlanetActionPanel
+              selectedPlanetId={selectedPlanetId}
+              view={view}
+              playerId={playerId}
+              availableForces={selectedPlanetId ? getAvailableForces(selectedPlanetId) : 0}
+              onGenerate={() => {
+                if (orderDraft && view && selectedPlanetId) {
+                  const res = toggleOrSwitchBubbleAction(
+                    orderDraft,
+                    view,
+                    selectedPlanetId,
+                    "GENERATE"
+                  );
+                  if (res.success) handleOrdersChanged(res.nextState);
+                  else alert(res.error);
+                }
+              }}
+              onScan={() => {
+                if (orderDraft && view && selectedPlanetId) {
+                  const res = toggleOrSwitchBubbleAction(orderDraft, view, selectedPlanetId, "SCAN");
+                  if (res.success) handleOrdersChanged(res.nextState);
+                  else alert(res.error);
+                }
+              }}
+              onSendForces={(targetId, amount) => {
+                if (selectedPlanetId) {
+                  applySendForces(selectedPlanetId, targetId, amount);
+                }
+              }}
+            />
+
+            <PendingOrders
+              orders={orderDraft?.orders ?? []}
+              view={view}
+              isReady={isReady}
+              isGameOver={sessionState?.roundInfo.isGameOver ?? false}
+              onRemoveOrder={(idx) => {
+                if (orderDraft) {
+                  const updated = removeDraftOrder(orderDraft, idx);
+                  handleOrdersChanged(updated);
+                }
+              }}
+              onToggleReady={handleToggleReady}
+            />
+
+            <BattleLog
+              rounds={logRounds}
+              revealAll={revealAllForces}
+              openState={logOpenState}
+              onToggleSection={(key, open) => {
+                logOpenState.set(key, open);
+                setLogUpdateCount((c) => c + 1);
+              }}
+            />
+          </div>
         </div>
       </main>
     </>
