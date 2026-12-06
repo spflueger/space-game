@@ -6,7 +6,7 @@
 
 Legend: `[x]` done, `[ ]` pending. **Next free task ID: T61** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
 
-Finished tasks (T1–T57) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
+Finished tasks (T1–T58) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
 
 ---
 
@@ -21,16 +21,6 @@ Goal: the browser client is playable on a phone with touch only ([SPEC §7](./SP
 - Verification limit: the devcontainer has no browser. Pure logic is unit tested. Layout needs a real phone: `npm run dev -- --host` (Vite on the LAN, API proxied to `npm start` on port 3000) or the CI-built Docker image.
 
 Decisions: one breakpoint (800px wide, coarse pointer extends it to 960px, see T57). Portrait uses a **bottom sheet** for the sidebar. Landscape phones keep the side layout with a narrower sidebar (collapse toggle deferred to the T60 playtest). Keep desktop behaviour unchanged.
-
-- [ ] **T58. Touch map: pinch-zoom, two-finger pan, bottom-sheet send popup**
-  - Files: `src/client/camera.ts`, `src/client/camera.test.ts`, `src/client/App.tsx`, `src/client/components/FloatingHud.tsx`, `src/client/style.css`
-  - Build:
-    - Pure helper in `camera.ts`, e.g. `pinchCamera(start, startPointers, currentPointers, ...)`, that returns the new camera from two pointer positions (zoom by the distance ratio around the midpoint, pan by the midpoint movement), clamped to `MIN_ZOOM` / `MAX_ZOOM`.
-    - In `App.tsx`, track active pointers on the overlay (a `Map` by `pointerId`). With two pointers down, cancel any one-finger pan, planet drag or pending tap and run the pinch gesture. A pinch must not select planets or clear the selection on release. Keep one-finger pan and tap behaviour as is.
-    - On compact layouts, start at a zoom and pan that make planets finger-sized (e.g. fit the map width so the outer ring is readable), and keep the reset button returning to that view. Keep the desktop default at zoom 1.
-    - `FloatingHud`: do not autofocus or select the input on coarse pointers (no on-screen keyboard unless the user taps the input). In compact mode render it as a bottom sheet above the dock instead of a popup placed over the planet (full width, same presets and stepper, large Confirm and Cancel buttons).
-  - Tests: unit tests for the pinch helper (zoom around midpoint, clamping, pure pan with equal distance, degenerate zero distance). `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
-  - Depends on: T57 (compact layout and dock).
 
 - [ ] **T59. Finger-sized action bubbles, steppers and hit areas**
   - Files: `src/client/render.ts`, `src/client/render.test.ts`, `src/client/App.tsx`, `src/client/components/ActionBubble.tsx`, `src/client/style.css`

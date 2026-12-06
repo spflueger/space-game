@@ -10,6 +10,18 @@ export const DEFAULT_CAMERA: CameraState = {
   panY: 0,
 };
 
+/** Default camera on compact mobile layouts: slightly zoomed in to make planets finger-sized. */
+export const COMPACT_DEFAULT_CAMERA: CameraState = {
+  zoom: 1.15,
+  panX: 400 - 400 * 1.15, // -60
+  panY: 400 - 400 * 1.15, // -60
+};
+
+export function defaultCameraForLayout(compact: boolean): CameraState {
+  return compact ? COMPACT_DEFAULT_CAMERA : DEFAULT_CAMERA;
+}
+
+
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 3.5;
 
@@ -90,3 +102,83 @@ export function calculatePan(
     panY: current.panY + deltaScreenY * scale,
   };
 }
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export function distance(p1: Point, p2: Point): number {
+  return Math.hypot(p2.x - p1.x, p2.y - p1.y);
+}
+
+export function midpoint(p1: Point, p2: Point): Point {
+  return {
+    x: (p1.x + p2.x) / 2,
+    y: (p1.y + p2.y) / 2,
+  };
+}
+
+/**
+ * Calculates new camera state from a two-finger pinch gesture.
+ * - Zooms by current distance / start distance around the current midpoint in SVG space.
+ * - Pans by the movement of the midpoint.
+ * - Clamps zoom to [minZoom, maxZoom].
+ */
+export function pinchCamera(
+  startCamera: CameraState,
+  startP1: Point,
+  startP2: Point,
+  currP1: Point,
+  currP2: Point,
+  containerWidth: number,
+  viewBoxWidth = 800,
+  minZoom = MIN_ZOOM,
+  maxZoom = MAX_ZOOM
+): CameraState {
+  const startDist = distance(startP1, startP2);
+  const currDist = distance(currP1, currP2);
+
+  const scale = viewBoxWidth / (containerWidth || viewBoxWidth);
+
+  // Fallback to pure pan if start points were identical / degenerate
+  if (startDist < 1e-4 || currDist < 1e-4) {
+    const startMid = midpoint(startP1, startP2);
+    const currMid = midpoint(currP1, currP2);
+    return {
+      ...startCamera,
+      panX: startCamera.panX + (currMid.x - startMid.x) * scale,
+      panY: startCamera.panY + (currMid.y - startMid.y) * scale,
+    };
+  }
+
+  const rawZoomFactor = currDist / startDist;
+  const targetZoom = startCamera.zoom * rawZoomFactor;
+  const clampedZoom = Math.max(minZoom, Math.min(maxZoom, targetZoom));
+  const effectiveFactor = clampedZoom / startCamera.zoom;
+
+  const startMidScreen = midpoint(startP1, startP2);
+  const currMidScreen = midpoint(currP1, currP2);
+
+  // SVG coordinates of the start midpoint relative to container
+  const startMidSvg = {
+    x: startMidScreen.x * scale,
+    y: startMidScreen.y * scale,
+  };
+  const currMidSvg = {
+    x: currMidScreen.x * scale,
+    y: currMidScreen.y * scale,
+  };
+
+  // World coordinate under the start midpoint
+  const worldX = (startMidSvg.x - startCamera.panX) / startCamera.zoom;
+  const worldY = (startMidSvg.y - startCamera.panY) / startCamera.zoom;
+
+  // New pan so the world point projects to currMidSvg after zoom
+  return {
+    zoom: clampedZoom,
+    panX: currMidSvg.x - worldX * clampedZoom,
+    panY: currMidSvg.y - worldY * clampedZoom,
+  };
+}
+

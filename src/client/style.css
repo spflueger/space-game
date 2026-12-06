@@ -429,6 +429,61 @@ svg#game-map-overlay .interactive {
   border-top: 1px solid rgba(56, 189, 248, 0.55);
 }
 
+/* Compact bottom sheet version above dock */
+#floating-hud.hud-sheet {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  top: auto;
+  width: auto;
+  max-width: 520px;
+  margin: 0 auto;
+  transform: none;
+  z-index: 120;
+  border-radius: 14px;
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.8), 0 0 20px rgba(56, 189, 248, 0.25);
+  animation: hud-sheet-up 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+#floating-hud.hud-sheet::after {
+  display: none;
+}
+
+@keyframes hud-sheet-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.hud-sheet .hud-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-sheet .hud-actions .btn {
+  flex: 1;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hud-sheet .hud-stepper-control {
+  height: 44px;
+}
+
+.hud-sheet .hud-stepper-btn {
+  width: 48px;
+  font-size: 20px;
+}
+
+.hud-sheet .preset-btn {
+  min-height: 38px;
+}
+
+
 .hud-header {
   display: flex;
   justify-content: space-between;

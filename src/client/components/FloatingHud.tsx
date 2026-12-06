@@ -8,6 +8,7 @@ interface FloatingHudProps {
   availableForces: number;
   targetNodeRect: DOMRect | null;
   mapContainerRect: DOMRect | null;
+  compact?: boolean;
   onSend: (originId: string, targetId: string, amount: number) => void;
   onCancel: () => void;
 }
@@ -19,6 +20,7 @@ export function FloatingHud({
   availableForces,
   targetNodeRect,
   mapContainerRect,
+  compact = false,
   onSend,
   onCancel,
 }: FloatingHudProps) {
@@ -28,7 +30,9 @@ export function FloatingHud({
   useEffect(() => {
     const defaultAmount = Math.max(1, Math.floor(availableForces * 0.5));
     setAmount(defaultAmount);
-    if (inputRef.current) {
+    const isCoarse =
+      typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    if (!isCoarse && inputRef.current) {
       inputRef.current.focus();
       inputRef.current.select();
     }
@@ -87,12 +91,16 @@ export function FloatingHud({
   return (
     <div
       id="floating-hud"
-      class={isFlipped ? "hud-flipped" : ""}
-      style={{
-        display: "flex",
-        left: `${left}px`,
-        top: `${top}px`,
-      }}
+      class={`${compact ? "hud-sheet" : isFlipped ? "hud-flipped" : ""}`}
+      style={
+        compact
+          ? { display: "flex" }
+          : {
+              display: "flex",
+              left: `${left}px`,
+              top: `${top}px`,
+            }
+      }
     >
       <div class="hud-header">
         <div class="hud-route-badge">

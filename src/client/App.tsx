@@ -14,8 +14,10 @@ import { nextSeenEventCount, newEventBadge } from "./layout.js";
 import {
   CameraState,
   DEFAULT_CAMERA,
+  defaultCameraForLayout,
   calculateZoom,
   wheelZoomFactor,
+  pinchCamera,
   PAN_DRAG_THRESHOLD_PX,
 } from "./camera.js";
 import {
@@ -86,10 +88,23 @@ export function App() {
   const [seenEventCount, setSeenEventCount] = useState<number | null>(null);
 
   // Map camera zoom and pan state
-  const [camera, setCamera] = useState<CameraState>(DEFAULT_CAMERA);
+  const isCompact = layout !== "wide";
+  const [camera, setCamera] = useState<CameraState>(() => defaultCameraForLayout(isCompact));
+  const cameraRef = useRef(camera);
+  cameraRef.current = camera;
   const isPanningRef = useRef(false);
   const panMovedRef = useRef(false);
   const panStartRef = useRef({ clientX: 0, clientY: 0, panX: 0, panY: 0 });
+
+  // Multi-touch tracking for pinch-zoom and two-finger pan
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{
+    camera: CameraState;
+    p1: { x: number; y: number };
+    p2: { x: number; y: number };
+  } | null>(null);
+  const pinchPointerIdsRef = useRef<[number, number] | null>(null);
+  const justFinishedPinchRef = useRef(false);
 
   // Floating HUD state
   const [activeHud, setActiveHud] = useState<{
@@ -635,11 +650,42 @@ export function App() {
     [view, orderDraft, getAvailableForces, applySendForces, openHud]
   );
 
+  const cancelDragAndPan = useCallback(() => {
+    isPanningRef.current = false;
+    dragOriginIdRef.current = null;
+    dragMovedRef.current = false;
+    const dragTrajectoryGroup = document.getElementById("drag-trajectory-group");
+    if (dragTrajectoryGroup) dragTrajectoryGroup.style.display = "none";
+    const dragLine = document.getElementById("drag-line");
+    if (dragLine) dragLine.style.display = "none";
+  }, []);
+
+  const trackPointerDown = useCallback(
+    (evt: PointerEvent) => {
+      activePointersRef.current.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+      if (activePointersRef.current.size >= 2) {
+        cancelDragAndPan();
+        justFinishedPinchRef.current = true;
+        const ids = Array.from(activePointersRef.current.keys()).slice(0, 2) as [number, number];
+        pinchPointerIdsRef.current = ids;
+        const p1 = activePointersRef.current.get(ids[0])!;
+        const p2 = activePointersRef.current.get(ids[1])!;
+        pinchStartRef.current = {
+          camera: { ...cameraRef.current },
+          p1: { x: p1.x, y: p1.y },
+          p2: { x: p2.x, y: p2.y },
+        };
+        setActiveHud(null);
+      }
+    },
+    [cancelDragAndPan]
+  );
+
   // Planet interactions
   const handlePlanetClick = useCallback(
     (evt: MouseEvent, planetId: string) => {
       evt.stopPropagation();
-      if (justFinishedDragRef.current) return;
+      if (justFinishedPinchRef.current || justFinishedDragRef.current) return;
       if (selectedPlanetId === planetId) {
         clearSelection();
         return;
@@ -666,17 +712,62 @@ export function App() {
 
   const handlePlanetPointerDown = useCallback(
     (evt: PointerEvent, planetId: string) => {
-      evt.stopPropagation();
+      trackPointerDown(evt);
+      if (activePointersRef.current.size >= 2) {
+        return;
+      }
       if (!view || view.planets[planetId]?.ownerId !== playerId) return;
       dragOriginIdRef.current = planetId;
       dragMovedRef.current = false;
       dragStartPosRef.current = { x: evt.clientX, y: evt.clientY };
     },
-    [view, playerId]
+    [view, playerId, trackPointerDown]
   );
 
   const handlePointerMove = useCallback(
     (evt: PointerEvent) => {
+      if (activePointersRef.current.has(evt.pointerId)) {
+        activePointersRef.current.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+      }
+
+      // Two-finger pinch gesture (pinch-to-zoom + two-finger pan)
+      if (activePointersRef.current.size >= 2 && pinchStartRef.current && pinchPointerIdsRef.current) {
+        const [id1, id2] = pinchPointerIdsRef.current;
+        const currP1 = activePointersRef.current.get(id1);
+        const currP2 = activePointersRef.current.get(id2);
+        if (currP1 && currP2) {
+          const wrapper = viewportWrapperRef.current;
+          const rect = wrapper?.getBoundingClientRect() || { left: 0, top: 0, width: 800, height: 800 };
+          const startP1Rel = {
+            x: pinchStartRef.current.p1.x - rect.left,
+            y: pinchStartRef.current.p1.y - rect.top,
+          };
+          const startP2Rel = {
+            x: pinchStartRef.current.p2.x - rect.left,
+            y: pinchStartRef.current.p2.y - rect.top,
+          };
+          const currP1Rel = {
+            x: currP1.x - rect.left,
+            y: currP1.y - rect.top,
+          };
+          const currP2Rel = {
+            x: currP2.x - rect.left,
+            y: currP2.y - rect.top,
+          };
+          const next = pinchCamera(
+            pinchStartRef.current.camera,
+            startP1Rel,
+            startP2Rel,
+            currP1Rel,
+            currP2Rel,
+            rect.width,
+            800
+          );
+          setCamera(next);
+        }
+        return;
+      }
+
       if (dragOriginIdRef.current && view) {
         const dist = Math.hypot(
           evt.clientX - dragStartPosRef.current.x,
@@ -750,6 +841,22 @@ export function App() {
 
   const handlePointerUp = useCallback(
     (evt: PointerEvent) => {
+      activePointersRef.current.delete(evt.pointerId);
+      if (pinchStartRef.current) {
+        pinchStartRef.current = null;
+        pinchPointerIdsRef.current = null;
+        justFinishedPinchRef.current = true;
+        setTimeout(() => {
+          justFinishedPinchRef.current = false;
+        }, 120);
+        return;
+      }
+
+      if (activePointersRef.current.size > 0) {
+        cancelDragAndPan();
+        return;
+      }
+
       const dragTrajectoryGroup = document.getElementById("drag-trajectory-group");
       if (dragTrajectoryGroup) dragTrajectoryGroup.style.display = "none";
       const dragLine = document.getElementById("drag-line");
@@ -782,12 +889,24 @@ export function App() {
       dragOriginIdRef.current = null;
       dragMovedRef.current = false;
     },
-    [view, dispatchMove, clearSelection]
+    [view, dispatchMove, clearSelection, cancelDragAndPan]
   );
 
-  const handlePointerCancel = useCallback(() => {
-    isPanningRef.current = false;
-  }, []);
+  const handlePointerCancel = useCallback(
+    (evt: PointerEvent) => {
+      activePointersRef.current.delete(evt.pointerId);
+      if (pinchStartRef.current) {
+        pinchStartRef.current = null;
+        pinchPointerIdsRef.current = null;
+        justFinishedPinchRef.current = true;
+        setTimeout(() => {
+          justFinishedPinchRef.current = false;
+        }, 120);
+      }
+      cancelDragAndPan();
+    },
+    [cancelDragAndPan]
+  );
 
   // Zoom and Camera Controls
   const handleZoomIn = useCallback(() => {
@@ -802,8 +921,8 @@ export function App() {
 
   const handleResetView = useCallback(() => {
     setActiveHud(null);
-    setCamera(DEFAULT_CAMERA);
-  }, []);
+    setCamera(defaultCameraForLayout(layout !== "wide"));
+  }, [layout]);
 
   const handleOverlayWheel = useCallback(
     (evt: WheelEvent) => {
@@ -856,6 +975,10 @@ export function App() {
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
+      trackPointerDown(evt);
+      if (activePointersRef.current.size >= 2) {
+        return;
+      }
       // Left or middle button only. Right-click opens the context menu and its release is
       // never delivered to the page, which used to leave the map stuck to the pointer.
       if (evt.button !== 0 && evt.button !== 1) return;
@@ -865,16 +988,16 @@ export function App() {
       panStartRef.current = {
         clientX: evt.clientX,
         clientY: evt.clientY,
-        panX: camera.panX,
-        panY: camera.panY,
+        panX: cameraRef.current.panX,
+        panY: cameraRef.current.panY,
       };
       (evt.currentTarget as HTMLElement | SVGElement).setPointerCapture?.(evt.pointerId);
     },
-    [camera.panX, camera.panY]
+    [trackPointerDown]
   );
 
   const handleBackgroundClick = useCallback(() => {
-    if (panMovedRef.current) return;
+    if (justFinishedPinchRef.current || panMovedRef.current) return;
     clearSelection();
   }, [clearSelection]);
 
@@ -1142,6 +1265,7 @@ export function App() {
               id="game-map-overlay"
               viewBox="0 0 800 800"
               preserveAspectRatio="xMidYMid meet"
+              onPointerDown={trackPointerDown}
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerCancel}
@@ -1307,6 +1431,7 @@ export function App() {
               availableForces={activeHud.availableForces}
               targetNodeRect={activeHud.targetNodeRect}
               mapContainerRect={activeHud.mapContainerRect}
+              compact={layout !== "wide"}
               onSend={applySendForces}
               onCancel={clearSelection}
             />
