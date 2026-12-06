@@ -549,3 +549,11 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Files: `src/server/http.ts`, `src/server/http.test.ts`, [SPEC §7.1](./SPEC.md#71-deployment)
   - Build: supersedes the fixed 30 minutes of T63. The timeout is per game: 5 rounds (`inactivityRounds`), at most 15 minutes (`maxInactivityTimeoutMs`), so 5 minutes with the default 60 s rounds. It is read at every sweep, so a round duration changed in the lobby takes effect. The option `inactivityTimeoutMs` is gone. The sweep interval is a fixed 10 s. Backgrounded tabs stop polling and count as gone, which is intended. There is no lower bound, so very short rounds expire quickly.
   - Tests: 30 s rounds expire after 150 s, 600 s rounds are capped at 15 minutes, a lobby round change moves the limit. The T63 tests run against the 5-minute default. `npm run check`, `npm test`, `npm run check:docs`.
+
+## Phase 12: Fixes
+
+- [x] **T66. Map stays blank when the Pixi renderer starts slowly or fails once**
+  - Files: `src/client/components/PixiMap.tsx`, `src/client/pixiLifecycle.ts` (+ test)
+  - Build: `app.init()` lazy-loads the renderer chunks, which is slow on a cold browser cache and fails on a flaky connection. Before, a failed init was an unhandled rejection (blank map until a page reload) and a container resize during init was dropped (canvas stuck at the size measured at mount, e.g. 800 or the 300 minimum after a lobby flicker). Now a fresh `Application` is tried up to 5 times with backoff, `createViewportSizer` replays the last container size once the renderer is up, a "Loading map…" hint shows meanwhile, and a "Reload" button appears if every attempt fails.
+  - Tests: pure `createViewportSizer`, `measurePixiViewport` and `retryAsync` unit tests. Checked in headless Chromium (canvas renderer only, the devcontainer has no WebGL) with delayed and aborted chunk requests: one aborted chunk used to leave no canvas, now it recovers, and the canvas matches the wrapper after delayed init and later resizes.
+
