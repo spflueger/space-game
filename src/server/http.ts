@@ -12,32 +12,34 @@ export interface HttpServerOptions {
   defaultGameConfig?: GameConfig;
   sessionTimeoutClock?: any;
   devMode?: boolean;
-  lobbyInactivityTimeoutMs?: number;
+  /**
+   * Games with no human request for this long are deleted, whatever their status.
+   * Default: 30 minutes. See `GameSession.touchActivity`.
+   */
+  inactivityTimeoutMs?: number;
 }
 
 export function createHttpServer(options?: HttpServerOptions): http.Server {
   const sessions = new Map<string, GameSession>();
   const staticDir = options?.staticDir ? path.resolve(options.staticDir) : null;
   const devMode = options?.devMode ?? false;
-  const lobbyInactivityTimeoutMs = options?.lobbyInactivityTimeoutMs ?? 15 * 60 * 1000;
+  const inactivityTimeoutMs = options?.inactivityTimeoutMs ?? 30 * 60 * 1000;
   let nextGameId = 1;
 
-  const cleanupInactiveLobbies = () => {
+  const cleanupInactiveGames = () => {
     const now = options?.sessionTimeoutClock ? options.sessionTimeoutClock.now() : Date.now();
     for (const [id, session] of sessions.entries()) {
-      if (session.getStatus() === "lobby") {
-        const idleTime = now - session.getLastActivityAt();
-        if (idleTime >= lobbyInactivityTimeoutMs) {
-          session.destroy();
-          sessions.delete(id);
-        }
+      const idleTime = now - session.getLastActivityAt();
+      if (idleTime >= inactivityTimeoutMs) {
+        session.destroy();
+        sessions.delete(id);
       }
     }
   };
 
   const cleanupInterval = setInterval(
-    cleanupInactiveLobbies,
-    Math.min(30_000, Math.max(100, lobbyInactivityTimeoutMs))
+    cleanupInactiveGames,
+    Math.min(30_000, Math.max(100, inactivityTimeoutMs))
   );
   if (typeof (cleanupInterval as any).unref === "function") {
     (cleanupInterval as any).unref();
@@ -103,7 +105,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
     // 2. API Routes
     if (pathname.startsWith("/api/")) {
-      cleanupInactiveLobbies();
+      cleanupInactiveGames();
       // List active games: GET /api/games
       if (method === "GET" && pathname === "/api/games") {
         const gamesList = Array.from(sessions.entries()).map(([id, s]) => ({
@@ -204,6 +206,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           if (existingToken) {
             const existingSeat = session.getSeatByToken(existingToken);
             if (existingSeat) {
+              if (!existingSeat.isBot) session.touchActivity();
               if (requestedName) {
                 session.setPlayerName(existingSeat.id, requestedName);
               }
@@ -251,6 +254,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       if (!seat) {
         return sendError(403, "Invalid player token for this game");
       }
+
+      // A seated human is still around: keeps the game from being cleaned up.
+      if (!seat.isBot) session.touchActivity();
 
       // POST /api/games/:id/slot (modify seat type or name)
       if (method === "POST" && subpath === "slot") {

@@ -6,7 +6,7 @@
 
 Legend: `[x]` done, `[ ]` pending. **Next free task ID: T65** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
 
-Finished tasks (T1–T59, T61, T62) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
+Finished tasks (T1–T59, T61–T63) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
 
 ---
 
@@ -31,12 +31,7 @@ Decisions: one breakpoint (800px wide, coarse pointer extends it to 960px, see T
 
 ## Phase 11: Session hygiene
 
-Goal: abandoned games do not pile up in server memory, and a join that cannot work says so. Found when a player cleared their browser storage (so the seat token was gone) and could neither rejoin nor join the running game. Today only lobbies time out (15 minutes without lobby edits, `GET /lobby` polling does not count), while `in_progress` and `game_over` games live until the process restarts.
-
-- [ ] **T63. Delete games with no human seen for a while**
-  - Files: `src/server/http.ts`, `src/server/http.test.ts`, [SPEC §7.1](./SPEC.md#71-deployment) (one line)
-  - Build: one inactivity timeout for every status, replacing the lobby-only rule. Rename the option `lobbyInactivityTimeoutMs` to `inactivityTimeoutMs`, default 30 minutes. Any authenticated request from a seat with `isBot === false` (state poll, orders, ready, rejoin) and every `join` calls `session.touchActivity()`. Public `GET /lobby`, `GET /games` and requests from resigned (bot) seats do not count. Round advance does not count either. Sweep logic stays as is.
-  - Tests: a lobby, an in-progress and a `game_over` game with no human request for 30 minutes are deleted. A game whose human polls `/state` every few minutes survives past 30 minutes. Public `/lobby` polling does not keep a game alive. `npm run check`, `npm test`, `npm run check:docs`.
+Goal: abandoned games do not pile up in server memory, and a join that cannot work says so. Found when a player cleared their browser storage (so the seat token was gone) and could neither rejoin nor join the running game. T63 added a 30-minute inactivity timeout for every game status (before, only lobbies timed out).
 
 - [ ] **T64. Reject join on a game that already started**
   - Files: `src/server/http.ts`, `src/server/http.test.ts`
