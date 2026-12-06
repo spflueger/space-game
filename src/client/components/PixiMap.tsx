@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 import { Application, Container, Graphics, Text, TextStyle } from "pixi.js";
-import type { RenderMapModel } from "../render.js";
+import { fontCounterScale, type RenderMapModel } from "../render.js";
 import type { CameraState } from "../camera.js";
 
 interface PixiMapProps {
@@ -408,6 +408,11 @@ export function PixiMap({
 
         planetsContainer.addChild(planetG);
 
+        const currentZoom = cameraRef.current.zoom;
+        const currentViewportWidth = viewportSizeRef.current.width || 800;
+        const forceScale = fontCounterScale(currentViewportWidth, currentZoom, 11, 12);
+        const nameScale = fontCounterScale(currentViewportWidth, currentZoom, 11, 11);
+
         // High-DPI Force Count Text
         const forceText = new Text({
           text: p.forcesDisplay,
@@ -420,6 +425,7 @@ export function PixiMap({
           }),
           resolution: textResolution,
         });
+        forceText.scale.set(forceScale);
         forceText.anchor.set(0.5, 0.5);
         forceText.position.set(p.x, p.y);
         planetsContainer.addChild(forceText);
@@ -437,12 +443,14 @@ export function PixiMap({
           }),
           resolution: textResolution,
         });
+        nameText.scale.set(nameScale);
         nameText.anchor.set(0.5, 0);
-        nameText.position.set(p.x, p.y + p.radius + 6);
+        nameText.position.set(p.x, p.y + p.radius + 6 * nameScale);
 
-        const nameW = Math.max(34, p.name.length * 7 + 10);
+        const nameW = Math.max(34 * nameScale, (p.name.length * 7 + 10) * nameScale);
+        const nameH = 17 * nameScale;
         const nameBg = new Graphics();
-        nameBg.roundRect(p.x - nameW / 2, p.y + p.radius + 4, nameW, 17, 4);
+        nameBg.roundRect(p.x - nameW / 2, p.y + p.radius + 4 * nameScale, nameW, nameH, 4 * nameScale);
         nameBg.fill({ color: 0x030712, alpha: 0.85 });
         nameBg.stroke({ color: 0x1e293b, width: 1, alpha: 0.9 });
 

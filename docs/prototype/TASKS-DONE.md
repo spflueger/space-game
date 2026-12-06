@@ -513,3 +513,14 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
     - `FloatingHud`: do not autofocus or select the input on coarse pointers (no on-screen keyboard unless the user taps the input). In compact mode render it as a bottom sheet above the dock instead of a popup placed over the planet (full width, same presets and stepper, large Confirm and Cancel buttons).
   - Tests: unit tests for the pinch helper (zoom around midpoint, clamping, pure pan with equal distance, degenerate zero distance). `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
 
+- [x] **T59. Finger-sized action bubbles, steppers and hit areas**
+  - Files: `src/client/render.ts`, `src/client/render.test.ts`, `src/client/App.tsx`, `src/client/components/ActionBubble.tsx`, `src/client/components/PixiMap.tsx`
+  - Build:
+    - Pure helper `bubbleScale(viewportSize, zoom, ...)` counter-scales bubbles and steppers so on-screen disc diameter is at least ~44px and steppers stay finger-sized, while desktop (zoom 1, 800px) remains 1.0.
+    - `calculateActionBubbles` accepts `scale`, widens separation between Generate and Scan so the scaled `+` stepper never touches the Scan bubble, and clamps within bounds accounting for the scaled radii.
+    - Extended invisible stepper hit circle (`r={Math.max(18, stepperRadius + 4)}`) in `ActionBubble.tsx`.
+    - Pure helper `planetHitRadius` calculates hit radius in world units so coarse pointers reach at least ~22px on-screen radius. Overlapping hits choose the closer planet via `findClosestPlanetAtPoint`.
+    - Pure helper `fontCounterScale` in Pixi (`PixiMap.tsx`) ensures force counts and planet name pills stay legible (>= 11px on screen) without enlarging on desktop.
+  - Tests: unit tests for `bubbleScale`, `planetHitRadius`, `findClosestPlanetAtPoint`, `fontCounterScale`, scaled bubble clearance and margin ring clamping. `npm run check`, `npm test`, `npm run build`, `npm run check:docs`.
+
+

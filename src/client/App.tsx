@@ -25,6 +25,9 @@ import {
   calculateActionBubbles,
   getReachablePlanetIds,
   fitMapViewportSize,
+  bubbleScale,
+  planetHitRadius,
+  findClosestPlanetAtPoint,
 } from "./render.js";
 import {
   createOrderDraftState,
@@ -681,12 +684,42 @@ export function App() {
     [cancelDragAndPan]
   );
 
+  const model = view ? toRenderModel(view, 800, 800) : null;
+
   // Planet interactions
   const handlePlanetClick = useCallback(
     (evt: MouseEvent, planetId: string) => {
       evt.stopPropagation();
       if (justFinishedPinchRef.current || justFinishedDragRef.current) return;
-      if (selectedPlanetId === planetId) {
+
+      // When multiple planet hit areas overlap on coarse pointers, the closer planet to the tap wins
+      let resolvedPlanetId = planetId;
+      if (model) {
+        const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
+        const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
+        if (svg && worldG) {
+          const pt = svg.createSVGPoint();
+          pt.x = evt.clientX;
+          pt.y = evt.clientY;
+          const ctm = worldG.getScreenCTM();
+          if (ctm) {
+            const worldPt = pt.matrixTransform(ctm.inverse());
+            const isCoarse =
+              typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+            const closest = findClosestPlanetAtPoint(
+              model.planets,
+              worldPt.x,
+              worldPt.y,
+              mapViewportSize,
+              camera.zoom,
+              isCoarse
+            );
+            if (closest) resolvedPlanetId = closest.id;
+          }
+        }
+      }
+
+      if (selectedPlanetId === resolvedPlanetId) {
         clearSelection();
         return;
       }
@@ -695,19 +728,19 @@ export function App() {
         view &&
         selectedPlanetId &&
         view.planets[selectedPlanetId]?.ownerId === playerId &&
-        planetId !== selectedPlanetId
+        resolvedPlanetId !== selectedPlanetId
       ) {
         const reachable = getReachablePlanetIds(view, selectedPlanetId);
-        if (reachable.includes(planetId)) {
-          dispatchMove(selectedPlanetId, planetId, evt);
+        if (reachable.includes(resolvedPlanetId)) {
+          dispatchMove(selectedPlanetId, resolvedPlanetId, evt);
           return;
         }
       }
 
       setActiveHud(null);
-      setSelectedPlanetId(planetId);
+      setSelectedPlanetId(resolvedPlanetId);
     },
-    [selectedPlanetId, view, playerId, dispatchMove, clearSelection]
+    [selectedPlanetId, view, playerId, dispatchMove, clearSelection, model, mapViewportSize, camera.zoom]
   );
 
   const handlePlanetPointerDown = useCallback(
@@ -871,7 +904,32 @@ export function App() {
         const targetEl = (document.elementFromPoint(evt.clientX, evt.clientY) as HTMLElement | null)?.closest(
           "[data-planet-id]"
         );
-        const dropTargetId = targetEl?.getAttribute("data-planet-id");
+        let dropTargetId = targetEl?.getAttribute("data-planet-id");
+
+        if (model && dropTargetId) {
+          const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
+          const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
+          if (svg && worldG) {
+            const pt = svg.createSVGPoint();
+            pt.x = evt.clientX;
+            pt.y = evt.clientY;
+            const ctm = worldG.getScreenCTM();
+            if (ctm) {
+              const worldPt = pt.matrixTransform(ctm.inverse());
+              const isCoarse =
+                typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+              const closest = findClosestPlanetAtPoint(
+                model.planets,
+                worldPt.x,
+                worldPt.y,
+                mapViewportSize,
+                camera.zoom,
+                isCoarse
+              );
+              if (closest) dropTargetId = closest.id;
+            }
+          }
+        }
 
         if (dropTargetId && dropTargetId !== dragOriginIdRef.current) {
           const reachable = getReachablePlanetIds(view, dragOriginIdRef.current);
@@ -1151,11 +1209,14 @@ export function App() {
     [currentGameId, playerToken, clearSelection, logOpenState, fetchState, loadGameConfig]
   );
 
-  const model = view ? toRenderModel(view, 800, 800) : null;
   const reachableIds =
     selectedPlanetId && view?.planets[selectedPlanetId]?.ownerId === playerId
       ? new Set(getReachablePlanetIds(view, selectedPlanetId))
       : new Set<string>();
+
+  const currentBubbleScale = bubbleScale(mapViewportSize, camera.zoom);
+  const isCoarse =
+    typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
   const selectedRenderPlanet = model?.planets.find((p) => p.id === selectedPlanetId);
   const actionBubbles =
@@ -1168,7 +1229,8 @@ export function App() {
           model!.width,
           model!.height,
           getPlanetActiveBubbleAction(orderDraft, selectedPlanetId!),
-          getPlanetGenerateCount(orderDraft, selectedPlanetId!)
+          getPlanetGenerateCount(orderDraft, selectedPlanetId!),
+          currentBubbleScale
         )
       : [];
 
@@ -1342,11 +1404,11 @@ export function App() {
                       <title>
                         {p.name} ({p.id}) - {p.forcesDisplay} forces
                       </title>
-                      {/* Generous hit area matching the planet circle */}
+                      {/* Generous hit area matching the planet circle (enlarged on coarse pointers) */}
                       <circle
                         cx={p.x}
                         cy={p.y}
-                        r={p.radius + 8}
+                        r={planetHitRadius(p.radius, mapViewportSize, camera.zoom, isCoarse)}
                         fill="rgba(0, 0, 0, 0.001)"
                         style={{ pointerEvents: "all", cursor: "pointer" }}
                       />
@@ -1359,6 +1421,7 @@ export function App() {
                   <ActionBubble
                     key={b.type}
                     bubble={b}
+                    scale={currentBubbleScale}
                     onActivate={(e) =>
                       b.type === "GENERATE"
                         ? handleQuickGenerate(e, selectedPlanetId!)

@@ -3,6 +3,7 @@ import { BUBBLE_GEOMETRY } from "../render.js";
 
 interface ActionBubbleProps {
   bubble: ActionBubbleModel;
+  scale?: number;
   onActivate: (evt: MouseEvent) => void;
   onContextMenu: (evt: MouseEvent) => void;
   /** Only the Generate bubble handles the mouse wheel (scroll up = +1, down = -1). */
@@ -21,6 +22,7 @@ interface ActionBubbleProps {
  */
 export function ActionBubble({
   bubble,
+  scale = 1,
   onActivate,
   onContextMenu,
   onWheel,
@@ -37,10 +39,15 @@ export function ActionBubble({
     .filter(Boolean)
     .join(" ");
 
+  const transform =
+    scale !== 1
+      ? `translate(${bubble.x}, ${bubble.y}) scale(${scale})`
+      : `translate(${bubble.x}, ${bubble.y})`;
+
   return (
     <g
       class={classes}
-      transform={`translate(${bubble.x}, ${bubble.y})`}
+      transform={transform}
       onClick={onActivate}
       onContextMenu={onContextMenu}
       onWheel={onWheel}
@@ -93,6 +100,8 @@ export function ActionBubble({
           onClick={(e) => onStep(s.type, e)}
         >
           <title>{s.tooltip}</title>
+          {/* Extended invisible touch target for finger friendliness */}
+          <circle cx="0" cy="0" r={Math.max(18, stepperRadius + 4)} fill="rgba(0,0,0,0.001)" />
           <circle class="stepper-bg" cx="0" cy="0" r={stepperRadius} />
           <text class="stepper-label" x="0" y="0" dy="0.35em">
             {s.label}
