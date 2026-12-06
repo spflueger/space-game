@@ -7,7 +7,7 @@ description: Fast, iterative prototyping workflow. Continuously maintains docs/p
 
 > ⚠️ **Temporary Prototyping Skill**:
 > This skill is strictly isolated to the exploratory / proof-of-concept phase.
-> It operates exclusively on `docs/prototype/SPEC.md` and `docs/prototype/TASKS.md`.
+> It operates exclusively on `docs/prototype/SPEC.md`, `docs/prototype/TASKS.md` (open work) and `docs/prototype/TASKS-DONE.md` (archive).
 > When the prototype graduates to production, this skill and `docs/prototype/` are cleanly deleted.
 > While it is active, it is the one sanctioned exception to "never commit directly to `main`" in [AGENTS.md](../../../AGENTS.md).
 
@@ -16,6 +16,17 @@ description: Fast, iterative prototyping workflow. Continuously maintains docs/p
 - Pi: `/skill:fast-track [task-or-question]`
 
 Argument: `$*` (Optional specific task description, question, or empty to take the next task)
+
+---
+
+## Start-up: read only what you need
+
+Starting a session must cost a few KB, not the whole repo. Do **not** read `SPEC.md`, `TASKS-DONE.md` or whole source files up front.
+
+1. `git branch --show-current && git status --short && git log --oneline -5` (Sync, see Mode B).
+2. Open tasks: `read docs/prototype/TASKS.md`. It only holds open tasks, so it is small. If it grows past ~15KB, archive or trim it (Mode A).
+3. For the chosen task read only: its `Files:` list, and the SPEC sections it links (`grep -n '^## \|^### ' docs/prototype/SPEC.md` for the outline, then `read` with `offset`/`limit`). Use `grep` or `ast_grep_search` to locate symbols before opening a file, and `read` with `offset`/`limit` for big files (`App.tsx`, `style.css`).
+4. Look up a finished task only on demand: `grep -n 'T42\.' docs/prototype/TASKS-DONE.md`.
 
 ---
 
@@ -32,7 +43,9 @@ Use when initializing the prototype or refining gameplay rules:
    - Technical constraints (deterministic engine, seedable PRNG, local testability).
 3. Maintain `docs/prototype/TASKS.md`:
    - Keep tasks atomic (1 commit, 1–3 files, clear test criteria).
-   - Track progress via `[x]` (completed) and `[ ]` (pending).
+   - **IDs:** a new task takes the number in the `Next free task ID: T<n>` line, then bump that line. Never guess the number from the tasks you can see. `npm run check:docs` rejects duplicate or stale IDs.
+   - **Keep task text short:** `Files`, `Build`, `Tests`, optional `Depends on`, ideally under ~15 lines. Rationale, measurements and root-cause analysis belong in the commit body or SPEC §8, not in the task.
+   - `TASKS.md` holds only open tasks, the phase intros they need and the Parking Lot. Finished tasks live in `TASKS-DONE.md`.
 4. Verify link integrity: `npm run check:docs`.
 
 ### Mode B: Task Loop (Commit per task, no confirmation)
@@ -40,9 +53,9 @@ Work directly on `main`. There are **no feature branches, no PRs and no confirma
 
 1. **Determine the task**:
    - If argument `$*` was provided: match or add that task to `docs/prototype/TASKS.md`.
-   - Otherwise (or after finishing a task): take the first unchecked task `[ ]` in `docs/prototype/TASKS.md`.
+   - Otherwise (or after finishing a task): take the first unchecked task `[ ]` in `docs/prototype/TASKS.md` (`grep -n '^- \[ \]'`). Skip a task whose `Depends on:` is still open.
 2. **Sync**: make sure you are on `main` (`git branch --show-current`). Local `main` may be ahead of `origin/main`, because commits are not pushed by this loop. Never reset, rebase, or pull over local commits. Leave unrelated untracked or modified files alone (for example `brainstorm.md`).
-3. **Brief scope note, then start**: check the current code in `src/`, then state the goal, target files, and verification plan in a few lines. **Do not wait for a reply.** Continue straight to implementation.
+3. **Brief scope note, then start**: read only what [Start-up](#start-up-read-only-what-you-need) allows, then state the goal, target files, and verification plan in a few lines. **Do not wait for a reply.** Continue straight to implementation.
 4. **Implement the atomic chunk**:
    - Write clean, strictly-typed implementation in `src/`.
    - Write automated unit tests for normal and edge cases.
@@ -56,11 +69,11 @@ Work directly on `main`. There are **no feature branches, no PRs and no confirma
    ```
    Fix failures that your change caused. Do not commit a red tree.
 6. **Check off and commit**: one commit per task.
-   - Mark the task `[x]` in `docs/prototype/TASKS.md`.
-   - Stage **only the files that belong to the task** (including `TASKS.md`). Never `git add -A` or `git add .`.
+   - Mark the task `[x]` **and move its block from `TASKS.md` to the end of `TASKS-DONE.md`** (under its phase heading, add the heading if it is missing there). Drop a phase intro from `TASKS.md` once its last task moved.
+   - Stage **only the files that belong to the task** (including `TASKS.md` and `TASKS-DONE.md`). Never `git add -A` or `git add .`.
    - Commit with Angular Conventional Commits:
      ```bash
-     git add <task files> docs/prototype/TASKS.md
+     git add <task files> docs/prototype/TASKS.md docs/prototype/TASKS-DONE.md
      git commit -m "feat(prototype): <concise summary of task>"
      ```
 7. **Push (best effort)**: `git push origin main`. Pushes to `main` publish the `:main` image for playtesting, see [SPEC §7.1](../../../docs/prototype/SPEC.md#71-deployment).
@@ -74,7 +87,7 @@ Stop and ask the human **only** for problems you cannot resolve yourself:
 - **Ambiguity with divergent trade-offs**: two or more valid designs with significantly different consequences, and the spec does not decide. Small internal choices are yours to make. Note them in the commit body.
 - **Spec conflicts**: a task contradicts an ADR, DDR, or [SPEC.md](../../../docs/prototype/SPEC.md), or needs a change to a public contract defined there.
 - **Upstream breakage**: checks fail in code outside the task and cannot be fixed within the task's scope.
-- **Needs a human**: the task's verification is a human playtest or manual check you cannot perform (for example T19's two-browser playtest, T20's playtest), or it can only be verified by CI on a pushed commit (T17) while pushes are blocked. Do all the code and automated parts first and commit them, then stop at the human step.
+- **Needs a human**: the task's verification is a human playtest or manual check you cannot perform (for example a playtest on a real device or with two browsers), or it can only be verified by CI on a pushed commit while pushes are blocked. Do all the code and automated parts first and commit them, then stop at the human step.
 - **Security boundary**: the task would touch secrets, credentials, `.github/workflows/`, or container definitions without explicit authorization in the task text.
 
 Everything else (naming, internal data structures, helper functions, extra tests, edge cases) is decided autonomously.
