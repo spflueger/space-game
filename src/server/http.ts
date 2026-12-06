@@ -13,34 +13,38 @@ export interface HttpServerOptions {
   sessionTimeoutClock?: any;
   devMode?: boolean;
   /**
-   * Games with no human request for this long are deleted, whatever their status.
-   * Default: 30 minutes. See `GameSession.touchActivity`.
+   * A game is deleted, whatever its status, once no seated human has made a request for this many
+   * of its own rounds (`roundDurationSeconds`). Default: 5. See `GameSession.touchActivity`.
    */
-  inactivityTimeoutMs?: number;
+  inactivityRounds?: number;
+  /** Upper bound for the inactivity timeout, so long rounds do not keep dead games around. Default: 15 minutes. */
+  maxInactivityTimeoutMs?: number;
 }
 
 export function createHttpServer(options?: HttpServerOptions): http.Server {
   const sessions = new Map<string, GameSession>();
   const staticDir = options?.staticDir ? path.resolve(options.staticDir) : null;
   const devMode = options?.devMode ?? false;
-  const inactivityTimeoutMs = options?.inactivityTimeoutMs ?? 30 * 60 * 1000;
+  const inactivityRounds = options?.inactivityRounds ?? 5;
+  const maxInactivityTimeoutMs = options?.maxInactivityTimeoutMs ?? 15 * 60 * 1000;
   let nextGameId = 1;
+
+  /** Read per sweep, because the round duration can still change while a game is in the lobby. */
+  const inactivityTimeoutMs = (session: GameSession): number =>
+    Math.min(inactivityRounds * session.getConfig().roundDurationSeconds * 1000, maxInactivityTimeoutMs);
 
   const cleanupInactiveGames = () => {
     const now = options?.sessionTimeoutClock ? options.sessionTimeoutClock.now() : Date.now();
     for (const [id, session] of sessions.entries()) {
       const idleTime = now - session.getLastActivityAt();
-      if (idleTime >= inactivityTimeoutMs) {
+      if (idleTime >= inactivityTimeoutMs(session)) {
         session.destroy();
         sessions.delete(id);
       }
     }
   };
 
-  const cleanupInterval = setInterval(
-    cleanupInactiveGames,
-    Math.min(30_000, Math.max(100, inactivityTimeoutMs))
-  );
+  const cleanupInterval = setInterval(cleanupInactiveGames, 10_000);
   if (typeof (cleanupInterval as any).unref === "function") {
     (cleanupInterval as any).unref();
   }
