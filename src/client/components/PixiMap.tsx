@@ -1,13 +1,23 @@
 import { useEffect, useRef } from "preact/hooks";
-import { Application, Container, Graphics, Text, TextStyle } from "pixi.js";
+import { Application, Container, Graphics, Text, TextStyle, UPDATE_PRIORITY } from "pixi.js";
 import { fontCounterScale, type RenderMapModel } from "../render.js";
 import type { CameraState } from "../camera.js";
+import { perfCounters } from "../perf.js";
+
+/** Display objects in a Pixi subtree (for the performance meter). */
+function countDisplayObjects(node: Container): number {
+  let count = 1;
+  for (const child of node.children) count += countDisplayObjects(child as Container);
+  return count;
+}
 
 interface PixiMapProps {
   model: RenderMapModel | null;
   selectedPlanetId: string | null;
   reachablePlanetIds: Set<string>;
   camera: CameraState;
+  /** Frame-rate cap for the map's render loop; 0 = no cap (monitor refresh rate) */
+  maxFps?: number;
 }
 
 export function PixiMap({
@@ -15,6 +25,7 @@ export function PixiMap({
   selectedPlanetId,
   reachablePlanetIds,
   camera,
+  maxFps = 0,
 }: PixiMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
@@ -33,6 +44,8 @@ export function PixiMap({
   // the map back to the default view on every resize while the overlay kept the real camera.
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
+  const maxFpsRef = useRef(maxFps);
+  maxFpsRef.current = maxFps;
 
   // Single place that maps the camera onto the Pixi scene (world + parallax background).
   function applyCamera() {
@@ -142,6 +155,20 @@ export function PixiMap({
       // Render the scene immediately upon initialization
       drawScene();
 
+      app.ticker.maxFPS = maxFpsRef.current;
+
+      // Performance meter: CPU time of each Pixi frame, from before the updates to after the render
+      let frameStart = 0;
+      app.ticker.add(() => {
+        frameStart = performance.now();
+      }, undefined, UPDATE_PRIORITY.INTERACTION + 1);
+      app.ticker.add(() => {
+        perfCounters.pixiFrames++;
+        perfCounters.pixiMs += performance.now() - frameStart;
+        perfCounters.canvasWidth = app.canvas.width;
+        perfCounters.canvasHeight = app.canvas.height;
+      }, undefined, UPDATE_PRIORITY.UTILITY);
+
       // Continuous ambient animation ticker
       let elapsed = 0;
       app.ticker.add((ticker) => {
@@ -193,6 +220,10 @@ export function PixiMap({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (appRef.current) appRef.current.ticker.maxFPS = maxFps;
+  }, [maxFps]);
 
   // Update camera transforms whenever camera state changes
   useEffect(() => {
@@ -507,6 +538,8 @@ export function PixiMap({
   // Update routes, planets, and reticles whenever model or selections change
   useEffect(() => {
     drawScene();
+    perfCounters.sceneRebuilds++;
+    if (appRef.current) perfCounters.sceneObjects = countDisplayObjects(appRef.current.stage);
   }, [model, selectedPlanetId, reachablePlanetIds]);
 
   return (

@@ -54,6 +54,8 @@ import {
   type RoundReplay,
 } from "./feedback.js";
 import { PlannedOrderMarkers, RoundReplayLayer } from "./components/MapFeedback.js";
+import { PerfMeter } from "./components/PerfMeter.js";
+import { FPS_CAPS, type FpsCap } from "./perf.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
@@ -102,6 +104,41 @@ export function App() {
   const layout = useLayoutMode();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+
+  // Performance meter (key P) and the map frame-rate cap, remembered per browser
+  const [perfOpen, setPerfOpen] = useState(() => {
+    try {
+      return localStorage.getItem("space_game_perf_open") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [fpsCap, setFpsCap] = useState<FpsCap>(() => {
+    try {
+      const stored = Number(localStorage.getItem("space_game_fps_cap"));
+      return (FPS_CAPS as readonly number[]).includes(stored) ? (stored as FpsCap) : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const togglePerf = useCallback(() => {
+    setPerfOpen((open) => {
+      try {
+        localStorage.setItem("space_game_perf_open", open ? "0" : "1");
+      } catch {
+        // storage unavailable: the toggle still works for this page
+      }
+      return !open;
+    });
+  }, []);
+  const changeFpsCap = useCallback((cap: FpsCap) => {
+    setFpsCap(cap);
+    try {
+      localStorage.setItem("space_game_fps_cap", String(cap));
+    } catch {
+      // storage unavailable
+    }
+  }, []);
   const [seenEventCount, setSeenEventCount] = useState<number | null>(null);
 
   // Map camera zoom and pan state
@@ -1068,6 +1105,9 @@ export function App() {
       } else if (e.key === "0" || e.key.toLowerCase() === "r") {
         e.preventDefault();
         handleResetView();
+      } else if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        togglePerf();
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActiveHud(null);
@@ -1077,7 +1117,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection]);
+  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -1403,6 +1443,7 @@ export function App() {
               selectedPlanetId={selectedPlanetId}
               reachablePlanetIds={reachableIds}
               camera={camera}
+              maxFps={fpsCap}
             />
 
             {/* Interactive SVG overlay for hit-testing, trajectory line, HUD, and action bubbles */}
@@ -1596,7 +1637,20 @@ export function App() {
               </svg>
               <span class="control-key-hint">↻</span>
             </button>
+            <button
+              type="button"
+              class={`map-control-btn ${perfOpen ? "replay-active" : ""}`}
+              title="Performance meter (Key: P)"
+              onClick={togglePerf}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M8 2.5a6.5 6.5 0 0 0-5.63 9.75.75.75 0 0 0 1.3-.75A5 5 0 1 1 13 9a4.96 4.96 0 0 1-.67 2.5.75.75 0 0 0 1.3.75A6.5 6.5 0 0 0 8 2.5Zm2.78 3.22a.75.75 0 0 0-1.06 0L7.6 7.84a1.5 1.5 0 1 0 1.06 1.06l2.12-2.12a.75.75 0 0 0 0-1.06Z" />
+              </svg>
+              <span class="control-key-hint">P</span>
+            </button>
           </div>
+
+          {perfOpen && <PerfMeter fpsCap={fpsCap} onFpsCapChange={changeFpsCap} onClose={togglePerf} />}
 
           {/* Floating HUD */}
           {activeHud && (
