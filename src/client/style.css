@@ -1796,6 +1796,13 @@ html[data-layout="side"] .lobby-container {
 }
 
 .planned-btn-disabled { cursor: not-allowed; }
+
+.planned-pill-select {
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.planned-pill-select:hover .planned-pill { fill: rgba(30, 41, 59, 0.95); }
 .planned-btn-disabled .planned-btn-bg { fill: rgba(30, 41, 59, 0.7); stroke: rgba(71, 85, 105, 0.6); }
 .planned-btn-disabled .planned-btn-label { fill: #475569; }
 .planned-btn-disabled:hover .planned-btn-bg { fill: rgba(30, 41, 59, 0.7); }

@@ -163,6 +163,26 @@ export function buildOrderMarkers(
   return { arrows, badges };
 }
 
+/**
+ * Scale for the −/+/× buttons on planned-order arrows so each touch target is at least `minPx`
+ * on screen on touch devices. `hitDiameter` is the target size in map units before scaling.
+ * Mouse pointers keep scale 1 (the label counter-scale still applies on top).
+ */
+export function touchControlScale(
+  viewportSize: number,
+  zoom: number,
+  coarsePointer: boolean,
+  hitDiameter: number,
+  minPx = 44,
+  maxScale = 3
+): number {
+  if (!coarsePointer) return 1;
+  const screenScale = (Math.max(200, viewportSize) / 800) * Math.max(0.2, zoom);
+  const px = hitDiameter * screenScale;
+  if (px >= minPx) return 1;
+  return Math.min(maxScale, minPx / px);
+}
+
 // ---------------------------------------------------------------------------
 // Round replay
 // ---------------------------------------------------------------------------

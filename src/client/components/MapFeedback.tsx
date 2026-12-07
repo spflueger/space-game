@@ -1,6 +1,9 @@
 import type { OrderMarkers, PlanetPoint, RoundReplay, ReplayResult } from "../feedback.js";
 import { REPLAY_TIMING, shipLaunchDelays } from "../feedback.js";
 
+/** Diameter (map units) of a −/+/× touch target, before scaling. */
+export const MARKER_BUTTON_HIT_DIAMETER = 34;
+
 /**
  * On-map feedback layers (demo branch `demo/round-feedback`). Both live inside the camera world
  * group, so they pan and zoom with the map, and ignore the pointer so planets stay clickable.
@@ -22,6 +25,12 @@ interface PlannedOrderMarkersProps {
   onAdjust: (fromId: string, toId: string, delta: 1 | -1, evt: MouseEvent) => void;
   /** Remove every queued send on the route */
   onRemove: (fromId: string, toId: string, evt: MouseEvent) => void;
+  /** Which arrows show −/+/×: all of them, or only those leaving this planet (null = none) */
+  editableFrom: "all" | string | null;
+  /** Tap on an arrow label without buttons: select its origin so its buttons show */
+  onSelectOrigin: (fromId: string, evt: MouseEvent) => void;
+  /** Extra scale so the buttons are finger-sized on touch screens */
+  controlScale: number;
 }
 
 /** Pill height and font size (map units, before the counter-scale) of the planned-order labels. */
@@ -68,7 +77,15 @@ function MarkerButton({ x, y, label, title, kind, enabled, onActivate }: MarkerB
  * Arrows for queued sends (⚔ attack / 🛡 reinforce with units, − / + to change the units, × to
  * remove) and badges for Generate and Scan.
  */
-export function PlannedOrderMarkers({ markers, scale, onAdjust, onRemove }: PlannedOrderMarkersProps) {
+export function PlannedOrderMarkers({
+  markers,
+  scale,
+  onAdjust,
+  onRemove,
+  editableFrom,
+  onSelectOrigin,
+  controlScale,
+}: PlannedOrderMarkersProps) {
   if (markers.arrows.length === 0 && markers.badges.length === 0) return null;
   const lineScale = Math.min(scale, 1.6);
   return (
@@ -78,9 +95,11 @@ export function PlannedOrderMarkers({ markers, scale, onAdjust, onRemove }: Plan
         const angle = (Math.atan2(a.y2 - a.y1, a.x2 - a.x1) * 180) / Math.PI;
         const label = `${a.kind === "attack" ? "⚔" : "🛡"} ${a.forces}`;
         const textW = textWidth(label, 12.5);
-        // Pill: [−] label [+], with the × on the upper right corner
-        const w = textW + 2 * (BUTTON_R * 2 + 6) + 4;
+        const editable = editableFrom === "all" || editableFrom === a.fromId;
+        // Pill: [−] label [+], with the × on the upper right corner; a plain label when not editable
+        const w = editable ? textW + 2 * (BUTTON_R * 2 + 6) + 4 : textW + 20;
         const stepX = w / 2 - BUTTON_R - 4;
+        const pillScale = editable ? Math.max(scale, controlScale) : scale;
         return (
           <g key={a.key} class={`planned-arrow planned-${a.kind}`}>
             <g style={{ pointerEvents: "none" }}>
@@ -90,38 +109,50 @@ export function PlannedOrderMarkers({ markers, scale, onAdjust, onRemove }: Plan
                 <path d="M2,0 L-8,-5.5 L-5,0 L-8,5.5 Z" fill={color} />
               </g>
             </g>
-            <g transform={`translate(${a.labelX}, ${a.labelY}) scale(${scale})`}>
-              <rect x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx={PILL_H / 2} class="planned-pill" stroke={color} style={{ pointerEvents: "none" }} />
+            <g transform={`translate(${a.labelX}, ${a.labelY}) scale(${pillScale})`}>
+              {editable ? (
+                <rect x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx={PILL_H / 2} class="planned-pill" stroke={color} style={{ pointerEvents: "none" }} />
+              ) : (
+                <g class="planned-pill-select" onPointerDown={stop} onClick={(e) => onSelectOrigin(a.fromId, e)}>
+                  <title>Select the origin planet to edit this order</title>
+                  <rect x={-w / 2 - 6} y={-PILL_H / 2 - 6} width={w + 12} height={PILL_H + 12} fill="rgba(0,0,0,0.001)" />
+                  <rect x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx={PILL_H / 2} class="planned-pill" stroke={color} />
+                </g>
+              )}
               <text class="planned-pill-text" y={1} style={{ pointerEvents: "none" }}>
                 {label}
               </text>
-              <MarkerButton
-                x={-stepX}
-                y={0}
-                label="−"
-                title="One unit less"
-                kind="step"
-                enabled={a.canDecrease}
-                onActivate={(e) => onAdjust(a.fromId, a.toId, -1, e)}
-              />
-              <MarkerButton
-                x={stepX}
-                y={0}
-                label="+"
-                title="One unit more"
-                kind="step"
-                enabled={a.canIncrease}
-                onActivate={(e) => onAdjust(a.fromId, a.toId, 1, e)}
-              />
-              <MarkerButton
-                x={w / 2 + 2}
-                y={-PILL_H / 2 - 4}
-                label="×"
-                title="Remove this order"
-                kind="remove"
-                enabled
-                onActivate={(e) => onRemove(a.fromId, a.toId, e)}
-              />
+              {editable && (
+                <>
+                  <MarkerButton
+                    x={-stepX}
+                    y={0}
+                    label="−"
+                    title="One unit less"
+                    kind="step"
+                    enabled={a.canDecrease}
+                    onActivate={(e) => onAdjust(a.fromId, a.toId, -1, e)}
+                  />
+                  <MarkerButton
+                    x={stepX}
+                    y={0}
+                    label="+"
+                    title="One unit more"
+                    kind="step"
+                    enabled={a.canIncrease}
+                    onActivate={(e) => onAdjust(a.fromId, a.toId, 1, e)}
+                  />
+                  <MarkerButton
+                    x={w / 2 + 2}
+                    y={-PILL_H / 2 - 4}
+                    label="×"
+                    title="Remove this order"
+                    kind="remove"
+                    enabled
+                    onActivate={(e) => onRemove(a.fromId, a.toId, e)}
+                  />
+                </>
+              )}
             </g>
           </g>
         );

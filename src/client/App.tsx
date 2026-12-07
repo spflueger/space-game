@@ -49,11 +49,12 @@ import {
   buildOrderMarkers,
   buildRoundReplay,
   latestEventRound,
+  touchControlScale,
   REPLAY_TOTAL_MS,
   type PlanetPoint,
   type RoundReplay,
 } from "./feedback.js";
-import { PlannedOrderMarkers, RoundReplayLayer } from "./components/MapFeedback.js";
+import { PlannedOrderMarkers, RoundReplayLayer, MARKER_BUTTON_HIT_DIAMETER } from "./components/MapFeedback.js";
 import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import type { PlayerView } from "../engine/view.js";
@@ -131,6 +132,25 @@ export function App() {
       return !open;
     });
   }, []);
+  // −/+/× on every planned-order arrow, or only on the arrows of the selected planet
+  const [editAllArrows, setEditAllArrows] = useState(() => {
+    try {
+      return localStorage.getItem("space_game_edit_all_arrows") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleEditAllArrows = useCallback(() => {
+    setEditAllArrows((all) => {
+      try {
+        localStorage.setItem("space_game_edit_all_arrows", all ? "0" : "1");
+      } catch {
+        // storage unavailable
+      }
+      return !all;
+    });
+  }, []);
+
   const changeFpsCap = useCallback((cap: FpsCap) => {
     setFpsCap(cap);
     try {
@@ -1108,6 +1128,9 @@ export function App() {
       } else if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         togglePerf();
+      } else if (e.key.toLowerCase() === "e" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleEditAllArrows();
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActiveHud(null);
@@ -1117,7 +1140,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf]);
+  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleEditAllArrows]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -1199,6 +1222,11 @@ export function App() {
     },
     [orderDraft, view, handleOrdersChanged]
   );
+  const handleSelectArrowOrigin = useCallback((fromId: string, evt: MouseEvent) => {
+    evt.stopPropagation();
+    setActiveHud(null);
+    setSelectedPlanetId(fromId);
+  }, []);
   const handleRemoveSend = useCallback(
     (fromId: string, toId: string, evt: MouseEvent) => {
       evt.stopPropagation();
@@ -1547,6 +1575,14 @@ export function App() {
                   scale={feedbackLabelScale}
                   onAdjust={handleAdjustSend}
                   onRemove={handleRemoveSend}
+                  editableFrom={editAllArrows ? "all" : selectedPlanetId}
+                  onSelectOrigin={handleSelectArrowOrigin}
+                  controlScale={touchControlScale(
+                    mapViewportSize,
+                    camera.zoom,
+                    isCoarse,
+                    MARKER_BUTTON_HIT_DIAMETER
+                  )}
                 />
                 {replay && (
                   <RoundReplayLayer
@@ -1636,6 +1672,21 @@ export function App() {
                 <path d="M4 2.5v11a.5.5 0 0 0 .77.42l8.5-5.5a.5.5 0 0 0 0-.84l-8.5-5.5A.5.5 0 0 0 4 2.5Z" />
               </svg>
               <span class="control-key-hint">↻</span>
+            </button>
+            <button
+              type="button"
+              class={`map-control-btn ${editAllArrows ? "" : "replay-active"}`}
+              title={
+                editAllArrows
+                  ? "Order buttons on all arrows. Click: only on the selected planet's arrows (Key: E)"
+                  : "Order buttons only on the selected planet's arrows. Click: on all arrows (Key: E)"
+              }
+              onClick={toggleEditAllArrows}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M11.01 1.99a1.75 1.75 0 0 1 2.47 0l.53.53a1.75 1.75 0 0 1 0 2.47L6.1 12.9a.75.75 0 0 1-.35.2l-3 .75a.75.75 0 0 1-.91-.91l.75-3a.75.75 0 0 1 .2-.35l8.22-7.6Z" />
+              </svg>
+              <span class="control-key-hint">{editAllArrows ? "all" : "sel"}</span>
             </button>
             <button
               type="button"
