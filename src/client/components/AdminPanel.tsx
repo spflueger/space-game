@@ -4,42 +4,74 @@ interface AdminPanelProps {
   config: Record<string, any> | null;
   revealAll: boolean;
   devMode?: boolean;
+  readOnly?: boolean;
   onToggleFog: () => void;
   onRestart: (newConfig: Record<string, any>) => Promise<{ ok: boolean; details?: any[]; error?: string }>;
 }
 
-export function AdminPanel({ config, revealAll, devMode = false, onToggleFog, onRestart }: AdminPanelProps) {
-  const [formData, setFormData] = useState<Record<string, any>>({});
+export function configToFormData(config: Record<string, any> | null): Record<string, any> {
+  if (!config) return {};
+  return {
+    seed: config.seed ?? 1,
+    playerCount: config.playerCount ?? 2,
+    planetCount: config.planetCount ?? 12,
+    distribution: config.distribution ?? "scatter",
+    extraRoutes: config.extraRoutes ?? 0.3,
+    routeDistance: config.routeDistance ?? 1,
+    roundDurationSeconds: config.roundDurationSeconds ?? 60,
+    maxRounds: config.maxRounds ?? 30,
+    startingForces: config.startingForces ?? 10,
+    neutralForces: config.neutralForces ?? 5,
+    neutralDistribution: config.neutralDistribution ?? "uniform",
+    neutralForcesMin: config.neutralForcesMin ?? 3,
+    neutralForcesMax: config.neutralForcesMax ?? 7,
+    neutralDistanceFocus: config.neutralDistanceFocus ?? "center",
+    neutralJitter: config.neutralJitter ?? 1,
+    passiveProduction: config.passiveProduction ?? 1,
+    generateBonus: config.generateBonus ?? 2,
+    actionsPerPlanet: config.actionsPerPlanet ?? 1,
+    scanRadius: config.scanRadius ?? 1,
+    scanDuration: config.scanDuration ?? 2,
+    fogHidesOwnership: config.fogHidesOwnership ?? true,
+  };
+}
+
+export function syncFormDataWithConfig(
+  currentFormData: Record<string, any>,
+  newConfig: Record<string, any> | null,
+  dirtyFields: Set<string>,
+  readOnly: boolean = false
+): Record<string, any> {
+  const fresh = configToFormData(newConfig);
+  if (readOnly || dirtyFields.size === 0) {
+    return fresh;
+  }
+  const result: Record<string, any> = { ...fresh };
+  for (const field of dirtyFields) {
+    if (field in currentFormData) {
+      result[field] = currentFormData[field];
+    }
+  }
+  return result;
+}
+
+export function AdminPanel({
+  config,
+  revealAll,
+  devMode = false,
+  readOnly = false,
+  onToggleFog,
+  onRestart,
+}: AdminPanelProps) {
+  const [formData, setFormData] = useState<Record<string, any>>(() => configToFormData(config));
+  const [dirtyFields, setDirtyFields] = useState<Set<string>>(new Set());
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (config) {
-      setFormData((prev) => ({
-        seed: config.seed ?? 1,
-        playerCount: config.playerCount ?? 2,
-        planetCount: config.planetCount ?? 12,
-        distribution: config.distribution ?? "scatter",
-        extraRoutes: config.extraRoutes ?? 0.3,
-        routeDistance: config.routeDistance ?? 1,
-        roundDurationSeconds: config.roundDurationSeconds ?? 60,
-        maxRounds: config.maxRounds ?? 30,
-        startingForces: config.startingForces ?? 10,
-        neutralForces: config.neutralForces ?? 5,
-        neutralDistribution: config.neutralDistribution ?? "uniform",
-        neutralForcesMin: config.neutralForcesMin ?? 3,
-        neutralForcesMax: config.neutralForcesMax ?? 7,
-        neutralDistanceFocus: config.neutralDistanceFocus ?? "center",
-        neutralJitter: config.neutralJitter ?? 1,
-        passiveProduction: config.passiveProduction ?? 1,
-        generateBonus: config.generateBonus ?? 2,
-        actionsPerPlanet: config.actionsPerPlanet ?? 1,
-        scanRadius: config.scanRadius ?? 1,
-        scanDuration: config.scanDuration ?? 2,
-        fogHidesOwnership: config.fogHidesOwnership ?? true,
-        ...prev,
-      }));
+      setFormData((prev) => syncFormDataWithConfig(prev, config, dirtyFields, readOnly));
     }
-  }, [config]);
+  }, [config, readOnly]);
 
   const handleChange = (e: Event) => {
     const target = e.target as HTMLInputElement | HTMLSelectElement;
@@ -52,14 +84,22 @@ export function AdminPanel({ config, revealAll, devMode = false, onToggleFog, on
     } else if (name === "fogHidesOwnership") {
       val = val === "true";
     }
+    setDirtyFields((prev) => new Set(prev).add(name));
     setFormData((prev) => ({ ...prev, [name]: val }));
   };
 
   const handleRerollSeed = () => {
+    setDirtyFields((prev) => new Set(prev).add("seed"));
     setFormData((prev) => ({
       ...prev,
       seed: Math.floor(Math.random() * 1000000) + 1,
     }));
+  };
+
+  const handleRevert = () => {
+    setDirtyFields(new Set());
+    setErrorMessage(null);
+    setFormData(configToFormData(config));
   };
 
   const handleSubmit = async (e: Event) => {
@@ -98,6 +138,8 @@ export function AdminPanel({ config, revealAll, devMode = false, onToggleFog, on
       } else {
         setErrorMessage(res.error || "Failed to restart game");
       }
+    } else {
+      setDirtyFields(new Set());
     }
   };
 
@@ -117,19 +159,22 @@ export function AdminPanel({ config, revealAll, devMode = false, onToggleFog, on
                 {revealAll ? "👁️ Toggle Fog (On)" : "👁️ Toggle Fog (Off)"}
               </button>
             )}
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              style={devMode ? undefined : { flex: 1 }}
-              onClick={handleRerollSeed}
-            >
-              🎲 Reroll Seed
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                style={devMode ? undefined : { flex: 1 }}
+                onClick={handleRerollSeed}
+              >
+                🎲 Reroll Seed
+              </button>
+            )}
           </div>
 
           <hr style={{ border: 0, borderTop: "1px solid #30363d", margin: "4px 0" }} />
 
           <form onSubmit={handleSubmit}>
+            <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0 }}>
             <div class="admin-form-group" title="Seed for deterministic map generation and combat dice rolls.">
               <label htmlFor="cfg-seed">Seed</label>
               <input
@@ -389,6 +434,7 @@ export function AdminPanel({ config, revealAll, devMode = false, onToggleFog, on
                 <option value="false">false (public owners)</option>
               </select>
             </div>
+            </fieldset>
 
             {errorMessage && (
               <div
@@ -405,9 +451,38 @@ export function AdminPanel({ config, revealAll, devMode = false, onToggleFog, on
               </div>
             )}
 
-            <button type="submit" class="btn btn-warning btn-sm" style={{ width: "100%", marginTop: "8px" }}>
-              🔄 Apply & Restart Game
-            </button>
+            {readOnly ? (
+              <div
+                style={{
+                  color: "#94a3b8",
+                  fontSize: "12px",
+                  textAlign: "center",
+                  marginTop: "10px",
+                  padding: "8px",
+                  background: "rgba(255, 255, 255, 0.04)",
+                  borderRadius: "4px",
+                  border: "1px solid rgba(255, 255, 255, 0.08)",
+                }}
+              >
+                🔒 Parameters configured by Room Host
+              </div>
+            ) : (
+              <>
+                <button type="submit" class="btn btn-warning btn-sm" style={{ width: "100%", marginTop: "8px" }}>
+                  🔄 Apply Parameters
+                </button>
+                {dirtyFields.size > 0 && (
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm"
+                    style={{ width: "100%", marginTop: "4px" }}
+                    onClick={handleRevert}
+                  >
+                    ↩️ Discard Changes
+                  </button>
+                )}
+              </>
+            )}
           </form>
         </div>
       </details>
