@@ -77,6 +77,7 @@ interface LobbyData {
   config: Record<string, any>;
   creatorSeatId?: string;
   devMode: boolean;
+  mapPreview?: import("./components/LobbyMapPreview.js").LobbyMapData;
 }
 
 function loadStoredToken(): string {
@@ -1554,6 +1555,7 @@ export function App() {
           matchInProgress={lobbyData?.status === "in_progress"}
           seats={lobbyData?.seats ?? {}}
           config={currentConfig}
+          mapPreview={lobbyData?.mapPreview}
           devMode={lobbyData?.devMode ?? false}
           onCreateGame={handleCreateGame}
           onJoin={handleLobbyJoin}

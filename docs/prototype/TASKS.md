@@ -6,16 +6,7 @@
 
 Legend: `[x]` done, `[ ]` pending. **Next free task ID: T72** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
 
-Finished tasks (T1–T68) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
-
----
-
-## Phase 10: Elevation & Quality of Life (Active)
-
-- [ ] **T71. Interactive map preview in the lobby**
-  - **Files:** `src/client/components/Lobby.tsx`, `src/client/components/LobbyMapPreview.tsx`, `src/server/http.ts`, `src/server/http.test.ts`
-  - **Build:** Render a visual preview of the generated map layout (planets and routes based on current seed and config) in the lobby room before launching the match.
-  - **Tests:** Automated tests for lobby map endpoint / preview rendering.
+Finished tasks (T1–T71) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
 
 ---
 

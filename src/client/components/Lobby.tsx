@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { AdminPanel } from "./AdminPanel.js";
+import { LobbyMapPreview, type LobbyMapData } from "./LobbyMapPreview.js";
 import { HelpButton } from "./HowToPlay.js";
 
 export interface LobbySeat {
@@ -18,6 +19,7 @@ export interface LobbyProps {
   matchInProgress?: boolean;
   seats: Record<string, LobbySeat>;
   config: Record<string, any> | null;
+  mapPreview?: LobbyMapData;
   devMode: boolean;
   onCreateGame?: (name: string) => Promise<void>;
   onJoin: (name: string) => Promise<void>;
@@ -42,6 +44,7 @@ export function Lobby({
   matchInProgress = false,
   seats,
   config,
+  mapPreview,
   devMode,
   onCreateGame,
   onJoin,
@@ -388,9 +391,18 @@ export function Lobby({
           )}
         </div>
 
-        {/* Right Column: Mission Parameters (Admin Panel) */}
+        {/* Right Column: Galaxy Map Preview & Mission Parameters */}
         {!matchInProgress && (
           <div class="lobby-col lobby-col-right">
+            <div class="lobby-card">
+              <h3 class="lobby-card-title">🌌 Galaxy Map Preview</h3>
+              <LobbyMapPreview
+                mapData={mapPreview}
+                distribution={config?.distribution}
+                seed={config?.seed}
+              />
+            </div>
+
             <div class="lobby-card">
               <h3 class="lobby-card-title">⚙️ Mission & Planetary Parameters</h3>
               <AdminPanel
