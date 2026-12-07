@@ -1224,6 +1224,16 @@ details summary:hover {
   background: rgba(56, 189, 248, 0.08);
 }
 
+.lobby-seat-claimable {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.lobby-seat-claimable:hover {
+  border-color: #38bdf8;
+  background: rgba(56, 189, 248, 0.05);
+}
+
 .lobby-seat-num {
   font-weight: 800;
   font-size: 13px;

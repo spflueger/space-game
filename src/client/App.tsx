@@ -78,18 +78,95 @@ interface LobbyData {
   devMode: boolean;
 }
 
+function loadStoredToken(): string {
+  try {
+    return sessionStorage.getItem("space_game_token") || "";
+  } catch {
+    return "";
+  }
+}
+
+function loadStoredSeatId(): string | null {
+  try {
+    return sessionStorage.getItem("space_game_seat_id") || null;
+  } catch {
+    return null;
+  }
+}
+
+function loadStoredGameId(): string | null {
+  try {
+    return (
+      sessionStorage.getItem("space_game_game_id") ||
+      localStorage.getItem("space_game_game_id") ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+
+function loadStoredCommanderName(): string {
+  try {
+    return (
+      sessionStorage.getItem("space_game_commander_name") ||
+      localStorage.getItem("space_game_commander_name") ||
+      ""
+    );
+  } catch {
+    return "";
+  }
+}
+
+function saveStoredAuth(
+  gameId: string | null,
+  token: string,
+  seatId: string | null,
+  name: string
+) {
+  try {
+    if (token) sessionStorage.setItem("space_game_token", token);
+    else sessionStorage.removeItem("space_game_token");
+
+    if (seatId) sessionStorage.setItem("space_game_seat_id", seatId);
+    else sessionStorage.removeItem("space_game_seat_id");
+
+    if (gameId) {
+      sessionStorage.setItem("space_game_game_id", gameId);
+      localStorage.setItem("space_game_game_id", gameId);
+    } else {
+      sessionStorage.removeItem("space_game_game_id");
+      localStorage.removeItem("space_game_game_id");
+    }
+
+    if (name) {
+      sessionStorage.setItem("space_game_commander_name", name);
+      localStorage.setItem("space_game_commander_name", name);
+    }
+  } catch {
+    // storage not available
+  }
+}
+
+function clearStoredAuth() {
+  try {
+    sessionStorage.removeItem("space_game_token");
+    sessionStorage.removeItem("space_game_seat_id");
+    sessionStorage.removeItem("space_game_game_id");
+    localStorage.removeItem("space_game_token");
+    localStorage.removeItem("space_game_seat_id");
+    localStorage.removeItem("space_game_game_id");
+  } catch {
+    // storage not available
+  }
+}
+
 export function App() {
-  const [currentGameId, setCurrentGameId] = useState<string | null>(
-    () => localStorage.getItem("space_game_game_id") || null
-  );
-  const [playerToken, setPlayerToken] = useState(
-    () => localStorage.getItem("space_game_token") || ""
-  );
-  const [currentSeatId, setCurrentSeatId] = useState<string | null>(
-    () => localStorage.getItem("space_game_seat_id") || null
-  );
-  const [currentCommanderName, setCurrentCommanderName] = useState(
-    () => localStorage.getItem("space_game_commander_name") || ""
+  const [currentGameId, setCurrentGameId] = useState<string | null>(loadStoredGameId);
+  const [playerToken, setPlayerToken] = useState<string>(loadStoredToken);
+  const [currentSeatId, setCurrentSeatId] = useState<string | null>(loadStoredSeatId);
+  const [currentCommanderName, setCurrentCommanderName] = useState<string>(
+    loadStoredCommanderName
   );
 
   const [isViewingLobby, setIsViewingLobby] = useState(false);
@@ -349,9 +426,7 @@ export function App() {
             setCurrentGameId(null);
             setLobbyData(null);
             setSessionState(null);
-            localStorage.removeItem("space_game_game_id");
-            localStorage.removeItem("space_game_token");
-            localStorage.removeItem("space_game_seat_id");
+            clearStoredAuth();
           }
         }
       }
@@ -398,7 +473,7 @@ export function App() {
       });
       if (data.seat.id) {
         setCurrentSeatId(data.seat.id);
-        localStorage.setItem("space_game_seat_id", data.seat.id);
+        saveStoredAuth(currentGameId, playerToken, data.seat.id, currentCommanderName);
       }
       setIsReady(data.seat.ready);
       await fetchLobby();
@@ -445,10 +520,7 @@ export function App() {
       setPlayerToken(data.token);
       setCurrentSeatId(data.seatId);
       setCurrentCommanderName(data.name);
-      localStorage.setItem("space_game_game_id", data.gameId);
-      localStorage.setItem("space_game_token", data.token);
-      localStorage.setItem("space_game_seat_id", data.seatId);
-      localStorage.setItem("space_game_commander_name", data.name);
+      saveStoredAuth(data.gameId, data.token, data.seatId, data.name);
       setIsViewingLobby(false);
       await fetchLobby();
     },
@@ -475,15 +547,65 @@ export function App() {
       setPlayerToken(data.token);
       setCurrentSeatId(data.seatId);
       setCurrentCommanderName(data.name);
-      if (currentGameId) {
-        localStorage.setItem("space_game_game_id", currentGameId);
-      }
-      localStorage.setItem("space_game_token", data.token);
-      localStorage.setItem("space_game_seat_id", data.seatId);
-      localStorage.setItem("space_game_commander_name", data.name);
+      saveStoredAuth(currentGameId, data.token, data.seatId, data.name);
       await fetchLobby();
     },
     [currentGameId, playerToken, fetchLobby]
+  );
+
+  const handleClaimSlot = useCallback(
+    async (seatId: string) => {
+      if (!currentGameId) return;
+      const name = currentCommanderName.trim() || "Commander";
+      // If already seated, call /claim-slot to switch seats
+      if (playerToken && currentSeatId) {
+        try {
+          const res = await fetch(`/api/games/${currentGameId}/claim-slot`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "x-player-token": playerToken,
+            },
+            body: JSON.stringify({ seatId, name }),
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            alert(err.error || "Cannot switch to this slot");
+            return;
+          }
+          const data = await res.json();
+          setPlayerToken(data.token);
+          setCurrentSeatId(data.seatId);
+          saveStoredAuth(currentGameId, data.token, data.seatId, name);
+          await fetchLobby();
+        } catch (err: any) {
+          console.error("Failed to switch slot:", err);
+        }
+      } else {
+        // Not seated: call /join with seatId
+        try {
+          const res = await fetch(`/api/games/${currentGameId}/join`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, seatId, fresh: true }),
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            alert(err.error || "Failed to take seat");
+            return;
+          }
+          const data = await res.json();
+          setPlayerToken(data.token);
+          setCurrentSeatId(data.seatId);
+          setCurrentCommanderName(data.name);
+          saveStoredAuth(currentGameId, data.token, data.seatId, data.name);
+          await fetchLobby();
+        } catch (err: any) {
+          console.error("Failed to take slot:", err);
+        }
+      }
+    },
+    [currentGameId, playerToken, currentSeatId, currentCommanderName, fetchLobby]
   );
 
   const handleLobbyToggleSlot = useCallback(
@@ -661,9 +783,7 @@ export function App() {
       } catch (err) {
         console.error("Leave permanently error:", err);
       } finally {
-        localStorage.removeItem("space_game_token");
-        localStorage.removeItem("space_game_seat_id");
-        localStorage.removeItem("space_game_game_id");
+        clearStoredAuth();
         setPlayerToken("");
         setCurrentSeatId(null);
         setCurrentGameId(null);
@@ -1426,6 +1546,7 @@ export function App() {
           devMode={lobbyData?.devMode ?? false}
           onCreateGame={handleCreateGame}
           onJoin={handleLobbyJoin}
+          onClaimSlot={handleClaimSlot}
           onToggleSlot={handleLobbyToggleSlot}
           onKickPlayer={handleKickPlayer}
           onBotAction={handleBotAction}

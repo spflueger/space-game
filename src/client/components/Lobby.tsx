@@ -21,6 +21,7 @@ export interface LobbyProps {
   devMode: boolean;
   onCreateGame?: (name: string) => Promise<void>;
   onJoin: (name: string) => Promise<void>;
+  onClaimSlot?: (seatId: string) => Promise<void>;
   onToggleSlot: (seatId: string, isBot: boolean) => Promise<void>;
   onKickPlayer?: (seatId: string) => Promise<void>;
   onBotAction?: (action: "add" | "remove") => Promise<void>;
@@ -44,6 +45,7 @@ export function Lobby({
   devMode,
   onCreateGame,
   onJoin,
+  onClaimSlot,
   onToggleSlot,
   onKickPlayer,
   onBotAction,
@@ -267,7 +269,17 @@ export function Lobby({
                 return (
                   <div
                     key={seat.id}
-                    class={`lobby-seat-item ${isCurrent ? "lobby-seat-self" : ""} ${seat.isBot ? "lobby-seat-bot" : "lobby-seat-human"}`}
+                    class={`lobby-seat-item ${isCurrent ? "lobby-seat-self" : ""} ${seat.isBot ? "lobby-seat-bot" : "lobby-seat-human"} ${seat.isBot && !matchInProgress && onClaimSlot ? "lobby-seat-claimable" : ""}`}
+                    onClick={(e) => {
+                      if (
+                        seat.isBot &&
+                        !matchInProgress &&
+                        onClaimSlot &&
+                        (e.target as HTMLElement).tagName !== "BUTTON"
+                      ) {
+                        onClaimSlot(seat.id);
+                      }
+                    }}
                   >
                     <div class="lobby-seat-num">#{index + 1}</div>
                     <div class="lobby-seat-details">
@@ -288,6 +300,18 @@ export function Lobby({
                     </div>
 
                     <div class="lobby-seat-actions">
+                      {/* Take or switch to this bot slot */}
+                      {seat.isBot && !matchInProgress && onClaimSlot && (
+                        <button
+                          type="button"
+                          class={`btn btn-sm ${isJoined ? "btn-secondary" : "btn-primary"}`}
+                          onClick={() => onClaimSlot(seat.id)}
+                          title={isJoined ? "Switch to this slot" : "Take this player slot"}
+                        >
+                          {isJoined ? "Switch Here" : "Take Seat"}
+                        </button>
+                      )}
+
                       {/* Host can kick other human players */}
                       {isCreator && !isCurrent && !seat.isBot && !matchInProgress && onKickPlayer && (
                         <button

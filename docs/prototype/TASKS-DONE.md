@@ -567,3 +567,9 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: Default seat tokens to `crypto.randomUUID()` instead of predictable `token-player-n` strings. Add `claimSeat(seatId, name)` and `switchSeat(fromSeatId, toSeatId)` in `GameSession`, keeping the host role if the host moves. In HTTP `/join` accept optional `seatId` to claim a specific slot. Expose `POST /api/games/:id/claim-slot` so seated players can move to empty bot slots.
   - Tests: Random token generation, explicit slot claim, slot switching, rejection of occupied slots. `npm run check`, `npm test`, `npm run check:docs`.
 
+- [x] **T68. Interactive lobby slot selection and browser tab session isolation**
+  - Files: `src/client/components/Lobby.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: Render bot/empty slots in `Lobby.tsx` with clickable actions ("Take Seat" / "Switch to Seat"). Connect slot clicks in `App.tsx` to claim or switch slots. Isolate player tokens per browser tab (e.g. `sessionStorage` with `localStorage` fallback) so opening multiple tabs does not overwrite credentials across players.
+  - Tests: `npm run check`, `npm test`, `npm run check:docs`.
+
+
