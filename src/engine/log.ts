@@ -34,12 +34,22 @@ function toPublicEvent(event: TurnEvent, allowedKeys: readonly string[]): TurnEv
   return copy;
 }
 
+/** Combat events a defender also sees when the attacked planet was theirs (demo: round feedback). */
+const DEFENDER_VISIBLE_TYPES = new Set(["BATTLE_RESOLVED", "PLANET_CONQUERED"]);
+
+function isAttackOnPlayer(event: TurnEvent, playerId: string): boolean {
+  if (!DEFENDER_VISIBLE_TYPES.has(event.type) || !event.data) return false;
+  const defenderId = event.type === "BATTLE_RESOLVED" ? event.data.defenderId : event.data.previousOwnerId;
+  return defenderId === playerId;
+}
+
 /**
  * Player-mode battle log (SPEC §3.6): the events the player may see, in the original order.
  *
  * - Events whose actor (`playerId`) is the player: their own actions and outcomes.
+ * - Attacks on the player's planets (battles and conquests where they were the defender), with numbers.
  * - Public events (eliminations, game over) with `data` reduced to safe keys.
- * - Everything else (other players' actions, including attacks against the player) is dropped.
+ * - Everything else (other players' actions) is dropped.
  *
  * Pure function: returns copies and never mutates `events`.
  */
@@ -49,7 +59,7 @@ export function filterEventsForPlayer(events: readonly TurnEvent[], playerId: st
     const publicKeys = PUBLIC_EVENT_DATA_KEYS[event.type];
     if (publicKeys) {
       result.push(toPublicEvent(event, publicKeys));
-    } else if (event.playerId === playerId) {
+    } else if (event.playerId === playerId || isAttackOnPlayer(event, playerId)) {
       result.push(copyEvent(event));
     }
   }

@@ -397,3 +397,76 @@ export function decrementBubbleAction(
 }
 
 
+
+/** Indexes of the queued sends from `originPlanetId` to `targetPlanetId`, oldest first. */
+function sendOrderIndexes(state: OrderDraftState, originPlanetId: string, targetPlanetId: string): number[] {
+  const indexes: number[] = [];
+  state.orders.forEach((o, i) => {
+    if (o.type === "SEND_FORCES" && o.planetId === originPlanetId && o.toPlanetId === targetPlanetId) {
+      indexes.push(i);
+    }
+  });
+  return indexes;
+}
+
+/**
+ * Changes the units of a queued send by one (the +/− on a planned-order arrow).
+ * - +1 adds a unit to the newest matching send, if the origin has a unit left. No extra action.
+ * - −1 takes a unit from the newest matching send. A send that would drop to 0 is removed and its
+ *   action refunded, but the route never drops below 1 unit in total: removing is the × button.
+ */
+export function adjustSendForces(
+  state: OrderDraftState,
+  view: PlayerView,
+  originPlanetId: string,
+  targetPlanetId: string,
+  delta: 1 | -1
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const indexes = sendOrderIndexes(state, originPlanetId, targetPlanetId);
+  if (indexes.length === 0) {
+    return { success: false, error: "No queued send on this route", nextState: state };
+  }
+  const lastIndex = indexes[indexes.length - 1]!;
+  const last = state.orders[lastIndex] as SendForcesOrder;
+  const allocated = state.allocatedForcesByPlanet[originPlanetId] || 0;
+
+  if (delta > 0) {
+    const available = (view.planets[originPlanetId]?.forces ?? 0) - allocated;
+    if (available <= 0) {
+      return { success: false, error: "No forces left on this planet", nextState: state };
+    }
+  } else {
+    const total = indexes.reduce((sum, i) => sum + (state.orders[i] as SendForcesOrder).forces, 0);
+    if (total <= 1) {
+      return { success: false, error: "At least 1 unit: use × to remove the order", nextState: state };
+    }
+    if (last.forces <= 1) {
+      return { success: true, nextState: removeDraftOrder(state, lastIndex) };
+    }
+  }
+
+  const orders = [...state.orders];
+  orders[lastIndex] = { ...last, forces: last.forces + delta };
+  return {
+    success: true,
+    nextState: {
+      ...state,
+      allocatedForcesByPlanet: { ...state.allocatedForcesByPlanet, [originPlanetId]: allocated + delta },
+      orders,
+    },
+  };
+}
+
+/** Removes every queued send from `originPlanetId` to `targetPlanetId` (the × on a planned-order arrow). */
+export function removeSendRoute(
+  state: OrderDraftState,
+  originPlanetId: string,
+  targetPlanetId: string
+): OrderDraftState {
+  const indexes = sendOrderIndexes(state, originPlanetId, targetPlanetId);
+  let next = state;
+  for (const i of indexes.reverse()) {
+    next = removeDraftOrder(next, i);
+  }
+  return next;
+}

@@ -250,6 +250,21 @@ describe("resolveTurn", () => {
       }
     });
 
+    it("records where an attack came from, so a defender can see it", () => {
+      const state = createTestState();
+      const orders: Record<string, Order[]> = {
+        "player-1": [
+          { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0", toPlanetId: "p-1", forces: 9 },
+        ],
+      };
+
+      const { events } = resolveTurn(state, orders, logConfig, 42);
+      const battle = events.find((e) => e.type === "BATTLE_RESOLVED");
+      expect(battle!.data).toMatchObject({ origins: { "p-0": 9 } });
+      const conquest = events.find((e) => e.type === "PLANET_CONQUERED");
+      if (conquest) expect(conquest.data).toMatchObject({ attackerId: "player-1", previousOwnerId: null });
+    });
+
     it("describes actions with player and planet names instead of ids", () => {
       const state = createTestState();
       const orders: Record<string, Order[]> = {

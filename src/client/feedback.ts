@@ -1,0 +1,434 @@
+import type { Order, TurnEvent } from "../types.js";
+import type { PlayerView } from "../engine/view.js";
+import { PLAYER_COLORS } from "./render.js";
+
+/**
+ * Pure view models for on-map feedback (demo branch `demo/round-feedback`):
+ * - planned-order markers: what the player has queued this round (arrows and badges),
+ * - round replay: what happened when the last round resolved (ships, effects, result labels).
+ * No DOM access.
+ */
+
+const FALLBACK_PLAYER_COLOR = "#9b59b6";
+
+export function playerColor(playerId: string | null | undefined): string {
+  if (!playerId) return PLAYER_COLORS.neutral!;
+  return PLAYER_COLORS[playerId] ?? FALLBACK_PLAYER_COLOR;
+}
+
+/** A planet's centre and drawn radius in map units (from the render model). */
+export interface PlanetPoint {
+  x: number;
+  y: number;
+  radius: number;
+}
+
+// ---------------------------------------------------------------------------
+// Planned-order markers
+// ---------------------------------------------------------------------------
+
+export type OrderArrowKind = "attack" | "reinforce";
+
+export interface OrderArrow {
+  key: string;
+  fromId: string;
+  toId: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** Where the unit label sits: the middle of the arrow */
+  labelX: number;
+  labelY: number;
+  forces: number;
+  kind: OrderArrowKind;
+  /** The origin still has a unit that is not queued yet (enables +) */
+  canIncrease: boolean;
+  /** More than 1 unit on this route (enables −; going to 0 is the × button) */
+  canDecrease: boolean;
+}
+
+export type OrderBadgeKind = "generate" | "scan";
+
+export interface OrderBadge {
+  key: string;
+  planetId: string;
+  x: number;
+  y: number;
+  kind: OrderBadgeKind;
+  label: string;
+}
+
+export interface OrderMarkers {
+  arrows: OrderArrow[];
+  badges: OrderBadge[];
+}
+
+/** Gap (map units) between a planet's edge and the start or tip of an arrow. */
+const ARROW_START_GAP = 4;
+const ARROW_END_GAP = 7;
+/** Sideways shift of an arrow when the opposite direction is also planned, so both stay visible. */
+const ARROW_PAIR_OFFSET = 7;
+
+/**
+ * Turns the player's queued orders into map markers.
+ * Sends with the same origin and target are merged into one arrow with the summed forces.
+ * A send to a planet the player owns is a reinforcement, anything else an attack.
+ * Generate orders on one planet are merged into one badge with the total bonus.
+ */
+export function buildOrderMarkers(
+  orders: readonly Order[],
+  view: PlayerView,
+  points: Record<string, PlanetPoint>,
+  generateBonus: number
+): OrderMarkers {
+  const sends = new Map<string, { fromId: string; toId: string; forces: number }>();
+  const generateCounts = new Map<string, number>();
+  const scans = new Set<string>();
+  const queuedByOrigin = new Map<string, number>();
+
+  for (const order of orders) {
+    if (order.type === "SEND_FORCES") {
+      queuedByOrigin.set(order.planetId, (queuedByOrigin.get(order.planetId) ?? 0) + order.forces);
+      const key = `${order.planetId}->${order.toPlanetId}`;
+      const entry = sends.get(key);
+      if (entry) entry.forces += order.forces;
+      else sends.set(key, { fromId: order.planetId, toId: order.toPlanetId, forces: order.forces });
+    } else if (order.type === "GENERATE") {
+      generateCounts.set(order.planetId, (generateCounts.get(order.planetId) ?? 0) + 1);
+    } else if (order.type === "SCAN") {
+      scans.add(order.planetId);
+    }
+  }
+
+  const arrows: OrderArrow[] = [];
+  for (const [key, send] of sends) {
+    const from = points[send.fromId];
+    const to = points[send.toId];
+    if (!from || !to) continue;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy);
+    if (length < 1) continue;
+    const ux = dx / length;
+    const uy = dy / length;
+    // Perpendicular to the right of the direction of travel
+    const hasReverse = sends.has(`${send.toId}->${send.fromId}`);
+    const offset = hasReverse ? ARROW_PAIR_OFFSET : 0;
+    const ox = -uy * offset;
+    const oy = ux * offset;
+    const x1 = from.x + ux * (from.radius + ARROW_START_GAP) + ox;
+    const y1 = from.y + uy * (from.radius + ARROW_START_GAP) + oy;
+    const x2 = to.x - ux * (to.radius + ARROW_END_GAP) + ox;
+    const y2 = to.y - uy * (to.radius + ARROW_END_GAP) + oy;
+    const targetOwner = view.planets[send.toId]?.ownerId ?? null;
+    arrows.push({
+      key,
+      fromId: send.fromId,
+      toId: send.toId,
+      x1,
+      y1,
+      x2,
+      y2,
+      labelX: (x1 + x2) / 2,
+      labelY: (y1 + y2) / 2,
+      forces: send.forces,
+      kind: targetOwner === view.playerId ? "reinforce" : "attack",
+      canIncrease: (view.planets[send.fromId]?.forces ?? 0) - (queuedByOrigin.get(send.fromId) ?? 0) > 0,
+      canDecrease: send.forces > 1,
+    });
+  }
+
+  const badges: OrderBadge[] = [];
+  for (const [planetId, count] of generateCounts) {
+    const p = points[planetId];
+    if (!p) continue;
+    const d = p.radius * 0.85;
+    badges.push({
+      key: `gen-${planetId}`,
+      planetId,
+      x: p.x + d,
+      y: p.y - d,
+      kind: "generate",
+      label: `+${count * generateBonus}`,
+    });
+  }
+  for (const planetId of scans) {
+    const p = points[planetId];
+    if (!p) continue;
+    const d = p.radius * 0.85;
+    badges.push({ key: `scan-${planetId}`, planetId, x: p.x - d, y: p.y - d, kind: "scan", label: "" });
+  }
+
+  return { arrows, badges };
+}
+
+/**
+ * Scale for the −/+/× buttons on planned-order arrows so each touch target is at least `minPx`
+ * on screen on touch devices. `hitDiameter` is the target size in map units before scaling.
+ * Mouse pointers keep scale 1 (the label counter-scale still applies on top).
+ */
+export function touchControlScale(
+  viewportSize: number,
+  zoom: number,
+  coarsePointer: boolean,
+  hitDiameter: number,
+  minPx = 44,
+  maxScale = 3
+): number {
+  if (!coarsePointer) return 1;
+  const screenScale = (Math.max(200, viewportSize) / 800) * Math.max(0.2, zoom);
+  const px = hitDiameter * screenScale;
+  if (px >= minPx) return 1;
+  return Math.min(maxScale, minPx / px);
+}
+
+// ---------------------------------------------------------------------------
+// Round replay
+// ---------------------------------------------------------------------------
+
+/** Replay timing knobs (ms). Phase 1 shows the actions, phase 2 the results. */
+export const REPLAY_TIMING = {
+  /** Phase 1: ships fly, battles clash, scans ping, generators sparkle */
+  actionMs: 2000,
+  /** Phase 2: WON / LOST / DEFENDED labels */
+  resultMs: 2000,
+  /** Flight time of one ship along its route */
+  flightMs: 500,
+  /** Ship count cap per flight; above it one ship stands for several units */
+  maxShips: 20,
+} as const;
+
+export const REPLAY_TOTAL_MS = REPLAY_TIMING.actionMs + REPLAY_TIMING.resultMs;
+
+/**
+ * Launch delays (ms) of the ships of one flight: one ship per unit (capped), spread evenly so the
+ * last ship lands at the end of phase 1. Few units launch slowly, many units launch fast.
+ */
+export function shipLaunchDelays(units: number, timing = REPLAY_TIMING): number[] {
+  const count = Math.max(1, Math.min(Math.floor(units), timing.maxShips));
+  const window = Math.max(0, timing.actionMs - timing.flightMs);
+  const spacing = window / count;
+  return Array.from({ length: count }, (_, i) => Math.round(i * spacing));
+}
+
+export interface ReplayFlight {
+  key: string;
+  fromId: string;
+  toId: string;
+  ownerId: string;
+  color: string;
+  units: number;
+  kind: OrderArrowKind;
+}
+
+export type ReplayEffectKind = "clash" | "scan" | "generate" | "capture";
+
+export interface ReplayEffect {
+  key: string;
+  planetId: string;
+  kind: ReplayEffectKind;
+  color: string;
+}
+
+export type ReplayTone = "good" | "bad" | "info";
+
+export interface ReplayResult {
+  key: string;
+  planetId: string;
+  /** Main word: WON, LOST, DEFENDED, CAPTURED, +2, SCANNED, … */
+  text: string;
+  /** Opponent shown after the main word ("vs Red", "to Red"), if any */
+  vs?: { prefix: string; name: string; color: string };
+  /** Subnote: the viewer's own losses, e.g. "−3" */
+  sub?: string;
+  /** Colour of the player whose result this is */
+  color: string;
+  tone: ReplayTone;
+  /** 0 for the first label on a planet, 1 for the next one stacked below, … */
+  stack: number;
+}
+
+export interface RoundReplay {
+  round: number;
+  flights: ReplayFlight[];
+  effects: ReplayEffect[];
+  results: ReplayResult[];
+}
+
+/** Highest round that has any event, or null when there are none yet. */
+export function latestEventRound(events: readonly TurnEvent[]): number | null {
+  let latest: number | null = null;
+  for (const e of events) {
+    if (latest === null || e.round > latest) latest = e.round;
+  }
+  return latest;
+}
+
+function num(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function str(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
+function losses(n: number): string {
+  return `−${n}`;
+}
+
+/**
+ * Builds the replay of one resolved round from the events the viewer may see.
+ * The server already filtered them (own actions, attacks on own planets, everything in dev mode),
+ * so this only decides how to show each event from the viewer's point of view:
+ * - viewer attacked: WON / LOST with the viewer's losses,
+ * - viewer defended: DEFENDED vs X / LOST to X with the viewer's losses,
+ * - someone else's battle (dev mode): WON / LOST from the attacker's side.
+ * Passive production is not shown, it would cover the whole map every round.
+ */
+export function buildRoundReplay(
+  events: readonly TurnEvent[],
+  round: number,
+  viewerId: string,
+  players: Record<string, { name: string }>
+): RoundReplay {
+  const roundEvents = events.filter((e) => e.round === round);
+  const nameOf = (id: string | null) => (id ? players[id]?.name ?? id : "Neutral");
+
+  // Planets each player attacked this round (battle or conquest), to tell attacks from reinforcements
+  const attacked = new Set<string>();
+  for (const e of roundEvents) {
+    if ((e.type === "BATTLE_RESOLVED" || e.type === "PLANET_CONQUERED") && e.playerId && e.planetId) {
+      attacked.add(`${e.playerId}|${e.planetId}`);
+    }
+  }
+
+  const flightsByKey = new Map<string, ReplayFlight>();
+  const addFlight = (ownerId: string, fromId: string, toId: string, units: number) => {
+    const key = `${ownerId}|${fromId}|${toId}`;
+    const existing = flightsByKey.get(key);
+    if (existing) {
+      existing.units += units;
+      return;
+    }
+    flightsByKey.set(key, {
+      key,
+      fromId,
+      toId,
+      ownerId,
+      color: playerColor(ownerId),
+      units,
+      kind: attacked.has(`${ownerId}|${toId}`) ? "attack" : "reinforce",
+    });
+  };
+
+  for (const e of roundEvents) {
+    if (e.type !== "FLEET_DEPARTED" || !e.playerId || !e.planetId) continue;
+    const to = str(e.data?.to);
+    if (to) addFlight(e.playerId, e.planetId, to, num(e.data?.forces));
+  }
+  // Attacks on the viewer: their departures are hidden, the battle event says where they came from
+  const departedKeys = new Set(flightsByKey.keys());
+  for (const e of roundEvents) {
+    if (!e.playerId || !e.planetId) continue;
+    if (e.type !== "BATTLE_RESOLVED" && e.type !== "PLANET_CONQUERED") continue;
+    const origins = e.data?.origins;
+    if (!origins || typeof origins !== "object") continue;
+    for (const [fromId, units] of Object.entries(origins as Record<string, unknown>)) {
+      if (!departedKeys.has(`${e.playerId}|${fromId}|${e.planetId}`)) {
+        addFlight(e.playerId, fromId, e.planetId, num(units));
+      }
+    }
+  }
+
+  const effects: ReplayEffect[] = [];
+  const results: ReplayResult[] = [];
+  const stackByPlanet = new Map<string, number>();
+  const pushResult = (r: Omit<ReplayResult, "key" | "stack">) => {
+    const stack = stackByPlanet.get(r.planetId) ?? 0;
+    stackByPlanet.set(r.planetId, stack + 1);
+    results.push({ ...r, key: `${r.planetId}-${stack}`, stack });
+  };
+  const battlePlanets = new Set<string>();
+
+  for (const e of roundEvents) {
+    const planetId = e.planetId;
+    if (!planetId) continue;
+    const actor = e.playerId ?? null;
+
+    switch (e.type) {
+      case "BATTLE_RESOLVED": {
+        const attackerId = str(e.data?.attackerId) ?? actor;
+        const defenderId = str(e.data?.defenderId);
+        const attackerWon = e.data?.winnerSide === "attacker";
+        battlePlanets.add(`${attackerId}|${planetId}`);
+        effects.push({ key: `clash-${planetId}-${effects.length}`, planetId, kind: "clash", color: playerColor(attackerId) });
+        if (defenderId && defenderId === viewerId && attackerId !== viewerId) {
+          pushResult({
+            planetId,
+            text: attackerWon ? "LOST" : "DEFENDED",
+            vs: { prefix: attackerWon ? "to" : "vs", name: nameOf(attackerId), color: playerColor(attackerId) },
+            sub: losses(num(e.data?.defenderLosses)),
+            color: playerColor(viewerId),
+            tone: attackerWon ? "bad" : "good",
+          });
+        } else {
+          pushResult({
+            planetId,
+            text: attackerWon ? "WON" : "LOST",
+            vs: attackerId === viewerId ? undefined : { prefix: "", name: nameOf(attackerId), color: playerColor(attackerId) },
+            sub: losses(num(e.data?.attackerLosses)),
+            color: playerColor(attackerId),
+            tone: attackerWon ? "good" : "bad",
+          });
+        }
+        break;
+      }
+      case "PLANET_CONQUERED": {
+        effects.push({ key: `capture-${planetId}-${effects.length}`, planetId, kind: "capture", color: playerColor(actor) });
+        // After a battle the battle label already tells the story
+        if (battlePlanets.has(`${actor}|${planetId}`)) break;
+        const previousOwnerId = str(e.data?.previousOwnerId);
+        if (previousOwnerId && previousOwnerId === viewerId && actor !== viewerId) {
+          pushResult({
+            planetId,
+            text: "LOST",
+            vs: { prefix: "to", name: nameOf(actor), color: playerColor(actor) },
+            sub: "undefended",
+            color: playerColor(viewerId),
+            tone: "bad",
+          });
+        } else {
+          pushResult({
+            planetId,
+            text: "CAPTURED",
+            vs: actor === viewerId ? undefined : { prefix: "", name: nameOf(actor), color: playerColor(actor) },
+            sub: losses(0),
+            color: playerColor(actor),
+            tone: "good",
+          });
+        }
+        break;
+      }
+      case "REINFORCEMENTS_ARRIVED":
+        pushResult({ planetId, text: `+${num(e.data?.forces)}`, sub: "reinforced", color: playerColor(actor), tone: "info" });
+        break;
+      case "GENERATE_APPLIED":
+        effects.push({ key: `gen-${planetId}`, planetId, kind: "generate", color: playerColor(actor) });
+        pushResult({ planetId, text: `+${num(e.data?.forces)}`, sub: "generated", color: playerColor(actor), tone: "info" });
+        break;
+      case "SCAN_PERFORMED":
+        effects.push({ key: `scan-${planetId}-${effects.length}`, planetId, kind: "scan", color: playerColor(actor) });
+        pushResult({ planetId, text: "SCANNED", color: playerColor(actor), tone: "info" });
+        break;
+      case "GENERATE_VOID":
+      case "SCAN_VOID":
+        pushResult({ planetId, text: "VOID", sub: e.type === "SCAN_VOID" ? "scan" : "generate", color: playerColor(actor), tone: "bad" });
+        break;
+      default:
+        break;
+    }
+  }
+
+  return { round, flights: [...flightsByKey.values()], effects, results };
+}

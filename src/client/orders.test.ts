@@ -10,6 +10,8 @@ import {
   toggleOrSwitchBubbleAction,
   incrementGenerateAction,
   decrementBubbleAction,
+  adjustSendForces,
+  removeSendRoute,
 } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -251,5 +253,66 @@ describe("OrderDraftState machine", () => {
       expect(res.success).toBe(false);
       expect(res.error).toContain("not owned");
     });
+  });
+});
+
+describe("adjustSendForces and removeSendRoute", () => {
+  const view: PlayerView = {
+    round: 1,
+    playerId: "player-1",
+    actionBudget: 3,
+    isGameOver: false,
+    winnerId: null,
+    players: { "player-1": { id: "player-1", name: "P1", isAlive: true } },
+    fleets: [],
+    planets: {
+      a: { id: "a", name: "A", ownerId: "player-1", forces: 5, productionRate: 1 },
+      b: { id: "b", name: "B", ownerId: null, forces: null, productionRate: 1 },
+    },
+    routes: [
+      { from: "a", to: "b", distance: 1 },
+      { from: "b", to: "a", distance: 1 },
+    ],
+  };
+  const queue = (...amounts: number[]) => {
+    let s = createOrderDraftState(view);
+    for (const n of amounts) s = addSendForcesOrder(s, view, "a", "b", n).nextState;
+    return s;
+  };
+
+  it("adds a unit without spending an action, up to the forces on the planet", () => {
+    let s = queue(4);
+    const up = adjustSendForces(s, view, "a", "b", 1);
+    expect(up.success).toBe(true);
+    s = up.nextState;
+    expect(s.orders).toEqual([expect.objectContaining({ forces: 5 })]);
+    expect(s.allocatedForcesByPlanet.a).toBe(5);
+    expect(s.remainingBudget).toBe(2);
+    expect(adjustSendForces(s, view, "a", "b", 1).success).toBe(false);
+  });
+
+  it("takes a unit away but never below 1 in total", () => {
+    let s = queue(2);
+    s = adjustSendForces(s, view, "a", "b", -1).nextState;
+    expect(s.orders).toEqual([expect.objectContaining({ forces: 1 })]);
+    expect(s.allocatedForcesByPlanet.a).toBe(1);
+    const atOne = adjustSendForces(s, view, "a", "b", -1);
+    expect(atOne.success).toBe(false);
+    expect(atOne.error).toContain("×");
+  });
+
+  it("drops an emptied send of a merged route and refunds its action", () => {
+    const s = adjustSendForces(queue(3, 1), view, "a", "b", -1).nextState;
+    expect(s.orders).toEqual([expect.objectContaining({ forces: 3 })]);
+    expect(s.remainingBudget).toBe(2);
+    expect(s.allocatedForcesByPlanet.a).toBe(3);
+  });
+
+  it("removes every send on the route and refunds the actions", () => {
+    const s = removeSendRoute(queue(2, 1), "a", "b");
+    expect(s.orders).toEqual([]);
+    expect(s.remainingBudget).toBe(3);
+    expect(s.allocatedForcesByPlanet.a).toBe(0);
+    expect(adjustSendForces(s, view, "a", "b", 1).success).toBe(false);
   });
 });

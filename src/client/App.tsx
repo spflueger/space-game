@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "preact/hooks";
+import { useState, useEffect, useCallback, useRef, useMemo } from "preact/hooks";
 import { StatusBar } from "./components/StatusBar.js";
 import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
@@ -27,6 +27,7 @@ import {
   getReachablePlanetIds,
   fitMapViewportSize,
   bubbleScale,
+  fontCounterScale,
   planetHitRadius,
   findClosestPlanetAtPoint,
 } from "./render.js";
@@ -39,9 +40,23 @@ import {
   toggleOrSwitchBubbleAction,
   incrementGenerateAction,
   decrementBubbleAction,
+  adjustSendForces,
+  removeSendRoute,
   type OrderDraftState,
 } from "./orders.js";
 import { buildEventLog, type LogRound } from "./log.js";
+import {
+  buildOrderMarkers,
+  buildRoundReplay,
+  latestEventRound,
+  touchControlScale,
+  REPLAY_TOTAL_MS,
+  type PlanetPoint,
+  type RoundReplay,
+} from "./feedback.js";
+import { PlannedOrderMarkers, RoundReplayLayer, MARKER_BUTTON_HIT_DIAMETER } from "./components/MapFeedback.js";
+import { PerfMeter } from "./components/PerfMeter.js";
+import { FPS_CAPS, type FpsCap } from "./perf.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
@@ -90,6 +105,60 @@ export function App() {
   const layout = useLayoutMode();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+
+  // Performance meter (key P) and the map frame-rate cap, remembered per browser
+  const [perfOpen, setPerfOpen] = useState(() => {
+    try {
+      return localStorage.getItem("space_game_perf_open") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [fpsCap, setFpsCap] = useState<FpsCap>(() => {
+    try {
+      const stored = Number(localStorage.getItem("space_game_fps_cap"));
+      return (FPS_CAPS as readonly number[]).includes(stored) ? (stored as FpsCap) : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const togglePerf = useCallback(() => {
+    setPerfOpen((open) => {
+      try {
+        localStorage.setItem("space_game_perf_open", open ? "0" : "1");
+      } catch {
+        // storage unavailable: the toggle still works for this page
+      }
+      return !open;
+    });
+  }, []);
+  // −/+/× on every planned-order arrow, or only on the arrows of the selected planet
+  const [editAllArrows, setEditAllArrows] = useState(() => {
+    try {
+      return localStorage.getItem("space_game_edit_all_arrows") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const toggleEditAllArrows = useCallback(() => {
+    setEditAllArrows((all) => {
+      try {
+        localStorage.setItem("space_game_edit_all_arrows", all ? "0" : "1");
+      } catch {
+        // storage unavailable
+      }
+      return !all;
+    });
+  }, []);
+
+  const changeFpsCap = useCallback((cap: FpsCap) => {
+    setFpsCap(cap);
+    try {
+      localStorage.setItem("space_game_fps_cap", String(cap));
+    } catch {
+      // storage unavailable
+    }
+  }, []);
   const [seenEventCount, setSeenEventCount] = useState<number | null>(null);
 
   // Map camera zoom and pan state
@@ -161,6 +230,40 @@ export function App() {
 
   const view = sessionState?.view ?? null;
   const playerId = currentSeatId || sessionState?.seat.id || "player-1";
+
+  // Round replay: plays once when a newly resolved round shows up in the event log while watching.
+  // The first log of a game (page load, rejoin) only sets the baseline, so nothing replays on load.
+  const [replay, setReplay] = useState<{ data: RoundReplay; runId: number } | null>(null);
+  const lastSeenEventRoundRef = useRef<{ gameId: string | null; round: number | null } | null>(null);
+  const replayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startReplay = useCallback(
+    (events: TurnEvent[], round: number) => {
+      const players = sessionState?.view.players ?? {};
+      const data = buildRoundReplay(events, round, playerId, players);
+      if (replayTimerRef.current) clearTimeout(replayTimerRef.current);
+      setReplay({ data, runId: Date.now() });
+      replayTimerRef.current = setTimeout(() => setReplay(null), REPLAY_TOTAL_MS + 500);
+    },
+    [sessionState, playerId]
+  );
+  useEffect(() => {
+    if (!sessionState) return;
+    const latest = latestEventRound(sessionState.eventLog);
+    const seen = lastSeenEventRoundRef.current;
+    lastSeenEventRoundRef.current = { gameId: currentGameId, round: latest };
+    if (!seen || seen.gameId !== currentGameId) return;
+    if (latest !== null && (seen.round === null || latest > seen.round)) {
+      startReplay(sessionState.eventLog, latest);
+    }
+  }, [sessionState, currentGameId, startReplay]);
+  useEffect(() => () => {
+    if (replayTimerRef.current) clearTimeout(replayTimerRef.current);
+  }, []);
+  const handleReplayLastRound = useCallback(() => {
+    if (!sessionState) return;
+    const latest = latestEventRound(sessionState.eventLog);
+    if (latest !== null) startReplay(sessionState.eventLog, latest);
+  }, [sessionState, startReplay]);
 
   const getAvailableForces = useCallback(
     (planetId: string): number => {
@@ -286,6 +389,10 @@ export function App() {
           setOrderDraft(createOrderDraftState(data.view));
           setSelectedPlanetId(null);
           setActiveHud(null);
+        }
+        // Keep the previous view object when the poll brought no change, so the map keeps its scene
+        if (prev && JSON.stringify(prev.view) === JSON.stringify(data.view)) {
+          return { ...data, view: prev.view };
         }
         return data;
       });
@@ -686,7 +793,9 @@ export function App() {
     [cancelDragAndPan]
   );
 
-  const model = view ? toRenderModel(view, 800, 800) : null;
+  // Stable between renders while the view is unchanged, so the map does not rebuild its scene
+  // on every pointer move or poll
+  const model = useMemo(() => (view ? toRenderModel(view, 800, 800) : null), [view]);
 
   // Planet interactions
   const handlePlanetClick = useCallback(
@@ -1022,6 +1131,12 @@ export function App() {
       } else if (e.key === "0" || e.key.toLowerCase() === "r") {
         e.preventDefault();
         handleResetView();
+      } else if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        togglePerf();
+      } else if (e.key.toLowerCase() === "e" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleEditAllArrows();
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActiveHud(null);
@@ -1031,7 +1146,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection]);
+  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleEditAllArrows]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -1099,6 +1214,30 @@ export function App() {
       if (res.success) {
         handleOrdersChanged(res.nextState);
       }
+    },
+    [orderDraft, handleOrdersChanged]
+  );
+
+  // −/+/× on a planned-order arrow
+  const handleAdjustSend = useCallback(
+    (fromId: string, toId: string, delta: 1 | -1, evt: MouseEvent) => {
+      evt.stopPropagation();
+      if (!orderDraft || !view) return;
+      const res = adjustSendForces(orderDraft, view, fromId, toId, delta);
+      if (res.success) handleOrdersChanged(res.nextState);
+    },
+    [orderDraft, view, handleOrdersChanged]
+  );
+  const handleSelectArrowOrigin = useCallback((fromId: string, evt: MouseEvent) => {
+    evt.stopPropagation();
+    setActiveHud(null);
+    setSelectedPlanetId(fromId);
+  }, []);
+  const handleRemoveSend = useCallback(
+    (fromId: string, toId: string, evt: MouseEvent) => {
+      evt.stopPropagation();
+      if (!orderDraft) return;
+      handleOrdersChanged(removeSendRoute(orderDraft, fromId, toId));
     },
     [orderDraft, handleOrdersChanged]
   );
@@ -1211,12 +1350,22 @@ export function App() {
     [currentGameId, playerToken, clearSelection, logOpenState, fetchState, loadGameConfig]
   );
 
-  const reachableIds =
-    selectedPlanetId && view?.planets[selectedPlanetId]?.ownerId === playerId
-      ? new Set(getReachablePlanetIds(view, selectedPlanetId))
-      : new Set<string>();
+  const reachableIds = useMemo(
+    () =>
+      selectedPlanetId && view?.planets[selectedPlanetId]?.ownerId === playerId
+        ? new Set(getReachablePlanetIds(view, selectedPlanetId))
+        : new Set<string>(),
+    [selectedPlanetId, view, playerId]
+  );
 
   const currentBubbleScale = bubbleScale(mapViewportSize, camera.zoom);
+  const feedbackLabelScale = fontCounterScale(mapViewportSize, camera.zoom, 11, 11);
+  const planetPoints: Record<string, PlanetPoint> = {};
+  for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
+  const plannedMarkers =
+    view && orderDraft
+      ? buildOrderMarkers(orderDraft.orders, view, planetPoints, currentConfig?.generateBonus ?? 2)
+      : { arrows: [], badges: [] };
   const isCoarse =
     typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
 
@@ -1331,6 +1480,7 @@ export function App() {
               selectedPlanetId={selectedPlanetId}
               reachablePlanetIds={reachableIds}
               camera={camera}
+              maxFps={fpsCap}
             />
 
             {/* Interactive SVG overlay for hit-testing, trajectory line, HUD, and action bubbles */}
@@ -1427,6 +1577,31 @@ export function App() {
                   );
                 })}
 
+                {/* Queued orders of this round (above the planet hit areas, so −/+/× are clickable),
+                    then the replay of the last round on top */}
+                <PlannedOrderMarkers
+                  markers={plannedMarkers}
+                  scale={feedbackLabelScale}
+                  onAdjust={handleAdjustSend}
+                  onRemove={handleRemoveSend}
+                  editableFrom={editAllArrows ? "all" : selectedPlanetId}
+                  onSelectOrigin={handleSelectArrowOrigin}
+                  controlScale={touchControlScale(
+                    mapViewportSize,
+                    camera.zoom,
+                    isCoarse,
+                    MARKER_BUTTON_HIT_DIAMETER
+                  )}
+                />
+                {replay && (
+                  <RoundReplayLayer
+                    key={replay.runId}
+                    replay={replay.data}
+                    points={planetPoints}
+                    scale={feedbackLabelScale}
+                  />
+                )}
+
                 {/* Action bubbles: each one is a single self-contained SVG group */}
                 {actionBubbles.map((b) => (
                   <ActionBubble
@@ -1494,7 +1669,48 @@ export function App() {
               </svg>
               <span class="control-key-hint">⟲</span>
             </button>
+            <div class="map-control-divider" />
+            <button
+              type="button"
+              class={`map-control-btn ${replay ? "replay-active" : ""}`}
+              title="Replay last round"
+              onClick={handleReplayLastRound}
+              disabled={!sessionState || latestEventRound(sessionState.eventLog) === null}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M4 2.5v11a.5.5 0 0 0 .77.42l8.5-5.5a.5.5 0 0 0 0-.84l-8.5-5.5A.5.5 0 0 0 4 2.5Z" />
+              </svg>
+              <span class="control-key-hint">↻</span>
+            </button>
+            <button
+              type="button"
+              class={`map-control-btn ${editAllArrows ? "" : "replay-active"}`}
+              title={
+                editAllArrows
+                  ? "Order buttons on all arrows. Click: only on the selected planet's arrows (Key: E)"
+                  : "Order buttons only on the selected planet's arrows. Click: on all arrows (Key: E)"
+              }
+              onClick={toggleEditAllArrows}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M11.01 1.99a1.75 1.75 0 0 1 2.47 0l.53.53a1.75 1.75 0 0 1 0 2.47L6.1 12.9a.75.75 0 0 1-.35.2l-3 .75a.75.75 0 0 1-.91-.91l.75-3a.75.75 0 0 1 .2-.35l8.22-7.6Z" />
+              </svg>
+              <span class="control-key-hint">{editAllArrows ? "all" : "sel"}</span>
+            </button>
+            <button
+              type="button"
+              class={`map-control-btn ${perfOpen ? "replay-active" : ""}`}
+              title="Performance meter (Key: P)"
+              onClick={togglePerf}
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M8 2.5a6.5 6.5 0 0 0-5.63 9.75.75.75 0 0 0 1.3-.75A5 5 0 1 1 13 9a4.96 4.96 0 0 1-.67 2.5.75.75 0 0 0 1.3.75A6.5 6.5 0 0 0 8 2.5Zm2.78 3.22a.75.75 0 0 0-1.06 0L7.6 7.84a1.5 1.5 0 1 0 1.06 1.06l2.12-2.12a.75.75 0 0 0 0-1.06Z" />
+              </svg>
+              <span class="control-key-hint">P</span>
+            </button>
           </div>
+
+          {perfOpen && <PerfMeter fpsCap={fpsCap} onFpsCapChange={changeFpsCap} onClose={togglePerf} />}
 
           {/* Floating HUD */}
           {activeHud && (

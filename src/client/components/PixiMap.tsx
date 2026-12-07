@@ -2,12 +2,27 @@ import { useEffect, useRef } from "preact/hooks";
 import { Application, Container, Graphics, Text, TextStyle } from "pixi.js";
 import { fontCounterScale, type RenderMapModel } from "../render.js";
 import type { CameraState } from "../camera.js";
+import { animationFps, MAP_ANIMATION_FPS, perfCounters } from "../perf.js";
+
+/** Removes and frees all children (textures of labels included), so rebuilds do not pile up. */
+function destroyChildren(container: Container): void {
+  for (const child of container.removeChildren()) child.destroy({ children: true });
+}
+
+/** Display objects in a Pixi subtree (for the performance meter). */
+function countDisplayObjects(node: Container): number {
+  let count = 1;
+  for (const child of node.children) count += countDisplayObjects(child as Container);
+  return count;
+}
 
 interface PixiMapProps {
   model: RenderMapModel | null;
   selectedPlanetId: string | null;
   reachablePlanetIds: Set<string>;
   camera: CameraState;
+  /** Cap for the map's animation timers (fps); 0 = defaults from MAP_ANIMATION_FPS */
+  maxFps?: number;
 }
 
 export function PixiMap({
@@ -15,6 +30,7 @@ export function PixiMap({
   selectedPlanetId,
   reachablePlanetIds,
   camera,
+  maxFps = 0,
 }: PixiMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
@@ -33,6 +49,8 @@ export function PixiMap({
   // the map back to the default view on every resize while the overlay kept the real camera.
   const cameraRef = useRef(camera);
   cameraRef.current = camera;
+  const maxFpsRef = useRef(maxFps);
+  maxFpsRef.current = maxFps;
 
   // Single place that maps the camera onto the Pixi scene (world + parallax background).
   function applyCamera() {
@@ -47,6 +65,7 @@ export function PixiMap({
       // Subtle deep-space parallax
       backgroundContainerRef.current.position.set(panX * baseScale * 0.12, panY * baseScale * 0.12);
     }
+    requestRender();
   }
 
   // Scene layers
@@ -60,6 +79,64 @@ export function PixiMap({
   // Animation and viewport tracking
   const viewportSizeRef = useRef({ width: 800, height: 800 });
   const starsTwinkleRef = useRef<Graphics | null>(null);
+
+  // On-demand rendering: the canvas is redrawn only when something changed (scene, camera, size,
+  // or an animation step), at most once per browser frame. The ambient animations have their own
+  // slow timers instead of a 60+ fps loop, which kept the GPU busy all the time.
+  const renderPendingRef = useRef(false);
+  const starTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const reticleTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  function requestRender() {
+    if (renderPendingRef.current) return;
+    renderPendingRef.current = true;
+    requestAnimationFrame(() => {
+      renderPendingRef.current = false;
+      const app = appRef.current;
+      if (!app || !isInitializedRef.current) return;
+      const t0 = performance.now();
+      app.render();
+      perfCounters.pixiFrames++;
+      perfCounters.pixiMs += performance.now() - t0;
+      perfCounters.canvasWidth = app.canvas.width;
+      perfCounters.canvasHeight = app.canvas.height;
+    });
+  }
+
+  function stopTimer(ref: { current: ReturnType<typeof setInterval> | null }) {
+    if (ref.current) clearInterval(ref.current);
+    ref.current = null;
+  }
+
+  /** Twinkle: a slow sine on the alpha of the bright stars (about one cycle per 2.6 s). */
+  function startStarTimer() {
+    stopTimer(starTimerRef);
+    const fps = animationFps(MAP_ANIMATION_FPS.stars, maxFpsRef.current);
+    const started = performance.now();
+    starTimerRef.current = setInterval(() => {
+      if (!starsTwinkleRef.current) return;
+      const t = (performance.now() - started) / 1000;
+      starsTwinkleRef.current.alpha = 0.7 + 0.3 * Math.sin(t * 2.4);
+      requestRender();
+    }, 1000 / fps);
+  }
+
+  /** Rotating ring around the selected planet: runs only while it is visible. */
+  function syncReticleTimer(restart = false) {
+    const visible = reticleContainerRef.current?.visible ?? false;
+    if (!visible || restart) stopTimer(reticleTimerRef);
+    if (!visible || reticleTimerRef.current) return;
+    const fps = animationFps(MAP_ANIMATION_FPS.reticle, maxFpsRef.current);
+    let last = performance.now();
+    reticleTimerRef.current = setInterval(() => {
+      const now = performance.now();
+      if (reticleContainerRef.current) {
+        reticleContainerRef.current.rotation += 0.9 * ((now - last) / 1000);
+      }
+      last = now;
+      requestRender();
+    }, 1000 / fps);
+  }
 
   // Initialize Pixi Application
   useEffect(() => {
@@ -83,6 +160,8 @@ export function PixiMap({
         antialias: true,
         resolution: dpr,
         autoDensity: true,
+        // No continuous render loop: see requestRender()
+        autoStart: false,
       });
 
       if (!isMounted) {
@@ -141,22 +220,10 @@ export function PixiMap({
 
       // Render the scene immediately upon initialization
       drawScene();
+      syncReticleTimer();
 
-      // Continuous ambient animation ticker
-      let elapsed = 0;
-      app.ticker.add((ticker) => {
-        elapsed += ticker.deltaTime;
-
-        // Smooth 60 FPS hardware rotation of targeting reticle around selected planet
-        if (reticleContainerRef.current && reticleContainerRef.current.visible) {
-          reticleContainerRef.current.rotation += 0.015 * ticker.deltaTime;
-        }
-
-        // Subtle cosmic twinkle
-        if (starsTwinkleRef.current) {
-          starsTwinkleRef.current.alpha = 0.7 + 0.3 * Math.sin(elapsed * 0.04);
-        }
-      });
+      startStarTimer();
+      requestRender();
     }
 
     initPixi();
@@ -175,6 +242,7 @@ export function PixiMap({
             setupCosmicBackground(backgroundContainerRef.current);
           }
           applyCamera();
+          requestRender();
         }
       }
     });
@@ -186,6 +254,8 @@ export function PixiMap({
     return () => {
       isMounted = false;
       resizeObserver.disconnect();
+      stopTimer(starTimerRef);
+      stopTimer(reticleTimerRef);
       if (appRef.current) {
         appRef.current.destroy(true, { children: true });
         appRef.current = null;
@@ -194,6 +264,12 @@ export function PixiMap({
     };
   }, []);
 
+  useEffect(() => {
+    if (!appRef.current) return;
+    startStarTimer();
+    syncReticleTimer(true);
+  }, [maxFps]);
+
   // Update camera transforms whenever camera state changes
   useEffect(() => {
     applyCamera();
@@ -201,7 +277,7 @@ export function PixiMap({
 
   // Deep space background with nebulae and multi-tier starfield
   function setupCosmicBackground(container: Container) {
-    container.removeChildren();
+    destroyChildren(container);
 
     const w = Math.max(800, viewportSizeRef.current.width);
     const h = Math.max(800, viewportSizeRef.current.height);
@@ -344,7 +420,7 @@ export function PixiMap({
     const reticleG = reticleLayerRef.current;
 
     if (planetsContainer) {
-      planetsContainer.removeChildren();
+      destroyChildren(planetsContainer);
 
       for (const p of currentModel.planets) {
         const isSelected = p.id === currentSelectedId;
@@ -507,6 +583,10 @@ export function PixiMap({
   // Update routes, planets, and reticles whenever model or selections change
   useEffect(() => {
     drawScene();
+    syncReticleTimer();
+    requestRender();
+    perfCounters.sceneRebuilds++;
+    if (appRef.current) perfCounters.sceneObjects = countDisplayObjects(appRef.current.stage);
   }, [model, selectedPlanetId, reachablePlanetIds]);
 
   return (
