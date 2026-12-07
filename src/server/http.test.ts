@@ -719,6 +719,52 @@ describe("HTTP API", () => {
       const checkDeleted = await makeRequest(port, `/api/games/${gameId}/lobby`);
       expect(checkDeleted.status).toBe(404);
     });
+
+    it("supports claiming a specific bot slot on join and switching slots via /claim-slot", async () => {
+      // Create a 3-player lobby
+      const createRes = await makeRequest(port, "/api/games", {
+        method: "POST",
+        body: {
+          startInLobby: true,
+          config: { playerCount: 3, planetCount: 9 },
+        },
+      });
+      const { gameId, token: hostToken } = createRes.body;
+      expect(createRes.body.token).toBeDefined();
+
+      // Tokens should not be predictable "token-player-n"
+      expect(hostToken).not.toBe("token-player-1");
+
+      // Join claiming specific seat: player-3
+      const joinRes = await makeRequest(port, `/api/games/${gameId}/join`, {
+        method: "POST",
+        body: { name: "Commander V", seatId: "player-3" },
+      });
+      expect(joinRes.status).toBe(200);
+      expect(joinRes.body.seatId).toBe("player-3");
+      expect(joinRes.body.seats["player-3"].isBot).toBe(false);
+      expect(joinRes.body.seats["player-2"].isBot).toBe(true);
+      const guestToken = joinRes.body.token;
+
+      // Another player trying to claim player-3 is rejected with 409
+      const conflictRes = await makeRequest(port, `/api/games/${gameId}/join`, {
+        method: "POST",
+        body: { name: "Imposter", seatId: "player-3" },
+      });
+      expect(conflictRes.status).toBe(409);
+
+      // Guest switches from player-3 to player-2 using POST /claim-slot
+      const switchRes = await makeRequest(port, `/api/games/${gameId}/claim-slot`, {
+        method: "POST",
+        headers: { "x-player-token": guestToken },
+        body: { seatId: "player-2" },
+      });
+      expect(switchRes.status).toBe(200);
+      expect(switchRes.body.seatId).toBe("player-2");
+      expect(switchRes.body.seats["player-2"].isBot).toBe(false);
+      // Previous seat player-3 is vacated to bot
+      expect(switchRes.body.seats["player-3"].isBot).toBe(true);
+    });
   });
 
   describe("inactivity timeout and auto-cleanup", () => {

@@ -155,7 +155,11 @@ describe("GameSession", () => {
     const clock = new FakeClock();
     const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
 
-    const seat1 = session.getSeatByToken("token-player-1");
+    const p1Token = session.getSeats()["player-1"]!.token;
+    expect(p1Token).toBeDefined();
+    // Default tokens are UUID-like random strings
+    expect(p1Token.length).toBeGreaterThan(10);
+    const seat1 = session.getSeatByToken(p1Token);
     expect(seat1).toBeDefined();
     expect(seat1!.id).toBe("player-1");
 
@@ -419,6 +423,67 @@ describe("GameSession", () => {
       clock.advanceTime(10000);
       session.setLobbyReady("player-1", true);
       expect(session.getLastActivityAt()).toBe(1055000);
+    });
+
+    it("claims an available bot seat with a fresh token", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+      const initialP2Token = session.getSeats()["player-2"]!.token;
+
+      // Claim bot seat player-2
+      const res = session.claimSeat("player-2", "Pilot Alex");
+      expect(res.success).toBe(true);
+      expect(res.seat).toBeDefined();
+      expect(res.seat!.isBot).toBe(false);
+      expect(res.seat!.name).toBe("Pilot Alex");
+      // Assigned a fresh token
+      expect(res.seat!.token).not.toBe(initialP2Token);
+
+      // Cannot claim already occupied human seat
+      const duplicate = session.claimSeat("player-2", "Imposter");
+      expect(duplicate.success).toBe(false);
+      expect(duplicate.error).toContain("already occupied");
+
+      // Cannot claim non-existent seat
+      const nonExistent = session.claimSeat("player-99");
+      expect(nonExistent.success).toBe(false);
+    });
+
+    it("allows a seated player to switch to an available bot slot, vacating previous seat", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, {
+        clock,
+        humanPlayerCount: 1,
+        startInLobby: true,
+        creatorSeatId: "player-1",
+      });
+
+      // Player 1 switches to Player 2
+      const p1InitialToken = session.getSeats()["player-1"]!.token;
+      const res = session.switchSeat("player-1", "player-2");
+      expect(res.success).toBe(true);
+      expect(res.seat!.id).toBe("player-2");
+      expect(res.seat!.isBot).toBe(false);
+
+      // player-1 is now vacated to a Bot, with a rotated token
+      const p1Seat = session.getSeats()["player-1"]!;
+      expect(p1Seat.isBot).toBe(true);
+      expect(p1Seat.name).toBe("Bot 1");
+      expect(p1Seat.token).not.toBe(p1InitialToken);
+
+      // Room creator moved with player-1 -> player-2
+      expect(session.getCreatorSeatId()).toBe("player-2");
+
+      // Cannot switch to already occupied human seat
+      const res2 = session.switchSeat("player-2", "player-2");
+      expect(res2.success).toBe(true); // switching to self is a no-op success
+
+      // Add a third slot and test occupied rejection
+      session.updateConfig({ playerCount: 3 });
+      session.claimSeat("player-3", "Player 3");
+      const occupiedSwitch = session.switchSeat("player-2", "player-3");
+      expect(occupiedSwitch.success).toBe(false);
+      expect(occupiedSwitch.error).toContain("already occupied");
     });
   });
 });
