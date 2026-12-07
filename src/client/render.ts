@@ -234,7 +234,8 @@ export function calculateActionBubbles(
   mapHeight = 800,
   activeAction?: "GENERATE" | "SCAN" | null,
   generateCount = 0,
-  scale = 1
+  scale = 1,
+  hasScan = false
 ): ActionBubble[] {
   // Bubble offset: place them above-left and above-right of the planet
   // If too close to the top boundary, place them below
@@ -262,7 +263,7 @@ export function calculateActionBubbles(
   scanY = Math.max(padY, Math.min(mapHeight - padY, scanY));
 
   const isGenActive = activeAction === "GENERATE" || generateCount > 0;
-  const isScanActive = activeAction === "SCAN";
+  const isScanActive = hasScan || activeAction === "SCAN";
   const totalGenUnits = generateCount > 0 ? generateCount * generateBonus : generateBonus;
   const genLabel = `+${totalGenUnits}`;
 

@@ -36,8 +36,10 @@ import {
   removeDraftOrder,
   getPlanetActiveBubbleAction,
   getPlanetGenerateCount,
+  hasPlanetScanOrder,
   toggleOrSwitchBubbleAction,
   incrementGenerateAction,
+  decrementGenerateAction,
   decrementBubbleAction,
   adjustSendForces,
   removeSendRoute,
@@ -1325,13 +1327,22 @@ export function App() {
   );
 
   const handleQuickBubbleContextMenu = useCallback(
-    (evt: MouseEvent, planetId: string) => {
+    (evt: MouseEvent, planetId: string, type: "GENERATE" | "SCAN") => {
       evt.preventDefault();
       evt.stopPropagation();
       if (!orderDraft) return;
-      const res = decrementBubbleAction(orderDraft, planetId);
-      if (res.success) {
-        handleOrdersChanged(res.nextState);
+      if (type === "SCAN") {
+        const scanIdx = orderDraft.orders.findIndex(
+          (o) => o.planetId === planetId && o.type === "SCAN"
+        );
+        if (scanIdx !== -1) {
+          handleOrdersChanged(removeDraftOrder(orderDraft, scanIdx));
+        }
+      } else {
+        const res = decrementGenerateAction(orderDraft, planetId);
+        if (res.success) {
+          handleOrdersChanged(res.nextState);
+        }
       }
     },
     [orderDraft, handleOrdersChanged]
@@ -1379,7 +1390,7 @@ export function App() {
     (evt: MouseEvent, planetId: string) => {
       evt.stopPropagation();
       if (!orderDraft) return;
-      const res = decrementBubbleAction(orderDraft, planetId);
+      const res = decrementGenerateAction(orderDraft, planetId);
       if (res.success) {
         handleOrdersChanged(res.nextState);
       }
@@ -1396,7 +1407,7 @@ export function App() {
         const res = incrementGenerateAction(orderDraft, view, planetId);
         if (res.success) handleOrdersChanged(res.nextState);
       } else if (evt.deltaY > 0) {
-        const res = decrementBubbleAction(orderDraft, planetId);
+        const res = decrementGenerateAction(orderDraft, planetId);
         if (res.success) handleOrdersChanged(res.nextState);
       }
     },
@@ -1500,7 +1511,8 @@ export function App() {
           model!.height,
           getPlanetActiveBubbleAction(orderDraft, selectedPlanetId!),
           getPlanetGenerateCount(orderDraft, selectedPlanetId!),
-          currentBubbleScale
+          currentBubbleScale,
+          hasPlanetScanOrder(orderDraft, selectedPlanetId!)
         )
       : [];
 
@@ -1733,7 +1745,7 @@ export function App() {
                         ? handleQuickGenerate(e, selectedPlanetId!)
                         : handleQuickScan(e, selectedPlanetId!)
                     }
-                    onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!)}
+                    onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!, b.type)}
                     onWheel={
                       b.type === "GENERATE"
                         ? (e) => handleQuickBubbleWheel(e, selectedPlanetId!)

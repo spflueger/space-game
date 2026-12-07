@@ -261,6 +261,15 @@ describe("toRenderModel", () => {
     const zeroGen = zeroBubbles.find((b) => b.type === "GENERATE")!;
     expect(zeroGen.steppers).toHaveLength(1);
     expect(zeroGen.steppers[0]!.type).toBe("increment");
+
+    // Both GENERATE and SCAN active simultaneously on the same planet
+    const bothActive = calculateActionBubbles(200, 200, 22, 2, 600, 600, "GENERATE", 2, 1, true);
+    const bothGen = bothActive.find((b) => b.type === "GENERATE")!;
+    const bothScan = bothActive.find((b) => b.type === "SCAN")!;
+    expect(bothGen.isActive).toBe(true);
+    expect(bothGen.stackCount).toBe(2);
+    expect(bothScan.isActive).toBe(true);
+    expect(bothScan.stackCount).toBe(1);
   });
 });
 

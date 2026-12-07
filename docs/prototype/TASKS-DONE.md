@@ -577,4 +577,9 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: Reset and synchronize `AdminPanel` form state when incoming `config` prop changes, preventing previous state from permanently overriding incoming room config. Enforce read-only mode for non-host players with clear indicator and disabled inputs, while preserving active uncommitted inputs for the host until applied or discarded.
   - Tests: `npm test` checks `AdminPanel` config conversion, clean sync, dirty edit preservation, and read-only enforcement.
 
+- [x] **T70. Allow generate forces on a planet that also has a scan order**
+  - Files: `src/client/orders.ts`, `src/client/orders.test.ts`, `src/client/render.ts`, `src/client/render.test.ts`, `src/client/App.tsx`
+  - Build: Decouple scan and generate order drafting so players can issue both a scan order and generate order(s) on the same planet within their action budget. Adjust bubble rendering, steppers, context menu, and wheel handlers to manage each action independently.
+  - Tests: `orders.test.ts` and `render.test.ts` verify drafting and rendering both actions on the same planet simultaneously.
+
 

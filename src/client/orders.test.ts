@@ -7,8 +7,10 @@ import {
   removeDraftOrder,
   getPlanetActiveBubbleAction,
   getPlanetGenerateCount,
+  hasPlanetScanOrder,
   toggleOrSwitchBubbleAction,
   incrementGenerateAction,
+  decrementGenerateAction,
   decrementBubbleAction,
   adjustSendForces,
   removeSendRoute,
@@ -110,39 +112,73 @@ describe("OrderDraftState machine", () => {
       expect(getPlanetActiveBubbleAction(res.nextState, "p-0")).toBe("GENERATE");
     });
 
-    it("seamlessly switches between GENERATE and SCAN, canceling the other and refunding budget", () => {
-      // Start with budget = 1 to test switching at 0 remaining budget
+    it("allows drafting both GENERATE and SCAN on the same planet independently", () => {
+      // Budget = 2: can afford both 1 GENERATE and 1 SCAN on the same planet
+      let state = createOrderDraftState(mockView);
+      expect(state.remainingBudget).toBe(2);
+
+      // 1. Apply SCAN on p-0
+      const scanRes = toggleOrSwitchBubbleAction(state, mockView, "p-0", "SCAN");
+      expect(scanRes.success).toBe(true);
+      expect(scanRes.action).toBe("applied");
+      state = scanRes.nextState;
+      expect(state.remainingBudget).toBe(1);
+      expect(hasPlanetScanOrder(state, "p-0")).toBe(true);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(0);
+
+      // 2. Apply GENERATE on p-0 -> should NOT cancel SCAN! Both now exist!
+      const genRes = toggleOrSwitchBubbleAction(state, mockView, "p-0", "GENERATE");
+      expect(genRes.success).toBe(true);
+      expect(genRes.action).toBe("applied");
+      state = genRes.nextState;
+      expect(state.remainingBudget).toBe(0);
+      expect(hasPlanetScanOrder(state, "p-0")).toBe(true);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(1);
+      expect(state.orders).toHaveLength(2);
+
+      // 3. Increment Generate when budget is 0 fails without touching SCAN
+      const incRes = incrementGenerateAction(state, mockView, "p-0");
+      expect(incRes.success).toBe(false);
+      expect(incRes.error).toContain("Action budget reached");
+      expect(hasPlanetScanOrder(state, "p-0")).toBe(true);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(1);
+
+      // 4. Toggle SCAN off -> cancels SCAN but leaves GENERATE intact
+      const scanToggleOff = toggleOrSwitchBubbleAction(state, mockView, "p-0", "SCAN");
+      expect(scanToggleOff.success).toBe(true);
+      expect(scanToggleOff.action).toBe("cancelled");
+      state = scanToggleOff.nextState;
+      expect(state.remainingBudget).toBe(1);
+      expect(hasPlanetScanOrder(state, "p-0")).toBe(false);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(1);
+
+      // 5. Decrement GENERATE -> leaves 0 orders
+      const decRes = decrementGenerateAction(state, "p-0");
+      expect(decRes.success).toBe(true);
+      state = decRes.nextState;
+      expect(state.remainingBudget).toBe(2);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(0);
+      expect(state.orders).toHaveLength(0);
+    });
+
+    it("respects action budget and does not silently wipe other orders when budget is 0", () => {
       const singleBudgetView: PlayerView = { ...mockView, actionBudget: 1 };
       let state = createOrderDraftState(singleBudgetView);
       expect(state.remainingBudget).toBe(1);
 
-      // 1. Apply GENERATE
-      const genRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "GENERATE");
-      expect(genRes.success).toBe(true);
-      state = genRes.nextState;
-      expect(state.remainingBudget).toBe(0);
-      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("GENERATE");
-      expect(state.orders).toHaveLength(1);
-
-      // 2. Click SCAN on the same planet -> should switch and NOT fail with budget error!
+      // Apply SCAN
       const scanRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "SCAN");
       expect(scanRes.success).toBe(true);
-      expect(scanRes.action).toBe("switched");
       state = scanRes.nextState;
-      expect(state.remainingBudget).toBe(0); // 0 -> +1 (cancelled gen) -> -1 (added scan) = 0
-      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("SCAN");
-      expect(state.orders).toHaveLength(1);
-      expect(state.orders[0]!.type).toBe("SCAN");
-
-      // 3. Click GENERATE again -> switches back to GENERATE
-      const genAgainRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "GENERATE");
-      expect(genAgainRes.success).toBe(true);
-      expect(genAgainRes.action).toBe("switched");
-      state = genAgainRes.nextState;
       expect(state.remainingBudget).toBe(0);
-      expect(getPlanetActiveBubbleAction(state, "p-0")).toBe("GENERATE");
-      expect(state.orders).toHaveLength(1);
-      expect(state.orders[0]!.type).toBe("GENERATE");
+      expect(hasPlanetScanOrder(state, "p-0")).toBe(true);
+
+      // Clicking GENERATE when budget is 0 fails with budget error and does NOT cancel SCAN
+      const genRes = toggleOrSwitchBubbleAction(state, singleBudgetView, "p-0", "GENERATE");
+      expect(genRes.success).toBe(false);
+      expect(genRes.error).toContain("Action budget reached");
+      expect(hasPlanetScanOrder(state, "p-0")).toBe(true);
+      expect(getPlanetGenerateCount(state, "p-0")).toBe(0);
     });
 
     it("cancels/toggles off order when clicking the already active bubble action", () => {

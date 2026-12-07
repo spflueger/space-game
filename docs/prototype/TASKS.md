@@ -12,11 +12,6 @@ Finished tasks (T1–T68) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 ## Phase 10: Elevation & Quality of Life (Active)
 
-- [ ] **T70. Allow generate forces on a planet that also has a scan order**
-  - **Files:** `src/client/orders.ts`, `src/client/orders.test.ts`, `src/client/components/ActionBubble.tsx`
-  - **Build:** Decouple scan and generate so a planet can have both a scan order and generate order(s) within the player's action budget, rather than replacing or cancelling each other.
-  - **Tests:** Unit tests in `orders.test.ts` verify drafting both SCAN and GENERATE on the same planet.
-
 - [ ] **T71. Interactive map preview in the lobby**
   - **Files:** `src/client/components/Lobby.tsx`, `src/client/components/LobbyMapPreview.tsx`, `src/server/http.ts`, `src/server/http.test.ts`
   - **Build:** Render a visual preview of the generated map layout (planets and routes based on current seed and config) in the lobby room before launching the match.
