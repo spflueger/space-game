@@ -1,6 +1,6 @@
 # Prototype Tasks
 
-> ⚠️ Temporary document, owned by the `fast-track` skill. Spec: [SPEC.md](./SPEC.md).
+> ⚠️ Temporary document, owned by the `fast-track` skill. Spec: [SPEC.md](./SPEC.md) | Ideas: [IDEAS.md](./IDEAS.md).
 >
 > Rules: one task = one commit on `main` = 1–3 files + tests. Tasks run in order. Each depends on the ones above it unless noted. Layout follows [Building Blocks](../architecture/05-building-blocks.md).
 
@@ -13,6 +13,7 @@ Finished tasks (T1–T66) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 ## Parking Lot (not scheduled)
 
+- Prototype elevation ideas: see [IDEAS.md](./IDEAS.md).
 - Mode: capture special planets for N rounds (ring-based map generation).
 - Variable route distance.
 - Energy resource.
