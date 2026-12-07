@@ -397,6 +397,7 @@ export function Lobby({
                 config={config}
                 revealAll={false}
                 devMode={devMode}
+                readOnly={!isCreator}
                 onToggleFog={() => {}}
                 onRestart={onUpdateConfig}
               />

@@ -1078,6 +1078,14 @@ svg#game-map-overlay .interactive {
   box-shadow: 0 0 6px rgba(56, 189, 248, 0.4);
 }
 
+.admin-form-group input:disabled,
+.admin-form-group select:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background: #0d1527;
+  border-color: #1e293b;
+}
+
 details summary {
   cursor: pointer;
   font-weight: 700;

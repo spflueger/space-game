@@ -3,7 +3,6 @@ import { StatusBar } from "./components/StatusBar.js";
 import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
 import { BattleLog } from "./components/BattleLog.js";
-import { AdminPanel } from "./components/AdminPanel.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
 import { ActionBubble } from "./components/ActionBubble.js";

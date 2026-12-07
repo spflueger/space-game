@@ -572,4 +572,9 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: Render bot/empty slots in `Lobby.tsx` with clickable actions ("Take Seat" / "Switch to Seat"). Connect slot clicks in `App.tsx` to claim or switch slots. Isolate player tokens per browser tab (e.g. `sessionStorage` with `localStorage` fallback) so opening multiple tabs does not overwrite credentials across players.
   - Tests: `npm run check`, `npm test`, `npm run check:docs`.
 
+- [x] **T69. Auto-sync game config across all clients in lobby**
+  - Files: `src/client/components/AdminPanel.tsx`, `src/client/components/AdminPanel.test.ts`, `src/client/components/Lobby.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: Reset and synchronize `AdminPanel` form state when incoming `config` prop changes, preventing previous state from permanently overriding incoming room config. Enforce read-only mode for non-host players with clear indicator and disabled inputs, while preserving active uncommitted inputs for the host until applied or discarded.
+  - Tests: `npm test` checks `AdminPanel` config conversion, clean sync, dirty edit preservation, and read-only enforcement.
+
 
