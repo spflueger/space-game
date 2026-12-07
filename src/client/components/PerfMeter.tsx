@@ -123,8 +123,8 @@ export function PerfMeter({ fpsCap, onFpsCapChange, onClose }: PerfMeterProps) {
           </div>
         </>
       )}
-      <div class="perf-meter-caps" title="Cap the map's frame rate to compare load and fan noise">
-        <span>Map fps cap</span>
+      <div class="perf-meter-caps" title="Cap the map animations (stars 5 fps, selection ring 30 fps by default) to compare load">
+        <span>Anim cap</span>
         {FPS_CAPS.map((cap) => (
           <button
             key={cap}
@@ -132,7 +132,7 @@ export function PerfMeter({ fpsCap, onFpsCapChange, onClose }: PerfMeterProps) {
             class={cap === fpsCap ? "perf-cap-active" : ""}
             onClick={() => onFpsCapChange(cap)}
           >
-            {cap === 0 ? "off" : cap}
+            {cap === 0 ? "default" : cap}
           </button>
         ))}
       </div>

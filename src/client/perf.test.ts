@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { summarizePerf } from "./perf.js";
+import { animationFps, summarizePerf } from "./perf.js";
 
 describe("summarizePerf", () => {
   it("turns a one-second window into per-second figures", () => {
@@ -47,5 +47,13 @@ describe("summarizePerf", () => {
     const busy = summarizePerf({ windowMs: 100, browserFrames: 1, worstFrameMs: 100, pixiFrames: 1, pixiMs: 500, sceneRebuilds: 0, longTaskMs: 500 });
     expect(busy.pixiCorePercent).toBe(100);
     expect(busy.longTaskPercent).toBe(100);
+  });
+});
+
+describe("animationFps", () => {
+  it("keeps the default rate without a cap and lowers it under a cap", () => {
+    expect(animationFps(30, 0)).toBe(30);
+    expect(animationFps(30, 15)).toBe(15);
+    expect(animationFps(5, 15)).toBe(5);
   });
 });

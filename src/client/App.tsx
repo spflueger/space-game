@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "preact/hooks";
+import { useState, useEffect, useCallback, useRef, useMemo } from "preact/hooks";
 import { StatusBar } from "./components/StatusBar.js";
 import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
@@ -389,6 +389,10 @@ export function App() {
           setOrderDraft(createOrderDraftState(data.view));
           setSelectedPlanetId(null);
           setActiveHud(null);
+        }
+        // Keep the previous view object when the poll brought no change, so the map keeps its scene
+        if (prev && JSON.stringify(prev.view) === JSON.stringify(data.view)) {
+          return { ...data, view: prev.view };
         }
         return data;
       });
@@ -789,7 +793,9 @@ export function App() {
     [cancelDragAndPan]
   );
 
-  const model = view ? toRenderModel(view, 800, 800) : null;
+  // Stable between renders while the view is unchanged, so the map does not rebuild its scene
+  // on every pointer move or poll
+  const model = useMemo(() => (view ? toRenderModel(view, 800, 800) : null), [view]);
 
   // Planet interactions
   const handlePlanetClick = useCallback(
@@ -1344,10 +1350,13 @@ export function App() {
     [currentGameId, playerToken, clearSelection, logOpenState, fetchState, loadGameConfig]
   );
 
-  const reachableIds =
-    selectedPlanetId && view?.planets[selectedPlanetId]?.ownerId === playerId
-      ? new Set(getReachablePlanetIds(view, selectedPlanetId))
-      : new Set<string>();
+  const reachableIds = useMemo(
+    () =>
+      selectedPlanetId && view?.planets[selectedPlanetId]?.ownerId === playerId
+        ? new Set(getReachablePlanetIds(view, selectedPlanetId))
+        : new Set<string>(),
+    [selectedPlanetId, view, playerId]
+  );
 
   const currentBubbleScale = bubbleScale(mapViewportSize, camera.zoom);
   const feedbackLabelScale = fontCounterScale(mapViewportSize, camera.zoom, 11, 11);

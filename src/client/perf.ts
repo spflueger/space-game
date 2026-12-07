@@ -9,7 +9,7 @@
 export const perfCounters = {
   /** Pixi frames rendered since the last reset */
   pixiFrames: 0,
-  /** CPU time (ms) spent in the Pixi ticker (update + render submit) since the last reset */
+  /** CPU time (ms) spent in Pixi renders since the last reset */
   pixiMs: 0,
   /** Full scene rebuilds (planets and labels recreated) since the last reset */
   sceneRebuilds: 0,
@@ -86,6 +86,18 @@ export function summarizePerf(sample: PerfSample): PerfSummary {
   };
 }
 
-/** Frame-rate caps offered by the meter; 0 means no cap (the monitor's refresh rate). */
-export const FPS_CAPS = [0, 60, 30, 15] as const;
+/**
+ * The map renders only when something changes. Its two ambient animations run on their own
+ * timers at these rates (frames per second): twinkling stars, and the rotating ring around the
+ * selected planet (only while a planet is selected).
+ */
+export const MAP_ANIMATION_FPS = { stars: 5, reticle: 30 } as const;
+
+/** Animation caps offered by the meter; 0 means no extra cap (the defaults above apply). */
+export const FPS_CAPS = [0, 15, 5, 1] as const;
 export type FpsCap = (typeof FPS_CAPS)[number];
+
+/** Rate of one map animation under the meter's cap. */
+export function animationFps(base: number, cap: number): number {
+  return cap > 0 ? Math.min(base, cap) : base;
+}
