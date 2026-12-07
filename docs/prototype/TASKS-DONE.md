@@ -562,3 +562,8 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: `app.init()` lazy-loads the renderer chunks, which is slow on a cold browser cache and fails on a flaky connection. Before, a failed init was an unhandled rejection (blank map until a page reload) and a container resize during init was dropped (canvas stuck at the size measured at mount, e.g. 800 or the 300 minimum after a lobby flicker). Now a fresh `Application` is tried up to 5 times with backoff, `createViewportSizer` replays the last container size once the renderer is up, a "Loading map…" hint shows meanwhile, and a "Reload" button appears if every attempt fails.
   - Tests: pure `createViewportSizer`, `measurePixiViewport` and `retryAsync` unit tests. Checked in headless Chromium (canvas renderer only, the devcontainer has no WebGL) with delayed and aborted chunk requests: one aborted chunk used to leave no canvas, now it recovers, and the canvas matches the wrapper after delayed init and later resizes.
 
+- [x] **T67. Unique session tokens and server-side seat claiming/switching**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/server/session.test.ts`, `src/server/http.test.ts`
+  - Build: Default seat tokens to `crypto.randomUUID()` instead of predictable `token-player-n` strings. Add `claimSeat(seatId, name)` and `switchSeat(fromSeatId, toSeatId)` in `GameSession`, keeping the host role if the host moves. In HTTP `/join` accept optional `seatId` to claim a specific slot. Expose `POST /api/games/:id/claim-slot` so seated players can move to empty bot slots.
+  - Tests: Random token generation, explicit slot claim, slot switching, rejection of occupied slots. `npm run check`, `npm test`, `npm run check:docs`.
+

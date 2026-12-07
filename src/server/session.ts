@@ -5,6 +5,7 @@ import { getPlayerView, type PlayerView } from "../engine/view.js";
 import { createInitialState } from "../map/index.js";
 import type { GameState, Order, TurnEvent } from "../types.js";
 import { createRng, type Rng } from "../utils/prng.js";
+import crypto from "node:crypto";
 
 export interface Clock {
   now(): number;
@@ -46,6 +47,7 @@ export class GameSession {
   private readonly clock: Clock;
   private rng: Rng;
   private readonly seats: Record<string, PlayerSeat> = {};
+  private readonly tokenGen: (seatId: string) => string;
   private pendingOrders: Record<string, Order[]> = {};
   private roundEndsAt: number = 0;
   private currentTimeoutId: unknown = null;
@@ -70,7 +72,7 @@ export class GameSession {
     this.creatorSeatId = options?.creatorSeatId ?? "player-1";
     this.lastActivityAt = this.clock.now();
 
-    const tokenGen = options?.sessionTokenGenerator ?? ((seatId) => `token-${seatId}`);
+    this.tokenGen = options?.sessionTokenGenerator ?? (() => crypto.randomUUID());
     const humanCount = options?.humanPlayerCount ?? 1;
 
     for (let s = 1; s <= config.playerCount; s++) {
@@ -80,7 +82,7 @@ export class GameSession {
         id: seatId,
         name: isBot ? `Bot ${s}` : `Player ${s}`,
         isBot,
-        token: tokenGen(seatId),
+        token: this.tokenGen(seatId),
         ready: false,
       };
     }
@@ -167,12 +169,84 @@ export class GameSession {
     if (!seat) return false;
     seat.isBot = isBot;
     seat.ready = false;
+    seat.token = this.tokenGen(seatId);
     if (isBot && !seat.name.startsWith("Bot")) {
       const idx = seatId.replace("player-", "");
       seat.name = `Bot ${idx}`;
     }
     this.touchActivity();
     return true;
+  }
+
+  public claimSeat(
+    seatId: string,
+    name?: string
+  ): { success: boolean; seat?: PlayerSeat; error?: string } {
+    if (this.status !== "lobby") {
+      return { success: false, error: "Game already started" };
+    }
+    const seat = this.seats[seatId];
+    if (!seat) {
+      return { success: false, error: `Seat '${seatId}' not found` };
+    }
+    if (!seat.isBot) {
+      return { success: false, error: "Seat is already occupied" };
+    }
+    seat.isBot = false;
+    seat.ready = false;
+    seat.token = this.tokenGen(seatId);
+    if (name?.trim()) {
+      seat.name = name.trim();
+    }
+    this.touchActivity();
+    return { success: true, seat };
+  }
+
+  public switchSeat(
+    fromSeatId: string,
+    toSeatId: string
+  ): { success: boolean; seat?: PlayerSeat; error?: string } {
+    if (this.status !== "lobby") {
+      return { success: false, error: "Cannot switch seats while game is in progress" };
+    }
+    if (fromSeatId === toSeatId) {
+      const seat = this.seats[fromSeatId];
+      if (!seat) return { success: false, error: `Seat '${fromSeatId}' not found` };
+      return { success: true, seat };
+    }
+    const fromSeat = this.seats[fromSeatId];
+    const toSeat = this.seats[toSeatId];
+    if (!fromSeat) {
+      return { success: false, error: `Current seat '${fromSeatId}' not found` };
+    }
+    if (!toSeat) {
+      return { success: false, error: `Target seat '${toSeatId}' not found` };
+    }
+    if (!toSeat.isBot) {
+      return { success: false, error: "Target seat is already occupied" };
+    }
+
+    // Vacate previous seat back to a bot
+    const fromIdx = fromSeatId.replace("player-", "");
+    const playerName = fromSeat.name;
+    fromSeat.isBot = true;
+    fromSeat.name = `Bot ${fromIdx}`;
+    fromSeat.ready = false;
+    fromSeat.token = this.tokenGen(fromSeatId);
+
+    // Claim target seat
+    toSeat.isBot = false;
+    toSeat.name = playerName;
+    toSeat.ready = false;
+    toSeat.token = this.tokenGen(toSeatId);
+
+    // If the room creator moved, keep creator seat in sync
+    if (this.creatorSeatId === fromSeatId) {
+      this.creatorSeatId = toSeatId;
+    }
+
+    this.touchActivity();
+    return { success: true, seat: toSeat };
   }
 
   public updateConfig(newConfig: Partial<GameConfig>): boolean {
@@ -189,7 +263,7 @@ export class GameSession {
           id: seatId,
           name: `Bot ${s}`,
           isBot: true,
-          token: `token-${seatId}`,
+          token: this.tokenGen(seatId),
           ready: false,
         };
       }
@@ -277,7 +351,7 @@ export class GameSession {
     seat.name = `Bot ${idx}`;
     seat.ready = false;
     // Issue a new token so kicked player can no longer authenticate to this seat
-    seat.token = `token-${seatId}-${Date.now()}`;
+    seat.token = this.tokenGen(seatId);
     this.touchActivity();
     return true;
   }

@@ -203,14 +203,39 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       if (method === "POST" && subpath === "join") {
         readBody((body) => {
           const requestedName = typeof body.name === "string" ? body.name.trim() : "";
+          const requestedSeatId = typeof body.seatId === "string" ? body.seatId.trim() : undefined;
+          const fresh = Boolean(body.fresh);
           const seats = session.getSeats();
 
-          // 1. Check if token already supplied matches existing seat
+          // 1. Check if token already supplied matches existing seat (unless forcing fresh join)
           const existingToken = getToken();
-          if (existingToken) {
+          if (existingToken && !fresh) {
             const existingSeat = session.getSeatByToken(existingToken);
             if (existingSeat) {
               if (!existingSeat.isBot) session.touchActivity();
+
+              // If a different seat was requested, attempt to switch to it
+              if (requestedSeatId && requestedSeatId !== existingSeat.id) {
+                if (session.getStatus() !== "lobby") {
+                  return sendError(409, "Cannot switch seats while game is in progress");
+                }
+                const switchRes = session.switchSeat(existingSeat.id, requestedSeatId);
+                if (!switchRes.success || !switchRes.seat) {
+                  return sendError(409, switchRes.error ?? "Failed to switch seat");
+                }
+                if (requestedName) {
+                  session.setPlayerName(switchRes.seat.id, requestedName);
+                }
+                return sendJson(200, {
+                  success: true,
+                  seatId: switchRes.seat.id,
+                  name: switchRes.seat.name,
+                  token: switchRes.seat.token,
+                  status: session.getStatus(),
+                  seats: session.getSeats(),
+                });
+              }
+
               if (requestedName) {
                 session.setPlayerName(existingSeat.id, requestedName);
               }
@@ -231,22 +256,22 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             return sendError(409, "Game already started");
           }
 
-          // 3. Find first bot seat to claim
-          const botSeat = Object.values(seats).find((s) => s.isBot);
-          if (!botSeat) {
+          // 3. Find bot seat to claim
+          const targetSeatId = requestedSeatId ?? Object.values(seats).find((s) => s.isBot)?.id;
+          if (!targetSeatId) {
             return sendError(409, "Game is full, no available player slots");
           }
 
-          session.setSeatType(botSeat.id, false);
-          if (requestedName) {
-            session.setPlayerName(botSeat.id, requestedName);
+          const claimRes = session.claimSeat(targetSeatId, requestedName);
+          if (!claimRes.success || !claimRes.seat) {
+            return sendError(409, claimRes.error ?? "Failed to claim seat");
           }
 
           return sendJson(200, {
             success: true,
-            seatId: botSeat.id,
-            name: botSeat.name,
-            token: botSeat.token,
+            seatId: claimRes.seat.id,
+            name: claimRes.seat.name,
+            token: claimRes.seat.token,
             status: session.getStatus(),
             seats: session.getSeats(),
           });
@@ -267,6 +292,29 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
       // A seated human is still around: keeps the game from being cleaned up.
       if (!seat.isBot) session.touchActivity();
+
+      // POST /api/games/:id/claim-slot (switch current player's seat to an available bot slot)
+      if (method === "POST" && subpath === "claim-slot") {
+        readBody((body) => {
+          const targetSeatId = typeof body.seatId === "string" ? body.seatId.trim() : "";
+          if (!targetSeatId) return sendError(400, "Missing 'seatId' to claim");
+          const switchRes = session.switchSeat(seat.id, targetSeatId);
+          if (!switchRes.success || !switchRes.seat) {
+            return sendError(409, switchRes.error ?? "Cannot switch to this slot");
+          }
+          if (typeof body.name === "string" && body.name.trim()) {
+            session.setPlayerName(switchRes.seat.id, body.name.trim());
+          }
+          return sendJson(200, {
+            success: true,
+            seatId: switchRes.seat.id,
+            name: switchRes.seat.name,
+            token: switchRes.seat.token,
+            seats: session.getSeats(),
+          });
+        });
+        return;
+      }
 
       // POST /api/games/:id/slot (modify seat type or name)
       if (method === "POST" && subpath === "slot") {
