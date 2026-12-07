@@ -564,6 +564,15 @@ describe("HTTP API", () => {
       expect(lobbyRes.status).toBe(200);
       expect(lobbyRes.body.status).toBe("lobby");
       expect(Object.keys(lobbyRes.body.seats)).toHaveLength(3);
+      expect(lobbyRes.body.mapPreview).toBeDefined();
+      expect(lobbyRes.body.mapPreview.planets).toHaveLength(9);
+      expect(lobbyRes.body.mapPreview.routes.length).toBeGreaterThan(0);
+
+      // 2b. Test dedicated public map-preview endpoint
+      const previewRes = await makeRequest(port, `/api/games/${gameId}/map-preview`);
+      expect(previewRes.status).toBe(200);
+      expect(previewRes.body.planets).toHaveLength(9);
+      expect(previewRes.body.routes.length).toBeGreaterThan(0);
 
       // 3. Join as Player 2 with custom name
       const joinRes = await makeRequest(port, `/api/games/${gameId}/join`, {

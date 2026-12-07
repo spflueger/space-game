@@ -582,4 +582,9 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: Decouple scan and generate order drafting so players can issue both a scan order and generate order(s) on the same planet within their action budget. Adjust bubble rendering, steppers, context menu, and wheel handlers to manage each action independently.
   - Tests: `orders.test.ts` and `render.test.ts` verify drafting and rendering both actions on the same planet simultaneously.
 
+- [x] **T71. Interactive map preview in the lobby**
+  - Files: `src/client/components/Lobby.tsx`, `src/client/components/LobbyMapPreview.tsx`, `src/client/components/LobbyMapPreview.test.ts`, `src/server/http.ts`, `src/server/http.test.ts`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: Render a visual preview of the generated map layout (planets and routes based on current seed and config) in the lobby room before launching the match. Add `mapPreview` to `GET /api/games/:id/lobby` and expose dedicated `GET /api/games/:id/map-preview`. Render tactical SVG galaxy radar map with home planet auras, neutral outposts, and deduplicated hyperspace routes.
+  - Tests: Unit tests in `http.test.ts` and `LobbyMapPreview.test.ts` verify endpoint response structure, coordinate projection, route deduplication, and rendering.
+
 
