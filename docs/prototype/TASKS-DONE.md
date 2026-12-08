@@ -600,5 +600,11 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: increase `resultMs` in `REPLAY_TIMING` from 2000 to 5000 ms (~7.5s total hold time) so combat labels stay visible long enough to comfortably read. Keep timings centralized and clean.
   - Tests: verify `REPLAY_TOTAL_MS` and ship launch delays in `src/client/feedback.test.ts`.
 
+- [x] **T74. Prominent Replay Last Round button in Status Bar HUD & Map Dock**
+  - Files: `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: add an interactive pill/button `[ ↺ Last Round ]` in the tactical status bar header when previous round events exist, re-triggering replay animations and labels on demand. Keep the dock button in sync.
+  - Tests: `npm run check`, vitest component tests / smoke test.
+
+
 
 
