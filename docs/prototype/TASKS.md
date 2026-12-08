@@ -10,14 +10,8 @@ Finished tasks (T1–T71) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 ---
 
-## Phase 14: Combat Clarity, Replay Ergonomics & Turn Resolution Help
 
-- [ ] **T75. Explain turn resolution order in How to Play dialog**
-  - Files: `src/client/howToPlay.ts`, `src/client/howToPlay.test.ts`
-  - Build: add a concise "Resolution order" section explaining that friendly reinforcements land first, battles resolve before production/generate, and lost planets void their generate orders.
-  - Tests: `src/client/howToPlay.test.ts`.
-
----
+## Parking Lot (not scheduled)
 
 
 ## Parking Lot (not scheduled)

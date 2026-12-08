@@ -605,6 +605,12 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: add an interactive pill/button `[ ↺ Last Round ]` in the tactical status bar header when previous round events exist, re-triggering replay animations and labels on demand. Keep the dock button in sync.
   - Tests: `npm run check`, vitest component tests / smoke test.
 
+- [x] **T75. Explain turn resolution order in How to Play dialog**
+  - Files: `src/client/howToPlay.ts`, `src/client/howToPlay.test.ts`
+  - Build: add a concise "Turn resolution" section explaining that friendly reinforcements land first, battles resolve before production/generate, and lost planets void their generate orders.
+  - Tests: `src/client/howToPlay.test.ts`.
+
+
 
 
 

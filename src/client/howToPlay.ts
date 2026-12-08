@@ -80,6 +80,15 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       ],
     },
     {
+      icon: "⚙️",
+      title: "Turn resolution",
+      lines: [
+        "First, reinforcements land to assist defense before battles begin.",
+        "Next, hostile fleets attack. If defenders fall, the planet is conquered.",
+        "Finally, production and Generate apply. If you lose the planet, your Generate order is void.",
+      ],
+    },
+    {
       icon: "⚔️",
       title: "Good to know",
       lines: [
