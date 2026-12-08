@@ -12,11 +12,6 @@ Finished tasks (T1–T71) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 ## Phase 14: Combat Clarity, Replay Ergonomics & Turn Resolution Help
 
-- [ ] **T74. Prominent Replay Last Round button in Status Bar HUD & Map Dock**
-  - Files: `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
-  - Build: add an interactive pill/button `[ ↺ Last Round ]` in the tactical status bar header when previous round events exist, re-triggering replay animations and labels on demand. Keep the dock button in sync.
-  - Tests: `npm run check`, vitest component tests / smoke test.
-
 - [ ] **T75. Explain turn resolution order in How to Play dialog**
   - Files: `src/client/howToPlay.ts`, `src/client/howToPlay.test.ts`
   - Build: add a concise "Resolution order" section explaining that friendly reinforcements land first, battles resolve before production/generate, and lost planets void their generate orders.

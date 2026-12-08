@@ -1595,6 +1595,10 @@ export function App() {
         onQuit={handleQuitGame}
         onResetMatch={handleResetMatchToLobby}
         onShowHelp={() => setHelpOpen(true)}
+        onReplayLastRound={handleReplayLastRound}
+        canReplay={!!sessionState && latestEventRound(sessionState.eventLog) !== null}
+        isReplaying={!!replay}
+        lastReplayRound={sessionState ? latestEventRound(sessionState.eventLog) : null}
       />
       {helpDialog}
       <main data-sheet={sheetOpen ? "open" : "closed"}>

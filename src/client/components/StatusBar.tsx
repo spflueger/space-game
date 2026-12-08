@@ -17,6 +17,11 @@ interface StatusBarProps {
   onResetMatch?: () => void;
   /** Opens the how-to-play dialog (the `?` button). */
   onShowHelp?: () => void;
+  /** Replays the combat, movements, and outcomes of the last round */
+  onReplayLastRound?: () => void;
+  canReplay?: boolean;
+  isReplaying?: boolean;
+  lastReplayRound?: number | null;
 }
 
 export function StatusBar({
@@ -33,6 +38,10 @@ export function StatusBar({
   onQuit,
   onResetMatch,
   onShowHelp,
+  onReplayLastRound,
+  canReplay = false,
+  isReplaying = false,
+  lastReplayRound = null,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   // The menu only exists in compact mode, so do not leave it open for the next time.
@@ -105,6 +114,19 @@ export function StatusBar({
               {remainingBudget}/{totalBudget}
             </span>
           </div>
+
+          {canReplay && onReplayLastRound && (
+            <button
+              type="button"
+              class={`hud-pill pill-btn pill-replay ${isReplaying ? "replay-active" : ""}`}
+              id="btn-header-replay"
+              title={`Replay round ${lastReplayRound ?? ""} outcomes on the map`}
+              onClick={onReplayLastRound}
+            >
+              <span class="pill-icon">↺</span>
+              <span class="pill-value">R{lastReplayRound}</span>
+            </button>
+          )}
         </div>
 
         {onShowHelp && <HelpButton class="help-btn-header" onClick={onShowHelp} />}
@@ -202,6 +224,21 @@ export function StatusBar({
           </span>
           <div class="budget-pips-container">{budgetPips}</div>
         </div>
+
+        {/* Replay Last Round Pill */}
+        {canReplay && onReplayLastRound && (
+          <button
+            type="button"
+            class={`hud-pill pill-btn pill-replay ${isReplaying ? "replay-active" : ""}`}
+            id="btn-header-replay"
+            title={`Replay round ${lastReplayRound ?? ""} movements, battles and outcomes on the map`}
+            onClick={onReplayLastRound}
+          >
+            <span class="pill-icon">↺</span>
+            <span class="pill-label">REPLAY:</span>
+            <span class="pill-value">{lastReplayRound ? `Round ${lastReplayRound}` : "Last Round"}</span>
+          </button>
+        )}
 
         <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
           {onShowHelp && <HelpButton class="btn-sm help-btn-header" onClick={onShowHelp} />}
