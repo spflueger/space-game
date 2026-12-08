@@ -191,8 +191,8 @@ export function touchControlScale(
 export const REPLAY_TIMING = {
   /** Phase 1: ships fly, battles clash, scans ping, generators sparkle */
   actionMs: 2000,
-  /** Phase 2: WON / LOST / DEFENDED labels */
-  resultMs: 2000,
+  /** Phase 2: WON / LOST / DEFENDED labels held on screen for reading */
+  resultMs: 5000,
   /** Flight time of one ship along its route */
   flightMs: 500,
   /** Ship count cap per flight; above it one ship stands for several units */

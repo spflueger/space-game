@@ -12,11 +12,6 @@ Finished tasks (T1–T71) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 ## Phase 14: Combat Clarity, Replay Ergonomics & Turn Resolution Help
 
-- [ ] **T73. Configurable replay animation duration knob**
-  - Files: `src/client/feedback.ts`, `src/client/style.css`, `src/client/App.tsx`
-  - Build: increase `resultMs` in `REPLAY_TIMING` from 2000 to 5000 ms (~7.5s total hold time) so combat labels stay visible long enough to comfortably read. Keep timings centralized and clean.
-  - Tests: verify `REPLAY_TOTAL_MS` and ship launch delays in `src/client/feedback.test.ts`.
-
 - [ ] **T74. Prominent Replay Last Round button in Status Bar HUD & Map Dock**
   - Files: `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
   - Build: add an interactive pill/button `[ ↺ Last Round ]` in the tactical status bar header when previous round events exist, re-triggering replay animations and labels on demand. Keep the dock button in sync.
