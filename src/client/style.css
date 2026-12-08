@@ -223,6 +223,111 @@ header.tactical-header {
   background: #334155;
 }
 
+/* Action Budget Exhaustion Pulse & Shake */
+.budget-exhausted-shake {
+  animation: budget-shake 0.5s ease-in-out, budget-glow 0.6s ease-in-out;
+  border-color: #ef4444 !important;
+  color: #fca5a5 !important;
+}
+
+@keyframes budget-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+@keyframes budget-glow {
+  0% { box-shadow: 0 0 4px #ef4444; background: rgba(239, 68, 68, 0.2); }
+  50% { box-shadow: 0 0 16px #ef4444; background: rgba(239, 68, 68, 0.35); }
+  100% { box-shadow: none; background: rgba(15, 23, 42, 0.85); }
+}
+
+/* Tactical HUD Toast / Notification Overlay */
+.tactical-toast-container {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: 90%;
+}
+
+.tactical-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #f8fafc;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  animation: toast-slide-in 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.2s ease;
+}
+
+.tactical-toast-warning {
+  border-color: rgba(245, 158, 11, 0.6);
+  background: rgba(26, 20, 10, 0.94);
+  color: #fef08a;
+}
+
+.tactical-toast-error {
+  border-color: rgba(239, 68, 68, 0.7);
+  background: rgba(30, 12, 16, 0.94);
+  color: #fca5a5;
+  box-shadow: 0 8px 24px rgba(239, 68, 68, 0.25);
+}
+
+.tactical-toast-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.tactical-toast-text {
+  line-height: 1.2;
+}
+
+.tactical-toast-close {
+  background: transparent;
+  border: none;
+  color: currentColor;
+  opacity: 0.6;
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.tactical-toast-close:hover {
+  opacity: 1;
+}
+
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 /* Main Viewport Layout */
 main {
   flex: 1;
