@@ -617,6 +617,12 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: replace blocking `alert()` calls when budget is exhausted or order cannot be added with a non-blocking in-game tactical toast/notification banner and a visual pulse/shake effect on the status bar budget gauge. Auto-dismiss after 3.5 seconds with dismiss button.
   - Tests: `src/client/toast.test.ts`, `npm test`, `npm run check`.
 
+- [x] **T77. Defeated player public broadcast banner and commander status indicator**
+  - Files: `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`, `src/client/toast.ts`, `src/client/toast.test.ts`
+  - Build: detect when a player is eliminated from `PLAYER_ELIMINATED` turn events or `isAlive === false`. Broadcast a prominent non-blocking banner at the top of the map (`💀 Commander <Name> has been eliminated`). Update the commander identity pill and roster indicators to show eliminated state with 💀 icon and dimmed styling.
+  - Tests: `src/client/toast.test.ts`, `npm test`, `npm run check`.
+
+
 
 
 
