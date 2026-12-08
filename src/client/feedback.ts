@@ -277,6 +277,14 @@ function losses(n: number): string {
   return `−${n}`;
 }
 
+export function formatCombatSubtext(incoming: number, enemyLosses: number, ownLosses: number): string {
+  const parts: string[] = [];
+  if (incoming > 0) parts.push(`⚔ ${incoming} in`);
+  parts.push(`${enemyLosses} killed`);
+  parts.push(`−${ownLosses} lost`);
+  return parts.join(" · ");
+}
+
 /**
  * Builds the replay of one resolved round from the events the viewer may see.
  * The server already filtered them (own actions, attacks on own planets, everything in dev mode),
@@ -361,6 +369,10 @@ export function buildRoundReplay(
         const attackerId = str(e.data?.attackerId) ?? actor;
         const defenderId = str(e.data?.defenderId);
         const attackerWon = e.data?.winnerSide === "attacker";
+        const attackingForces = num(e.data?.attackingForces);
+        const attackerLosses = num(e.data?.attackerLosses);
+        const defenderLosses = num(e.data?.defenderLosses);
+
         battlePlanets.add(`${attackerId}|${planetId}`);
         effects.push({ key: `clash-${planetId}-${effects.length}`, planetId, kind: "clash", color: playerColor(attackerId) });
         if (defenderId && defenderId === viewerId && attackerId !== viewerId) {
@@ -368,16 +380,19 @@ export function buildRoundReplay(
             planetId,
             text: attackerWon ? "LOST" : "DEFENDED",
             vs: { prefix: attackerWon ? "to" : "vs", name: nameOf(attackerId), color: playerColor(attackerId) },
-            sub: losses(num(e.data?.defenderLosses)),
+            sub: formatCombatSubtext(attackingForces, attackerLosses, defenderLosses),
             color: playerColor(viewerId),
             tone: attackerWon ? "bad" : "good",
           });
         } else {
+          const isViewerAttacker = attackerId === viewerId;
+          const enemyLosses = defenderLosses;
+          const ownLosses = attackerLosses;
           pushResult({
             planetId,
             text: attackerWon ? "WON" : "LOST",
-            vs: attackerId === viewerId ? undefined : { prefix: "", name: nameOf(attackerId), color: playerColor(attackerId) },
-            sub: losses(num(e.data?.attackerLosses)),
+            vs: isViewerAttacker ? (defenderId ? { prefix: "vs", name: nameOf(defenderId), color: playerColor(defenderId) } : undefined) : { prefix: "", name: nameOf(attackerId), color: playerColor(attackerId) },
+            sub: formatCombatSubtext(attackingForces, enemyLosses, ownLosses),
             color: playerColor(attackerId),
             tone: attackerWon ? "good" : "bad",
           });
@@ -389,12 +404,14 @@ export function buildRoundReplay(
         // After a battle the battle label already tells the story
         if (battlePlanets.has(`${actor}|${planetId}`)) break;
         const previousOwnerId = str(e.data?.previousOwnerId);
+        const incoming = num(e.data?.forces);
+        const inLabel = incoming > 0 ? `⚔ ${incoming} in · ` : "";
         if (previousOwnerId && previousOwnerId === viewerId && actor !== viewerId) {
           pushResult({
             planetId,
             text: "LOST",
             vs: { prefix: "to", name: nameOf(actor), color: playerColor(actor) },
-            sub: "undefended",
+            sub: `${inLabel}undefended`,
             color: playerColor(viewerId),
             tone: "bad",
           });
@@ -403,7 +420,7 @@ export function buildRoundReplay(
             planetId,
             text: "CAPTURED",
             vs: actor === viewerId ? undefined : { prefix: "", name: nameOf(actor), color: playerColor(actor) },
-            sub: losses(0),
+            sub: `${inLabel}undefended`,
             color: playerColor(actor),
             tone: "good",
           });

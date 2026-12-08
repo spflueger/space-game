@@ -125,7 +125,7 @@ describe("buildRoundReplay", () => {
         playerId: "player-1",
         planetId: "c",
         description: "",
-        data: { attackerId: "player-1", defenderId: null, attackerLosses: 3, defenderLosses: 5, winnerSide: "attacker", origins: { a: 8 } },
+        data: { attackerId: "player-1", defenderId: null, attackingForces: 8, attackerLosses: 3, defenderLosses: 5, winnerSide: "attacker", origins: { a: 8 } },
       },
       { type: "PLANET_CONQUERED", round: 2, playerId: "player-1", planetId: "c", description: "", data: { previousOwnerId: null, attackerId: "player-1" } },
     ];
@@ -135,11 +135,11 @@ describe("buildRoundReplay", () => {
     ]);
     expect(replay.effects.map((e) => e.kind)).toEqual(["clash", "capture"]);
     expect(replay.results).toEqual([
-      expect.objectContaining({ planetId: "c", text: "WON", sub: "−3", tone: "good", vs: undefined }),
+      expect.objectContaining({ planetId: "c", text: "WON", sub: "⚔ 8 in · 5 killed · −3 lost", tone: "good", vs: undefined }),
     ]);
   });
 
-  it("shows a defended attack on the viewer with the attacker and the viewer's losses", () => {
+  it("shows a defended attack on the viewer with incoming units, enemy losses, and the viewer's losses", () => {
     const events: TurnEvent[] = [
       {
         type: "BATTLE_RESOLVED",
@@ -147,7 +147,7 @@ describe("buildRoundReplay", () => {
         playerId: "player-2",
         planetId: "a",
         description: "",
-        data: { attackerId: "player-2", defenderId: "player-1", attackerLosses: 4, defenderLosses: 2, winnerSide: "defender", origins: { c: 4 } },
+        data: { attackerId: "player-2", defenderId: "player-1", attackingForces: 4, attackerLosses: 4, defenderLosses: 2, winnerSide: "defender", origins: { c: 4 } },
       },
     ];
     const replay = buildRoundReplay(events, 4, "player-1", players);
@@ -155,12 +155,12 @@ describe("buildRoundReplay", () => {
     expect(replay.results[0]).toMatchObject({
       text: "DEFENDED",
       vs: { prefix: "vs", name: "Bob" },
-      sub: "−2",
+      sub: "⚔ 4 in · 4 killed · −2 lost",
       tone: "good",
     });
   });
 
-  it("shows a lost planet as LOST to the attacker", () => {
+  it("shows a lost planet as LOST to the attacker with forces details", () => {
     const events: TurnEvent[] = [
       {
         type: "BATTLE_RESOLVED",
@@ -168,13 +168,22 @@ describe("buildRoundReplay", () => {
         playerId: "player-2",
         planetId: "a",
         description: "",
-        data: { attackerId: "player-2", defenderId: "player-1", attackerLosses: 1, defenderLosses: 10, winnerSide: "attacker", origins: { c: 12 } },
+        data: { attackerId: "player-2", defenderId: "player-1", attackingForces: 12, attackerLosses: 1, defenderLosses: 10, winnerSide: "attacker", origins: { c: 12 } },
       },
       { type: "PLANET_CONQUERED", round: 4, playerId: "player-2", planetId: "a", description: "", data: { previousOwnerId: "player-1", attackerId: "player-2" } },
     ];
     const { results } = buildRoundReplay(events, 4, "player-1", players);
     expect(results).toHaveLength(1);
-    expect(results[0]).toMatchObject({ text: "LOST", vs: { prefix: "to", name: "Bob" }, sub: "−10", tone: "bad" });
+    expect(results[0]).toMatchObject({ text: "LOST", vs: { prefix: "to", name: "Bob" }, sub: "⚔ 12 in · 1 killed · −10 lost", tone: "bad" });
+  });
+
+  it("shows an undefended planet conquest with incoming forces", () => {
+    const events: TurnEvent[] = [
+      { type: "PLANET_CONQUERED", round: 4, playerId: "player-2", planetId: "a", description: "", data: { previousOwnerId: "player-1", attackerId: "player-2", forces: 5 } },
+    ];
+    const { results } = buildRoundReplay(events, 4, "player-1", players);
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ text: "LOST", vs: { prefix: "to", name: "Bob" }, sub: "⚔ 5 in · undefended", tone: "bad" });
   });
 
   it("does not duplicate ships when the departure is visible too (dev mode)", () => {
@@ -186,12 +195,12 @@ describe("buildRoundReplay", () => {
         playerId: "player-2",
         planetId: "a",
         description: "",
-        data: { attackerId: "player-2", defenderId: "player-1", attackerLosses: 4, defenderLosses: 2, winnerSide: "defender", origins: { c: 4 } },
+        data: { attackerId: "player-2", defenderId: "player-1", attackingForces: 4, attackerLosses: 4, defenderLosses: 2, winnerSide: "defender", origins: { c: 4 } },
       },
     ];
     expect(buildRoundReplay(events, 1, "player-1", players).flights).toHaveLength(1);
     // A third party (dev mode) sees the attacker's side
-    expect(buildRoundReplay(events, 1, "player-3", players).results[0]).toMatchObject({ text: "LOST", vs: { name: "Bob" }, sub: "−4" });
+    expect(buildRoundReplay(events, 1, "player-3", players).results[0]).toMatchObject({ text: "LOST", vs: { name: "Bob" }, sub: "⚔ 4 in · 2 killed · −4 lost" });
   });
 
   it("shows generate, scan, reinforcements and void actions, and skips passive production", () => {
@@ -222,7 +231,7 @@ describe("buildRoundReplay", () => {
     const replay = buildRoundReplay(events, 2, "player-1", players);
     expect(replay.flights).toHaveLength(1);
     expect(replay.effects.map((e) => e.kind)).toEqual(["capture"]);
-    expect(replay.results[0]).toMatchObject({ text: "LOST", sub: "undefended", tone: "bad" });
+    expect(replay.results[0]).toMatchObject({ text: "LOST", sub: "⚔ 5 in · undefended", tone: "bad" });
   });
 });
 
