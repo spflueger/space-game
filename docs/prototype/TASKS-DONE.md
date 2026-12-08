@@ -595,4 +595,10 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: extract `attackingForces`, enemy casualties, and own casualties in `buildRoundReplay` for both attacker and defender views. Display unified label subtext `⚔ <in> in · <killed> killed · −<lost> lost` (and `⚔ <in> in · undefended` for empty planets). Ensure text width and badge geometry fit the numbers cleanly.
   - Tests: `src/client/feedback.test.ts` covering viewer attack, viewer defense (won and lost), and undefended capture.
 
+- [x] **T73. Configurable replay animation duration knob**
+  - Files: `src/client/feedback.ts`, `src/client/feedback.test.ts`
+  - Build: increase `resultMs` in `REPLAY_TIMING` from 2000 to 5000 ms (~7.5s total hold time) so combat labels stay visible long enough to comfortably read. Keep timings centralized and clean.
+  - Tests: verify `REPLAY_TOTAL_MS` and ship launch delays in `src/client/feedback.test.ts`.
+
+
 

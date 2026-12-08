@@ -97,6 +97,12 @@ describe("buildOrderMarkers", () => {
 });
 
 describe("shipLaunchDelays", () => {
+  it("exposes predictable replay timing knobs", () => {
+    expect(REPLAY_TIMING.actionMs).toBe(2000);
+    expect(REPLAY_TIMING.resultMs).toBe(5000);
+    expect(REPLAY_TIMING.flightMs).toBe(500);
+  });
+
   it("sends one ship per unit, slower for few units and faster for many", () => {
     const two = shipLaunchDelays(2);
     const ten = shipLaunchDelays(10);
