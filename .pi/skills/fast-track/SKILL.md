@@ -21,12 +21,18 @@ Argument: `$*` (Optional specific task description, question, or empty to take t
 
 ## Start-up: read only what you need
 
-Starting a session must cost a few KB, not the whole repo. Do **not** read `SPEC.md`, `TASKS-DONE.md` or whole source files up front.
-
-1. `git branch --show-current && git status --short && git log --oneline -5` (Sync, see Mode B).
-2. Open tasks: `read docs/prototype/TASKS.md`. It only holds open tasks, so it is small. If it grows past ~15KB, archive or trim it (Mode A).
-3. For the chosen task read only: its `Files:` list, and the SPEC sections it links (`grep -n '^## \|^### ' docs/prototype/SPEC.md` for the outline, then `read` with `offset`/`limit`). Use `grep` or `ast_grep_search` to locate symbols before opening a file, and `read` with `offset`/`limit` for big files (`App.tsx`, `style.css`).
-4. Look up a finished task only on demand: `grep -n 'T42\.' docs/prototype/TASKS-DONE.md`.
+Starting a session must cost a few KB, not the whole repo.
+- **Orientation:**
+  1. `git branch --show-current && git status --short && git log --oneline -5` (Sync, see Mode B).
+  2. `read docs/prototype/TASKS.md` to see open tasks.
+  3. Reading `docs/prototype/SPEC.md` for high-level domain understanding is fine (it is concise).
+- **Strict Prohibition on Source Inspection Before Task Selection:**
+  - Do **NOT** read or grep files in `src/`, inspect recent implementation commits, or research ideas/issues until a specific task is actively being worked on.
+- **Handling No Open Tasks (Mode A Transition):**
+  - If `TASKS.md` has no open `[ ]` tasks (and no task was specified in `$*`): **STOP IMMEDIATELY**. Do not investigate code or brainstorm on your own. Output a brief 2–3 line status note and ask the user what to work on next.
+- **When a task is selected (Mode B):**
+  - Read **only**: the task's `Files:` list, and the SPEC sections it links (`grep -n '^## \|^### ' docs/prototype/SPEC.md` for outline, then `read` with `offset`/`limit`). Use targeted grep/read only within those files.
+  - Look up an archived task only on demand: `grep -n 'T42\.' docs/prototype/TASKS-DONE.md`.
 
 ---
 
@@ -53,7 +59,8 @@ Work directly on `main`. There are **no feature branches, no PRs and no confirma
 
 1. **Determine the task**:
    - If argument `$*` was provided: match or add that task to `docs/prototype/TASKS.md`.
-   - Otherwise (or after finishing a task): take the first unchecked task `[ ]` in `docs/prototype/TASKS.md` (`grep -n '^- \[ \]'`). Skip a task whose `Depends on:` is still open.
+   - Otherwise: take the first unchecked task `[ ]` in `docs/prototype/TASKS.md` (`grep -n '^- \[ \]'`). Skip a task whose `Depends on:` is still open.
+   - **If no unchecked tasks remain:** STOP and drop into Mode A. Ask the user what to tackle next. Do not touch or inspect `src/`.
 2. **Sync**: make sure you are on `main` (`git branch --show-current`). Local `main` may be ahead of `origin/main`, because commits are not pushed by this loop. Never reset, rebase, or pull over local commits. Leave unrelated untracked or modified files alone (for example `brainstorm.md`).
 3. **Brief scope note, then start**: read only what [Start-up](#start-up-read-only-what-you-need) allows, then state the goal, target files, and verification plan in a few lines. **Do not wait for a reply.** Continue straight to implementation.
 4. **Implement the atomic chunk**:
