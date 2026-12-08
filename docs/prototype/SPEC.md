@@ -44,7 +44,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 | `GENERATE` | The planet gains `generateBonus` extra forces at the production step. |
 | `SCAN` | Reveals exact forces on every planet within `scanRadius` route-hops of the scanning planet (see [3.4](#34-visibility-light-fog)). |
 
-- Unspent actions are lost.
+- Unspent actions are lost. Attempting actions beyond the remaining budget provides immediate, non-blocking UI feedback (HUD pulse, budget counter shake, and temporary banner/toast) rather than disruptive blocking dialogs.
 - **Deviation:** [Domain Overview](../domain/README.md) lists "avoid artificial action limits" as a long-term goal, and `SEND_FORCES` there is unbounded. The prototype deliberately overrides this to create pacing and tension. Confirmed by the product owner during fast-track setup. The domain docs stay unchanged until the prototype graduates.
 
 ### 3.3 Production
@@ -67,7 +67,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 - **Dev mode** (the fog toggle, `revealAll=true`): reveals all forces and true owners across the galaxy.
 
 ### 3.5 Victory
-- **Elimination:** a player with no planets and no fleets in transit is eliminated. The last player standing wins.
+- **Elimination:** a player with no planets and no fleets in transit is eliminated. The last player standing wins. When a player is eliminated, a prominent tactical notification is displayed to all players and their status across commander rosters and HUD indicators reflects their elimination (💀).
 - **Round limit:** at `maxRounds`, the winner is the player with the most planets. Ties are broken by total forces. If still tied, the game is a draw.
 
 ### 3.6 Battle Log
