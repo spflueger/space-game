@@ -588,3 +588,11 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Tests: Unit tests in `http.test.ts` and `LobbyMapPreview.test.ts` verify endpoint response structure, coordinate projection, route deduplication, and rendering.
 
 
+## Phase 14: Combat Clarity, Replay Ergonomics & Turn Resolution Help
+
+- [x] **T72. Enrich combat replay data & symmetrical battle summary labels**
+  - Files: `src/client/feedback.ts`, `src/client/feedback.test.ts`, `src/client/components/MapFeedback.tsx`
+  - Build: extract `attackingForces`, enemy casualties, and own casualties in `buildRoundReplay` for both attacker and defender views. Display unified label subtext `⚔ <in> in · <killed> killed · −<lost> lost` (and `⚔ <in> in · undefended` for empty planets). Ensure text width and badge geometry fit the numbers cleanly.
+  - Tests: `src/client/feedback.test.ts` covering viewer attack, viewer defense (won and lost), and undefended capture.
+
+

@@ -191,8 +191,8 @@ function ms(n: number): string {
 function ResultLabel({ result, point, scale }: { result: ReplayResult; point: PlanetPoint; scale: number }) {
   const vsText = result.vs ? `${result.vs.prefix ? result.vs.prefix + " " : ""}${result.vs.name}` : "";
   const mainW = textWidth(result.text, 9) + (vsText ? textWidth(vsText, 6.4) + 6 : 0);
-  const subW = result.sub ? textWidth(result.sub, 6.4) : 0;
-  const w = Math.max(mainW, subW) + 18;
+  const subW = result.sub ? textWidth(result.sub, 6.8) : 0;
+  const w = Math.max(mainW, subW) + 20;
   const h = result.sub ? 34 : 22;
   // Stack labels above the planet, the first one closest
   const y = point.y - (point.radius + 10) - result.stack * (h + 4) * scale;
