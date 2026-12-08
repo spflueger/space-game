@@ -6,16 +6,7 @@
 
 Legend: `[x]` done, `[ ]` pending. **Next free task ID: T78** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
 
-Finished tasks (T1–T75) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
-
----
-
-## Phase 15: Player Status & Non-Blocking Feedback Clarity
-
-- [ ] **T77. Defeated player public broadcast banner and commander status indicator**
-  - Files: `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
-  - Build: detect when a player is eliminated from `PLAYER_ELIMINATED` turn events or `isAlive === false`. Broadcast a prominent non-blocking banner at the top of the map (`💀 Commander <Name> has been eliminated`). Update the commander identity pill and roster indicators to show eliminated state with 💀 icon and dimmed styling.
-  - Tests: `npm run check`, vitest tests for elimination display.
+Finished tasks (T1–T77) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
 
 ---
 

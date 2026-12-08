@@ -58,7 +58,7 @@ import {
 import { PlannedOrderMarkers, RoundReplayLayer, MARKER_BUTTON_HIT_DIAMETER } from "./components/MapFeedback.js";
 import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
-import { formatTacticalFeedback, type TacticalToast } from "./toast.js";
+import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
@@ -279,12 +279,12 @@ export function App() {
   const [budgetAlertTrigger, setBudgetAlertTrigger] = useState<number>(0);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const showTacticalToast = useCallback((message: string, type: "error" | "warning" = "warning") => {
+  const showTacticalToast = useCallback((message: string, type: "error" | "warning" | "elimination" = "warning") => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setTacticalToast({ id: Date.now(), message, type });
     toastTimerRef.current = setTimeout(() => {
       setTacticalToast(null);
-    }, 3500);
+    }, type === "elimination" ? 5000 : 3500);
   }, []);
 
   const triggerBudgetAlert = useCallback((message = "Action budget reached for this round.") => {
@@ -371,6 +371,24 @@ export function App() {
     const latest = latestEventRound(sessionState.eventLog);
     if (latest !== null) startReplay(sessionState.eventLog, latest);
   }, [sessionState, startReplay]);
+
+  // Track announced eliminations so each defeated commander is announced once
+  const announcedEliminationsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!sessionState?.eventLog || !sessionState.view?.players) return;
+    const newAnnouncements = getNewEliminationAnnouncements(
+      sessionState.eventLog,
+      announcedEliminationsRef.current,
+      sessionState.view.players
+    );
+    if (newAnnouncements.length > 0) {
+      for (const ann of newAnnouncements) {
+        announcedEliminationsRef.current.add(ann.playerId);
+        showTacticalToast(ann.message, "elimination");
+      }
+    }
+  }, [sessionState?.eventLog, sessionState?.view?.players, showTacticalToast]);
 
   const getAvailableForces = useCallback(
     (planetId: string): number => {
@@ -1628,6 +1646,7 @@ export function App() {
         isReplaying={!!replay}
         lastReplayRound={sessionState ? latestEventRound(sessionState.eventLog) : null}
         budgetAlertTrigger={budgetAlertTrigger}
+        isEliminated={sessionState?.view?.players[playerId]?.isAlive === false}
       />
       {helpDialog}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
@@ -1884,7 +1903,11 @@ export function App() {
             <div class="tactical-toast-container" key={tacticalToast.id}>
               <div class={`tactical-toast tactical-toast-${tacticalToast.type}`} role="status">
                 <span class="tactical-toast-icon">
-                  {tacticalToast.type === "error" ? "⚠️" : "⚡"}
+                  {tacticalToast.type === "elimination"
+                    ? "💀"
+                    : tacticalToast.type === "error"
+                    ? "⚠️"
+                    : "⚡"}
                 </span>
                 <span class="tactical-toast-text">{tacticalToast.message}</span>
                 <button

@@ -24,6 +24,8 @@ interface StatusBarProps {
   lastReplayRound?: number | null;
   /** Counter or trigger flag to play an alert pulse/shake animation on the budget indicator */
   budgetAlertTrigger?: number;
+  /** Whether this commander has been defeated / eliminated */
+  isEliminated?: boolean;
 }
 
 export function StatusBar({
@@ -45,6 +47,7 @@ export function StatusBar({
   isReplaying = false,
   lastReplayRound = null,
   budgetAlertTrigger = 0,
+  isEliminated = false,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [budgetShaking, setBudgetShaking] = useState(false);
@@ -107,9 +110,14 @@ export function StatusBar({
         <div class="brand-section">{logo}</div>
 
         <div class="status-bar">
-          <div class="hud-pill pill-commander" id="seat-info" title={`${seatName} (${seatId || "-"})`}>
-            <span class="status-dot dot-active" />
+          <div
+            class={`hud-pill pill-commander ${isEliminated ? "commander-eliminated" : ""}`}
+            id="seat-info"
+            title={`${seatName} (${seatId || "-"}) ${isEliminated ? "- ELIMINATED" : ""}`}
+          >
+            <span class={`status-dot ${isEliminated ? "dot-eliminated" : "dot-active"}`} />
             <span class="pill-value pill-ellipsis">{seatName || "Unassigned"}</span>
+            {isEliminated && <span class="pill-eliminated-badge">💀 DEFEATED</span>}
           </div>
 
           <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info">
@@ -211,11 +219,15 @@ export function StatusBar({
 
       <div class="status-bar">
         {/* Commander Seat Identity */}
-        <div class="hud-pill pill-commander" id="seat-info">
-          <span class="status-dot dot-active" />
+        <div
+          class={`hud-pill pill-commander ${isEliminated ? "commander-eliminated" : ""}`}
+          id="seat-info"
+        >
+          <span class={`status-dot ${isEliminated ? "dot-eliminated" : "dot-active"}`} />
           <span class="pill-label">COMMANDER:</span>
           <span class="pill-value">{seatName ? `${seatName}` : "Unassigned"}</span>
           <span class="pill-sub">({seatId || "-"})</span>
+          {isEliminated && <span class="pill-eliminated-badge">💀 DEFEATED</span>}
         </div>
 
         {/* Round Counter */}
