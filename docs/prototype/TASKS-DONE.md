@@ -610,6 +610,14 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: add a concise "Turn resolution" section explaining that friendly reinforcements land first, battles resolve before production/generate, and lost planets void their generate orders.
   - Tests: `src/client/howToPlay.test.ts`.
 
+## Phase 15: Player Status & Non-Blocking Feedback Clarity
+
+- [x] **T76. Non-blocking action budget feedback banner and HUD pulse**
+  - Files: `src/client/App.tsx`, `src/client/components/StatusBar.tsx`, `src/client/style.css`, `src/client/toast.ts`, `src/client/toast.test.ts`
+  - Build: replace blocking `alert()` calls when budget is exhausted or order cannot be added with a non-blocking in-game tactical toast/notification banner and a visual pulse/shake effect on the status bar budget gauge. Auto-dismiss after 3.5 seconds with dismiss button.
+  - Tests: `src/client/toast.test.ts`, `npm test`, `npm run check`.
+
+
 
 
 

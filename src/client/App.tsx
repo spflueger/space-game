@@ -58,6 +58,7 @@ import {
 import { PlannedOrderMarkers, RoundReplayLayer, MARKER_BUTTON_HIT_DIAMETER } from "./components/MapFeedback.js";
 import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
+import { formatTacticalFeedback, type TacticalToast } from "./toast.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
@@ -272,6 +273,33 @@ export function App() {
   // Battle log open sections
   const [logOpenState] = useState(() => new Map<string, boolean>());
   const [, setLogUpdateCount] = useState(0);
+
+  // Non-blocking Tactical Toast Notification & Budget Alert Trigger
+  const [tacticalToast, setTacticalToast] = useState<TacticalToast | null>(null);
+  const [budgetAlertTrigger, setBudgetAlertTrigger] = useState<number>(0);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showTacticalToast = useCallback((message: string, type: "error" | "warning" = "warning") => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setTacticalToast({ id: Date.now(), message, type });
+    toastTimerRef.current = setTimeout(() => {
+      setTacticalToast(null);
+    }, 3500);
+  }, []);
+
+  const triggerBudgetAlert = useCallback((message = "Action budget reached for this round.") => {
+    setBudgetAlertTrigger((c) => c + 1);
+    showTacticalToast(message, "warning");
+  }, [showTacticalToast]);
+
+  const handleOrderError = useCallback((rawError: string) => {
+    const { message, isBudgetExhausted } = formatTacticalFeedback(rawError);
+    if (isBudgetExhausted) {
+      triggerBudgetAlert(message);
+    } else {
+      showTacticalToast(message, "warning");
+    }
+  }, [triggerBudgetAlert, showTacticalToast]);
 
   // Drag state
   const dragOriginIdRef = useRef<string | null>(null);
@@ -831,11 +859,11 @@ export function App() {
         clearSelection();
         return true;
       } else {
-        alert(res.error);
+        handleOrderError(res.error || "Order rejected");
         return false;
       }
     },
-    [orderDraft, view, handleOrdersChanged, clearSelection]
+    [orderDraft, view, handleOrdersChanged, clearSelection, handleOrderError]
   );
 
   const openHud = useCallback(
@@ -862,11 +890,11 @@ export function App() {
       if (!view || !orderDraft) return;
       const available = getAvailableForces(originId);
       if (available <= 0) {
-        alert("No forces available to move from this planet.");
+        showTacticalToast("No forces available to move from this planet.", "warning");
         return;
       }
       if (orderDraft.remainingBudget <= 0) {
-        alert("Action budget reached for this round.");
+        triggerBudgetAlert("Action budget reached for this round.");
         return;
       }
 
@@ -881,7 +909,7 @@ export function App() {
 
       openHud(originId, targetId, available);
     },
-    [view, orderDraft, getAvailableForces, applySendForces, openHud]
+    [view, orderDraft, getAvailableForces, applySendForces, openHud, showTacticalToast, triggerBudgetAlert]
   );
 
   const cancelDragAndPan = useCallback(() => {
@@ -1307,10 +1335,10 @@ export function App() {
       if (res.success) {
         handleOrdersChanged(res.nextState);
       } else {
-        alert(res.error);
+        handleOrderError(res.error || "Generate order failed");
       }
     },
-    [orderDraft, view, handleOrdersChanged]
+    [orderDraft, view, handleOrdersChanged, handleOrderError]
   );
 
   const handleQuickScan = useCallback(
@@ -1321,10 +1349,10 @@ export function App() {
       if (res.success) {
         handleOrdersChanged(res.nextState);
       } else {
-        alert(res.error);
+        handleOrderError(res.error || "Scan order failed");
       }
     },
-    [orderDraft, view, handleOrdersChanged]
+    [orderDraft, view, handleOrdersChanged, handleOrderError]
   );
 
   const handleQuickBubbleContextMenu = useCallback(
@@ -1381,10 +1409,10 @@ export function App() {
       if (res.success) {
         handleOrdersChanged(res.nextState);
       } else {
-        alert(res.error);
+        handleOrderError(res.error || "Generate increment failed");
       }
     },
-    [orderDraft, view, handleOrdersChanged]
+    [orderDraft, view, handleOrdersChanged, handleOrderError]
   );
 
   const handleQuickBubbleDecrement = useCallback(
@@ -1599,6 +1627,7 @@ export function App() {
         canReplay={!!sessionState && latestEventRound(sessionState.eventLog) !== null}
         isReplaying={!!replay}
         lastReplayRound={sessionState ? latestEventRound(sessionState.eventLog) : null}
+        budgetAlertTrigger={budgetAlertTrigger}
       />
       {helpDialog}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
@@ -1850,6 +1879,26 @@ export function App() {
 
           {perfOpen && <PerfMeter fpsCap={fpsCap} onFpsCapChange={changeFpsCap} onClose={togglePerf} />}
 
+          {/* Tactical Notification Toast */}
+          {tacticalToast && (
+            <div class="tactical-toast-container" key={tacticalToast.id}>
+              <div class={`tactical-toast tactical-toast-${tacticalToast.type}`} role="status">
+                <span class="tactical-toast-icon">
+                  {tacticalToast.type === "error" ? "⚠️" : "⚡"}
+                </span>
+                <span class="tactical-toast-text">{tacticalToast.message}</span>
+                <button
+                  type="button"
+                  class="tactical-toast-close"
+                  aria-label="Dismiss notification"
+                  onClick={() => setTacticalToast(null)}
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Floating HUD */}
           {activeHud && (
             <FloatingHud
@@ -1894,14 +1943,14 @@ export function App() {
                     "GENERATE"
                   );
                   if (res.success) handleOrdersChanged(res.nextState);
-                  else alert(res.error);
+                  else handleOrderError(res.error || "Generate failed");
                 }
               }}
               onScan={() => {
                 if (orderDraft && view && selectedPlanetId) {
                   const res = toggleOrSwitchBubbleAction(orderDraft, view, selectedPlanetId, "SCAN");
                   if (res.success) handleOrdersChanged(res.nextState);
-                  else alert(res.error);
+                  else handleOrderError(res.error || "Scan failed");
                 }
               }}
               onSendForces={(targetId, amount) => {

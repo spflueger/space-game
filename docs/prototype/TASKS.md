@@ -12,11 +12,6 @@ Finished tasks (T1–T75) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 ## Phase 15: Player Status & Non-Blocking Feedback Clarity
 
-- [ ] **T76. Non-blocking action budget feedback banner and HUD pulse**
-  - Files: `src/client/App.tsx`, `src/client/components/StatusBar.tsx`, `src/client/style.css`
-  - Build: replace blocking `alert()` calls when budget is exhausted or order cannot be added with a non-blocking in-game tactical toast/notification banner and a visual pulse/shake effect on the status bar budget gauge. Auto-dismiss after 3 seconds with dismiss button.
-  - Tests: `npm run check`, vitest component/smoke tests.
-
 - [ ] **T77. Defeated player public broadcast banner and commander status indicator**
   - Files: `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
   - Build: detect when a player is eliminated from `PLAYER_ELIMINATED` turn events or `isAlive === false`. Broadcast a prominent non-blocking banner at the top of the map (`💀 Commander <Name> has been eliminated`). Update the commander identity pill and roster indicators to show eliminated state with 💀 icon and dimmed styling.

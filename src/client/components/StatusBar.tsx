@@ -22,6 +22,8 @@ interface StatusBarProps {
   canReplay?: boolean;
   isReplaying?: boolean;
   lastReplayRound?: number | null;
+  /** Counter or trigger flag to play an alert pulse/shake animation on the budget indicator */
+  budgetAlertTrigger?: number;
 }
 
 export function StatusBar({
@@ -42,8 +44,18 @@ export function StatusBar({
   canReplay = false,
   isReplaying = false,
   lastReplayRound = null,
+  budgetAlertTrigger = 0,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [budgetShaking, setBudgetShaking] = useState(false);
+
+  useEffect(() => {
+    if (budgetAlertTrigger > 0) {
+      setBudgetShaking(true);
+      const timer = setTimeout(() => setBudgetShaking(false), 600);
+      return () => clearTimeout(timer);
+    }
+  }, [budgetAlertTrigger]);
   // The menu only exists in compact mode, so do not leave it open for the next time.
   useEffect(() => {
     if (!compact) setMenuOpen(false);
@@ -108,7 +120,11 @@ export function StatusBar({
             <span class="pill-value">00:{formatSecs}</span>
           </div>
 
-          <div class="hud-pill pill-budget" id="budget-info" title="Action budget left">
+          <div
+            class={`hud-pill pill-budget ${budgetShaking ? "budget-exhausted-shake" : ""}`}
+            id="budget-info"
+            title="Action budget left"
+          >
             <span class="pill-icon">⚡</span>
             <span class="pill-value">
               {remainingBudget}/{totalBudget}
@@ -216,7 +232,10 @@ export function StatusBar({
         </div>
 
         {/* Action Budget Gauge */}
-        <div class="hud-pill pill-budget" id="budget-info">
+        <div
+          class={`hud-pill pill-budget ${budgetShaking ? "budget-exhausted-shake" : ""}`}
+          id="budget-info"
+        >
           <span class="pill-icon">⚡</span>
           <span class="pill-label">BUDGET:</span>
           <span class="pill-value">
