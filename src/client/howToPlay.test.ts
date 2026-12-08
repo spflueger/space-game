@@ -18,17 +18,17 @@ const TUNED = {
 };
 
 describe("howToPlaySections", () => {
-  it("covers goal, round flow, orders and battles", () => {
+  it("covers goal, round flow, orders, resolution and battles", () => {
     const titles = howToPlaySections().map((s) => s.title);
-    expect(titles).toEqual(["Goal", "Each round", "Your orders", "Good to know"]);
+    expect(titles).toEqual(["Goal", "Each round", "Your orders", "Turn resolution", "Good to know"]);
   });
 
   it("stays short and easy to read, with and without a config", () => {
     for (const config of [undefined, TUNED]) {
       const sections = howToPlaySections(config);
       const lines = sections.flatMap((s) => s.lines);
-      expect(lines.length).toBeLessThanOrEqual(12);
-      expect(text(config).length).toBeLessThan(1100);
+      expect(lines.length).toBeLessThanOrEqual(15);
+      expect(text(config).length).toBeLessThan(1400);
       for (const line of lines) expect(line.length).toBeLessThanOrEqual(120);
       for (const s of sections) expect(s.icon.length).toBeGreaterThan(0);
     }
