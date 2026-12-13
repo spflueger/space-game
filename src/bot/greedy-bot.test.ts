@@ -33,6 +33,16 @@ describe("botOrders (greedy bot)", () => {
     winnerId: null,
   };
 
+  it("uses the full budget when actionsPerPlanet is 2", () => {
+    const config = { ...DEFAULT_CONFIG, actionsPerPlanet: 2 };
+    const view = getPlayerView(state, "player-1", config);
+    expect(view.actionBudget).toBe(2);
+    const orders = botOrders(view, "player-1", config, createRng(7));
+    expect(orders).toHaveLength(2);
+    const validation = validateOrders(state, "player-1", orders, config);
+    expect(validation.rejectedOrders).toHaveLength(0);
+  });
+
   it("produces valid orders that pass validateOrders without exceeding budget", () => {
     const view = getPlayerView(state, "player-1");
     const rng = createRng(42);

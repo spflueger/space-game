@@ -95,6 +95,15 @@ describe("getPlayerView (light fog)", () => {
     expect(view2.fleets[0]!.ownerId).toBe("player-2");
   });
 
+  it("computes the action budget as actionsPerPlanet x owned planets", () => {
+    const owned = Object.values(state.planets).filter((p) => p.ownerId === "player-1").length;
+    expect(getPlayerView(state, "player-1").actionBudget).toBe(owned);
+    expect(getPlayerView(state, "player-1", { actionsPerPlanet: 1 }).actionBudget).toBe(owned);
+    expect(getPlayerView(state, "player-1", { fogHidesOwnership: true, actionsPerPlanet: 2 }).actionBudget).toBe(
+      owned * 2
+    );
+  });
+
   it("serializes without any hidden fields or state leak", () => {
     const view1 = getPlayerView(state, "player-1");
     const json = JSON.stringify(view1);
