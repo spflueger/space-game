@@ -4,6 +4,7 @@ import type {
   GameState,
   GenerateOrder,
   Order,
+  OwnerIntel,
   PlanetIntel,
   Player,
   ScanIntel,
@@ -122,6 +123,8 @@ export function resolveTurn(
   const arrivalsByPlanet = groupArrivalsByPlanet(planetsWorking, arrivingFleets);
   const conqueredPlanetIds = new Set<string>();
   const combatAttackersByPlanet: Record<string, Set<string>> = {};
+  /** Planet owners at the start of this round's battles, for planets that changed hands */
+  const lostPlanetOwnerById: Record<string, string> = {};
 
   // Process arrivals deterministically by sorted planetId
   const arrivingPlanetIds = Object.keys(arrivalsByPlanet).sort();
@@ -155,6 +158,8 @@ export function resolveTurn(
     for (const attackerId of hostilePlayerIds) {
       combatAttackersByPlanet[pId].add(attackerId);
     }
+
+    const ownerBeforeBattles = planet.ownerId;
 
     // Resolve battles player by player
     // If multiple hostile players arrive simultaneously, they battle the defender in sequence,
@@ -234,6 +239,10 @@ export function resolveTurn(
       } else {
         planet.forces = battle.survivingForces;
       }
+    }
+
+    if (ownerBeforeBattles !== null && planet.ownerId !== ownerBeforeBattles) {
+      lostPlanetOwnerById[pId] = ownerBeforeBattles;
     }
   }
 
@@ -334,9 +343,21 @@ export function resolveTurn(
   for (const pId of allPlayerIds) {
     const carriedPlanets: Record<string, PlanetIntel> = {};
     const carriedForces: Record<string, number> = {};
+    const lastKnownOwners: Record<string, OwnerIntel> = {};
+    /** Newer intel on a planet replaces its last known owner */
+    const recordIntel = (planetId: string, intel: PlanetIntel): void => {
+      carriedPlanets[planetId] = intel;
+      carriedForces[planetId] = intel.forces;
+      delete lastKnownOwners[planetId];
+    };
 
-    // 6a. Carry forward previous intel if not yet expired
+    // 6a. Last known owners never expire (replaced below by newer knowledge)
     const oldIntel = state.scanIntel?.[pId];
+    for (const [planetId, owner] of Object.entries(oldIntel?.lastKnownOwners ?? {})) {
+      lastKnownOwners[planetId] = { ...owner };
+    }
+
+    // 6b. Carry forward previous intel if not yet expired; expired intel leaves its owner behind
     if (oldIntel) {
       if (oldIntel.planets) {
         for (const [planetId, intel] of Object.entries(oldIntel.planets)) {
@@ -344,6 +365,11 @@ export function resolveTurn(
           if (nextRound - intel.round <= scanDuration) {
             carriedPlanets[planetId] = { ...intel };
             carriedForces[planetId] = intel.forces;
+          } else if (intel.source === "scan") {
+            // A live scan showed the round-start state while planning this round: that owner was seen last
+            lastKnownOwners[planetId] = { round, ownerId: state.planets[planetId]?.ownerId ?? null };
+          } else {
+            lastKnownOwners[planetId] = { round: intel.round, ownerId: intel.ownerId };
           }
         }
       } else if (oldIntel.planetForces) {
@@ -361,46 +387,61 @@ export function resolveTurn(
       }
     }
 
-    // 6b. Merge combat intel from this round (attackers observe defended planets)
+    // 6c. A planet that is the player's (again) needs no last known owner
+    for (const planetId of Object.keys(lastKnownOwners)) {
+      if (planetsAfterProduction[planetId]?.ownerId === pId) {
+        delete lastKnownOwners[planetId];
+      }
+    }
+
+    // 6d. A player who lost a planet in combat remembers its new owner, but not its forces
+    for (const [planetId, previousOwnerId] of Object.entries(lostPlanetOwnerById)) {
+      if (previousOwnerId === pId) {
+        delete carriedPlanets[planetId];
+        delete carriedForces[planetId];
+        lastKnownOwners[planetId] = {
+          round,
+          ownerId: planetsAfterProduction[planetId]?.ownerId ?? null,
+        };
+      }
+    }
+
+    // 6e. Merge combat intel from this round (attackers observe defended planets, as a snapshot)
     for (const [planetId, attackers] of Object.entries(combatAttackersByPlanet)) {
       if (attackers.has(pId)) {
         const p = planetsAfterProduction[planetId];
         if (p) {
-          carriedPlanets[planetId] = {
-            round,
-            forces: p.forces,
-            ownerId: p.ownerId,
-          };
-          carriedForces[planetId] = p.forces;
+          recordIntel(planetId, { round, forces: p.forces, ownerId: p.ownerId, source: "combat" });
         }
       }
     }
 
-    // 6c. Merge fresh scan intel from this round
+    // 6f. Merge fresh scan intel from this round (live while active, see getPlayerView)
     const freshScan = newScans[pId];
     if (freshScan) {
       if (freshScan.planets) {
         for (const [planetId, intel] of Object.entries(freshScan.planets)) {
-          carriedPlanets[planetId] = { ...intel };
-          carriedForces[planetId] = intel.forces;
+          recordIntel(planetId, { ...intel });
         }
       } else if (freshScan.planetForces) {
         for (const [planetId, f] of Object.entries(freshScan.planetForces)) {
-          carriedForces[planetId] = f;
-          carriedPlanets[planetId] = {
+          recordIntel(planetId, {
             round,
             forces: f,
             ownerId: planetsAfterProduction[planetId]?.ownerId ?? null,
-          };
+            source: "scan",
+          });
         }
       }
     }
 
-    if (Object.keys(carriedPlanets).length > 0) {
+    const hasLastKnownOwners = Object.keys(lastKnownOwners).length > 0;
+    if (Object.keys(carriedPlanets).length > 0 || hasLastKnownOwners) {
       updatedScanIntel[pId] = {
         round,
         planetForces: carriedForces,
         planets: carriedPlanets,
+        ...(hasLastKnownOwners ? { lastKnownOwners } : {}),
       };
     }
   }

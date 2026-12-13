@@ -104,6 +104,47 @@ describe("getPlayerView (light fog)", () => {
     );
   });
 
+  it("shows the last known owner under fog, without forces", () => {
+    const withLastKnown: GameState = {
+      ...state,
+      scanIntel: {
+        "player-1": {
+          round: 1,
+          planetForces: {},
+          planets: {},
+          lastKnownOwners: { "p-2": { round: 1, ownerId: "player-2" } },
+        },
+      },
+    };
+    const fogged = getPlayerView(withLastKnown, "player-1", { fogHidesOwnership: true }).planets["p-2"]!;
+    expect(fogged.ownerId).toBe("player-2"); // stale on purpose: p-2 is neutral by now
+    expect(fogged.forces).toBeNull();
+
+    // Without ownership fog the true owner is public
+    const open = getPlayerView(withLastKnown, "player-1", { fogHidesOwnership: false }).planets["p-2"]!;
+    expect(open.ownerId).toBeNull();
+    expect(open.forces).toBeNull();
+  });
+
+  it("shows live values for an active scan and stored values for combat intel", () => {
+    const withIntel: GameState = {
+      ...state,
+      scanIntel: {
+        "player-1": {
+          round: 1,
+          planetForces: { "p-2": 1, "p-3": 9 },
+          planets: {
+            "p-2": { round: 1, forces: 1, ownerId: "player-2", source: "scan" },
+            "p-3": { round: 1, forces: 9, ownerId: "player-2", source: "combat" },
+          },
+        },
+      },
+    };
+    const view = getPlayerView(withIntel, "player-1", { fogHidesOwnership: true });
+    expect(view.planets["p-2"]).toMatchObject({ ownerId: null, forces: 4 }); // live: neutral with 4
+    expect(view.planets["p-3"]).toMatchObject({ ownerId: "player-2", forces: 9 }); // snapshot
+  });
+
   it("serializes without any hidden fields or state leak", () => {
     const view1 = getPlayerView(state, "player-1");
     const json = JSON.stringify(view1);

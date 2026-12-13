@@ -55,13 +55,17 @@ Task progress: see [TASKS.md](./TASKS.md).
 
 ### 3.4 Visibility (light fog)
 - A player always sees: planet set and route network topology.
-- When `fogHidesOwnership` is enabled (default `true`):
-  - A player sees planet **ownership** only for: their own planets, and planets revealed by a recent `SCAN` or combat attack within `scanDuration` rounds. Unscanned, unattacked enemy planets hide their owner (displayed as neutral / unknown gray).
-  - When `fogHidesOwnership` is `false`, ownership of all planets is publicly visible immediately upon conquest.
-- A player sees **forces** only on: their own planets, and planets with active intel from a recent `SCAN` or combat engagement within `scanDuration` rounds.
-- **Intel Duration & Expiring Locks:**
-  - Intel gathered by a `SCAN` or combat battle remains valid for the next `scanDuration` planning rounds (default `2`): intel gathered when round r resolves is visible while planning rounds r+1 to r+scanDuration.
-  - Once `scanDuration` rounds elapse without a new scan or attack, the planet "locks again", hiding forces (`null`) and owner (under fog).
+- A player sees **forces** only on: their own planets, and planets with active intel from a recent `SCAN` or combat engagement.
+- When `fogHidesOwnership` is enabled (default `true`), a player sees planet **ownership** for: their own planets, planets with active intel, and planets with a last known owner (below). Planets the player never had knowledge of hide their owner (displayed as neutral / unknown gray).
+- When `fogHidesOwnership` is `false`, ownership of all planets is publicly visible immediately upon conquest.
+- **Active intel** (rules confirmed by the product owner after the 2026-12 playtest):
+  - Intel gathered by a `SCAN` or combat battle remains active for the next `scanDuration` planning rounds (default `2`): intel gathered when round r resolves is active while planning rounds r+1 to r+scanDuration.
+  - A `SCAN` is **live**: while it is active, the scanned planets show their current forces and owner in every one of those rounds.
+  - Combat intel (the attacker observing the attacked planet) is a **snapshot**: it shows forces and owner as they were right after that round's battles and production, and does not follow later changes.
+- **Last known owner** (under fog; confirmed by the product owner after the 2026-12 playtest):
+  - When active intel on a planet expires, the planet keeps showing the last owner the player saw (for a live scan: the owner in the last round the scan was active), with forces hidden.
+  - A player who loses a planet in combat sees its owner right after that round's battles, with forces hidden.
+  - A last known owner never expires, even when it becomes stale (for example a third player takes the planet later). It is replaced only by newer knowledge: a `SCAN`, an attack, losing the planet, or owning it again. Once anything was known about a planet, it never falls back to unknown gray.
 - Fleets in transit are visible only to their owner.
 - A `SCAN` from a planet lost to combat that round is void.
 - **Dev mode** (the fog toggle, `revealAll=true`): reveals all forces and true owners across the galaxy.

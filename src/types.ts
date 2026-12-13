@@ -71,6 +71,20 @@ export interface PlanetIntel {
   forces: number;
   /** Observed ownerId (or null for neutral) */
   ownerId: string | null;
+  /**
+   * How the intel was gathered. A `scan` is live: while it is active the view shows the planet's
+   * current forces and owner, not the values stored here. `combat` (and legacy intel without a
+   * source) is a snapshot of the round it was gathered.
+   */
+  source?: "scan" | "combat";
+}
+
+/** A remembered planet owner without forces (SPEC §3.4, last known owner). */
+export interface OwnerIntel {
+  /** Round when the owner was observed */
+  round: number;
+  /** Observed ownerId (or null for neutral) */
+  ownerId: string | null;
 }
 
 export interface ScanIntel {
@@ -80,6 +94,13 @@ export interface ScanIntel {
   planetForces: Record<string, number>;
   /** Detailed per-planet intel including observation round and owner */
   planets?: Record<string, PlanetIntel>;
+  /**
+   * Last known owner of planets without active intel: left behind when scan or combat intel
+   * expires, or when the player loses the planet in combat. Never expires: it is only replaced by
+   * newer intel on that planet (scan, attack, losing it) or dropped when the planet is the
+   * player's again.
+   */
+  lastKnownOwners?: Record<string, OwnerIntel>;
 }
 
 export interface GameState {

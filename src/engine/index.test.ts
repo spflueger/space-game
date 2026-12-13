@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveTurn } from "./index.js";
+import { getPlayerView } from "./view.js";
 import { DEFAULT_CONFIG, type GameConfig } from "../config.js";
 import type { GameState, Order } from "../types.js";
 
@@ -348,6 +349,183 @@ describe("resolveTurn", () => {
         }
         expect(visibleRounds, `scanDuration ${scanDuration}`).toBe(scanDuration);
       }
+    });
+  });
+  describe("last known owner and live scans", () => {
+    const fog = { ...config, fogHidesOwnership: true, scanDuration: 2, scanRadius: 2 };
+    // player-3 at p-0, player-1 holds p-1 (weak) and p-3, player-2 at p-2 (strong)
+    const createThreePlayerState = (): GameState => {
+      const base = createTestState();
+      return {
+        ...base,
+        planets: {
+          "p-0": { id: "p-0", name: "Home 3", ownerId: "player-3", forces: 50, productionRate: 1 },
+          "p-1": { id: "p-1", name: "Outpost 1", ownerId: "player-1", forces: 1, productionRate: 1 },
+          "p-2": { id: "p-2", name: "Home 2", ownerId: "player-2", forces: 30, productionRate: 1 },
+          "p-3": { id: "p-3", name: "Home 1", ownerId: "player-1", forces: 10, productionRate: 1 },
+        },
+        players: {
+          ...base.players,
+          "player-3": { id: "player-3", name: "Player 3", isAlive: true },
+        },
+      };
+    };
+    const send = (playerId: string, from: string, to: string, forces: number): Order => ({
+      type: "SEND_FORCES",
+      playerId,
+      planetId: from,
+      toPlanetId: to,
+      forces,
+    });
+    const idle = (state: GameState, rounds: number): GameState => {
+      let current = state;
+      for (let i = 0; i < rounds; i++) {
+        current = resolveTurn(current, {}, fog, current.round).nextState;
+      }
+      return current;
+    };
+    const lostPlanetView = (state: GameState) => getPlayerView(state, "player-1", fog).planets["p-1"]!;
+
+    it("shows the loser the new owner without forces, and never expires", () => {
+      const lost = resolveTurn(createThreePlayerState(), { "player-2": [send("player-2", "p-2", "p-1", 29)] }, fog, 1)
+        .nextState;
+      expect(lost.planets["p-1"]!.ownerId).toBe("player-2");
+      expect(lost.scanIntel["player-1"]?.lastKnownOwners?.["p-1"]).toEqual({ round: 1, ownerId: "player-2" });
+      expect(lost.scanIntel["player-1"]?.planets?.["p-1"]).toBeUndefined();
+      expect(lostPlanetView(lost)).toMatchObject({ ownerId: "player-2", forces: null });
+
+      // Far beyond scanDuration: still remembered
+      expect(lostPlanetView(idle(lost, 5))).toMatchObject({ ownerId: "player-2", forces: null });
+    });
+
+    it("stays stale when a third player takes the planet, until newer intel replaces it", () => {
+      const lost = resolveTurn(createThreePlayerState(), { "player-2": [send("player-2", "p-2", "p-1", 29)] }, fog, 1)
+        .nextState;
+      const retaken = resolveTurn(lost, { "player-3": [send("player-3", "p-0", "p-1", 50)] }, fog, 2).nextState;
+      expect(retaken.planets["p-1"]!.ownerId).toBe("player-3");
+      expect(lostPlanetView(retaken)).toMatchObject({ ownerId: "player-2", forces: null });
+
+      // player-1 scans from p-3 (radius 2 reaches p-1): fresh intel replaces the last known owner
+      const scanned = resolveTurn(
+        retaken,
+        { "player-1": [{ type: "SCAN", playerId: "player-1", planetId: "p-3" }] },
+        fog,
+        3
+      ).nextState;
+      expect(scanned.scanIntel["player-1"]?.lastKnownOwners?.["p-1"]).toBeUndefined();
+      expect(lostPlanetView(scanned).ownerId).toBe("player-3");
+      expect(lostPlanetView(scanned).forces).not.toBeNull();
+
+      // When the scan expires, the owner it showed last stays known; the old snapshot does not come back
+      const expired = idle(scanned, 2);
+      expect(expired.scanIntel["player-1"]?.planets?.["p-1"]).toBeUndefined();
+      expect(lostPlanetView(expired)).toMatchObject({ ownerId: "player-3", forces: null });
+    });
+
+    it("replaces the loser's own scan intel and records the final owner after all battles", () => {
+      const state = createThreePlayerState();
+      // player-1 scanned its own outpost last round
+      state.scanIntel = {
+        "player-1": {
+          round: 0,
+          planetForces: { "p-1": 1 },
+          planets: { "p-1": { round: 0, forces: 1, ownerId: "player-1" } },
+        },
+      };
+      // player-2 takes p-1 first (seat order), then player-3 takes it from player-2
+      const result = resolveTurn(
+        state,
+        {
+          "player-2": [send("player-2", "p-2", "p-1", 5)],
+          "player-3": [send("player-3", "p-0", "p-1", 50)],
+        },
+        fog,
+        1
+      ).nextState;
+      expect(result.planets["p-1"]!.ownerId).toBe("player-3");
+      expect(result.scanIntel["player-1"]?.planets?.["p-1"]).toBeUndefined();
+      expect(result.scanIntel["player-1"]?.lastKnownOwners?.["p-1"]).toEqual({ round: 1, ownerId: "player-3" });
+      // player-2 lost its fresh conquest too, but as an attacker it has full combat intel instead
+      expect(result.scanIntel["player-2"]?.lastKnownOwners?.["p-1"]).toBeUndefined();
+      expect(result.scanIntel["player-2"]?.planets?.["p-1"]?.ownerId).toBe("player-3");
+    });
+
+    it("shows live forces and owner while a scan is active", () => {
+      const state = createThreePlayerState();
+      // player-2 scans from p-2 (radius 2 covers p-0, p-1, p-3)
+      const scanned = resolveTurn(
+        state,
+        { "player-2": [{ type: "SCAN", playerId: "player-2", planetId: "p-2" }] },
+        fog,
+        1
+      ).nextState;
+      const viewP1 = (s: GameState) => getPlayerView(s, "player-2", fog).planets["p-1"]!;
+      expect(viewP1(scanned)).toMatchObject({ ownerId: "player-1", forces: 2 });
+
+      // Next round player-3 takes p-1 and player-1 generates at p-3: the active scan shows both
+      const next = resolveTurn(
+        scanned,
+        {
+          "player-3": [send("player-3", "p-0", "p-1", 40)],
+          "player-1": [{ type: "GENERATE", playerId: "player-1", planetId: "p-3" }],
+        },
+        fog,
+        2
+      ).nextState;
+      expect(next.planets["p-1"]!.ownerId).toBe("player-3");
+      expect(viewP1(next)).toMatchObject({ ownerId: "player-3", forces: next.planets["p-1"]!.forces });
+      const homeView = getPlayerView(next, "player-2", fog).planets["p-3"]!;
+      expect(homeView.forces).toBe(next.planets["p-3"]!.forces);
+      expect(homeView.forces).toBe(14); // 10 + 2x passive + 2 generate
+    });
+
+    it("leaves the last owner seen by a scan when it expires, and keeps it indefinitely", () => {
+      const scanned = resolveTurn(
+        createThreePlayerState(),
+        { "player-2": [{ type: "SCAN", playerId: "player-2", planetId: "p-2" }] },
+        fog,
+        1
+      ).nextState;
+      // Round 2: player-3 takes p-1 while the scan is active (planning round 2 and 3)
+      const taken = resolveTurn(scanned, { "player-3": [send("player-3", "p-0", "p-1", 40)] }, fog, 2).nextState;
+      expect(taken.planets["p-1"]!.ownerId).toBe("player-3");
+      // Round 3 resolves, the scan expires: the owner seen while planning round 3 is kept
+      const expired = idle(taken, 1);
+      expect(expired.scanIntel["player-2"]?.planets?.["p-1"]).toBeUndefined();
+      expect(expired.scanIntel["player-2"]?.lastKnownOwners?.["p-1"]).toEqual({ round: 3, ownerId: "player-3" });
+      const later = idle(expired, 4);
+      expect(getPlayerView(later, "player-2", fog).planets["p-1"]).toMatchObject({ ownerId: "player-3", forces: null });
+      expect(getPlayerView(later, "player-2", fog).planets["p-0"]).toMatchObject({ ownerId: "player-3", forces: null });
+    });
+
+    it("keeps combat intel as a snapshot and leaves its owner when it expires", () => {
+      // player-2 attacks player-1's p-3 with too few forces: the defense holds
+      const state = createThreePlayerState();
+      const fought = resolveTurn(state, { "player-2": [send("player-2", "p-2", "p-3", 1)] }, fog, 1).nextState;
+      expect(fought.planets["p-3"]!.ownerId).toBe("player-1");
+      const snapshotForces = fought.planets["p-3"]!.forces;
+      const p3 = (s: GameState) => getPlayerView(s, "player-2", fog).planets["p-3"]!;
+      expect(p3(fought)).toMatchObject({ ownerId: "player-1", forces: snapshotForces });
+
+      // Production grows p-3, but the combat snapshot does not follow it
+      const next = idle(fought, 1);
+      expect(next.planets["p-3"]!.forces).toBe(snapshotForces + 1);
+      expect(p3(next).forces).toBe(snapshotForces);
+
+      // After expiry: owner kept, forces hidden. Planets never seen stay unknown.
+      const expired = idle(next, 1);
+      expect(p3(expired)).toMatchObject({ ownerId: "player-1", forces: null });
+      expect(getPlayerView(expired, "player-2", fog).planets["p-0"]).toMatchObject({ ownerId: null, forces: null });
+    });
+
+    it("drops the last known owner when the planet is the player's again", () => {
+      const state = createThreePlayerState();
+      state.scanIntel = {
+        "player-1": { round: 0, planetForces: {}, planets: {}, lastKnownOwners: { "p-1": { round: 0, ownerId: "player-2" } } },
+      };
+      state.planets["p-1"] = { ...state.planets["p-1"]!, ownerId: "player-1" };
+      const next = resolveTurn(state, {}, fog, 1).nextState;
+      expect(next.scanIntel["player-1"]?.lastKnownOwners?.["p-1"]).toBeUndefined();
     });
   });
 });
