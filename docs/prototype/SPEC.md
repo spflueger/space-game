@@ -77,7 +77,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 ### 3.6 Battle Log
 - Every round's [events](../glossary.md#event-log) are kept for the whole game and grouped by round. Each event has one **actor** (the player who took the action) or none (game-level events).
 - Logged actions: rejected orders, fleet departures, reinforcements, battles, conquests, `GENERATE`, `SCAN`, production, eliminations, game over. A `GENERATE` or `SCAN` that became void (planet lost that round) is logged as void.
-- **Player mode:** a player sees only their **own** actions, plus public events (eliminations and game over, without scores). Actions of other players, including attacks against them, are not shown, so the log leaks no fog-hidden information.
+- **Player mode:** a player sees their **own** actions, attacks on their own planets (battles and conquests where they were the defender, with the attacking force and losses), and public events (eliminations and game over, without scores). All other actions of other players are not shown.
 - **Dev mode** (the fog toggle, `revealAll=true`): the log shows **all** actions of all players, grouped by round, then by acting player, colour-coded per player.
 
 ## 4. Map

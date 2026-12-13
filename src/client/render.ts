@@ -314,8 +314,8 @@ export function calculateActionBubbles(
       sublabel: "Intel",
       icon: "📡",
       tooltip: isScanActive
-        ? "Scan (Active - click to cancel): reveals adjacent forces next round"
-        : "Scan: reveal forces on adjacent connected planets next round",
+        ? "Scan (Active - click to cancel): shows live forces and owners of planets in scan range for the next rounds"
+        : "Scan: show live forces and owners of planets in scan range for the next rounds",
       isActive: isScanActive,
       stackCount: isScanActive ? 1 : 0,
       steppers: [],
