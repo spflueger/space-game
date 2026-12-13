@@ -633,3 +633,37 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Files: `src/server/session.ts`, `src/server/http.ts`, `src/types.ts`, `src/client/devHistory.ts`, `src/client/components/HistoryPanel.tsx`, `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
   - Build: [SPEC §3.7](./SPEC.md#37-dev-view-and-game-history). Session keeps a `RoundRecord` per resolved round (start state, submitted orders, events). Gated `GET /api/games/:id/history` (`DEV_MODE` + valid token + explicit request, `?download=1` as attachment). USER / DEV toggle in the header; DEV history panel with move list, past-round board with all orders, ⏮ ◀ ▶ ⏭, play round, download.
   - Tests: `src/server/session.test.ts`, `src/server/http.test.ts` (gating, no hidden data in default `/state`), `src/client/devHistory.test.ts`, `npm test`, `npm run check`.
+
+## Phase 17: Combat and Economy Options (DDR-003)
+
+Done on branch `feat/combat-options` (not fast-track on `main`), after the 2026-12 playtest. Rules: [DDR-003](../decisions/domain/DDR-003-combat-and-economy-options.md), summary in [SPEC §3.8](./SPEC.md#38-combat-and-economy-options-new-rules).
+
+- [x] **T80. Production delay after a conquest and Generate cap**
+  - Files: `src/config.ts`, `src/types.ts`, `src/engine/production.ts`, `src/engine/orders.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/client/orders.ts`, `src/client/App.tsx`, `src/bot/greedy-bot.ts`
+  - Build: `conquestProductionDelayRounds`, `maxGeneratePerPlanet`, `PRODUCTION_BLOCKED` event, disabled Generate / Scan bubbles with the reason.
+  - Tests: `src/engine/economy.test.ts`, `src/engine/orders.test.ts`, `src/bot/greedy-bot.test.ts`.
+
+- [x] **T81. Duel combat model, sieges and several attackers**
+  - Files: `src/config.ts`, `src/types.ts`, `src/engine/combat.ts`, `src/engine/siege.ts`, `src/engine/index.ts`, `src/engine/orders.ts`, `src/engine/view.ts`, `src/engine/log.ts`, `src/client/feedback.ts`
+  - Build: `combatModel`, `dieSides`, `exchangesPerRound`; contested planets with landed forces, rotating 1 vs 1 order, neutral planets, `SIEGE_CONTINUES` / `PLANET_NEUTRALIZED` events with `visibleTo`. Classic settings keep the old code path.
+  - Tests: `src/engine/siege.test.ts`, `src/engine/index.test.ts` (Classic).
+
+- [x] **T82. Retreat order**
+  - Files: `src/types.ts`, `src/config.ts`, `src/engine/orders.ts`, `src/engine/index.ts`, `src/client/orders.ts`, `src/client/components/PlanetActionPanel.tsx`, `src/client/App.tsx`, `src/bot/greedy-bot.ts`
+  - Build: `RETREAT` with retreat fire (`retreatHitChance`), optional action cost (`retreatCostsAction`), ↩ Retreat in the planet panel, bot retreats and reinforcements of contested planets.
+  - Tests: `src/engine/siege.test.ts`, `src/engine/orders.test.ts`, `src/bot/greedy-bot.test.ts`.
+
+- [x] **T83. Lobby settings, presets and New rules by default**
+  - Files: `src/config.ts`, `src/client/presets.ts`, `src/client/components/AdminPanel.tsx`, `src/client/style.css`
+  - Build: NEW-tagged settings, preset dropdown (New rules, Classic, own presets in localStorage with save, overwrite, delete, JSON export / import), `DEFAULT_CONFIG` = New rules.
+  - Tests: `src/config.test.ts`, `src/client/presets.test.ts`, `src/client/components/AdminPanel.test.ts`.
+
+- [x] **T84. Contested planets on the map, in the log and in the DEV history**
+  - Files: `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/App.tsx`, `src/client/log.ts`, `src/client/devHistory.ts`, `src/server/http.ts`
+  - Build: siege ring with landed units per colour, log icons, DEV god view and revealed state include sieges, move list shows neutralizations and retreats.
+  - Tests: `src/client/feedback.test.ts`, `src/client/devHistory.test.ts`.
+
+- [x] **T85. How to Play, simulator and docs for the New rules**
+  - Files: `src/client/howToPlay.ts`, `src/sim/run-game.ts`, `scripts/simulate.ts`, `docs/prototype/SPEC.md`
+  - Build: rule lines that follow the room's config, `--rules classic|new` and the round-limit share in the simulator, SPEC §3.8, §5 and §8.3.
+  - Tests: `src/client/howToPlay.test.ts`, `src/sim/run-game.test.ts`.

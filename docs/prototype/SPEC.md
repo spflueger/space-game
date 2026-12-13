@@ -53,6 +53,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 - Every `GENERATE` action adds `generateBonus` on top of that.
 - Production goes to the planet's owner **after** combat. A `GENERATE` on a planet that changed owner in that round's combat is **void**. It does not benefit the conqueror and is not refunded.
 - `Planet.productionRate` stays a per-planet field, but is set uniformly to `passiveProduction` in v1.
+- With the New rules ([3.8](#38-combat-and-economy-options-new-rules)), a conquered planet produces nothing for `conquestProductionDelayRounds` more rounds, `GENERATE` is capped at `maxGeneratePerPlanet` per planet, and contested or neutralized planets produce nothing ([DDR-003 §7](../decisions/domain/DDR-003-combat-and-economy-options.md#7-economy)).
 
 ### 3.4 Visibility (light fog)
 - A player always sees: planet set and route network topology.
@@ -78,6 +79,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 ### 3.6 Battle Log
 - Every round's [events](../glossary.md#event-log) are kept for the whole game and grouped by round. Each event has one **actor** (the player who took the action) or none (game-level events).
 - Logged actions: rejected orders, fleet departures, reinforcements, battles, conquests, `GENERATE`, `SCAN`, production, eliminations, game over. A `GENERATE` or `SCAN` that became void (planet lost that round) is logged as void.
+- With the New rules ([3.8](#38-combat-and-economy-options-new-rules)) also: sieges that continue, retreats with their losses, planets turned neutral and blocked production. Siege events are shown to the planet's owner and the players with landed forces there.
 - **Player mode:** a player sees their **own** actions, attacks on their own planets (battles and conquests where they were the defender, with the attacking force and losses), and public events (eliminations and game over, without scores). All other actions of other players are not shown.
 - **DEV view** ([3.7](#37-dev-view-and-game-history)): the log shows **all** actions of all players, grouped by round, then by acting player, colour-coded per player.
 
@@ -88,6 +90,15 @@ For playtest analysis (added after the 2026-12 playtest).
 - **Game history:** the server keeps, in memory, one record per resolved round: the full state at the round's start, every player's orders as handed to the engine (bots and away players included), and all events of the round. It is cleared when the game returns to the lobby. There is no history in the USER view.
 - **History panel** (DEV view): the rounds as a move list with their key events (conquests, eliminations, game over). Selecting a round shows the board at that round's start: true owners and forces, every player's orders and fleets in transit as read-only arrows. ⏮ ◀ ▶ ⏭ step through the rounds (⏭ = back to live), and "Play round" runs that round's replay animation. While a past round is shown, order input is off and a banner leads back to live. The round timer keeps running (use [Pause](#6-round-loop)).
 - **Download:** `GET /api/games/:id/history?download=1` (same gating) returns the game record (config, seats without tokens, all round records, current state) as a JSON file. There is no import.
+
+### 3.8 Combat and Economy Options (New rules)
+Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisions/domain/DDR-003-combat-and-economy-options.md).
+- Every option is a lobby setting marked **NEW** ([5](#5-game-config-tunable-knobs)). A preset dropdown switches between **New rules** (the default for new games) and **Classic** (the rules before DDR-003). The host can save own presets in their browser, and export or import them as JSON ([DDR-003 §1](../decisions/domain/DDR-003-combat-and-economy-options.md#1-settings-and-presets)).
+- **Duel** combat: units fight in parallel 1 vs 1 (at most 2 vs 1) with a `dieSides` die; ties hit both or neither ([DDR-003 §3](../decisions/domain/DDR-003-combat-and-economy-options.md#3-duel-model-one-attacker)).
+- **Sieges:** a battle runs `exchangesPerRound` exchanges per round. Undecided, the planet stays **contested**: the attackers stay landed, the owner keeps it but it neither produces nor scans. The map shows a dashed amber ring with the landed units to the players involved ([DDR-003 §4](../decisions/domain/DDR-003-combat-and-economy-options.md#4-sieges-exchangesperround-0)).
+- **Several attackers** fight the defender one at a time in a rotating order; if the defender falls while two or more colours remain, the planet turns **neutral** ([DDR-003 §5](../decisions/domain/DDR-003-combat-and-economy-options.md#5-several-attackers-on-one-planet-sieges-or-duel)).
+- **Retreat** (↩ in the planet panel): the whole landed force leaves to a neighbouring planet before the next exchange, under retreat fire ([DDR-003 §6](../decisions/domain/DDR-003-combat-and-economy-options.md#6-retreat)).
+- Bots retreat when the known defenders outnumber their landed force 2:1, and reinforce their own contested planets.
 
 ## 4. Map
 
@@ -128,6 +139,13 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `neutralForcesMax` | `7` | Maximum neutral forces for `random` / `distance` distributions (>= min) |
 | `neutralDistanceFocus` | `center` | For `distance` distribution: `center` (closer to center = stronger) or `home` (further from home = stronger) |
 | `neutralJitter` | `1` | Max random variance added to distance-scaled garrisons (>= 0) |
+| `combatModel` | `duel` | NEW. `duel` or `risk` ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `risk` |
+| `dieSides` | `6` | NEW. Die sides in the Duel model (2–100) |
+| `exchangesPerRound` | `2` | NEW. Exchanges per battle per round, `0` = fight to the end. Classic: `0` |
+| `retreatHitChance` | `0.25` | NEW. Chance per retreat shot to destroy a fleeing unit (0–1) |
+| `retreatCostsAction` | `false` | NEW. Whether a retreat uses one action |
+| `conquestProductionDelayRounds` | `1` | NEW. Rounds without production after the conquest round. Classic: `0` |
+| `maxGeneratePerPlanet` | `1` | NEW. `GENERATE` per planet per round, `0` = unlimited. Classic: `0` |
 
 ## 6. Round Loop
 
@@ -244,6 +262,22 @@ T21 first shipped without a geometric check, and its claims did not hold: measur
 - Over seeds 1–100 × 2–4 players × 2–10 planets per sector, both distributions: 0 crossing routes, 0 unfair maps, no isolated planet, planet spacing at least 0.57 (scatter) or 0.77 (ring) of the ideal spacing, longest route at most 1.84 × the median route.
 - Dead ends (planets with a single route) still occur, more so at low `extraRoutes`. Whether that is good for the game is a playtest question.
 - **Balance shift to re-check:** with the sparser, planar graph, 200 bot games (2 players, 12 planets) took 24.1 rounds on average (was 8.9 before T21, limit 30), 0% draws, seat win rates 47% / 53%. Close to the round limit, so pacing knobs (`startingForces`, `generateBonus`, `maxRounds`) may need another tuning pass.
+
+### 8.3 Simulation: Classic vs New rules (DDR-003)
+
+Greedy bots, 200 games each, 6 planets per player, max 30 rounds (`npm run simulate -- --rules classic|new`):
+
+| Players | Rules | Avg. length | Ended at round limit | Seat win rates |
+|---|---|---|---|---|
+| 2 | Classic | 25.9 | 59.5% | P1 45.5%, P2 54.5% |
+| 2 | New rules | 28.8 | 82.5% | P1 48.0%, P2 52.0% |
+| 3 | Classic | 29.6 | 92.0% | P1 23.0%, P2 40.5%, P3 36.0% |
+| 3 | New rules | 29.9 | 99.0% | P1 26.5%, P2 38.5%, P3 34.5% |
+
+- The New rules slow the game: more games end at the round limit. With `maxRounds` 50, 2 players: Classic 43%, New rules 56% at the limit. Playtest whether `maxRounds` should rise with the New rules.
+- Seat balance is about the same or slightly better.
+- In 60 three-player games with the New rules, the bots gave no rejected orders, and there were 2517 siege continuations, 298 retreats and 37 neutralized planets.
+- Not checked: whether human games end sooner than bot games (the greedy bots rarely finish an opponent).
 
 ## 9. Backlog (explicitly out of scope)
 
