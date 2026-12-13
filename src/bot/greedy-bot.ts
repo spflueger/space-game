@@ -22,10 +22,7 @@ export function botOrders(
   config: GameConfig,
   rng?: Pick<Rng, "next">
 ): Order[] {
-  const budget = view.actionBudget ?? Object.values(view.planets).filter((p) => p.ownerId === playerId).length * config.actionsPerPlanet;
-  if (budget <= 0) return [];
-
-  const orders: Order[] = [];
+  let budget = view.actionBudget ?? Object.values(view.planets).filter((p) => p.ownerId === playerId).length * config.actionsPerPlanet;
 
   // Build adjacency list: from -> to[]
   const adj: Record<string, string[]> = {};
@@ -34,14 +31,47 @@ export function botOrders(
     adj[r.from]!.push(r.to);
   }
 
+  // Sieges (DDR-003 §6): retreat a landed force that is outnumbered more than 2:1 to an own neighbour
+  const retreats: Order[] = [];
+  const retreatCosts = view.retreatCostsAction ?? config.retreatCostsAction ?? false;
+  for (const planet of Object.values(view.planets)) {
+    const landed = planet.landed?.[playerId] ?? 0;
+    if (landed <= 0 || planet.ownerId === playerId) continue;
+    if (planet.forces === null || planet.forces <= landed * 2) continue;
+    const refuge = (adj[planet.id] ?? []).find((id) => view.planets[id]?.ownerId === playerId);
+    if (!refuge) continue;
+    if (retreatCosts) {
+      if (budget <= 0) continue;
+      budget--;
+    }
+    retreats.push({ type: "RETREAT", playerId, planetId: planet.id, toPlanetId: refuge });
+  }
+
+  if (budget <= 0) return retreats;
+
+  const orders: Order[] = [];
+
   // Owned planets
   const ownedPlanets = Object.values(view.planets).filter((p) => p.ownerId === playerId);
-  if (ownedPlanets.length === 0) return [];
+  if (ownedPlanets.length === 0) return retreats;
 
   // Track remaining forces available to dispatch per planet
   const remainingForces: Record<string, number> = {};
   for (const p of ownedPlanets) {
     remainingForces[p.id] = p.forces ?? 0;
+  }
+
+  // Reinforce own contested planets from uncontested neighbours, keeping half at home
+  for (const target of ownedPlanets.filter((p) => p.contested)) {
+    for (const fromId of adj[target.id] ?? []) {
+      if (orders.length >= budget) break;
+      const from = view.planets[fromId];
+      if (!from || from.ownerId !== playerId || from.contested) continue;
+      const spare = Math.floor(((remainingForces[fromId] ?? 0) - 1) / 2);
+      if (spare <= 0) continue;
+      orders.push({ type: "SEND_FORCES", playerId, planetId: fromId, toPlanetId: target.id, forces: spare });
+      remainingForces[fromId] = (remainingForces[fromId] ?? 0) - spare;
+    }
   }
 
   // Find candidate attacks: { from, to, forcesToSend }
@@ -130,5 +160,5 @@ export function botOrders(
     });
   }
 
-  return orders;
+  return [...retreats, ...orders];
 }

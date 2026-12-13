@@ -36,7 +36,7 @@ export interface Fleet {
   remainingDistance: number;
 }
 
-export type OrderType = "SEND_FORCES" | "GENERATE" | "SCAN";
+export type OrderType = "SEND_FORCES" | "GENERATE" | "SCAN" | "RETREAT";
 
 export interface BaseOrder {
   type: OrderType;
@@ -58,7 +58,16 @@ export interface ScanOrder extends BaseOrder {
   type: "SCAN";
 }
 
-export type Order = SendForcesOrder | GenerateOrder | ScanOrder;
+/**
+ * Pulls the player's whole landed force off a contested planet (`planetId`) to a neighbouring
+ * planet (DDR-003 §6). A planet that is not the player's is attacked, or occupied if empty.
+ */
+export interface RetreatOrder extends BaseOrder {
+  type: "RETREAT";
+  toPlanetId: string;
+}
+
+export type Order = SendForcesOrder | GenerateOrder | ScanOrder | RetreatOrder;
 
 export interface TurnEvent {
   type: string;

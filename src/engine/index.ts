@@ -8,6 +8,7 @@ import type {
   PlanetIntel,
   Player,
   ScanIntel,
+  RetreatOrder,
   ScanOrder,
   SendForcesOrder,
   TurnEvent,
@@ -64,6 +65,7 @@ export function resolveTurn(
   const validSendOrders: SendForcesOrder[] = [];
   const validGenerateOrders: GenerateOrder[] = [];
   const validScanOrders: ScanOrder[] = [];
+  const validRetreatOrders: RetreatOrder[] = [];
 
   // Sort players for deterministic iteration order
   const playerIds = Object.keys(state.players).sort();
@@ -90,8 +92,16 @@ export function resolveTurn(
         validGenerateOrders.push(order as GenerateOrder);
       } else if (order.type === "SCAN") {
         validScanOrders.push(order as ScanOrder);
+      } else if (order.type === "RETREAT") {
+        validRetreatOrders.push(order as RetreatOrder);
       }
     }
+  }
+
+  /** Planets still under siege after this round's battles (DDR-003 §4) */
+  const sieges: Record<string, Siege> = {};
+  for (const [pId, siege] of Object.entries(state.sieges ?? {})) {
+    sieges[pId] = { landed: { ...siege.landed }, rotation: [...siege.rotation], nextStart: siege.nextStart };
   }
 
   // 2. Deduct departures and launch fleets
@@ -115,6 +125,47 @@ export function resolveTurn(
     });
   }
 
+  // 2b. Retreats (DDR-003 §6): before the exchanges, under retreat fire, then travel as a fleet
+  let retreatFleetCounter = 0;
+  for (const order of validRetreatOrders) {
+    const siege = sieges[order.planetId];
+    const fleeing = siege?.landed[order.playerId] ?? 0;
+    if (!siege || fleeing <= 0) continue;
+    const planet = planetsAfterDepartures[order.planetId]!;
+    const shots = Math.min(Math.max(0, planet.forces), fleeing);
+    let lost = 0;
+    for (let i = 0; i < shots; i++) {
+      if (rng.next() < (config.retreatHitChance ?? 0.25)) lost++;
+    }
+    const survivors = fleeing - lost;
+    delete siege.landed[order.playerId];
+    siege.rotation = siege.rotation.filter((c) => c !== order.playerId);
+    if (siege.nextStart >= siege.rotation.length) siege.nextStart = 0;
+    if (Object.values(siege.landed).every((n) => n <= 0)) delete sieges[order.planetId];
+    const distance = state.routes.find((r) => r.from === order.planetId && r.to === order.toPlanetId)?.distance ?? 1;
+    if (survivors > 0) {
+      launchedFleets.push({
+        id: `fleet-${fleetIdCounter + launchedFleets.length}-r${retreatFleetCounter++}`,
+        ownerId: order.playerId,
+        from: order.planetId,
+        to: order.toPlanetId,
+        forces: survivors,
+        remainingDistance: distance,
+      });
+    }
+    const involved = [...new Set([order.playerId, ...(planet.ownerId ? [planet.ownerId] : [])])];
+    events.push({
+      type: "RETREAT",
+      round,
+      playerId: order.playerId,
+      planetId: order.planetId,
+      description:
+        `${playerName(order.playerId)} retreated ${fleeing} forces from ${planet.name} to ${planetName(order.toPlanetId)}` +
+        (shots > 0 ? `: ${lost} of them lost to retreat fire` : ""),
+      data: { forces: fleeing, lost, survivors, to: order.toPlanetId, defenderId: planet.ownerId, visibleTo: involved },
+    });
+  }
+
   // 3. Advance transiting fleets by 1 speed unit
   // Fleets include previously in-transit fleets PLUS newly launched fleets
   const allActiveFleets = [...state.fleets, ...launchedFleets];
@@ -128,11 +179,6 @@ export function resolveTurn(
   /** Planet owners at the start of this round's battles, for planets that changed hands */
   const lostPlanetOwnerById: Record<string, string> = {};
 
-  /** Planets still under siege after this round's battles (DDR-003 §4) */
-  const sieges: Record<string, Siege> = {};
-  for (const [pId, siege] of Object.entries(state.sieges ?? {})) {
-    sieges[pId] = { landed: { ...siege.landed }, rotation: [...siege.rotation], nextStart: siege.nextStart };
-  }
   const contestedPlanetIds = new Set<string>();
   const useClassicCombat = (config.combatModel ?? "risk") === "risk" && (config.exchangesPerRound ?? 0) === 0;
 

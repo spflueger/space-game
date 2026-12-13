@@ -56,6 +56,10 @@ export interface GameConfig {
   dieSides: number;
   /** NEW (DDR-003): exchanges per planet battle per round; 0 = fight to the end (no sieges) */
   exchangesPerRound: number;
+  /** NEW (DDR-003): chance (0-1) that one retreat-fire shot destroys a fleeing unit */
+  retreatHitChance: number;
+  /** NEW (DDR-003): whether a RETREAT order uses one action */
+  retreatCostsAction: boolean;
 }
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -85,6 +89,8 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   combatModel: "risk",
   dieSides: 6,
   exchangesPerRound: 0,
+  retreatHitChance: 0.25,
+  retreatCostsAction: false,
 });
 
 export interface ConfigValidationError {
@@ -291,6 +297,19 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
       field: "exchangesPerRound",
       message: "exchangesPerRound must be an integer >= 0 (0 = fight to the end)",
     });
+  }
+
+  if (
+    typeof config.retreatHitChance !== "number" ||
+    Number.isNaN(config.retreatHitChance) ||
+    config.retreatHitChance < 0 ||
+    config.retreatHitChance > 1
+  ) {
+    errors.push({ field: "retreatHitChance", message: "retreatHitChance must be a number between 0 and 1" });
+  }
+
+  if (typeof config.retreatCostsAction !== "boolean") {
+    errors.push({ field: "retreatCostsAction", message: "retreatCostsAction must be a boolean" });
   }
 
   if (typeof config.fogHidesOwnership !== "boolean") {

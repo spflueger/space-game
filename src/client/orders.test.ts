@@ -16,6 +16,7 @@ import {
   removeSendRoute,
   generateBlockedReason,
   scanBlockedReason,
+  addRetreatOrder,
 } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -393,5 +394,46 @@ describe("DDR-003 economy limits in the order draft", () => {
     const res = toggleOrSwitchBubbleAction(state, view, "a", "GENERATE");
     expect(res.action).toBe("cancelled");
     expect(getPlanetGenerateCount(res.nextState, "a")).toBe(0);
+  });
+});
+
+describe("RETREAT in the order draft (DDR-003 §6)", () => {
+  const view: PlayerView = {
+    round: 4,
+    playerId: "player-1",
+    actionBudget: 1,
+    retreatCostsAction: false,
+    isGameOver: false,
+    winnerId: null,
+    players: { "player-1": { id: "player-1", name: "P1", isAlive: true } },
+    fleets: [],
+    planets: {
+      a: { id: "a", name: "A", ownerId: "player-1", forces: 5, productionRate: 1 },
+      b: { id: "b", name: "B", ownerId: "player-2", forces: 9, productionRate: 1, contested: true, landed: { "player-1": 4 } },
+    },
+    routes: [
+      { from: "a", to: "b", distance: 1 },
+      { from: "b", to: "a", distance: 1 },
+    ],
+  };
+
+  it("queues a free retreat once per planet and removes it without touching the budget", () => {
+    let state = createOrderDraftState(view);
+    const res = addRetreatOrder(state, view, "b", "a");
+    expect(res.success).toBe(true);
+    state = res.nextState;
+    expect(state.remainingBudget).toBe(1);
+    expect(addRetreatOrder(state, view, "b", "a").success).toBe(false);
+    state = removeDraftOrder(state, 0);
+    expect(state.remainingBudget).toBe(1);
+  });
+
+  it("charges an action when the room says so, and needs landed forces and a route", () => {
+    const costly = { ...view, retreatCostsAction: true };
+    const state = createOrderDraftState(costly);
+    const res = addRetreatOrder(state, costly, "b", "a");
+    expect(res.nextState.remainingBudget).toBe(0);
+    expect(addRetreatOrder(state, costly, "a", "b").error).toMatch(/No landed forces/);
+    expect(addRetreatOrder(state, costly, "b", "b").error).toMatch(/No direct route/);
   });
 });
