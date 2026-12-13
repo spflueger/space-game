@@ -21,6 +21,9 @@ export interface BatchSimulationStats {
   winRateByPlayer: Record<string, number>;
   drawRate: number;
   averageRounds: number;
+  /** Games that ended at maxRounds with more than one player alive */
+  roundLimitGames: number;
+  roundLimitRate: number;
 }
 
 /**
@@ -72,9 +75,12 @@ export function aggregateSimulationStats(
 
   let draws = 0;
   let totalRounds = 0;
+  let roundLimitGames = 0;
 
   for (const res of results) {
     totalRounds += res.roundsPlayed;
+    const alive = Object.values(res.finalState?.players ?? {}).filter((p) => p.isAlive).length;
+    if (alive > 1) roundLimitGames++;
     if (res.isDraw || !res.winnerId) {
       draws++;
     } else {
@@ -97,5 +103,7 @@ export function aggregateSimulationStats(
     winRateByPlayer,
     drawRate,
     averageRounds,
+    roundLimitGames,
+    roundLimitRate: totalGames > 0 ? Number((roundLimitGames / totalGames).toFixed(4)) : 0,
   };
 }

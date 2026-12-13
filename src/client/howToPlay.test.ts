@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DEFAULT_CONFIG } from "../config.js";
+import { CLASSIC_RULES, DEFAULT_CONFIG, NEW_RULES } from "../config.js";
 import { howToPlaySections } from "./howToPlay.js";
 
 const text = (config?: Parameters<typeof howToPlaySections>[0]) =>
@@ -24,7 +24,7 @@ describe("howToPlaySections", () => {
   });
 
   it("stays short and easy to read, with and without a config", () => {
-    for (const config of [undefined, TUNED]) {
+    for (const config of [undefined, TUNED, { ...TUNED, ...NEW_RULES }, { ...TUNED, ...CLASSIC_RULES }]) {
       const sections = howToPlaySections(config);
       const lines = sections.flatMap((s) => s.lines);
       expect(lines.length).toBeLessThanOrEqual(15);
@@ -79,5 +79,18 @@ describe("howToPlaySections", () => {
   it("treats unusable config values as unknown", () => {
     const out = text({ maxRounds: Number.NaN, generateBonus: "5" as unknown as number });
     expect(out).toBe(text());
+  });
+
+  it("explains the New rules only when the room uses them (DDR-003)", () => {
+    const out = text({ ...TUNED, ...NEW_RULES });
+    expect(out).toContain("1 vs 1 (at most 2 vs 1), one d6 roll each");
+    expect(out).toContain("2 exchanges per round");
+    expect(out).toContain("Retreat");
+    expect(out).toContain("new conquests make nothing for 1 more round");
+    expect(out).toContain("at most 1× per round");
+    const classic = text({ ...TUNED, ...CLASSIC_RULES });
+    expect(classic).toContain("Ties go to the defender");
+    expect(classic).not.toContain("siege");
+    expect(classic).not.toContain("×");
   });
 });

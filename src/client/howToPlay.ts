@@ -17,6 +17,11 @@ type HowToPlayConfig = Partial<
     | "scanRadius"
     | "scanDuration"
     | "passiveProduction"
+    | "combatModel"
+    | "dieSides"
+    | "exchangesPerRound"
+    | "conquestProductionDelayRounds"
+    | "maxGeneratePerPlanet"
   >
 >;
 
@@ -33,12 +38,12 @@ function plural(n: number, word: string): string {
  * that line is worded generically instead ("a time limit", "a few rounds").
  */
 export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySection[] {
-  const known = (key: keyof HowToPlayConfig): number | null => {
+  const known = (key: Exclude<keyof HowToPlayConfig, "combatModel">): number | null => {
     const value = config?.[key];
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   };
   /** `n` with its unit (`3 actions`) when known, otherwise the generic wording. */
-  const count = (key: keyof HowToPlayConfig, unit: string, generic: string): string => {
+  const count = (key: Exclude<keyof HowToPlayConfig, "combatModel">, unit: string, generic: string): string => {
     const n = known(key);
     return n === null ? generic : plural(n, unit);
   };
@@ -50,6 +55,25 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
   const bonus = known("generateBonus");
   const radius = count("scanRadius", "jump", "a few jumps");
   const duration = count("scanDuration", "round", "a few rounds");
+  // DDR-003 rules: only mentioned when the room's config says they are on
+  const combatModel = config?.combatModel === "duel" || config?.combatModel === "risk" ? config.combatModel : null;
+  const dieSides = known("dieSides");
+  const exchanges = known("exchangesPerRound");
+  const delay = known("conquestProductionDelayRounds");
+  const generateCap = known("maxGeneratePerPlanet");
+
+  const attackLine =
+    exchanges !== null && exchanges > 0
+      ? `Next, hostile fleets attack, ${plural(exchanges, "exchange")} per round. A siege goes on until one side is gone (↩ Retreat).`
+      : "Next, hostile fleets attack. If defenders fall, the planet is conquered.";
+  const productionLine =
+    delay !== null && delay > 0
+      ? `Finally, production and Generate apply. Lost planets void Generate; new conquests make nothing for ${plural(delay, "more round")}.`
+      : "Finally, production and Generate apply. If you lose the planet, your Generate order is void.";
+  const diceLine =
+    combatModel === "duel"
+      ? `Battles pair units 1 vs 1 (at most 2 vs 1), one ${dieSides === null ? "die" : `d${dieSides}`} roll each. A tie hits both or neither.`
+      : "Fleets that arrive at an enemy or neutral planet fight with dice. Ties go to the defender.";
 
   return [
     {
@@ -75,7 +99,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       lines: [
         `You get ${actions} per planet you own (⚡ in the header). Unused actions are lost.`,
         "Send: select your planet, then a neighbouring one (or drag to it). Pick how many forces to send.",
-        `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet.`,
+        `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
         `Scan: see forces and owners on planets within ${radius}, live for ${duration}.`,
       ],
     },
@@ -84,15 +108,15 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       title: "Turn resolution",
       lines: [
         "First, reinforcements land to assist defense before battles begin.",
-        "Next, hostile fleets attack. If defenders fall, the planet is conquered.",
-        "Finally, production and Generate apply. If you lose the planet, your Generate order is void.",
+        attackLine,
+        productionLine,
       ],
     },
     {
       icon: "⚔️",
       title: "Good to know",
       lines: [
-        "Fleets that arrive at an enemy or neutral planet fight with dice. Ties go to the defender.",
+        diceLine,
         "You only see forces on your own planets and on planets you scanned or fought at lately.",
         "When that runs out, a planet still shows the last owner you saw, but not its forces.",
       ],
