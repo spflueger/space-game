@@ -39,6 +39,7 @@ import {
   hasPlanetScanOrder,
   toggleOrSwitchBubbleAction,
   generateBlockedReason,
+  addRetreatOrder,
   scanBlockedReason,
   incrementGenerateAction,
   decrementGenerateAction,
@@ -2150,6 +2151,17 @@ export function App() {
               onSendForces={(targetId, amount) => {
                 if (selectedPlanetId) {
                   applySendForces(selectedPlanetId, targetId, amount);
+                }
+              }}
+              retreatQueued={
+                !!selectedPlanetId &&
+                !!orderDraft?.orders.some((o) => o.type === "RETREAT" && o.planetId === selectedPlanetId)
+              }
+              onRetreat={(targetId) => {
+                if (orderDraft && view && selectedPlanetId && !viewingPastRef.current) {
+                  const res = addRetreatOrder(orderDraft, view, selectedPlanetId, targetId);
+                  if (res.success) handleOrdersChanged(res.nextState);
+                  else handleOrderError(res.error || "Retreat failed");
                 }
               }}
             />

@@ -242,3 +242,95 @@ describe("resolveTurn with sieges (DDR-003 §4)", () => {
     expect(a).toEqual(b);
   });
 });
+
+describe("retreat (DDR-003 §6)", () => {
+  const config: GameConfig = {
+    ...DEFAULT_CONFIG,
+    combatModel: "duel",
+    dieSides: 6,
+    exchangesPerRound: 1,
+    retreatHitChance: 0.25,
+    retreatCostsAction: false,
+    conquestProductionDelayRounds: 0,
+    maxGeneratePerPlanet: 0,
+  } as GameConfig;
+
+  const sieged = (): GameState => ({
+    round: 3,
+    turn: 3,
+    planets: {
+      a: { id: "a", name: "A", ownerId: null, forces: 0, productionRate: 1 },
+      b: { id: "b", name: "B", ownerId: "player-2", forces: 2, productionRate: 1 },
+      c: { id: "c", name: "C", ownerId: "player-3", forces: 1, productionRate: 1 },
+    },
+    routes: [
+      { from: "a", to: "b", distance: 1 },
+      { from: "b", to: "a", distance: 1 },
+      { from: "b", to: "c", distance: 1 },
+      { from: "c", to: "b", distance: 1 },
+    ],
+    players: {
+      "player-1": { id: "player-1", name: "P1", isAlive: true },
+      "player-2": { id: "player-2", name: "P2", isAlive: true },
+      "player-3": { id: "player-3", name: "P3", isAlive: true },
+    },
+    fleets: [],
+    scanIntel: {},
+    isGameOver: false,
+    winnerId: null,
+    sieges: { b: { landed: { "player-1": 5 }, rotation: ["player-1"], nextStart: 0 } },
+  });
+
+  const retreat = (to: string): Record<string, Order[]> => ({
+    "player-1": [{ type: "RETREAT", playerId: "player-1", planetId: "b", toPlanetId: to }],
+  });
+
+  it("is free by default even without planets, ends the siege and moves the survivors on", () => {
+    const { nextState, events } = resolveTurn(sieged(), retreat("a"), config, 5);
+    const ev = events.find((e) => e.type === "RETREAT")!;
+    expect(ev).toBeDefined();
+    // 2 defenders: at most 2 shots
+    expect(ev.data!.lost as number).toBeLessThanOrEqual(2);
+    expect(nextState.sieges?.b).toBeUndefined();
+    // Survivors occupied the empty neutral planet a
+    expect(nextState.planets.a!.ownerId).toBe("player-1");
+    // +1 production: the delay setting is 0 here
+    expect(nextState.planets.a!.forces).toBe((ev.data!.survivors as number) + 1);
+    // Defenders lose nothing to retreat fire
+    expect(nextState.planets.b!.forces).toBe(3); // 2 + passive production
+    expect(filterEventsForPlayer(events, "player-2").some((e) => e.type === "RETREAT")).toBe(true);
+    expect(filterEventsForPlayer(events, "player-3").some((e) => e.type === "RETREAT")).toBe(false);
+  });
+
+  it("can retreat into a foreign planet, which is an attack", () => {
+    const { events } = resolveTurn(sieged(), retreat("c"), { ...config, retreatHitChance: 0 }, 5);
+    expect(events.find((e) => e.type === "RETREAT")!.data!.lost).toBe(0);
+    expect(
+      events.some((e) => (e.type === "BATTLE_RESOLVED" || e.type === "PLANET_CONQUERED") && e.planetId === "c")
+    ).toBe(true);
+  });
+
+  it("uses an action only when retreatCostsAction is on", () => {
+    const costly = { ...config, retreatCostsAction: true };
+    const { events } = resolveTurn(sieged(), retreat("a"), costly, 5);
+    // player-1 owns no planet: budget 0, so the retreat is rejected
+    expect(events.some((e) => e.type === "ORDER_REJECTED" && e.playerId === "player-1")).toBe(true);
+    expect(events.some((e) => e.type === "RETREAT")).toBe(false);
+  });
+
+  it("rejects a retreat without landed forces or without a route", () => {
+    const s = sieged();
+    const bad: Record<string, Order[]> = {
+      "player-3": [{ type: "RETREAT", playerId: "player-3", planetId: "b", toPlanetId: "c" }],
+      "player-1": [{ type: "RETREAT", playerId: "player-1", planetId: "b", toPlanetId: "b" }],
+    };
+    const { events } = resolveTurn(s, bad, config, 5);
+    expect(events.filter((e) => e.type === "ORDER_REJECTED")).toHaveLength(2);
+  });
+
+  it("the retreat fire hit chance applies per shot", () => {
+    const always = resolveTurn(sieged(), retreat("a"), { ...config, retreatHitChance: 1 }, 5);
+    expect(always.events.find((e) => e.type === "RETREAT")!.data!.lost).toBe(2);
+    expect(always.nextState.planets.a!.forces).toBe(3 + 1);
+  });
+});

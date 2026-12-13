@@ -33,6 +33,8 @@ export interface PlayerView {
   actionBudget: number;
   /** GENERATE orders allowed per planet per round (0 = unlimited, DDR-003 §7) */
   maxGeneratePerPlanet?: number;
+  /** Whether a RETREAT order uses an action (DDR-003 §6) */
+  retreatCostsAction?: boolean;
 }
 
 /**
@@ -53,7 +55,9 @@ export interface PlayerView {
 export function getPlayerView(
   state: GameState,
   playerId: string,
-  config?: Partial<Pick<GameConfig, "fogHidesOwnership" | "actionsPerPlanet" | "maxGeneratePerPlanet">>
+  config?: Partial<
+    Pick<GameConfig, "fogHidesOwnership" | "actionsPerPlanet" | "maxGeneratePerPlanet" | "retreatCostsAction">
+  >
 ): PlayerView {
   const fogHidesOwnership = config?.fogHidesOwnership ?? false;
   const playerIntel = state.scanIntel[playerId];
@@ -139,5 +143,6 @@ export function getPlayerView(
     winnerId: state.winnerId ?? null,
     actionBudget,
     maxGeneratePerPlanet: config?.maxGeneratePerPlanet ?? 0,
+    retreatCostsAction: config?.retreatCostsAction ?? false,
   };
 }

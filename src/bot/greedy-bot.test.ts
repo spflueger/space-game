@@ -113,4 +113,30 @@ describe("botOrders (greedy bot)", () => {
     expect(generates.filter((o) => o.planetId === "p-0").length).toBeLessThanOrEqual(1);
     expect(validateOrders(blocked, "player-1", orders, config).rejectedOrders).toEqual([]);
   });
+
+  it("retreats an outnumbered landed force and reinforces own contested planets with valid orders", () => {
+    const config = { ...DEFAULT_CONFIG, combatModel: "duel", exchangesPerRound: 1 } as typeof DEFAULT_CONFIG;
+    const sieged: GameState = {
+      ...state,
+      planets: {
+        ...state.planets,
+        "p-1": { ...state.planets["p-1"]!, ownerId: "player-2", forces: 20 },
+        "p-2": { ...state.planets["p-2"]!, ownerId: "player-2", forces: 9 },
+      },
+      sieges: {
+        "p-1": { landed: { "player-1": 3 }, rotation: ["player-1"], nextStart: 0 },
+        "p-2": { landed: { "player-1": 2 }, rotation: ["player-1"], nextStart: 0 },
+      },
+    };
+    const view = getPlayerView(sieged, "player-1", config);
+    const orders = botOrders(view, "player-1", config, createRng(1));
+    expect(orders).toContainEqual({ type: "RETREAT", playerId: "player-1", planetId: "p-1", toPlanetId: "p-0" });
+    expect(validateOrders(sieged, "player-1", orders, config).rejectedOrders).toEqual([]);
+
+    // The defender side reinforces its contested planet p-2 from p-3
+    const defenderView = getPlayerView(sieged, "player-2", config);
+    const defenderOrders = botOrders(defenderView, "player-2", config, createRng(1));
+    expect(defenderOrders.some((o) => o.type === "SEND_FORCES" && o.toPlanetId === "p-2")).toBe(true);
+    expect(validateOrders(sieged, "player-2", defenderOrders, config).rejectedOrders).toEqual([]);
+  });
 });

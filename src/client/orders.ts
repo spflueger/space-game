@@ -1,4 +1,4 @@
-import type { Order, SendForcesOrder, GenerateOrder, ScanOrder } from "../types.js";
+import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 
 export interface OrderDraftState {
@@ -8,6 +8,8 @@ export interface OrderDraftState {
   remainingBudget: number;
   allocatedForcesByPlanet: Record<string, number>;
   orders: Order[];
+  /** Whether a RETREAT uses an action (DDR-003 §6) */
+  retreatCostsAction?: boolean;
 }
 
 export function createOrderDraftState(view: PlayerView): OrderDraftState {
@@ -23,6 +25,48 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
     remainingBudget: view.actionBudget,
     allocatedForcesByPlanet: allocatedForces,
     orders: [],
+    retreatCostsAction: view.retreatCostsAction ?? false,
+  };
+}
+
+/** Whether an order uses an action from the budget: a RETREAT only if the room says so. */
+function costsAction(state: OrderDraftState, order: Order): boolean {
+  return order.type !== "RETREAT" || (state.retreatCostsAction ?? false);
+}
+
+/**
+ * Queues a RETREAT of the player's whole landed force from a contested planet to a neighbouring
+ * planet (DDR-003 §6). A neighbour that is not the player's is attacked, or occupied if empty.
+ */
+export function addRetreatOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  planetId: string,
+  toPlanetId: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const landed = view.planets[planetId]?.landed?.[state.playerId] ?? 0;
+  if (landed <= 0) {
+    return { success: false, error: "No landed forces to retreat on this planet", nextState: state };
+  }
+  if (!view.routes.some((r) => r.from === planetId && r.to === toPlanetId)) {
+    return { success: false, error: "No direct route between planets", nextState: state };
+  }
+  if (state.orders.some((o) => o.type === "RETREAT" && o.planetId === planetId)) {
+    return { success: false, error: "A retreat from this planet is already queued", nextState: state };
+  }
+  const order: RetreatOrder = { type: "RETREAT", playerId: state.playerId, planetId, toPlanetId };
+  const cost = costsAction(state, order) ? 1 : 0;
+  if (cost > 0 && state.remainingBudget <= 0) {
+    return { success: false, error: "Action budget reached", nextState: state };
+  }
+  return {
+    success: true,
+    nextState: {
+      ...state,
+      spentBudget: state.spentBudget + cost,
+      remainingBudget: state.remainingBudget - cost,
+      orders: [...state.orders, order],
+    },
   };
 }
 
@@ -196,10 +240,11 @@ export function removeDraftOrder(state: OrderDraftState, index: number): OrderDr
     );
   }
 
+  const refund = costsAction(state, orderToRemove) ? 1 : 0;
   return {
     ...state,
-    spentBudget: state.spentBudget - 1,
-    remainingBudget: state.remainingBudget + 1,
+    spentBudget: state.spentBudget - refund,
+    remainingBudget: state.remainingBudget + refund,
     allocatedForcesByPlanet: newAllocated,
     orders: newOrders,
   };

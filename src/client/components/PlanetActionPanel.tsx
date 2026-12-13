@@ -9,6 +9,10 @@ interface PlanetActionPanelProps {
   onGenerate: () => void;
   onScan: () => void;
   onSendForces: (targetPlanetId: string, amount: number) => void;
+  /** Queue a RETREAT of the landed force from the selected contested planet (DDR-003 §6) */
+  onRetreat?: (targetPlanetId: string) => void;
+  /** Whether a RETREAT from the selected planet is already queued */
+  retreatQueued?: boolean;
 }
 
 export function PlanetActionPanel({
@@ -19,6 +23,8 @@ export function PlanetActionPanel({
   onGenerate,
   onScan,
   onSendForces,
+  onRetreat,
+  retreatQueued = false,
 }: PlanetActionPanelProps) {
   const [targetId, setTargetId] = useState<string>("");
   const [sendAmount, setSendAmount] = useState<number>(1);
@@ -36,6 +42,58 @@ export function PlanetActionPanel({
 
   const planet = view.planets[selectedPlanetId];
   const isOwned = planet && planet.ownerId === playerId;
+  const landedHere = planet?.landed?.[playerId] ?? 0;
+
+  if (planet && !isOwned && landedHere > 0) {
+    // Siege (DDR-003 §4/§6): our landed force on someone else's planet can only retreat
+    const neighbours = view.routes
+      .filter((r) => r.from === selectedPlanetId)
+      .map((r) => view.planets[r.to])
+      .filter((p): p is NonNullable<typeof p> => Boolean(p));
+    const retreatTarget = targetId && neighbours.some((p) => p.id === targetId) ? targetId : (neighbours[0]?.id ?? "");
+    return (
+      <div class="panel" id="action-panel">
+        <h3>
+          <span>Siege</span>
+          <span style={{ fontSize: "11px", color: "#f59e0b", fontWeight: "600" }}>{planet.name}</span>
+        </h3>
+        <p style={{ fontSize: "12px", color: "#94a3b8", margin: "6px 0" }}>
+          Your {landedHere} landed units fight {planet.forces ?? "?"} defenders. The battle continues next round.
+        </p>
+        {retreatQueued ? (
+          <p id="retreat-queued" style={{ fontSize: "12px", color: "#f59e0b" }}>
+            Retreat queued (see pending orders).
+          </p>
+        ) : (
+          <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
+            <select
+              id="retreat-target"
+              value={retreatTarget}
+              onChange={(e) => setTargetId((e.target as HTMLSelectElement).value)}
+              style={{ flex: 1 }}
+            >
+              {neighbours.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.ownerId === playerId ? " (yours)" : " (attack)"}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              id="btn-retreat"
+              class="btn-sm"
+              disabled={!retreatTarget || !onRetreat}
+              title="Pull all landed units out before this round's exchange. Each defender may shoot one fleeing unit."
+              onClick={() => onRetreat && retreatTarget && onRetreat(retreatTarget)}
+            >
+              ↩ Retreat
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (!planet || !isOwned) {
     return (

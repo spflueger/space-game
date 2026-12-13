@@ -70,6 +70,9 @@ export function formatOrderDisplay(view: PlayerView | null, order: {
     return `GENERATE on ${originName}`;
   } else if (order.type === "SCAN") {
     return `SCAN from ${originName}`;
+  } else if (order.type === "RETREAT") {
+    const targetName = order.toPlanetId ? getPlanetDisplayName(view, order.toPlanetId) : "?";
+    return `RETREAT from ${originName} → ${targetName}`;
   }
 
   return `${order.type} on ${originName}`;

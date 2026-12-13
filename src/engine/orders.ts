@@ -1,5 +1,5 @@
 import type { GameConfig } from "../config.js";
-import type { GameState, Order, SendForcesOrder } from "../types.js";
+import type { GameState, Order, RetreatOrder, SendForcesOrder } from "../types.js";
 
 export interface OrderRejection {
   order: Order;
@@ -45,7 +45,8 @@ export function validateOrders(
   state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round" | "sieges">>,
   playerId: string,
   orders: Order[],
-  config: Pick<GameConfig, "actionsPerPlanet"> & Partial<Pick<GameConfig, "maxGeneratePerPlanet">>
+  config: Pick<GameConfig, "actionsPerPlanet"> &
+    Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "retreatCostsAction">>
 ): ValidationResult {
   const budget = actionBudget(state, playerId, config);
   const acceptedOrders: Order[] = [];
@@ -57,6 +58,10 @@ export function validateOrders(
   const generateCount: Record<string, number> = {};
   const maxGenerate = config.maxGeneratePerPlanet ?? 0;
   const round = state.round ?? 0;
+  /** Actions spent so far: a RETREAT is free unless retreatCostsAction (DDR-003 §6) */
+  let spent = 0;
+  const retreatCosts = config.retreatCostsAction ?? false;
+  const retreatedFrom = new Set<string>();
 
   // Build adjacency set for fast lookup: `${from}-->${to}`
   const adjacency = new Set<string>();
@@ -67,8 +72,10 @@ export function validateOrders(
   for (let i = 0; i < orders.length; i++) {
     const order = orders[i]!;
 
+    const costsAction = order.type !== "RETREAT" || retreatCosts;
+
     // Rule 1: Action budget limit
-    if (acceptedOrders.length >= budget) {
+    if (costsAction && spent >= budget) {
       rejectedOrders.push({
         order,
         reason: `Action budget exceeded (maximum ${budget} actions allowed)`,
@@ -82,6 +89,18 @@ export function validateOrders(
         order,
         reason: `Order playerId '${order.playerId}' does not match submitting player '${playerId}'`,
       });
+      continue;
+    }
+
+    if (order.type === "RETREAT") {
+      const reason = retreatRejection(state, playerId, order as RetreatOrder, adjacency, retreatedFrom);
+      if (reason) {
+        rejectedOrders.push({ order, reason });
+        continue;
+      }
+      retreatedFrom.add(order.planetId);
+      if (costsAction) spent++;
+      acceptedOrders.push(order);
       continue;
     }
 
@@ -149,6 +168,7 @@ export function validateOrders(
       }
 
       allocatedForces[order.planetId] = currentAllocated + sendOrder.forces;
+      spent++;
       acceptedOrders.push(order);
     } else if ((order.type === "GENERATE" || order.type === "SCAN") && isContested(state, order.planetId)) {
       rejectedOrders.push({
@@ -174,8 +194,10 @@ export function validateOrders(
         continue;
       }
       generateCount[order.planetId] = count + 1;
+      spent++;
       acceptedOrders.push(order);
     } else if (order.type === "SCAN") {
+      spent++;
       acceptedOrders.push(order);
     } else {
       rejectedOrders.push({
@@ -196,4 +218,24 @@ export function validateOrders(
 export function isContested(state: Partial<Pick<GameState, "sieges">>, planetId: string): boolean {
   const siege = state.sieges?.[planetId];
   return !!siege && Object.values(siege.landed).some((n) => n > 0);
+}
+
+/** Why a RETREAT is invalid, or null (DDR-003 §6). */
+function retreatRejection(
+  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "sieges">>,
+  playerId: string,
+  order: RetreatOrder,
+  adjacency: Set<string>,
+  retreatedFrom: Set<string>
+): string | null {
+  if (!state.planets[order.planetId]) return `Planet '${order.planetId}' does not exist`;
+  if ((state.sieges?.[order.planetId]?.landed[playerId] ?? 0) <= 0) {
+    return `No landed forces of '${playerId}' on '${order.planetId}' to retreat`;
+  }
+  if (retreatedFrom.has(order.planetId)) return `Already retreating from '${order.planetId}'`;
+  if (!state.planets[order.toPlanetId]) return `Destination planet '${order.toPlanetId}' does not exist`;
+  if (!adjacency.has(`${order.planetId}-->${order.toPlanetId}`)) {
+    return `No route exists between '${order.planetId}' and '${order.toPlanetId}'`;
+  }
+  return null;
 }
