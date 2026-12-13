@@ -62,6 +62,40 @@ export interface GameConfig {
   retreatCostsAction: boolean;
 }
 
+/** Settings of DDR-003 that the presets switch (DDR-003 §1). */
+export type RuleSettings = Pick<
+  GameConfig,
+  | "combatModel"
+  | "dieSides"
+  | "exchangesPerRound"
+  | "retreatHitChance"
+  | "retreatCostsAction"
+  | "conquestProductionDelayRounds"
+  | "maxGeneratePerPlanet"
+>;
+
+/** "Classic" preset: the rules before DDR-003 (Risk dice to the end, no limits). */
+export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
+  combatModel: "risk",
+  dieSides: 6,
+  exchangesPerRound: 0,
+  retreatHitChance: 0.25,
+  retreatCostsAction: false,
+  conquestProductionDelayRounds: 0,
+  maxGeneratePerPlanet: 0,
+});
+
+/** "New rules" preset, the default for new games (DDR-003 §1). */
+export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
+  combatModel: "duel",
+  dieSides: 6,
+  exchangesPerRound: 2,
+  retreatHitChance: 0.25,
+  retreatCostsAction: false,
+  conquestProductionDelayRounds: 1,
+  maxGeneratePerPlanet: 1,
+});
+
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   seed: 1,
   playerCount: 2,
@@ -84,13 +118,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   scanRadius: 1,
   scanDuration: 2,
   fogHidesOwnership: true,
-  conquestProductionDelayRounds: 0,
-  maxGeneratePerPlanet: 0,
-  combatModel: "risk",
-  dieSides: 6,
-  exchangesPerRound: 0,
-  retreatHitChance: 0.25,
-  retreatCostsAction: false,
+  ...NEW_RULES,
 });
 
 export interface ConfigValidationError {

@@ -1,3 +1,4 @@
+import { CLASSIC_RULES, NEW_RULES } from "../../config.js";
 import { describe, it, expect } from "vitest";
 import { configToFormData, syncFormDataWithConfig } from "./AdminPanel.js";
 
@@ -60,5 +61,12 @@ describe("AdminPanel config synchronization", () => {
     const nextForm = syncFormDataWithConfig(currentForm, updatedConfig, dirtyFields, true);
     expect(nextForm.seed).toBe(555);
     expect(nextForm.playerCount).toBe(4);
+  });
+
+  it("maps the DDR-003 settings and falls back to the New rules for older configs", () => {
+    const data = configToFormData({ seed: 1 });
+    expect(data).toMatchObject(NEW_RULES);
+    const classic = configToFormData({ seed: 1, ...CLASSIC_RULES });
+    expect(classic).toMatchObject(CLASSIC_RULES);
   });
 });

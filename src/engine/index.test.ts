@@ -1,12 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { resolveTurn } from "./index.js";
 import { getPlayerView } from "./view.js";
-import { DEFAULT_CONFIG, type GameConfig } from "../config.js";
+import { CLASSIC_RULES, DEFAULT_CONFIG, type GameConfig } from "../config.js";
 import type { GameState, Order } from "../types.js";
 
 describe("resolveTurn", () => {
+  // These tests cover the Classic rules (DDR-002 dice, no sieges); DDR-003 options are tested in
+  // siege.test.ts and economy.test.ts
   const config: GameConfig = {
     ...DEFAULT_CONFIG,
+    ...CLASSIC_RULES,
     playerCount: 2,
     planetCount: 4,
     startingForces: 10,
