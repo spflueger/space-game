@@ -44,6 +44,20 @@ export interface RoundInfo {
   pausedBy?: string;
 }
 
+/**
+ * One resolved round of the full game history (DEV mode only, SPEC §3.7). Holds hidden data:
+ * never send it to a client outside the gated history endpoint.
+ */
+export interface RoundRecord {
+  round: number;
+  /** Full, unfiltered game state at the start of the round (deep copy) */
+  stateBefore: GameState;
+  /** Orders handed to the engine per player, as submitted (bots and away players included) */
+  orders: Record<string, Order[]>;
+  /** Every event of the round, unfiltered */
+  events: TurnEvent[];
+}
+
 export interface PauseResult {
   success: boolean;
   error?: string;
@@ -63,6 +77,7 @@ export class GameSession {
   private currentTimeoutId: unknown = null;
   private lastEvents: TurnEvent[] = [];
   private readonly eventHistory: TurnEvent[] = [];
+  private readonly roundHistory: RoundRecord[] = [];
   private lastActivityAt: number;
   /** Seat that paused the round timer, or null while it runs */
   private pausedBy: string | null = null;
@@ -133,6 +148,11 @@ export class GameSession {
 
   public getLastEvents(): readonly TurnEvent[] {
     return this.lastEvents;
+  }
+
+  /** Every resolved round with its start state, orders and events, oldest first. Hidden data: DEV only. */
+  public getRoundHistory(): readonly RoundRecord[] {
+    return this.roundHistory;
   }
 
   /** Events of every resolved round, oldest first. Unfiltered: callers apply per-player visibility. */
@@ -331,6 +351,7 @@ export class GameSession {
     this.pendingOrders = {};
     this.lastEvents = [];
     this.eventHistory.length = 0;
+    this.roundHistory.length = 0;
 
     // Reset state & RNG back to base
     this.rng = createRng(this.config.seed);
@@ -438,6 +459,8 @@ export class GameSession {
     this.rng = createRng(this.config.seed);
     this.state = createInitialState(this.config);
     this.syncPlayerNames();
+    this.eventHistory.length = 0;
+    this.roundHistory.length = 0;
     this.status = "in_progress";
     this.touchActivity();
     this.startRound();
@@ -617,6 +640,10 @@ export class GameSession {
     // Event texts are written at resolve time, so names must match the seats first
     this.syncPlayerNames();
 
+    // Snapshot for the history before the engine runs (the engine is pure, but be safe)
+    const stateBefore = structuredClone(this.state);
+    const submittedOrders = structuredClone(this.pendingOrders);
+
     // Resolve turn
     const { nextState, events } = resolveTurn(
       this.state,
@@ -624,6 +651,12 @@ export class GameSession {
       this.config
     );
 
+    this.roundHistory.push({
+      round: stateBefore.round,
+      stateBefore,
+      orders: submittedOrders,
+      events: structuredClone(events),
+    });
     this.state = nextState;
     this.lastEvents = events;
     this.eventHistory.push(...events);
