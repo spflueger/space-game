@@ -549,6 +549,36 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         });
       }
 
+      // GET /api/games/:id/history (DEV mode only, SPEC §3.7): full, unfiltered game record.
+      // Hidden data leaves the server only here, and only when the server runs in DEV_MODE, the
+      // request carries a valid token for this game (checked above) and the client asks for it.
+      if (method === "GET" && subpath === "history") {
+        if (!devMode) {
+          return sendError(403, "The game history is only available when the server runs in DEV_MODE");
+        }
+        const roundInfo = session.getRoundInfo();
+        const record = {
+          format: "space-game-record/1",
+          gameId,
+          exportedAt: new Date().toISOString(),
+          config: session.getConfig(),
+          seats: publicSeats(session.getSeats()),
+          roundInfo,
+          rounds: session.getRoundHistory(),
+          currentState: session.getState(),
+        };
+        if (parsedUrl.searchParams.get("download") === "1") {
+          res.writeHead(200, {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-cache",
+            "Content-Disposition": `attachment; filename="space-game-${gameId}-round-${roundInfo.round}.json"`,
+          });
+          res.end(JSON.stringify(record, null, 2));
+          return;
+        }
+        return sendJson(200, record);
+      }
+
       // GET /api/games/:id/config
       if (method === "GET" && subpath === "config") {
         return sendJson(200, {

@@ -232,6 +232,63 @@ describe("HTTP API", () => {
     expect(resumeRes.body.roundInfo.pausedBy).toBeUndefined();
   });
 
+  describe("DEV game history", () => {
+    it("requires a valid player token", async () => {
+      const { body } = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
+      const { gameId } = body;
+      expect((await makeRequest(port, `/api/games/${gameId}/history`)).status).toBe(401);
+      const wrong = await makeRequest(port, `/api/games/${gameId}/history`, { headers: { "x-player-token": "nope" } });
+      expect(wrong.status).toBe(403);
+      const other = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
+      const crossGame = await makeRequest(port, `/api/games/${gameId}/history`, {
+        headers: { "x-player-token": other.body.token },
+      });
+      expect(crossGame.status).toBe(403);
+      expect((await makeRequest(port, `/api/games/${gameId}/history?download=1`)).status).toBe(401);
+    });
+
+    it("returns config, seats without tokens, every round record and the current state", async () => {
+      const { body } = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
+      const { gameId, token } = body;
+      const headers = { "x-player-token": token };
+      await makeRequest(port, `/api/games/${gameId}/orders`, {
+        method: "POST",
+        headers,
+        body: { orders: [{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }] },
+      });
+      await makeRequest(port, `/api/games/${gameId}/ready`, { method: "POST", headers, body: {} });
+
+      const history = await makeRequest(port, `/api/games/${gameId}/history`, { headers });
+      expect(history.status).toBe(200);
+      expect(history.headers["content-disposition"]).toBeUndefined();
+      const record = history.body;
+      expect(record.format).toBe("space-game-record/1");
+      expect(record.config.seed).toBeDefined();
+      expect(Object.keys(record.seats)).toEqual(["player-1", "player-2"]);
+      expect(JSON.stringify(record.seats)).not.toContain("token");
+      expect(record.rounds).toHaveLength(1);
+      expect(record.rounds[0].round).toBe(1);
+      expect(record.rounds[0].orders["player-1"]).toEqual([{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }]);
+      expect(record.rounds[0].orders["player-2"].length).toBeGreaterThan(0);
+      expect(record.rounds[0].stateBefore.planets["p-1-0"].forces).toBe(10); // enemy home, unfiltered
+      expect(record.currentState.round).toBe(2);
+    });
+
+    it("offers the record as a download", async () => {
+      const { body } = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
+      const { gameId, token } = body;
+      const download = await makeRequest(port, `/api/games/${gameId}/history?download=1`, {
+        headers: { "x-player-token": token },
+      });
+      expect(download.status).toBe(200);
+      expect(download.headers["content-disposition"]).toBe(
+        `attachment; filename="space-game-${gameId}-round-1.json"`
+      );
+      expect(download.body.rounds).toEqual([]);
+      expect(download.body.currentState.round).toBe(1);
+    });
+  });
+
   it("supports dev mode revealAll and game restart with config update", async () => {
     const createRes = await makeRequest(port, "/api/games", {
       method: "POST",
@@ -471,6 +528,57 @@ describe("HTTP API", () => {
       expect(otherPlanets.length).toBeGreaterThan(0);
       // All other planets should have null forces
       expect(otherPlanets.every((p: any) => p.forces === null)).toBe(true);
+    });
+
+    it("never sends the history without DEV_MODE, even with a valid token", async () => {
+      const { body } = await makeRequest(prodPort, "/api/games", {
+        method: "POST",
+        body: { startInLobby: false },
+      });
+      const { gameId, token } = body;
+      const headers = { "x-player-token": token };
+      const history = await makeRequest(prodPort, `/api/games/${gameId}/history`, { headers });
+      expect(history.status).toBe(403);
+      expect(history.body.rounds).toBeUndefined();
+      const download = await makeRequest(prodPort, `/api/games/${gameId}/history?download=1`, { headers });
+      expect(download.status).toBe(403);
+      expect(download.headers["content-disposition"]).toBeUndefined();
+    });
+
+    it("keeps the default state response free of other players' hidden data", async () => {
+      const { body } = await makeRequest(prodPort, "/api/games", {
+        method: "POST",
+        body: { startInLobby: false },
+      });
+      const { gameId, token } = body;
+      const headers = { "x-player-token": token };
+      // Play two rounds so the bot (player-2) has sent orders, fleets and generated forces
+      for (let i = 0; i < 2; i++) {
+        await makeRequest(prodPort, `/api/games/${gameId}/ready`, { method: "POST", headers, body: {} });
+      }
+      for (const query of ["", "?revealAll=true"]) {
+        const state = await makeRequest(prodPort, `/api/games/${gameId}/state${query}`, { headers });
+        expect(state.status).toBe(200);
+        expect(state.body.view.round).toBe(3);
+        const view = state.body.view;
+        // Forces only on own planets (no scans or attacks by player-1 happened)
+        for (const planet of Object.values(view.planets) as any[]) {
+          if (planet.ownerId !== "player-1") expect(planet.forces, planet.id).toBeNull();
+        }
+        expect(view.fleets.every((f: any) => f.ownerId === "player-1")).toBe(true);
+        // No orders and no history in the response
+        const json = JSON.stringify(state.body);
+        for (const key of ["\"orders\"", "\"rounds\"", "\"stateBefore\"", "\"scanIntel\"", "\"token\""]) {
+          expect(json).not.toContain(key);
+        }
+        // The log shows none of the bot's own actions
+        const botActions = state.body.eventLog.filter(
+          (e: any) =>
+            e.playerId === "player-2" &&
+            ["FLEET_DEPARTED", "GENERATE_APPLIED", "SCAN_PERFORMED", "ORDER_REJECTED", "PRODUCTION_AWARDED"].includes(e.type)
+        );
+        expect(botActions).toEqual([]);
+      }
     });
 
     it("allows revealAll when devMode is true", async () => {
