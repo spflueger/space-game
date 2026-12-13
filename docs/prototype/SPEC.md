@@ -24,6 +24,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 | `SEND_FORCES` order, fleets in transit | [Fleets and Orders](../domain/fleets-and-orders.md) |
 | Phase order within a round | [DDR-001](../decisions/domain/DDR-001-turn-structure-and-phases.md) |
 | Combat (Risk dice, ties to defender) | [DDR-002](../decisions/domain/DDR-002-dice-combat-resolution.md) |
+| Combat and economy options (Duel, sieges, retreat, production limits, presets) | [DDR-003](../decisions/domain/DDR-003-combat-and-economy-options.md) |
 | Pure `resolveTurn(state, orders, seed)` engine | [ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md) |
 | Module layout (`src/engine`, `src/map`, `src/utils`) | [Building Blocks](../architecture/05-building-blocks.md) |
 

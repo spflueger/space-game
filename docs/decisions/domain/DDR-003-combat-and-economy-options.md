@@ -1,0 +1,113 @@
+# DDR-003: Combat and Economy Options (Duel, Sieges, Retreat, Production Limits)
+
+- **Status**: Accepted
+- **Date**: 2026-12-13
+- **Deciders**: Playtest group (user decisions of 2026-12-13), drafted by Agent
+
+## Game Mechanic / Balance Problem
+Playtests showed that a planet always falls or holds within a single round. A whole battle is one
+coin toss with no room for reaction. Forces can also be stacked without limit on one remote planet
+(GENERATE stacking), so logistics barely matter. The playtest group wants to try several
+alternatives side by side. Every rule below is therefore a **lobby setting**, marked "NEW" in the
+settings panel, and the group can switch between whole sets of settings with **presets**.
+
+## Considered Options / Formulas
+- **Combat model:** keep the Risk dice ([DDR-002](./DDR-002-dice-combat-resolution.md)), or a
+  simpler parallel *Duel* model with a configurable die.
+- **Battle length:** fight to the end in one round (today), or a fixed number of exchanges per
+  round with **contested planets** (sieges) in between.
+- **Several attackers:** fight the defender one after another in seat order (today), or interleave
+  them with 1v1 duels.
+- **Economy:** unlimited GENERATE stacking and instant production on conquered planets (today), or
+  a GENERATE cap and a production delay after a conquest.
+
+All options are implemented. The **Classic** preset is today's game exactly. The **New rules**
+preset is the default for new games.
+
+## Chosen Mechanic & Justification
+
+### 1. Settings and presets
+| Setting | Classic | New rules (default) | Meaning |
+|---|---|---|---|
+| `combatModel` | `risk` | `duel` | Combat model, see 2 and 3 |
+| `dieSides` | `6` | `6` | Sides of the die in the Duel model (2 = coin flip) |
+| `exchangesPerRound` | `0` | `2` | Exchanges per planet per round; `0` = fight to the end |
+| `retreatHitChance` | `0.25` | `0.25` | Hit chance of one retreat-fire shot, see 6 |
+| `retreatCostsAction` | `false` | `false` | Whether a RETREAT order uses one action |
+| `conquestProductionDelayRounds` | `0` | `1` | Rounds without production after a conquest, see 7 |
+| `maxGeneratePerPlanet` | `0` | `1` | GENERATE orders per planet per round; `0` = unlimited |
+
+The host picks a preset from a dropdown in the lobby. Custom presets are stored in the host's
+browser and can be exported and imported as JSON.
+
+### 2. Risk model
+[DDR-002](./DDR-002-dice-combat-resolution.md) unchanged: always six-sided dice. `dieSides` only
+applies to the Duel model. With `exchangesPerRound > 0`, one exchange is one Risk roll.
+
+**Classic compatibility:** with `combatModel: risk` and `exchangesPerRound: 0`, battles resolve
+exactly as before, including several attackers fighting one after another in seat order.
+
+### 3. Duel model (one attacker)
+- All units fight **in parallel** in each exchange. The smaller side's units each face one enemy
+  unit, or two when the other side has more (at most **2v1**). Units beyond that are idle.
+- Every unit rolls a d`dieSides`; a pair uses its better roll. The higher roll destroys **one**
+  enemy unit, also when the single unit wins a 2v1.
+- **Tie:** 50/50 either both units die, or neither does. There is no defender bonus.
+
+### 4. Sieges (`exchangesPerRound > 0`)
+- A planet's battle stops after `exchangesPerRound` exchanges in a round. If the defender and at
+  least one attacker still have units, the planet is **contested**: the attackers' units stay
+  landed on it, per player.
+- The defender keeps ownership. A contested planet has **no production, no GENERATE and no SCAN**.
+- Both sides may reinforce. Arriving units of a landed attacker join its landed force; arriving
+  units of the owner join the defenders. A new attacker joins the siege.
+- **Visibility:** the defender sees the landed forces. Each landed attacker sees the defenders and
+  the other landed forces. Uninvolved players see nothing of the siege.
+- The battle continues in the next round's battle step.
+- **Mutual wipe:** if the last defenders and the last attackers die in the same exchange, the
+  defender keeps the planet with 0 units.
+
+### 5. Several attackers on one planet (sieges or Duel)
+- Always **1v1**, no 2v1. Each defending unit fights one duel per exchange. The duels go to the
+  attacker colours in turn: the start colour is drawn at random, and each later exchange starts
+  with the next colour. A colour without units drops out. Attackers never fight each other while
+  the planet has defenders.
+- With the Risk model, each attacker colour makes one Risk roll against the defender per
+  exchange, in the same rotating order.
+- If the defenders are wiped out while **two or more** attacker colours still have units, the
+  planet **belongs to nobody**: it becomes neutral with 0 units. This is the same as two players
+  attacking the same empty or neutral planet at once.
+- **Assumption (to confirm with the playtest group):** the remaining colours stay landed on the
+  neutral planet and fight each other in later exchanges. Units are paired 1v1 across colours in
+  rotating order, and these duels always use the Duel rules (`dieSides`, tie 50/50), even in the
+  Risk model. The last colour standing conquers the planet.
+
+### 6. Retreat
+- A `RETREAT` order moves a player's **whole landed force** from a contested planet to **any
+  neighbouring planet**. A planet that is not the player's is attacked, or occupied if empty.
+- Retreats resolve **before** the round's exchanges, at the departure step. Retreat fire comes
+  first: `min(defending units, fleeing units)` shots, each destroying one fleeing unit with
+  `retreatHitChance`. Defenders lose nothing and still fight other attackers.
+- The surviving units travel as a normal fleet (route distance).
+- A RETREAT uses an action only if `retreatCostsAction` is on. A player with landed forces but no
+  planets can still retreat.
+
+### 7. Economy
+- **Production delay:** with `conquestProductionDelayRounds = N > 0`, a planet conquered in round
+  r produces nothing (no passive production, no GENERATE) in rounds r .. r+N. GENERATE orders on
+  it are rejected. With `0`, production starts in the conquest round (as before).
+- **GENERATE cap:** at most `maxGeneratePerPlanet` GENERATE orders per planet per round; further
+  ones are rejected. The cap only limits stacking: passive production is not affected.
+- A planet that becomes neutral (see 5) produces nothing.
+
+## Gameplay Implications
+- Sieges turn big battles into multi-round fights where reinforcements, retreats and intel matter.
+  Taking a neutral planet usually takes 1–2 rounds with the New rules preset.
+- The GENERATE cap and the production delay slow snowballing and reward spreading production
+  across planets (logistics).
+- All of this slows the game: compare the round-limit share in simulations before changing
+  `maxRounds` (see SPEC §8).
+- **Edge cases:**
+  - A mutual wipe leaves the defender's planet at 0 units, still owned.
+  - A player whose only units are landed on a contested planet is still alive.
+  - Landed forces count towards total forces in the round-limit tiebreak.

@@ -31,3 +31,4 @@ Details of the chosen formula, table, or algorithm.
 ## Decisions Index
 - [DDR-001: Turn Structure and Phase Order](./DDR-001-turn-structure-and-phases.md)
 - [DDR-002: Dice-Based Combat Resolution](./DDR-002-dice-combat-resolution.md)
+- [DDR-003: Combat and Economy Options (Duel, Sieges, Retreat, Production Limits)](./DDR-003-combat-and-economy-options.md)
