@@ -246,13 +246,54 @@ export function resolveTurn(
     }
   }
 
+  // 4b. Production delay after a conquest (DDR-003 §7): no production in rounds r .. r+N
+  const productionDelay = config.conquestProductionDelayRounds ?? 0;
+  if (productionDelay > 0) {
+    for (const pId of conqueredPlanetIds) {
+      const planet = planetsWorking[pId];
+      if (planet && planet.ownerId !== null) {
+        planet.productionBlockedUntilRound = round + productionDelay;
+      }
+    }
+  }
+  const blockedPlanetIds = new Set<string>();
+  for (const planet of Object.values(planetsWorking)) {
+    if (planet.productionBlockedUntilRound !== undefined && round <= planet.productionBlockedUntilRound) {
+      blockedPlanetIds.add(planet.id);
+    }
+  }
+
   // 5. Award production forces to current planet owners (post-combat)
   const { updatedPlanets: planetsAfterProduction, productionGainedByPlanet } = applyProduction(
     planetsWorking,
     validGenerateOrders,
     conqueredPlanetIds,
-    config
+    config,
+    blockedPlanetIds
   );
+
+  for (const pId of [...blockedPlanetIds].sort()) {
+    const p = planetsAfterProduction[pId]!;
+    if (p.ownerId === null) continue;
+    const until = p.productionBlockedUntilRound;
+    events.push({
+      type: "PRODUCTION_BLOCKED",
+      round,
+      playerId: p.ownerId,
+      planetId: pId,
+      description:
+        until !== undefined && round <= until
+          ? `${p.name} produced nothing: recently conquered (production resumes in round ${until + 1})`
+          : `${p.name} produced nothing: the planet is contested`,
+      data: { until: until ?? null },
+    });
+  }
+  // A block that has run out is dropped, so the state stays small
+  for (const p of Object.values(planetsAfterProduction)) {
+    if (p.productionBlockedUntilRound !== undefined && p.productionBlockedUntilRound <= round) {
+      delete p.productionBlockedUntilRound;
+    }
+  }
 
   // GENERATE actions: one event per planet with the stacked count. Void if the planet changed hands.
   const generateCountByPlanet = new Map<string, { playerId: string; count: number }>();

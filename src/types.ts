@@ -8,6 +8,11 @@ export interface Planet {
   sector?: number;
   /** Normalized coordinate for rendering (e.g. { x, y } in [0, 1] or similar) */
   position?: { x: number; y: number };
+  /**
+   * Last round in which the planet produces nothing after a conquest (DDR-003 §7). Production and
+   * GENERATE are blocked while `round <= productionBlockedUntilRound`.
+   */
+  productionBlockedUntilRound?: number;
 }
 
 export interface Route {

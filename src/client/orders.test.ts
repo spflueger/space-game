@@ -14,6 +14,8 @@ import {
   decrementBubbleAction,
   adjustSendForces,
   removeSendRoute,
+  generateBlockedReason,
+  scanBlockedReason,
 } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -350,5 +352,46 @@ describe("adjustSendForces and removeSendRoute", () => {
     expect(s.remainingBudget).toBe(3);
     expect(s.allocatedForcesByPlanet.a).toBe(0);
     expect(adjustSendForces(s, view, "a", "b", 1).success).toBe(false);
+  });
+});
+
+describe("DDR-003 economy limits in the order draft", () => {
+  const view: PlayerView = {
+    round: 2,
+    playerId: "player-1",
+    actionBudget: 3,
+    maxGeneratePerPlanet: 1,
+    isGameOver: false,
+    winnerId: null,
+    players: { "player-1": { id: "player-1", name: "P1", isAlive: true } },
+    fleets: [],
+    planets: {
+      a: { id: "a", name: "A", ownerId: "player-1", forces: 5, productionRate: 1 },
+      b: { id: "b", name: "B", ownerId: "player-1", forces: 5, productionRate: 1, productionBlocked: true },
+      c: { id: "c", name: "C", ownerId: "player-1", forces: 5, productionRate: 1, contested: true },
+    },
+    routes: [],
+  };
+
+  it("caps GENERATE per planet and greys out blocked or contested planets", () => {
+    let state = createOrderDraftState(view);
+    expect(generateBlockedReason(state, view, "a")).toBeNull();
+    state = addGenerateOrder(state, view, "a").nextState;
+    expect(generateBlockedReason(state, view, "a")).toMatch(/At most 1/);
+    expect(addGenerateOrder(state, view, "a").success).toBe(false);
+
+    expect(generateBlockedReason(state, view, "b")).toMatch(/Recently conquered/);
+    expect(addGenerateOrder(state, view, "b").success).toBe(false);
+    expect(generateBlockedReason(state, view, "c")).toMatch(/Contested/);
+    expect(scanBlockedReason(view, "c")).toMatch(/Contested/);
+    expect(addScanOrder(state, view, "c").success).toBe(false);
+  });
+
+  it("the bubble resets a capped GENERATE instead of stacking beyond the cap", () => {
+    let state = createOrderDraftState(view);
+    state = toggleOrSwitchBubbleAction(state, view, "a", "GENERATE").nextState;
+    const res = toggleOrSwitchBubbleAction(state, view, "a", "GENERATE");
+    expect(res.action).toBe("cancelled");
+    expect(getPlanetGenerateCount(res.nextState, "a")).toBe(0);
   });
 });

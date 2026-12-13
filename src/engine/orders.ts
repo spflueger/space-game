@@ -42,10 +42,10 @@ export function actionBudget(
  * 4. Multiple actions on the same planet are allowed within budget.
  */
 export function validateOrders(
-  state: Pick<GameState, "planets" | "routes">,
+  state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round">>,
   playerId: string,
   orders: Order[],
-  config: Pick<GameConfig, "actionsPerPlanet">
+  config: Pick<GameConfig, "actionsPerPlanet"> & Partial<Pick<GameConfig, "maxGeneratePerPlanet">>
 ): ValidationResult {
   const budget = actionBudget(state, playerId, config);
   const acceptedOrders: Order[] = [];
@@ -53,6 +53,10 @@ export function validateOrders(
 
   // Track forces allocated per origin planet
   const allocatedForces: Record<string, number> = {};
+  // GENERATE orders accepted per planet, for the cap (DDR-003 §7)
+  const generateCount: Record<string, number> = {};
+  const maxGenerate = config.maxGeneratePerPlanet ?? 0;
+  const round = state.round ?? 0;
 
   // Build adjacency set for fast lookup: `${from}-->${to}`
   const adjacency = new Set<string>();
@@ -146,7 +150,26 @@ export function validateOrders(
 
       allocatedForces[order.planetId] = currentAllocated + sendOrder.forces;
       acceptedOrders.push(order);
-    } else if (order.type === "GENERATE" || order.type === "SCAN") {
+    } else if (order.type === "GENERATE") {
+      const blockedUntil = originPlanet.productionBlockedUntilRound;
+      if (blockedUntil !== undefined && round <= blockedUntil) {
+        rejectedOrders.push({
+          order,
+          reason: `Planet '${order.planetId}' cannot produce until round ${blockedUntil + 1} (recently conquered)`,
+        });
+        continue;
+      }
+      const count = generateCount[order.planetId] ?? 0;
+      if (maxGenerate > 0 && count >= maxGenerate) {
+        rejectedOrders.push({
+          order,
+          reason: `At most ${maxGenerate} GENERATE per planet per round`,
+        });
+        continue;
+      }
+      generateCount[order.planetId] = count + 1;
+      acceptedOrders.push(order);
+    } else if (order.type === "SCAN") {
       acceptedOrders.push(order);
     } else {
       rejectedOrders.push({

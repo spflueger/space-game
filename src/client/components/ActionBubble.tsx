@@ -35,6 +35,7 @@ export function ActionBubble({
     "interactive",
     isGen ? "action-bubble-gen" : "action-bubble-scan",
     bubble.isActive ? "action-bubble-active" : "",
+    bubble.disabled ? "action-bubble-disabled" : "",
   ]
     .filter(Boolean)
     .join(" ");

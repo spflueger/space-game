@@ -38,6 +38,8 @@ import {
   getPlanetGenerateCount,
   hasPlanetScanOrder,
   toggleOrSwitchBubbleAction,
+  generateBlockedReason,
+  scanBlockedReason,
   incrementGenerateAction,
   decrementGenerateAction,
   decrementBubbleAction,
@@ -1703,7 +1705,16 @@ export function App() {
           getPlanetGenerateCount(orderDraft, selectedPlanetId!),
           currentBubbleScale,
           hasPlanetScanOrder(orderDraft, selectedPlanetId!)
-        )
+        ).map((bubble) => {
+          // Grey out actions the rules forbid on this planet right now (DDR-003)
+          const reason =
+            bubble.type === "GENERATE"
+              ? getPlanetGenerateCount(orderDraft, selectedPlanetId!) > 0
+                ? null
+                : generateBlockedReason(orderDraft, view!, selectedPlanetId!)
+              : scanBlockedReason(view!, selectedPlanetId!);
+          return reason ? { ...bubble, disabled: true, tooltip: reason } : bubble;
+        })
       : [];
 
   const logRounds: LogRound[] = view

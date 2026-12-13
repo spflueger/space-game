@@ -956,6 +956,11 @@ svg#game-map-overlay .interactive {
 }
 
 /* Active state for action bubbles */
+.action-bubble.action-bubble-disabled {
+  opacity: 0.35;
+  filter: grayscale(1);
+}
+
 .action-bubble.action-bubble-active .bubble-bg {
   stroke: #facc15 !important;
   stroke-width: 2.6px !important;

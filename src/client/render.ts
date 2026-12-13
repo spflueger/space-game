@@ -220,6 +220,8 @@ export interface ActionBubble {
   isActive: boolean;
   stackCount: number;
   steppers: MiniStepper[];
+  /** Greyed out: the action is not possible on this planet right now (DDR-003) */
+  disabled?: boolean;
 }
 
 /**

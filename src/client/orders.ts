@@ -87,6 +87,30 @@ export function addSendForcesOrder(
   return { success: true, nextState };
 }
 
+/**
+ * Why a GENERATE cannot be added on this planet right now (DDR-003 §7), or null if it can:
+ * the planet was recently conquered, or the per-planet GENERATE cap is reached.
+ */
+export function generateBlockedReason(
+  state: OrderDraftState | null,
+  view: Pick<PlayerView, "planets"> & Partial<Pick<PlayerView, "maxGeneratePerPlanet">>,
+  planetId: string
+): string | null {
+  const planet = view.planets[planetId];
+  if (planet?.productionBlocked) return "Recently conquered: this planet cannot produce yet";
+  if (planet?.contested) return "Contested: this planet cannot produce during the siege";
+  const max = view.maxGeneratePerPlanet ?? 0;
+  if (max > 0 && getPlanetGenerateCount(state, planetId) >= max) {
+    return `At most ${max} Generate per planet per round`;
+  }
+  return null;
+}
+
+/** Why a SCAN cannot be ordered from this planet right now (contested, DDR-003 §4), or null. */
+export function scanBlockedReason(view: Pick<PlayerView, "planets">, planetId: string): string | null {
+  return view.planets[planetId]?.contested ? "Contested: no scans during the siege" : null;
+}
+
 export function addGenerateOrder(
   state: OrderDraftState,
   view: PlayerView,
@@ -99,6 +123,11 @@ export function addGenerateOrder(
   const planet = view.planets[planetId];
   if (!planet || planet.ownerId !== state.playerId) {
     return { success: false, error: "Planet is not owned by player", nextState: state };
+  }
+
+  const blocked = generateBlockedReason(state, view, planetId);
+  if (blocked) {
+    return { success: false, error: blocked, nextState: state };
   }
 
   const order: GenerateOrder = {
@@ -129,6 +158,11 @@ export function addScanOrder(
   const planet = view.planets[planetId];
   if (!planet || planet.ownerId !== state.playerId) {
     return { success: false, error: "Planet is not owned by player", nextState: state };
+  }
+
+  const scanBlocked = scanBlockedReason(view, planetId);
+  if (scanBlocked) {
+    return { success: false, error: scanBlocked, nextState: state };
   }
 
   const order: ScanOrder = {
@@ -285,8 +319,10 @@ export function toggleOrSwitchBubbleAction(
 
   // targetAction === "GENERATE" (SCAN remains untouched)
   if (existingGenCount > 0) {
-    // If budget remains, stack another GENERATE order
-    if (state.remainingBudget > 0) {
+    // If budget remains and the per-planet cap allows it, stack another GENERATE order
+    const max = view.maxGeneratePerPlanet ?? 0;
+    const capReached = max > 0 && existingGenCount >= max;
+    if (state.remainingBudget > 0 && !capReached) {
       const addRes = addGenerateOrder(state, view, planetId);
       if (!addRes.success) {
         return { success: false, error: addRes.error, nextState: state, action: "cancelled" };
