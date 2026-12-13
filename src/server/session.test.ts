@@ -304,6 +304,47 @@ describe("GameSession", () => {
     });
   });
 
+  describe("round history (DEV mode)", () => {
+    it("records each round's start state, submitted orders (bots included) and events", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+      const startState = structuredClone(session.getState());
+      const orders: Order[] = [{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }];
+      session.submitOrders("player-1", orders);
+      session.advanceRound();
+      session.advanceRound();
+
+      const history = session.getRoundHistory();
+      expect(history.map((r) => r.round)).toEqual([1, 2]);
+      expect(history[0]!.stateBefore).toEqual(startState);
+      expect(history[0]!.orders["player-1"]).toEqual(orders);
+      expect(history[0]!.orders["player-2"]!.length).toBeGreaterThan(0); // the bot's orders
+      expect(history[0]!.events.some((e) => e.type === "GENERATE_APPLIED")).toBe(true);
+      expect(history[1]!.stateBefore.round).toBe(2);
+      expect(history[1]!.orders["player-1"]).toBeUndefined(); // nothing submitted in round 2
+    });
+
+    it("stores deep copies that later rounds do not change", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+      session.advanceRound();
+      const homeForces = session.getRoundHistory()[0]!.stateBefore.planets["p-0-0"]!.forces;
+      session.advanceRound();
+      session.advanceRound();
+      expect(session.getRoundHistory()[0]!.stateBefore.planets["p-0-0"]!.forces).toBe(homeForces);
+      expect(session.getRoundHistory()[0]!.stateBefore).not.toBe(session.getRoundHistory()[1]!.stateBefore);
+    });
+
+    it("clears the history when the game returns to the lobby", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+      session.advanceRound();
+      expect(session.getRoundHistory()).toHaveLength(1);
+      session.resetToLobby();
+      expect(session.getRoundHistory()).toHaveLength(0);
+    });
+  });
+
   it("accumulates the events of every resolved round in the history", () => {
     const clock = new FakeClock();
     const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
