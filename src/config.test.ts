@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { DEFAULT_CONFIG, validateConfig, type GameConfig } from "./config.js";
+import { CLASSIC_RULES, DEFAULT_CONFIG, NEW_RULES, validateConfig, type GameConfig } from "./config.js";
 
 describe("GameConfig and validation", () => {
   it("validates DEFAULT_CONFIG without errors", () => {
@@ -120,5 +120,24 @@ describe("GameConfig and validation", () => {
 
   it("rejects non-integer seed", () => {
     expect(validateConfig({ ...DEFAULT_CONFIG, seed: 1.5 }).some((e) => e.field === "seed")).toBe(true);
+  });
+
+  it("defaults to the New rules preset and accepts the Classic preset (DDR-003 §1)", () => {
+    expect(DEFAULT_CONFIG).toMatchObject(NEW_RULES);
+    expect(validateConfig({ ...DEFAULT_CONFIG, ...CLASSIC_RULES })).toEqual([]);
+  });
+
+  it("validates the DDR-003 settings", () => {
+    const fields = (c: Partial<GameConfig>) => validateConfig({ ...DEFAULT_CONFIG, ...c } as GameConfig).map((e) => e.field);
+    expect(fields({ combatModel: "laser" as never })).toContain("combatModel");
+    expect(fields({ dieSides: 1 })).toContain("dieSides");
+    expect(fields({ dieSides: 2.5 })).toContain("dieSides");
+    expect(fields({ dieSides: 2 })).toEqual([]);
+    expect(fields({ exchangesPerRound: -1 })).toContain("exchangesPerRound");
+    expect(fields({ exchangesPerRound: 0 })).toEqual([]);
+    expect(fields({ retreatHitChance: 1.5 })).toContain("retreatHitChance");
+    expect(fields({ retreatCostsAction: "yes" as never })).toContain("retreatCostsAction");
+    expect(fields({ conquestProductionDelayRounds: -1 })).toContain("conquestProductionDelayRounds");
+    expect(fields({ maxGeneratePerPlanet: 0.5 })).toContain("maxGeneratePerPlanet");
   });
 });

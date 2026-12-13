@@ -1,4 +1,30 @@
 import { useState, useEffect } from "preact/hooks";
+import { NEW_RULES } from "../../config.js";
+import {
+  BUILT_IN_PRESETS,
+  deleteCustomPreset,
+  exportPresets,
+  importPresets,
+  loadCustomPresets,
+  matchingPreset,
+  saveCustomPreset,
+  type PresetStorage,
+  type SettingsPreset,
+} from "../presets.js";
+
+/** The host browser's storage for custom presets, or null when it is unavailable. */
+function presetStorage(): PresetStorage | null {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Visible "NEW" marker for the DDR-003 settings, so they are easy to find. */
+function NewTag() {
+  return <span class="cfg-new-tag">NEW</span>;
+}
 
 interface AdminPanelProps {
   config: Record<string, any> | null;
@@ -33,8 +59,18 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     scanRadius: config.scanRadius ?? 1,
     scanDuration: config.scanDuration ?? 2,
     fogHidesOwnership: config.fogHidesOwnership ?? true,
+    combatModel: config.combatModel ?? NEW_RULES.combatModel,
+    dieSides: config.dieSides ?? NEW_RULES.dieSides,
+    exchangesPerRound: config.exchangesPerRound ?? NEW_RULES.exchangesPerRound,
+    retreatHitChance: config.retreatHitChance ?? NEW_RULES.retreatHitChance,
+    retreatCostsAction: config.retreatCostsAction ?? NEW_RULES.retreatCostsAction,
+    conquestProductionDelayRounds: config.conquestProductionDelayRounds ?? NEW_RULES.conquestProductionDelayRounds,
+    maxGeneratePerPlanet: config.maxGeneratePerPlanet ?? NEW_RULES.maxGeneratePerPlanet,
   };
 }
+
+/** Boolean settings edited through a true/false select. */
+const BOOLEAN_FIELDS = new Set(["fogHidesOwnership", "retreatCostsAction"]);
 
 export function syncFormDataWithConfig(
   currentFormData: Record<string, any>,
@@ -81,7 +117,7 @@ export function AdminPanel({
 
     if (type === "number") {
       val = val === "" ? "" : Number(val);
-    } else if (name === "fogHidesOwnership") {
+    } else if (BOOLEAN_FIELDS.has(name)) {
       val = val === "true";
     }
     setDirtyFields((prev) => new Set(prev).add(name));
@@ -94,6 +130,59 @@ export function AdminPanel({
       ...prev,
       seed: Math.floor(Math.random() * 1000000) + 1,
     }));
+  };
+
+  // Presets (DDR-003 §1): built-in rule sets plus custom ones saved in this browser
+  const [customPresets, setCustomPresets] = useState<SettingsPreset[]>(() => loadCustomPresets(presetStorage()));
+  const [presetMessage, setPresetMessage] = useState<string | null>(null);
+  const allPresets = [...BUILT_IN_PRESETS, ...customPresets];
+  const activePreset = matchingPreset(formData, [...customPresets, ...BUILT_IN_PRESETS]);
+
+  const applyPreset = (name: string) => {
+    const preset = allPresets.find((p) => p.name === name);
+    if (!preset) return;
+    setDirtyFields((prev) => {
+      const next = new Set(prev);
+      for (const key of Object.keys(preset.values)) next.add(key);
+      return next;
+    });
+    setFormData((prev) => ({ ...prev, ...preset.values }));
+    setPresetMessage(`Preset "${name}" loaded: press Apply Parameters to use it`);
+  };
+
+  const handleSavePreset = () => {
+    const suggestion = activePreset && !BUILT_IN_PRESETS.some((p) => p.name === activePreset) ? activePreset : `Option ${customPresets.length + 1}`;
+    const name = typeof window !== "undefined" ? window.prompt("Save the current settings as preset:", suggestion) : null;
+    if (name === null) return;
+    const res = saveCustomPreset(presetStorage(), name, formData);
+    setCustomPresets(res.presets);
+    setPresetMessage(res.ok ? `Saved preset "${name.trim()}"` : res.error ?? "Could not save the preset");
+  };
+
+  const handleDeletePreset = () => {
+    if (!activePreset || BUILT_IN_PRESETS.some((p) => p.name === activePreset)) return;
+    setCustomPresets(deleteCustomPreset(presetStorage(), activePreset));
+    setPresetMessage(`Deleted preset "${activePreset}"`);
+  };
+
+  const handleExportPresets = () => {
+    const blob = new Blob([exportPresets(customPresets)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "space-game-presets.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportPresets = async (e: Event) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const res = importPresets(presetStorage(), await file.text());
+    setCustomPresets(res.presets);
+    setPresetMessage(res.ok ? `Imported ${res.imported} preset(s)` : res.error ?? "Import failed");
+    input.value = "";
   };
 
   const handleRevert = () => {
@@ -128,6 +217,13 @@ export function AdminPanel({
       scanRadius: Number(formData.scanRadius) ?? 1,
       scanDuration: Number(formData.scanDuration) ?? 2,
       fogHidesOwnership: formData.fogHidesOwnership !== false,
+      combatModel: formData.combatModel === "risk" ? "risk" : "duel",
+      dieSides: Number(formData.dieSides),
+      exchangesPerRound: Number(formData.exchangesPerRound),
+      retreatHitChance: Number(formData.retreatHitChance),
+      retreatCostsAction: formData.retreatCostsAction === true,
+      conquestProductionDelayRounds: Number(formData.conquestProductionDelayRounds),
+      maxGeneratePerPlanet: Number(formData.maxGeneratePerPlanet),
     };
 
     const res = await onRestart(parsedConfig);
@@ -175,6 +271,105 @@ export function AdminPanel({
 
           <form onSubmit={handleSubmit}>
             <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0 }}>
+            <div class="admin-form-group" title="Load a whole set of settings: the built-in rule sets or your own presets saved in this browser.">
+              <label htmlFor="cfg-preset">
+                Preset <NewTag />
+              </label>
+              <select
+                id="cfg-preset"
+                value={activePreset ?? ""}
+                onChange={(e) => applyPreset((e.target as HTMLSelectElement).value)}
+              >
+                {activePreset === null && <option value="">(custom settings)</option>}
+                {allPresets.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}
+                    {p.builtIn ? " (built-in)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {!readOnly && (
+              <div class="preset-actions" style={{ display: "flex", gap: "4px", flexWrap: "wrap", marginBottom: "6px" }}>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-preset-save" onClick={handleSavePreset}>
+                  💾 Save as preset…
+                </button>
+                {activePreset && !BUILT_IN_PRESETS.some((p) => p.name === activePreset) && (
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-preset-delete" onClick={handleDeletePreset}>
+                    🗑 Delete
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="btn btn-secondary btn-sm"
+                  id="btn-preset-export"
+                  disabled={customPresets.length === 0}
+                  onClick={handleExportPresets}
+                >
+                  ⬇ Export
+                </button>
+                <label class="btn btn-secondary btn-sm" style={{ cursor: "pointer" }}>
+                  ⬆ Import
+                  <input type="file" accept="application/json,.json" style={{ display: "none" }} onChange={handleImportPresets} />
+                </label>
+              </div>
+            )}
+            {presetMessage && (
+              <div id="preset-message" style={{ fontSize: "11px", color: "#94a3b8", marginBottom: "6px" }}>
+                {presetMessage}
+              </div>
+            )}
+
+            <div class="admin-form-group" title="Risk: Risk dice (DDR-002). Duel: all units fight in parallel 1v1 (at most 2v1) with the die below; ties are 50/50 both or neither die.">
+              <label htmlFor="cfg-combatModel">
+                Combat Model <NewTag />
+              </label>
+              <select id="cfg-combatModel" name="combatModel" value={formData.combatModel ?? "duel"} onChange={handleChange}>
+                <option value="duel">duel (parallel 1v1, max 2v1)</option>
+                <option value="risk">risk (3 vs 2 dice)</option>
+              </select>
+            </div>
+            <div class="admin-form-group" title="Sides of the die in the Duel model: 2 = coin flip, 6 = normal die, 10, ... More sides = fewer ties.">
+              <label htmlFor="cfg-dieSides">
+                Die Sides <NewTag />
+              </label>
+              <input type="number" id="cfg-dieSides" name="dieSides" min="2" max="100" value={formData.dieSides ?? 6} onInput={handleChange} required />
+            </div>
+            <div class="admin-form-group" title="Sieges: exchanges per planet battle per round. 0 = fight to the end in one round. Otherwise the planet stays contested until one side is gone.">
+              <label htmlFor="cfg-exchangesPerRound">
+                Siege Exchanges / Round <NewTag />
+              </label>
+              <input type="number" id="cfg-exchangesPerRound" name="exchangesPerRound" min="0" value={formData.exchangesPerRound ?? 2} onInput={handleChange} required />
+            </div>
+            <div class="admin-form-group" title="Retreat fire: chance that one defender's shot destroys a fleeing unit (0 to 1). Shots = min(defenders, fleeing units).">
+              <label htmlFor="cfg-retreatHitChance">
+                Retreat Hit Chance <NewTag />
+              </label>
+              <input type="number" id="cfg-retreatHitChance" name="retreatHitChance" min="0" max="1" step="0.05" value={formData.retreatHitChance ?? 0.25} onInput={handleChange} required />
+            </div>
+            <div class="admin-form-group" title="Whether ordering a retreat uses one action from the budget.">
+              <label htmlFor="cfg-retreatCostsAction">
+                Retreat Costs Action <NewTag />
+              </label>
+              <select id="cfg-retreatCostsAction" name="retreatCostsAction" value={String(formData.retreatCostsAction ?? false)} onChange={handleChange}>
+                <option value="false">false (free)</option>
+                <option value="true">true (1 action)</option>
+              </select>
+            </div>
+            <div class="admin-form-group" title="Rounds without production (and without Generate) after the conquest round. 0 = the new owner produces at once.">
+              <label htmlFor="cfg-conquestProductionDelayRounds">
+                Production Delay After Conquest <NewTag />
+              </label>
+              <input type="number" id="cfg-conquestProductionDelayRounds" name="conquestProductionDelayRounds" min="0" value={formData.conquestProductionDelayRounds ?? 1} onInput={handleChange} required />
+            </div>
+            <div class="admin-form-group" title="Generate orders allowed per planet per round. 0 = unlimited stacking. Passive production is not affected.">
+              <label htmlFor="cfg-maxGeneratePerPlanet">
+                Max Generate / Planet <NewTag />
+              </label>
+              <input type="number" id="cfg-maxGeneratePerPlanet" name="maxGeneratePerPlanet" min="0" value={formData.maxGeneratePerPlanet ?? 1} onInput={handleChange} required />
+            </div>
+            <hr style={{ border: 0, borderTop: "1px solid #30363d", margin: "6px 0" }} />
+
             <div class="admin-form-group" title="Seed for deterministic map generation and combat dice rolls.">
               <label htmlFor="cfg-seed">Seed</label>
               <input

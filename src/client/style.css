@@ -2449,3 +2449,17 @@ html[data-layout="side"] .lobby-container {
   color: #ede9fe;
   font-size: 13px;
 }
+
+/* DDR-003: marker for the new lobby settings */
+.cfg-new-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #f59e0b;
+  color: #0f172a;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  vertical-align: middle;
+}
