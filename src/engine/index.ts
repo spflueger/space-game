@@ -340,14 +340,15 @@ export function resolveTurn(
     if (oldIntel) {
       if (oldIntel.planets) {
         for (const [planetId, intel] of Object.entries(oldIntel.planets)) {
-          if (nextRound - intel.round < scanDuration) {
+          // Intel gathered in round r stays visible while planning rounds r+1 .. r+scanDuration
+          if (nextRound - intel.round <= scanDuration) {
             carriedPlanets[planetId] = { ...intel };
             carriedForces[planetId] = intel.forces;
           }
         }
       } else if (oldIntel.planetForces) {
         const fallbackRound = oldIntel.round ?? round;
-        if (nextRound - fallbackRound < scanDuration) {
+        if (nextRound - fallbackRound <= scanDuration) {
           for (const [planetId, f] of Object.entries(oldIntel.planetForces)) {
             carriedForces[planetId] = f;
             carriedPlanets[planetId] = {
