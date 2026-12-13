@@ -3,7 +3,9 @@ import type { GameConfig } from "../config.js";
 import { resolveTurn } from "../engine/index.js";
 import { getPlayerView, type PlayerView } from "../engine/view.js";
 import { createInitialState } from "../map/index.js";
-import type { GameState, Order, TurnEvent } from "../types.js";
+import type { GameState, Order, RoundRecord, TurnEvent } from "../types.js";
+
+export type { RoundRecord } from "../types.js";
 import { createRng, type Rng } from "../utils/prng.js";
 import crypto from "node:crypto";
 
@@ -42,20 +44,6 @@ export interface RoundInfo {
   paused: boolean;
   /** Seat id of the player who paused, while paused */
   pausedBy?: string;
-}
-
-/**
- * One resolved round of the full game history (DEV mode only, SPEC §3.7). Holds hidden data:
- * never send it to a client outside the gated history endpoint.
- */
-export interface RoundRecord {
-  round: number;
-  /** Full, unfiltered game state at the start of the round (deep copy) */
-  stateBefore: GameState;
-  /** Orders handed to the engine per player, as submitted (bots and away players included) */
-  orders: Record<string, Order[]>;
-  /** Every event of the round, unfiltered */
-  events: TurnEvent[];
 }
 
 export interface PauseResult {
