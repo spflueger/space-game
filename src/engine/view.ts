@@ -1,5 +1,6 @@
 import type { Fleet, GameState, Player, Route } from "../types.js";
 import type { GameConfig } from "../config.js";
+import { actionBudget as computeActionBudget } from "./orders.js";
 
 export interface PlanetView {
   id: string;
@@ -40,7 +41,7 @@ export interface PlayerView {
 export function getPlayerView(
   state: GameState,
   playerId: string,
-  config?: Pick<GameConfig, "fogHidesOwnership">
+  config?: Partial<Pick<GameConfig, "fogHidesOwnership" | "actionsPerPlanet">>
 ): PlayerView {
   const fogHidesOwnership = config?.fogHidesOwnership ?? false;
   const playerIntel = state.scanIntel[playerId];
@@ -48,14 +49,9 @@ export function getPlayerView(
   const intelPlanets = playerIntel?.planets || {};
 
   const planetsView: Record<string, PlanetView> = {};
-  let ownedCount = 0;
 
   for (const [id, planet] of Object.entries(state.planets)) {
     const isOwn = planet.ownerId === playerId;
-    if (isOwn) {
-      ownedCount++;
-    }
-
     const planetIntel = intelPlanets[id];
     const hasIntel = planetIntel !== undefined || intelForces[id] !== undefined;
 
@@ -90,8 +86,10 @@ export function getPlayerView(
   // Fleets: only own fleets
   const ownFleets = state.fleets.filter((f) => f.ownerId === playerId).map((f) => ({ ...f }));
 
-  // Compute action budget (default 1 action per planet in view)
-  const actionBudget = ownedCount;
+  // Action budget: actionsPerPlanet (default 1) per planet owned at round start, as the engine validates it
+  const actionBudget = computeActionBudget(state, playerId, {
+    actionsPerPlanet: config?.actionsPerPlanet ?? 1,
+  });
 
   return {
     round: state.round,

@@ -167,6 +167,12 @@ describe("GameSession", () => {
     expect(view.playerId).toBe("player-1");
     expect(view.planets["p-0-0"]!.forces).toBe(testConfig.startingForces);
   });
+  it("gives players actionsPerPlanet actions per owned planet in their view", () => {
+    const clock = new FakeClock();
+    const session = new GameSession({ ...testConfig, actionsPerPlanet: 3 }, { clock, humanPlayerCount: 1 });
+    expect(session.getPlayerView("player-1").actionBudget).toBe(3);
+  });
+
   it("accumulates the events of every resolved round in the history", () => {
     const clock = new FakeClock();
     const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
