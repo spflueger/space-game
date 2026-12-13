@@ -49,6 +49,10 @@ const EVENT_ICONS: Record<string, string> = {
   ORDER_REJECTED: "⚠️",
   PLAYER_ELIMINATED: "💀",
   GAME_OVER: "🏆",
+  SIEGE_CONTINUES: "🏰",
+  RETREAT: "↩️",
+  PLANET_NEUTRALIZED: "⚪",
+  PRODUCTION_BLOCKED: "⏳",
 };
 
 export function getEventIcon(type: string): string {

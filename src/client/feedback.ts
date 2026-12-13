@@ -464,3 +464,33 @@ export function buildRoundReplay(
 
   return { round, flights: [...flightsByKey.values()], effects, results };
 }
+
+/** A siege marker on a contested planet the viewer may see (DDR-003 §4). */
+export interface SiegeMarker {
+  planetId: string;
+  x: number;
+  y: number;
+  radius: number;
+  /** Landed attacker units per player, largest first */
+  landed: { playerId: string; units: number; color: string }[];
+}
+
+/** Siege markers for every contested planet in the view (involved players, or DEV god mode). */
+export function siegeMarkers(
+  view: Pick<PlayerView, "planets"> | null,
+  points: Record<string, PlanetPoint>
+): SiegeMarker[] {
+  if (!view) return [];
+  const markers: SiegeMarker[] = [];
+  for (const planet of Object.values(view.planets)) {
+    const point = points[planet.id];
+    if (!planet.contested || !planet.landed || !point) continue;
+    const landed = Object.entries(planet.landed)
+      .filter(([, n]) => n > 0)
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([playerId, units]) => ({ playerId, units, color: playerColor(playerId) }));
+    if (landed.length === 0) continue;
+    markers.push({ planetId: planet.id, x: point.x, y: point.y, radius: point.radius, landed });
+  }
+  return markers.sort((a, b) => a.planetId.localeCompare(b.planetId));
+}

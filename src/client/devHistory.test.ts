@@ -38,6 +38,12 @@ describe("godView", () => {
     expect(view.fleets).toHaveLength(1);
     expect(view.playerId).toBe("player-1");
   });
+
+  it("shows every siege, also those the viewer is not part of (DDR-003 §4)", () => {
+    const sieged = { ...state, sieges: { "p-1-1": { landed: { "player-2": 4 }, rotation: ["player-2"], nextStart: 0 } } };
+    const view = godView(sieged, "player-1", config);
+    expect(view.planets["p-1-1"]).toMatchObject({ contested: true, landed: { "player-2": 4 } });
+  });
 });
 
 describe("buildMoveList", () => {

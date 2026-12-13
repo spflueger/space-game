@@ -45,6 +45,11 @@ export function godView(state: GameState, viewerId: string, config?: Partial<Gam
     if (p) {
       p.ownerId = planet.ownerId;
       p.forces = planet.forces;
+      const siege = state.sieges?.[id];
+      if (siege) {
+        p.contested = true;
+        p.landed = { ...siege.landed };
+      }
     }
   }
   view.fleets = state.fleets.map((f) => ({ ...f }));
@@ -65,6 +70,8 @@ const KEY_EVENT_ICONS: Record<string, string> = {
   PLANET_CONQUERED: "⚔",
   PLAYER_ELIMINATED: "💀",
   GAME_OVER: "🏁",
+  PLANET_NEUTRALIZED: "⚪",
+  RETREAT: "↩",
 };
 
 function keyEventText(
@@ -81,7 +88,7 @@ function keyEventText(
 
 /**
  * One row per resolved round, like a chess move list: the round's key events (conquests,
- * eliminations, game over). Rounds without key events get an empty item list.
+ * planets turned neutral, retreats, eliminations, game over). Rounds without key events get an empty item list.
  */
 export function buildMoveList(
   rounds: readonly RoundRecord[],
