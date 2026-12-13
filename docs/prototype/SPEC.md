@@ -68,7 +68,7 @@ Task progress: see [TASKS.md](./TASKS.md).
   - A last known owner never expires, even when it becomes stale (for example a third player takes the planet later). It is replaced only by newer knowledge: a `SCAN`, an attack, losing the planet, or owning it again. Once anything was known about a planet, it never falls back to unknown gray.
 - Fleets in transit are visible only to their owner.
 - A `SCAN` from a planet lost to combat that round is void.
-- **Dev mode** (the fog toggle, `revealAll=true`): reveals all forces and true owners across the galaxy.
+- **DEV view** ([3.7](#37-dev-view-and-game-history)): reveals all forces and true owners across the galaxy.
 
 ### 3.5 Victory
 - **Elimination:** a player with no planets and no fleets in transit is eliminated. The last player standing wins. When a player is eliminated, a prominent tactical notification is displayed to all players and their status across commander rosters and HUD indicators reflects their elimination (💀).
@@ -78,7 +78,15 @@ Task progress: see [TASKS.md](./TASKS.md).
 - Every round's [events](../glossary.md#event-log) are kept for the whole game and grouped by round. Each event has one **actor** (the player who took the action) or none (game-level events).
 - Logged actions: rejected orders, fleet departures, reinforcements, battles, conquests, `GENERATE`, `SCAN`, production, eliminations, game over. A `GENERATE` or `SCAN` that became void (planet lost that round) is logged as void.
 - **Player mode:** a player sees their **own** actions, attacks on their own planets (battles and conquests where they were the defender, with the attacking force and losses), and public events (eliminations and game over, without scores). All other actions of other players are not shown.
-- **Dev mode** (the fog toggle, `revealAll=true`): the log shows **all** actions of all players, grouped by round, then by acting player, colour-coded per player.
+- **DEV view** ([3.7](#37-dev-view-and-game-history)): the log shows **all** actions of all players, grouped by round, then by acting player, colour-coded per player.
+
+### 3.7 DEV View and Game History
+For playtest analysis (added after the 2026-12 playtest).
+- **USER / DEV toggle** in the status header, offered only when the server runs with `DEV_MODE`. Any seated player of the game may use it. USER is the game as designed, with fog. DEV is god mode: true owners and forces on the live board, the full battle log, and the game history.
+- **Server/client separation (hard rule):** hidden data is never sent by default and merely hidden in the client. The server sends it only when (1) it runs with `DEV_MODE`, (2) the request carries a valid player token for that game, and (3) the client explicitly asks for it: `GET /api/games/:id/state?revealAll=true` or `GET /api/games/:id/history`. Otherwise responses stay fog-filtered, and the history endpoint answers `401` / `403`. The client calls the history endpoint only while the DEV view is on.
+- **Game history:** the server keeps, in memory, one record per resolved round: the full state at the round's start, every player's orders as handed to the engine (bots and away players included), and all events of the round. It is cleared when the game returns to the lobby. There is no history in the USER view.
+- **History panel** (DEV view): the rounds as a move list with their key events (conquests, eliminations, game over). Selecting a round shows the board at that round's start: true owners and forces, every player's orders and fleets in transit as read-only arrows. ⏮ ◀ ▶ ⏭ step through the rounds (⏭ = back to live), and "Play round" runs that round's replay animation. While a past round is shown, order input is off and a banner leads back to live. The round timer keeps running (use [Pause](#6-round-loop)).
+- **Download:** `GET /api/games/:id/history?download=1` (same gating) returns the game record (config, seats without tokens, all round records, current state) as a JSON file. There is no import.
 
 ## 4. Map
 
@@ -159,8 +167,8 @@ The game is delivered continuously as a container image.
   - One process serves both the API and the static browser client.
   - Listens on `PORT` (default `3000`).
   - `DEV_MODE` (boolean, default `false` in production image, `true` in local dev):
-    - When `false`: server strictly rejects `?revealAll=true` and returns only fog-filtered player views. The client completely hides dev-mode cheats (e.g. fog of war reveal toggle).
-    - When `true`: dev controls are enabled for rapid local testing and tuning.
+    - When `false`: server strictly rejects `?revealAll=true` and the game history, and returns only fog-filtered player views. The client hides the USER / DEV toggle.
+    - When `true`: dev controls are enabled for rapid local testing and tuning, including the [DEV view and game history](#37-dev-view-and-game-history).
   - `GET /healthz` returns `200` once the server is ready.
   - `GAME_CONFIG` (optional JSON) overrides [config](#5-game-config-tunable-knobs) knobs without rebuilding. It is validated at startup and an invalid value fails fast.
   - Runs as non-root. No secrets and no volumes.

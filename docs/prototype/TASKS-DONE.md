@@ -628,3 +628,8 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/pause.ts`, `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
   - Build: any present human can pause or resume a running game ([SPEC §6](./SPEC.md#6-round-loop)). Paused: server timer stopped with the remaining time kept, no resolve even if all are ready, `roundInfo.paused` / `pausedBy`. Resume continues the remaining time and resolves at once if all are still ready. `POST /api/games/:id/pause` and `/resume`. Pause / Resume pill in the status header, paused timer pill with who paused.
   - Tests: `src/server/session.test.ts`, `src/server/http.test.ts`, `src/client/pause.test.ts`, `npm test`, `npm run check`.
+
+- [x] **T79. DEV view with full game history and export**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/types.ts`, `src/client/devHistory.ts`, `src/client/components/HistoryPanel.tsx`, `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: [SPEC §3.7](./SPEC.md#37-dev-view-and-game-history). Session keeps a `RoundRecord` per resolved round (start state, submitted orders, events). Gated `GET /api/games/:id/history` (`DEV_MODE` + valid token + explicit request, `?download=1` as attachment). USER / DEV toggle in the header; DEV history panel with move list, past-round board with all orders, ⏮ ◀ ▶ ⏭, play round, download.
+  - Tests: `src/server/session.test.ts`, `src/server/http.test.ts` (gating, no hidden data in default `/state`), `src/client/devHistory.test.ts`, `npm test`, `npm run check`.
