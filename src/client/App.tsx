@@ -806,7 +806,7 @@ export function App() {
     }
   }, [currentGameId, playerToken, fetchLobby]);
 
-  // Pause or resume the round timer for everyone (SPEC §3.7)
+  // Pause or resume the round timer for everyone (SPEC §6)
   const handleTogglePause = useCallback(async () => {
     if (!currentGameId || !playerToken || !sessionState) return;
     const action = sessionState.roundInfo.paused ? "resume" : "pause";

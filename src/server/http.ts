@@ -652,7 +652,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendJson(200, { success, ready: seat.ready, roundInfo: session.getRoundInfo() });
       }
 
-      // POST /api/games/:id/pause and /resume (round timer, SPEC §3.7)
+      // POST /api/games/:id/pause and /resume (round timer, SPEC §6)
       if (method === "POST" && (subpath === "pause" || subpath === "resume")) {
         const result = subpath === "pause" ? session.pause(seat.id) : session.resume(seat.id);
         if (!result.success) {

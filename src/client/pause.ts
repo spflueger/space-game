@@ -1,4 +1,4 @@
-/** Pause state of the round timer as the server reports it in `roundInfo` (SPEC §3.7). */
+/** Pause state of the round timer as the server reports it in `roundInfo` (SPEC §6). */
 export interface PauseInfo {
   status?: string;
   isGameOver: boolean;

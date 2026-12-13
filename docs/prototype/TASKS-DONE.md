@@ -622,9 +622,9 @@ Log visibility rules: [SPEC §3.6](./SPEC.md#36-battle-log). "Dev mode" is the e
   - Build: detect when a player is eliminated from `PLAYER_ELIMINATED` turn events or `isAlive === false`. Broadcast a prominent non-blocking banner at the top of the map (`💀 Commander <Name> has been eliminated`). Update the commander identity pill and roster indicators to show eliminated state with 💀 icon and dimmed styling.
   - Tests: `src/client/toast.test.ts`, `npm test`, `npm run check`.
 
+## Phase 16: Playtest Session Tools
 
-
-
-
-
-
+- [x] **T78. Pause and resume the round timer**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/pause.ts`, `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: any present human can pause or resume a running game ([SPEC §6](./SPEC.md#6-round-loop)). Paused: server timer stopped with the remaining time kept, no resolve even if all are ready, `roundInfo.paused` / `pausedBy`. Resume continues the remaining time and resolves at once if all are still ready. `POST /api/games/:id/pause` and `/resume`. Pause / Resume pill in the status header, paused timer pill with who paused.
+  - Tests: `src/server/session.test.ts`, `src/server/http.test.ts`, `src/client/pause.test.ts`, `npm test`, `npm run check`.

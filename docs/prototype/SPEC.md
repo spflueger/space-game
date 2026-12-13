@@ -129,6 +129,13 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 
 Players who submit nothing simply do nothing that round (planets still produce).
 
+**Pause** (added after the 2026-12 playtest, so players can analyse a situation together, e.g. with the replay of the last round):
+- Any present human player (not a bot, not a player who stepped away) can pause or resume a running game for everyone, with one Pause / Resume button in the status header.
+- While paused, the round timer stops and the remaining time is kept. The round never resolves while paused, even if all humans are ready. Players can still plan orders, watch the replay and read the log.
+- Resume continues the round with the remaining time (not a fresh timer). If all humans are still ready at that moment, the round resolves at once.
+- Every client shows that the game is paused, the frozen timer and who paused it.
+- If the last present human steps away while the game is paused, it resumes by itself so the bots play on.
+
 ## 7. Technical Constraints
 
 - **Pure, deterministic engine** per [ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md). No `Math.random()`, no clock, no I/O inside `src/engine`, `src/map`, or `src/utils`.
