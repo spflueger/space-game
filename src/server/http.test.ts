@@ -579,6 +579,43 @@ describe("HTTP API", () => {
       });
     });
 
+    it("never sends seat login tokens in seat lists, only the caller's own token", async () => {
+      const createRes = await makeRequest(port, "/api/games", {
+        method: "POST",
+        body: { startInLobby: true, config: { playerCount: 3, planetCount: 9 } },
+      });
+      const { gameId, token: hostToken } = createRes.body;
+      const seatTokens = (seats: Record<string, any>) =>
+        Object.values(seats).filter((s) => "token" in s);
+      expect(seatTokens(createRes.body.seats)).toHaveLength(0);
+
+      // A second player joins: they get their own token and nobody else's
+      const joinRes = await makeRequest(port, `/api/games/${gameId}/join`, {
+        method: "POST",
+        body: { name: "Mallory", fresh: true },
+      });
+      expect(joinRes.status).toBe(200);
+      const guestToken = joinRes.body.token;
+      expect(guestToken).toBeTruthy();
+      expect(guestToken).not.toBe(hostToken);
+      expect(seatTokens(joinRes.body.seats)).toHaveLength(0);
+      expect(JSON.stringify(joinRes.body)).not.toContain(hostToken);
+
+      // The public lobby (no token) and the lobby actions of a guest leak no tokens either
+      const lobbyRes = await makeRequest(port, `/api/games/${gameId}/lobby`);
+      expect(seatTokens(lobbyRes.body.seats)).toHaveLength(0);
+      expect(JSON.stringify(lobbyRes.body)).not.toContain(hostToken);
+      expect(JSON.stringify(lobbyRes.body)).not.toContain(guestToken);
+
+      const readyRes = await makeRequest(port, `/api/games/${gameId}/lobby/ready`, {
+        method: "POST",
+        headers: { "x-player-token": guestToken },
+        body: { ready: true },
+      });
+      expect(readyRes.status).toBe(200);
+      expect(JSON.stringify(readyRes.body)).not.toContain(hostToken);
+    });
+
     it("provides GET /lobby without token, and supports POST /join and /slot", async () => {
       // 1. Create game starting in lobby with 3 players
       const createRes = await makeRequest(port, "/api/games", {
