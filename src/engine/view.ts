@@ -15,6 +15,8 @@ export interface PlanetView {
   productionBlocked?: boolean;
   /** True while the planet is under siege, shown only to the players involved (DDR-003 §4) */
   contested?: boolean;
+  /** Landed attacker units per player on a contested planet, shown only to the players involved */
+  landed?: Record<string, number>;
 }
 
 export interface PlayerView {
@@ -101,6 +103,20 @@ export function getPlayerView(
     };
     if (isOwn && planet.productionBlockedUntilRound !== undefined && state.round <= planet.productionBlockedUntilRound) {
       planetsView[id]!.productionBlocked = true;
+    }
+
+    // Siege (DDR-003 §4): the defender sees the landed forces, landed attackers see the defenders
+    // and each other. Uninvolved players see nothing of it.
+    const siege = state.sieges?.[id];
+    const isLanded = (siege?.landed[playerId] ?? 0) > 0;
+    if (siege && (isOwn || isLanded)) {
+      const pv = planetsView[id]!;
+      pv.contested = true;
+      pv.landed = { ...siege.landed };
+      if (isLanded) {
+        pv.forces = planet.forces;
+        pv.ownerId = planet.ownerId;
+      }
     }
   }
 

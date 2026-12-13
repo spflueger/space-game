@@ -369,13 +369,24 @@ export function buildRoundReplay(
         const attackerId = str(e.data?.attackerId) ?? actor;
         const defenderId = str(e.data?.defenderId);
         const attackerWon = e.data?.winnerSide === "attacker";
+        const ongoing = e.data?.winnerSide === "contested";
         const attackingForces = num(e.data?.attackingForces);
         const attackerLosses = num(e.data?.attackerLosses);
         const defenderLosses = num(e.data?.defenderLosses);
 
         battlePlanets.add(`${attackerId}|${planetId}`);
         effects.push({ key: `clash-${planetId}-${effects.length}`, planetId, kind: "clash", color: playerColor(attackerId) });
-        if (defenderId && defenderId === viewerId && attackerId !== viewerId) {
+        if (ongoing) {
+          // Siege (DDR-003 §4): neither side won yet
+          pushResult({
+            planetId,
+            text: "SIEGE",
+            vs: { prefix: "", name: nameOf(attackerId === viewerId ? defenderId : attackerId), color: playerColor(attackerId === viewerId ? defenderId : attackerId) },
+            sub: formatCombatSubtext(attackingForces, attackerId === viewerId ? defenderLosses : attackerLosses, attackerId === viewerId ? attackerLosses : defenderLosses),
+            color: playerColor(viewerId),
+            tone: "info",
+          });
+        } else if (defenderId && defenderId === viewerId && attackerId !== viewerId) {
           pushResult({
             planetId,
             text: attackerWon ? "LOST" : "DEFENDED",
@@ -427,6 +438,10 @@ export function buildRoundReplay(
         }
         break;
       }
+      case "PLANET_NEUTRALIZED":
+        effects.push({ key: `capture-${planetId}-${effects.length}`, planetId, kind: "capture", color: playerColor(null) });
+        pushResult({ planetId, text: "NEUTRAL", sub: "no defenders left", color: playerColor(null), tone: "info" });
+        break;
       case "REINFORCEMENTS_ARRIVED":
         pushResult({ planetId, text: `+${num(e.data?.forces)}`, sub: "reinforced", color: playerColor(actor), tone: "info" });
         break;

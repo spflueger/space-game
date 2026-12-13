@@ -17,6 +17,8 @@ import { resolveBattle, type CombatSide } from "./combat.js";
 import { advanceFleets, executeDepartures, groupArrivalsByPlanet } from "./movement.js";
 import { validateOrders } from "./orders.js";
 import { applyProduction, resolveScans } from "./production.js";
+import { resolvePlanetBattle } from "./siege.js";
+import type { Siege } from "../types.js";
 
 export { actionBudget, validateOrders } from "./orders.js";
 export { resolveBattle } from "./combat.js";
@@ -126,123 +128,280 @@ export function resolveTurn(
   /** Planet owners at the start of this round's battles, for planets that changed hands */
   const lostPlanetOwnerById: Record<string, string> = {};
 
-  // Process arrivals deterministically by sorted planetId
-  const arrivingPlanetIds = Object.keys(arrivalsByPlanet).sort();
+  /** Planets still under siege after this round's battles (DDR-003 §4) */
+  const sieges: Record<string, Siege> = {};
+  for (const [pId, siege] of Object.entries(state.sieges ?? {})) {
+    sieges[pId] = { landed: { ...siege.landed }, rotation: [...siege.rotation], nextStart: siege.nextStart };
+  }
+  const contestedPlanetIds = new Set<string>();
+  const useClassicCombat = (config.combatModel ?? "risk") === "risk" && (config.exchangesPerRound ?? 0) === 0;
 
-  for (const pId of arrivingPlanetIds) {
-    const arrival = arrivalsByPlanet[pId]!;
-    const planet = planetsWorking[pId]!;
+  if (useClassicCombat) {
+    // Process arrivals deterministically by sorted planetId
+    const arrivingPlanetIds = Object.keys(arrivalsByPlanet).sort();
 
-    // Friendly reinforcements arrive first
-    if (arrival.totalFriendlyForces > 0) {
-      planet.forces += arrival.totalFriendlyForces;
-      events.push({
-        type: "REINFORCEMENTS_ARRIVED",
-        round,
-        playerId: planet.ownerId!,
-        planetId: pId,
-        description: `${playerName(planet.ownerId)} reinforced ${planet.name} with ${arrival.totalFriendlyForces} forces`,
-        data: { forces: arrival.totalFriendlyForces },
-      });
-    }
+    for (const pId of arrivingPlanetIds) {
+      const arrival = arrivalsByPlanet[pId]!;
+      const planet = planetsWorking[pId]!;
 
-    // Hostile attackers by player
-    const hostilePlayerIds = Object.keys(arrival.totalHostileForcesByPlayer).sort();
-    if (hostilePlayerIds.length === 0) {
-      continue;
-    }
-
-    if (!combatAttackersByPlanet[pId]) {
-      combatAttackersByPlanet[pId] = new Set<string>();
-    }
-    for (const attackerId of hostilePlayerIds) {
-      combatAttackersByPlanet[pId].add(attackerId);
-    }
-
-    const ownerBeforeBattles = planet.ownerId;
-
-    // Resolve battles player by player
-    // If multiple hostile players arrive simultaneously, they battle the defender in sequence,
-    // and if the defender is eliminated, subsequent attackers fight the newly established occupier.
-    for (const attackerId of hostilePlayerIds) {
-      const attackingForces = arrival.totalHostileForcesByPlayer[attackerId]!;
-      if (attackingForces <= 0) continue;
-      // Forces per origin planet, so clients can draw where the attack came from
-      const origins: Record<string, number> = {};
-      for (const fleet of arrival.hostileFleetsByPlayer[attackerId] ?? []) {
-        origins[fleet.from] = (origins[fleet.from] ?? 0) + fleet.forces;
+      // Friendly reinforcements arrive first
+      if (arrival.totalFriendlyForces > 0) {
+        planet.forces += arrival.totalFriendlyForces;
+        events.push({
+          type: "REINFORCEMENTS_ARRIVED",
+          round,
+          playerId: planet.ownerId!,
+          planetId: pId,
+          description: `${playerName(planet.ownerId)} reinforced ${planet.name} with ${arrival.totalFriendlyForces} forces`,
+          data: { forces: arrival.totalFriendlyForces },
+        });
       }
 
-      const previousOwnerId = planet.ownerId;
-      const defenderSide: CombatSide = {
-        playerId: previousOwnerId,
-        forces: planet.forces,
-      };
-      const attackerSide: CombatSide = {
-        playerId: attackerId,
-        forces: attackingForces,
-      };
+      // Hostile attackers by player
+      const hostilePlayerIds = Object.keys(arrival.totalHostileForcesByPlayer).sort();
+      if (hostilePlayerIds.length === 0) {
+        continue;
+      }
 
-      // If planet has 0 defenders (e.g. evacuated or empty), attacker immediately captures it
-      if (defenderSide.forces === 0) {
-        planet.ownerId = attackerId;
-        planet.forces = attackingForces;
-        conqueredPlanetIds.add(pId);
+      if (!combatAttackersByPlanet[pId]) {
+        combatAttackersByPlanet[pId] = new Set<string>();
+      }
+      for (const attackerId of hostilePlayerIds) {
+        combatAttackersByPlanet[pId].add(attackerId);
+      }
+
+      const ownerBeforeBattles = planet.ownerId;
+
+      // Resolve battles player by player
+      // If multiple hostile players arrive simultaneously, they battle the defender in sequence,
+      // and if the defender is eliminated, subsequent attackers fight the newly established occupier.
+      for (const attackerId of hostilePlayerIds) {
+        const attackingForces = arrival.totalHostileForcesByPlayer[attackerId]!;
+        if (attackingForces <= 0) continue;
+        // Forces per origin planet, so clients can draw where the attack came from
+        const origins: Record<string, number> = {};
+        for (const fleet of arrival.hostileFleetsByPlayer[attackerId] ?? []) {
+          origins[fleet.from] = (origins[fleet.from] ?? 0) + fleet.forces;
+        }
+
+        const previousOwnerId = planet.ownerId;
+        const defenderSide: CombatSide = {
+          playerId: previousOwnerId,
+          forces: planet.forces,
+        };
+        const attackerSide: CombatSide = {
+          playerId: attackerId,
+          forces: attackingForces,
+        };
+
+        // If planet has 0 defenders (e.g. evacuated or empty), attacker immediately captures it
+        if (defenderSide.forces === 0) {
+          planet.ownerId = attackerId;
+          planet.forces = attackingForces;
+          conqueredPlanetIds.add(pId);
+          events.push({
+            type: "PLANET_CONQUERED",
+            round,
+            playerId: attackerId,
+            planetId: pId,
+            description: `${playerName(attackerId)} occupied undefended ${planet.name} (${playerName(previousOwnerId)}) with ${attackingForces} forces`,
+            data: { previousOwnerId, forces: attackingForces, origins },
+          });
+          continue;
+        }
+
+        const battle = resolveBattle(attackerSide, defenderSide, rng);
+
+        // The actor is the attacker. The text omits survivors, which would reveal
+        // the defender's remaining forces when the defense holds.
         events.push({
-          type: "PLANET_CONQUERED",
+          type: "BATTLE_RESOLVED",
           round,
           playerId: attackerId,
           planetId: pId,
-          description: `${playerName(attackerId)} occupied undefended ${planet.name} (${playerName(previousOwnerId)}) with ${attackingForces} forces`,
-          data: { previousOwnerId, forces: attackingForces, origins },
+          description:
+            `${playerName(attackerId)} attacked ${planet.name} (${playerName(previousOwnerId)}) with ${attackingForces} forces: ` +
+            `lost ${battle.attackerLosses}, destroyed ${battle.defenderLosses}. ` +
+            (battle.winnerSide === "attacker" ? "Attacker won" : "Defense held"),
+          data: {
+            attackerId,
+            defenderId: defenderSide.playerId,
+            attackingForces,
+            attackerLosses: battle.attackerLosses,
+            defenderLosses: battle.defenderLosses,
+            winnerSide: battle.winnerSide,
+            origins,
+            roundsCount: battle.rounds.length,
+          },
+        });
+
+        if (battle.winnerSide === "attacker") {
+          planet.ownerId = attackerId;
+          planet.forces = battle.survivingForces;
+          conqueredPlanetIds.add(pId);
+          events.push({
+            type: "PLANET_CONQUERED",
+            round,
+            playerId: attackerId,
+            planetId: pId,
+            description: `${playerName(attackerId)} conquered ${planet.name} from ${playerName(previousOwnerId)}`,
+            data: { previousOwnerId, attackerId },
+          });
+        } else {
+          planet.forces = battle.survivingForces;
+        }
+      }
+
+      if (ownerBeforeBattles !== null && planet.ownerId !== ownerBeforeBattles) {
+        lostPlanetOwnerById[pId] = ownerBeforeBattles;
+      }
+    }
+  } else {
+    // DDR-003: Duel model and/or sieges, several attackers interleaved
+    const battlePlanetIds = [...new Set([...Object.keys(arrivalsByPlanet), ...Object.keys(sieges)])].sort();
+    for (const pId of battlePlanetIds) {
+      const planet = planetsWorking[pId];
+      if (!planet) continue;
+      const arrival = arrivalsByPlanet[pId];
+
+      if (arrival && arrival.totalFriendlyForces > 0) {
+        planet.forces += arrival.totalFriendlyForces;
+        events.push({
+          type: "REINFORCEMENTS_ARRIVED",
+          round,
+          playerId: planet.ownerId!,
+          planetId: pId,
+          description: `${playerName(planet.ownerId)} reinforced ${planet.name} with ${arrival.totalFriendlyForces} forces`,
+          data: { forces: arrival.totalFriendlyForces },
+        });
+      }
+
+      const siege: Siege = sieges[pId] ?? { landed: {}, rotation: [], nextStart: 0 };
+      const originsByColour: Record<string, Record<string, number>> = {};
+      for (const [attackerId, fleets] of Object.entries(arrival?.hostileFleetsByPlayer ?? {})) {
+        for (const fleet of fleets) {
+          siege.landed[attackerId] = (siege.landed[attackerId] ?? 0) + fleet.forces;
+          const origins = (originsByColour[attackerId] ??= {});
+          origins[fleet.from] = (origins[fleet.from] ?? 0) + fleet.forces;
+        }
+      }
+      const colours = Object.keys(siege.landed).filter((c) => (siege.landed[c] ?? 0) > 0).sort();
+      if (colours.length === 0) {
+        delete sieges[pId];
+        continue;
+      }
+      const attackers = (combatAttackersByPlanet[pId] ??= new Set<string>());
+      for (const c of colours) attackers.add(c);
+
+      const ownerBefore = planet.ownerId;
+      const result = resolvePlanetBattle(
+        { ownerId: ownerBefore, defenders: planet.forces, siege },
+        {
+          combatModel: config.combatModel ?? "risk",
+          dieSides: config.dieSides ?? 6,
+          exchangesPerRound: config.exchangesPerRound ?? 0,
+        },
+        rng
+      );
+      planet.ownerId = result.ownerId;
+      planet.forces = result.defenders;
+      if (result.contested) {
+        sieges[pId] = siege;
+        contestedPlanetIds.add(pId);
+      } else {
+        delete sieges[pId];
+      }
+      if (result.conquerorId !== null || result.neutralized) conqueredPlanetIds.add(pId);
+      if (ownerBefore !== null && planet.ownerId !== ownerBefore) {
+        lostPlanetOwnerById[pId] = ownerBefore;
+      }
+
+      const involved = [...new Set([...(ownerBefore ? [ownerBefore] : []), ...colours])];
+      if (result.occupiedUndefended && result.conquerorId) {
+        const c = result.conquerorId;
+        events.push({
+          type: "PLANET_CONQUERED",
+          round,
+          playerId: c,
+          planetId: pId,
+          description: `${playerName(c)} occupied undefended ${planet.name} (${playerName(ownerBefore)}) with ${planet.forces} forces`,
+          data: { previousOwnerId: ownerBefore, forces: planet.forces, origins: originsByColour[c] ?? {} },
         });
         continue;
       }
 
-      const battle = resolveBattle(attackerSide, defenderSide, rng);
+      for (const c of colours) {
+        const r = result.byColour[c];
+        if (!r || !r.fought) continue;
+        const outcome =
+          result.conquerorId === c
+            ? "attacker"
+            : result.contested && (siege.landed[c] ?? 0) > 0
+            ? "contested"
+            : "defender";
+        const outcomeText =
+          outcome === "attacker" ? "Attacker won" : outcome === "contested" ? "The battle continues" : "Defense held";
+        events.push({
+          type: "BATTLE_RESOLVED",
+          round,
+          playerId: c,
+          planetId: pId,
+          description:
+            `${playerName(c)} attacked ${planet.name} (${playerName(ownerBefore)}) with ${r.startForces} forces: ` +
+            `lost ${r.losses}, destroyed ${r.defenderKills}. ${outcomeText}` +
+            (result.mutualWipe ? " (both sides wiped out, the defender keeps the planet)" : ""),
+          data: {
+            attackerId: c,
+            defenderId: ownerBefore,
+            attackingForces: r.startForces,
+            attackerLosses: r.losses,
+            defenderLosses: r.defenderKills,
+            winnerSide: outcome,
+            origins: originsByColour[c] ?? {},
+            roundsCount: result.exchanges,
+            contested: result.contested,
+            mutualWipe: result.mutualWipe,
+          },
+        });
+      }
 
-      // The actor is the attacker. The text omits survivors, which would reveal
-      // the defender's remaining forces when the defense holds.
-      events.push({
-        type: "BATTLE_RESOLVED",
-        round,
-        playerId: attackerId,
-        planetId: pId,
-        description:
-          `${playerName(attackerId)} attacked ${planet.name} (${playerName(previousOwnerId)}) with ${attackingForces} forces: ` +
-          `lost ${battle.attackerLosses}, destroyed ${battle.defenderLosses}. ` +
-          (battle.winnerSide === "attacker" ? "Attacker won" : "Defense held"),
-        data: {
-          attackerId,
-          defenderId: defenderSide.playerId,
-          attackingForces,
-          attackerLosses: battle.attackerLosses,
-          defenderLosses: battle.defenderLosses,
-          winnerSide: battle.winnerSide,
-          origins,
-          roundsCount: battle.rounds.length,
-        },
-      });
-
-      if (battle.winnerSide === "attacker") {
-        planet.ownerId = attackerId;
-        planet.forces = battle.survivingForces;
-        conqueredPlanetIds.add(pId);
+      if (result.neutralized) {
+        events.push({
+          type: "PLANET_NEUTRALIZED",
+          round,
+          planetId: pId,
+          description: `${planet.name} (${playerName(ownerBefore)}) lost all defenders to several attackers and now belongs to nobody`,
+          data: { previousOwnerId: ownerBefore, attackerIds: colours, visibleTo: involved },
+        });
+      }
+      if (result.conquerorId !== null) {
         events.push({
           type: "PLANET_CONQUERED",
           round,
-          playerId: attackerId,
+          playerId: result.conquerorId,
           planetId: pId,
-          description: `${playerName(attackerId)} conquered ${planet.name} from ${playerName(previousOwnerId)}`,
-          data: { previousOwnerId, attackerId },
+          description: `${playerName(result.conquerorId)} conquered ${planet.name} from ${playerName(ownerBefore)}`,
+          data: { previousOwnerId: ownerBefore, attackerId: result.conquerorId },
         });
-      } else {
-        planet.forces = battle.survivingForces;
       }
-    }
-
-    if (ownerBeforeBattles !== null && planet.ownerId !== ownerBeforeBattles) {
-      lostPlanetOwnerById[pId] = ownerBeforeBattles;
+      if (result.contested) {
+        const landedText = Object.entries(siege.landed)
+          .map(([c, n]) => `${playerName(c)} ${n}`)
+          .join(", ");
+        events.push({
+          type: "SIEGE_CONTINUES",
+          round,
+          playerId: planet.ownerId ?? undefined,
+          planetId: pId,
+          description: `The battle for ${planet.name} continues: ${planet.forces} defenders (${playerName(planet.ownerId)}) against landed ${landedText}`,
+          data: {
+            ownerId: planet.ownerId,
+            defenders: planet.forces,
+            landed: { ...siege.landed },
+            visibleTo: [...new Set([...(planet.ownerId ? [planet.ownerId] : []), ...Object.keys(siege.landed)])],
+          },
+        });
+      }
     }
   }
 
@@ -257,6 +416,9 @@ export function resolveTurn(
     }
   }
   const blockedPlanetIds = new Set<string>();
+  for (const pId of contestedPlanetIds) {
+    if (planetsWorking[pId]?.ownerId) blockedPlanetIds.add(pId);
+  }
   for (const planet of Object.values(planetsWorking)) {
     if (planet.productionBlockedUntilRound !== undefined && round <= planet.productionBlockedUntilRound) {
       blockedPlanetIds.add(planet.id);
@@ -308,14 +470,15 @@ export function resolveTurn(
   for (const pId of [...generateCountByPlanet.keys()].sort()) {
     const { playerId, count } = generateCountByPlanet.get(pId)!;
     const name = planetName(pId);
-    const isVoid = conqueredPlanetIds.has(pId) || planetsAfterProduction[pId]?.ownerId !== playerId;
+    const isLost = conqueredPlanetIds.has(pId) || planetsAfterProduction[pId]?.ownerId !== playerId;
+    const isVoid = isLost || blockedPlanetIds.has(pId);
     if (isVoid) {
       events.push({
         type: "GENERATE_VOID",
         round,
         playerId,
         planetId: pId,
-        description: `${playerName(playerId)}'s generate at ${name} was void: the planet was lost`,
+        description: `${playerName(playerId)}'s generate at ${name} was void: ${isLost ? "the planet was lost" : "the planet is contested"}`,
         data: { count },
       });
     } else {
@@ -335,6 +498,7 @@ export function resolveTurn(
   for (const order of validScanOrders) {
     const isVoid =
       conqueredPlanetIds.has(order.planetId) ||
+      contestedPlanetIds.has(order.planetId) ||
       planetsAfterProduction[order.planetId]?.ownerId !== order.playerId;
     events.push({
       type: isVoid ? "SCAN_VOID" : "SCAN_PERFORMED",
@@ -342,7 +506,7 @@ export function resolveTurn(
       playerId: order.playerId,
       planetId: order.planetId,
       description: isVoid
-        ? `${playerName(order.playerId)}'s scan from ${planetName(order.planetId)} was void: the planet was lost`
+        ? `${playerName(order.playerId)}'s scan from ${planetName(order.planetId)} was void: the planet was lost or is contested`
         : `${playerName(order.playerId)} scanned from ${planetName(order.planetId)} (radius ${config.scanRadius})`,
       data: { radius: config.scanRadius },
     });
@@ -369,7 +533,7 @@ export function resolveTurn(
     planetsAfterProduction,
     state.routes,
     validScanOrders,
-    conqueredPlanetIds,
+    new Set([...conqueredPlanetIds, ...contestedPlanetIds]),
     round,
     config
   );
@@ -493,7 +657,8 @@ export function resolveTurn(
     // Check if player owns any planets or has fleets in transit
     const ownedPlanets = Object.values(planetsAfterProduction).filter((pl) => pl.ownerId === pId);
     const ownedFleets = inTransitFleets.filter((fl) => fl.ownerId === pId);
-    const isAlive = ownedPlanets.length > 0 || ownedFleets.length > 0;
+    const hasLandedForces = Object.values(sieges).some((sg) => (sg.landed[pId] ?? 0) > 0);
+    const isAlive = ownedPlanets.length > 0 || ownedFleets.length > 0 || hasLandedForces;
 
     updatedPlayers[pId] = {
       ...p,
@@ -546,11 +711,12 @@ export function resolveTurn(
       const fleetForces = inTransitFleets
         .filter((fl) => fl.ownerId === p.id)
         .reduce((sum, fl) => sum + fl.forces, 0);
+      const landedForces = Object.values(sieges).reduce((sum, sg) => sum + (sg.landed[p.id] ?? 0), 0);
 
       return {
         id: p.id,
         planetCount: pPlanets.length,
-        totalForces: planetForces + fleetForces,
+        totalForces: planetForces + fleetForces + landedForces,
       };
     });
 
@@ -591,6 +757,7 @@ export function resolveTurn(
     scanIntel: updatedScanIntel,
     isGameOver,
     winnerId,
+    ...(Object.keys(sieges).length > 0 ? { sieges } : {}),
   };
 
   return { nextState, events };

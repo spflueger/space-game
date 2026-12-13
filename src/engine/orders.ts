@@ -42,7 +42,7 @@ export function actionBudget(
  * 4. Multiple actions on the same planet are allowed within budget.
  */
 export function validateOrders(
-  state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round">>,
+  state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round" | "sieges">>,
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> & Partial<Pick<GameConfig, "maxGeneratePerPlanet">>
@@ -150,6 +150,12 @@ export function validateOrders(
 
       allocatedForces[order.planetId] = currentAllocated + sendOrder.forces;
       acceptedOrders.push(order);
+    } else if ((order.type === "GENERATE" || order.type === "SCAN") && isContested(state, order.planetId)) {
+      rejectedOrders.push({
+        order,
+        reason: `Planet '${order.planetId}' is contested: no ${order.type} during the siege`,
+      });
+      continue;
     } else if (order.type === "GENERATE") {
       const blockedUntil = originPlanet.productionBlockedUntilRound;
       if (blockedUntil !== undefined && round <= blockedUntil) {
@@ -184,4 +190,10 @@ export function validateOrders(
     acceptedOrders,
     rejectedOrders,
   };
+}
+
+/** True while a planet is under siege (DDR-003 §4). */
+export function isContested(state: Partial<Pick<GameState, "sieges">>, planetId: string): boolean {
+  const siege = state.sieges?.[planetId];
+  return !!siege && Object.values(siege.landed).some((n) => n > 0);
 }

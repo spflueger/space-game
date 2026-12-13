@@ -43,11 +43,18 @@ function isAttackOnPlayer(event: TurnEvent, playerId: string): boolean {
   return defenderId === playerId;
 }
 
+/** Siege events name the involved players explicitly (DDR-003 §4). */
+function isVisibleTo(event: TurnEvent, playerId: string): boolean {
+  const visibleTo = event.data?.visibleTo;
+  return Array.isArray(visibleTo) && visibleTo.includes(playerId);
+}
+
 /**
  * Player-mode battle log (SPEC §3.6): the events the player may see, in the original order.
  *
  * - Events whose actor (`playerId`) is the player: their own actions and outcomes.
  * - Attacks on the player's planets (battles and conquests where they were the defender), with numbers.
+ * - Siege events naming the player in `data.visibleTo` (DDR-003 §4).
  * - Public events (eliminations, game over) with `data` reduced to safe keys.
  * - Everything else (other players' actions) is dropped.
  *
@@ -59,7 +66,7 @@ export function filterEventsForPlayer(events: readonly TurnEvent[], playerId: st
     const publicKeys = PUBLIC_EVENT_DATA_KEYS[event.type];
     if (publicKeys) {
       result.push(toPublicEvent(event, publicKeys));
-    } else if (event.playerId === playerId || isAttackOnPlayer(event, playerId)) {
+    } else if (event.playerId === playerId || isAttackOnPlayer(event, playerId) || isVisibleTo(event, playerId)) {
       result.push(copyEvent(event));
     }
   }

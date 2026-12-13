@@ -57,49 +57,12 @@ export function resolveBattle(
   let roundNum = 1;
 
   while (currAttackerForces > 0 && currDefenderForces > 0) {
-    const numAttackerDice = Math.min(3, currAttackerForces);
-    const numDefenderDice = Math.min(2, currDefenderForces);
-
-    const attackerDice: number[] = [];
-    for (let i = 0; i < numAttackerDice; i++) {
-      attackerDice.push(rng.rollDie());
-    }
-
-    const defenderDice: number[] = [];
-    for (let i = 0; i < numDefenderDice; i++) {
-      defenderDice.push(rng.rollDie());
-    }
-
-    attackerDice.sort((a, b) => b - a);
-    defenderDice.sort((a, b) => b - a);
-
-    let roundAttackerLosses = 0;
-    let roundDefenderLosses = 0;
-
-    // Highest die comparison
-    if (attackerDice[0]! > defenderDice[0]!) {
-      roundDefenderLosses++;
-      currDefenderForces--;
-    } else {
-      roundAttackerLosses++;
-      currAttackerForces--;
-    }
-
-    // Second highest die comparison (only if both had at least 2 dice)
-    if (
-      numAttackerDice >= 2 &&
-      numDefenderDice >= 2 &&
-      currAttackerForces > 0 &&
-      currDefenderForces > 0
-    ) {
-      if (attackerDice[1]! > defenderDice[1]!) {
-        roundDefenderLosses++;
-        currDefenderForces--;
-      } else {
-        roundAttackerLosses++;
-        currAttackerForces--;
-      }
-    }
+    const roll = riskRoll(currAttackerForces, currDefenderForces, rng);
+    const { attackerDice, defenderDice } = roll;
+    const roundAttackerLosses = roll.attackerLosses;
+    const roundDefenderLosses = roll.defenderLosses;
+    currAttackerForces -= roundAttackerLosses;
+    currDefenderForces -= roundDefenderLosses;
 
     rounds.push({
       round: roundNum++,
@@ -122,4 +85,47 @@ export function resolveBattle(
     defenderLosses: initialDefender - currDefenderForces,
     rounds,
   };
+}
+
+export interface RiskRollResult {
+  attackerDice: number[];
+  defenderDice: number[];
+  attackerLosses: number;
+  defenderLosses: number;
+}
+
+/**
+ * One Risk roll (DDR-002): the attacker rolls min(3, forces) D6, the defender min(2, forces) D6,
+ * the highest pairs are compared and the defender wins ties. Both sides must have forces > 0.
+ */
+export function riskRoll(
+  attackerForces: number,
+  defenderForces: number,
+  rng: Pick<Rng, "rollDie">
+): RiskRollResult {
+  const numAttackerDice = Math.min(3, attackerForces);
+  const numDefenderDice = Math.min(2, defenderForces);
+
+  const attackerDice: number[] = [];
+  for (let i = 0; i < numAttackerDice; i++) {
+    attackerDice.push(rng.rollDie());
+  }
+  const defenderDice: number[] = [];
+  for (let i = 0; i < numDefenderDice; i++) {
+    defenderDice.push(rng.rollDie());
+  }
+  attackerDice.sort((a, b) => b - a);
+  defenderDice.sort((a, b) => b - a);
+
+  let attackerLosses = 0;
+  let defenderLosses = 0;
+  const pairs = Math.min(numAttackerDice, numDefenderDice);
+  for (let i = 0; i < pairs; i++) {
+    if (attackerDice[i]! > defenderDice[i]!) {
+      defenderLosses++;
+    } else {
+      attackerLosses++;
+    }
+  }
+  return { attackerDice, defenderDice, attackerLosses, defenderLosses };
 }
