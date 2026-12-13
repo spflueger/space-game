@@ -321,11 +321,33 @@ describe("resolveTurn", () => {
       expect(p1Intel?.planetForces["p-1"]).toBeDefined();
 
       // Round 2: no orders, advances to Round 3.
-      // scanDuration is 2: age at Round 3 is 3 - 1 = 2 >= 2 -> intel must EXPIRE!
+      // scanDuration is 2: intel from round 1 is still visible while planning round 3
       const r2 = resolveTurn(r1.nextState, {}, configWithDuration, 2);
       expect(r2.nextState.round).toBe(3);
-      const expiredIntel = r2.nextState.scanIntel["player-1"]?.planets?.["p-1"];
+      expect(r2.nextState.scanIntel["player-1"]?.planets?.["p-1"]?.round).toBe(1);
+
+      // Round 3: no orders, advances to Round 4. Two planning rounds have passed -> intel EXPIRES
+      const r3 = resolveTurn(r2.nextState, {}, configWithDuration, 3);
+      expect(r3.nextState.round).toBe(4);
+      const expiredIntel = r3.nextState.scanIntel["player-1"]?.planets?.["p-1"];
       expect(expiredIntel).toBeUndefined();
+    });
+
+    it("keeps scan intel for exactly scanDuration planning rounds", () => {
+      const state = createTestState();
+      const scanOrders: Record<string, Order[]> = {
+        "player-1": [{ type: "SCAN", playerId: "player-1", planetId: "p-0" }],
+      };
+      for (const scanDuration of [1, 2, 3]) {
+        const cfg = { ...config, scanDuration };
+        let current = resolveTurn(state, scanOrders, cfg, 1).nextState;
+        let visibleRounds = 0;
+        while (current.scanIntel["player-1"]?.planets?.["p-1"]) {
+          visibleRounds++;
+          current = resolveTurn(current, {}, cfg, current.round).nextState;
+        }
+        expect(visibleRounds, `scanDuration ${scanDuration}`).toBe(scanDuration);
+      }
     });
   });
 });

@@ -60,7 +60,7 @@ Task progress: see [TASKS.md](./TASKS.md).
   - When `fogHidesOwnership` is `false`, ownership of all planets is publicly visible immediately upon conquest.
 - A player sees **forces** only on: their own planets, and planets with active intel from a recent `SCAN` or combat engagement within `scanDuration` rounds.
 - **Intel Duration & Expiring Locks:**
-  - Intel gathered by a `SCAN` or combat battle remains valid for `scanDuration` rounds (default `2`).
+  - Intel gathered by a `SCAN` or combat battle remains valid for the next `scanDuration` planning rounds (default `2`): intel gathered when round r resolves is visible while planning rounds r+1 to r+scanDuration.
   - Once `scanDuration` rounds elapse without a new scan or attack, the planet "locks again", hiding forces (`null`) and owner (under fog).
 - Fleets in transit are visible only to their owner.
 - A `SCAN` from a planet lost to combat that round is void.
