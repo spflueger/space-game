@@ -38,7 +38,7 @@ export interface RoundInfo {
   roundEndsAt: number;
   /** Frozen at the remaining time while the round timer is paused */
   timeRemainingMs: number;
-  /** Whether the round timer is paused (SPEC §3.7) */
+  /** Whether the round timer is paused (SPEC §6) */
   paused: boolean;
   /** Seat id of the player who paused, while paused */
   pausedBy?: string;
@@ -550,7 +550,7 @@ export class GameSession {
     return { success: true };
   }
 
-  /** Stops the round timer and keeps the remaining time (SPEC §3.7). */
+  /** Stops the round timer and keeps the remaining time (SPEC §6). */
   public pause(seatId: string): PauseResult {
     const allowed = this.canControlTimer(seatId);
     if (!allowed.success) return allowed;
