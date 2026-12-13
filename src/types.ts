@@ -108,6 +108,16 @@ export interface ScanIntel {
   lastKnownOwners?: Record<string, OwnerIntel>;
 }
 
+/** A siege on one planet: the attackers' landed units, kept between rounds (DDR-003 §4). */
+export interface Siege {
+  /** Landed attacker units per player */
+  landed: Record<string, number>;
+  /** Attacker colours in the order they take turns (random start, DDR-003 §5) */
+  rotation: string[];
+  /** Index into `rotation` of the colour that starts the next exchange */
+  nextStart: number;
+}
+
 export interface GameState {
   round: number;
   /** Legacy turn field for backwards compatibility, mirrors round */
@@ -120,6 +130,8 @@ export interface GameState {
   scanIntel: Record<string, ScanIntel>;
   winnerId?: string | null;
   isGameOver?: boolean;
+  /** Contested planets by planet id (DDR-003 §4). Hidden data: only involved players see a siege. */
+  sieges?: Record<string, Siege>;
 }
 
 /**

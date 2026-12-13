@@ -1,6 +1,7 @@
 export type MapDistribution = "scatter" | "ring";
 export type NeutralDistributionStrategy = "uniform" | "random" | "distance";
 export type NeutralDistanceFocus = "center" | "home";
+export type CombatModel = "risk" | "duel";
 
 export interface GameConfig {
   /** Seeds map generation and combat dice */
@@ -49,6 +50,12 @@ export interface GameConfig {
   conquestProductionDelayRounds: number;
   /** NEW (DDR-003): GENERATE orders per planet per round (0 = unlimited) */
   maxGeneratePerPlanet: number;
+  /** NEW (DDR-003): combat model, Risk dice (DDR-002) or parallel duels */
+  combatModel: CombatModel;
+  /** NEW (DDR-003): sides of the die in the Duel model (2 = coin flip) */
+  dieSides: number;
+  /** NEW (DDR-003): exchanges per planet battle per round; 0 = fight to the end (no sieges) */
+  exchangesPerRound: number;
 }
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -75,6 +82,9 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   fogHidesOwnership: true,
   conquestProductionDelayRounds: 0,
   maxGeneratePerPlanet: 0,
+  combatModel: "risk",
+  dieSides: 6,
+  exchangesPerRound: 0,
 });
 
 export interface ConfigValidationError {
@@ -265,6 +275,21 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({
       field: "maxGeneratePerPlanet",
       message: "maxGeneratePerPlanet must be an integer >= 0 (0 = unlimited)",
+    });
+  }
+
+  if (config.combatModel !== "risk" && config.combatModel !== "duel") {
+    errors.push({ field: "combatModel", message: "combatModel must be 'risk' or 'duel'" });
+  }
+
+  if (!Number.isInteger(config.dieSides) || config.dieSides < 2 || config.dieSides > 100) {
+    errors.push({ field: "dieSides", message: "dieSides must be an integer between 2 and 100" });
+  }
+
+  if (!Number.isInteger(config.exchangesPerRound) || config.exchangesPerRound < 0) {
+    errors.push({
+      field: "exchangesPerRound",
+      message: "exchangesPerRound must be an integer >= 0 (0 = fight to the end)",
     });
   }
 
