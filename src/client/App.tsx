@@ -56,9 +56,10 @@ import {
   touchControlScale,
   REPLAY_TOTAL_MS,
   type PlanetPoint,
+  siegeMarkers,
   type RoundReplay,
 } from "./feedback.js";
-import { PlannedOrderMarkers, RoundReplayLayer, MARKER_BUTTON_HIT_DIAMETER } from "./components/MapFeedback.js";
+import { PlannedOrderMarkers, RoundReplayLayer, SiegeMarkers, MARKER_BUTTON_HIT_DIAMETER } from "./components/MapFeedback.js";
 import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
@@ -1925,6 +1926,7 @@ export function App() {
 
                 {/* Queued orders of this round (above the planet hit areas, so −/+/× are clickable),
                     then the replay of the last round on top */}
+                <SiegeMarkers markers={siegeMarkers(mapView, planetPoints)} scale={feedbackLabelScale} />
                 <PlannedOrderMarkers
                   markers={plannedMarkers}
                   scale={feedbackLabelScale}

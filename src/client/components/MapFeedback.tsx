@@ -1,4 +1,4 @@
-import type { OrderMarkers, PlanetPoint, RoundReplay, ReplayResult } from "../feedback.js";
+import type { OrderMarkers, PlanetPoint, RoundReplay, ReplayResult, SiegeMarker } from "../feedback.js";
 import { REPLAY_TIMING, shipLaunchDelays } from "../feedback.js";
 
 /** Diameter (map units) of a −/+/× touch target, before scaling. */
@@ -331,6 +331,49 @@ export function RoundReplayLayer({ replay, points, scale }: RoundReplayLayerProp
       {replay.results.map((r) => {
         const p = points[r.planetId];
         return p ? <ResultLabel key={r.key} result={r} point={p} scale={scale} /> : null;
+      })}
+    </g>
+  );
+}
+
+/**
+ * Contested planets (DDR-003 §4): a dashed amber ring and a pill with the landed attacker units
+ * per colour. Only planets the viewer may see as contested are passed in.
+ */
+export function SiegeMarkers({ markers, scale }: { markers: SiegeMarker[]; scale: number }) {
+  if (markers.length === 0) return null;
+  return (
+    <g class="siege-markers" style={{ pointerEvents: "none" }}>
+      {markers.map((m) => {
+        const text = `⚔ ${m.landed.map((l) => l.units).join(" / ")}`;
+        const w = textWidth(text, 8) + 14;
+        const h = 16;
+        return (
+          <g key={m.planetId} class="siege-marker" data-planet={m.planetId}>
+            <circle
+              cx={m.x}
+              cy={m.y}
+              r={m.radius + 7}
+              fill="none"
+              stroke="#f59e0b"
+              stroke-width={2}
+              stroke-dasharray="5 4"
+              opacity={0.9}
+            />
+            <g transform={`translate(${m.x}, ${m.y + m.radius + 14}) scale(${scale})`}>
+              <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill="rgba(15, 23, 42, 0.85)" stroke="#f59e0b" />
+              <text x={-w / 2 + 7} y={4} font-size="11" font-weight="700" fill="#fbbf24">
+                ⚔
+                {m.landed.map((l, i) => (
+                  <tspan key={l.playerId} fill={l.color}>
+                    {i === 0 ? " " : " / "}
+                    {l.units}
+                  </tspan>
+                ))}
+              </text>
+            </g>
+          </g>
+        );
       })}
     </g>
   );

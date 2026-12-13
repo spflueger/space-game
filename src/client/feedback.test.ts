@@ -6,6 +6,7 @@ import {
   shipLaunchDelays,
   touchControlScale,
   REPLAY_TIMING,
+  siegeMarkers,
   type PlanetPoint,
 } from "./feedback.js";
 import type { PlayerView } from "../engine/view.js";
@@ -264,5 +265,52 @@ describe("touchControlScale", () => {
     expect(touchControlScale(400, 1, true, 34)).toBeCloseTo(44 / 17);
     expect(touchControlScale(800, 2, true, 34)).toBe(1);
     expect(touchControlScale(200, 0.2, true, 34)).toBe(3);
+  });
+});
+
+describe("sieges on the map and in the replay (DDR-003 §4)", () => {
+  const points: Record<string, PlanetPoint> = {
+    a: { x: 10, y: 10, radius: 20 },
+    b: { x: 50, y: 50, radius: 20 },
+  };
+
+  it("builds siege markers only for planets the view shows as contested", () => {
+    const sieged: PlayerView = {
+      ...view,
+      planets: {
+        ...view.planets,
+        b: { ...view.planets.b!, contested: true, landed: { "player-2": 3, "player-3": 5 } },
+      },
+    };
+    const markers = siegeMarkers(sieged, points);
+    expect(markers).toHaveLength(1);
+    expect(markers[0]!.planetId).toBe("b");
+    expect(markers[0]!.landed.map((l) => l.units)).toEqual([5, 3]);
+    expect(siegeMarkers(view, points)).toEqual([]);
+    expect(siegeMarkers(null, points)).toEqual([]);
+  });
+
+  it("labels an undecided battle as SIEGE and a neutralized planet as NEUTRAL", () => {
+    const events: TurnEvent[] = [
+      {
+        type: "BATTLE_RESOLVED",
+        round: 5,
+        playerId: "player-1",
+        planetId: "c",
+        description: "",
+        data: {
+          attackerId: "player-1",
+          defenderId: "player-2",
+          attackingForces: 8,
+          attackerLosses: 2,
+          defenderLosses: 3,
+          winnerSide: "contested",
+          origins: { a: 8 },
+        },
+      },
+      { type: "PLANET_NEUTRALIZED", round: 5, planetId: "b", description: "", data: {} },
+    ];
+    const { results } = buildRoundReplay(events, 5, "player-1", view.players);
+    expect(results.map((r) => r.text)).toEqual(["SIEGE", "NEUTRAL"]);
   });
 });

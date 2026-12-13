@@ -534,6 +534,13 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
               view.planets[pId]!.ownerId = p.ownerId;
             }
           }
+          // Sieges of all players (DDR-003 §4), only in this gated DEV view
+          for (const [pId, siege] of Object.entries(rawState.sieges ?? {})) {
+            if (view.planets[pId]) {
+              view.planets[pId]!.contested = true;
+              view.planets[pId]!.landed = { ...siege.landed };
+            }
+          }
         }
         const roundInfo = session.getRoundInfo();
         // Battle log (SPEC §3.6): dev mode (revealAll) sees every action, players only their own.
