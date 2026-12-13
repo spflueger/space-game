@@ -201,6 +201,37 @@ describe("HTTP API", () => {
     expect(orderRes.body.ready).toBe(false);
   });
 
+  it("pauses and resumes the round timer, and reports it in roundInfo", async () => {
+    const createRes = await makeRequest(port, "/api/games", {
+      method: "POST",
+      body: { startInLobby: false },
+    });
+    const { gameId, token } = createRes.body;
+    const post = (sub: string, headers: Record<string, string> = { "x-player-token": token }) =>
+      makeRequest(port, `/api/games/${gameId}/${sub}`, { method: "POST", headers });
+
+    expect((await post("pause", {})).status).toBe(401);
+    expect((await post("pause", { "x-player-token": "nope" })).status).toBe(403);
+    expect((await post("resume")).status).toBe(409); // not paused yet
+
+    const pauseRes = await post("pause");
+    expect(pauseRes.status).toBe(200);
+    expect(pauseRes.body.roundInfo).toMatchObject({ paused: true, pausedBy: "player-1" });
+    expect(pauseRes.body.roundInfo.timeRemainingMs).toBeGreaterThan(0);
+    expect((await post("pause")).status).toBe(409); // already paused
+
+    // Ready while paused does not resolve the round
+    await post("ready");
+    const state = await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-token": token } });
+    expect(state.body.roundInfo).toMatchObject({ round: 1, paused: true, pausedBy: "player-1" });
+
+    // Resume: everyone is still ready, so the round resolves right away
+    const resumeRes = await post("resume");
+    expect(resumeRes.status).toBe(200);
+    expect(resumeRes.body.roundInfo).toMatchObject({ round: 2, paused: false });
+    expect(resumeRes.body.roundInfo.pausedBy).toBeUndefined();
+  });
+
   it("supports dev mode revealAll and game restart with config update", async () => {
     const createRes = await makeRequest(port, "/api/games", {
       method: "POST",

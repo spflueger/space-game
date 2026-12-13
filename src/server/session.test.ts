@@ -216,6 +216,94 @@ describe("GameSession", () => {
     });
   });
 
+  describe("pause and resume", () => {
+    const durationMs = testConfig.roundDurationSeconds * 1000;
+
+    it("freezes the remaining time while paused and continues it on resume", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+      clock.advanceTime(3000);
+      expect(session.pause("player-1")).toEqual({ success: true });
+      expect(session.getRoundInfo()).toMatchObject({ paused: true, pausedBy: "player-1", timeRemainingMs: 7000 });
+
+      // Far past the original deadline: no resolve, time stays frozen
+      clock.advanceTime(durationMs * 5);
+      expect(session.getRoundInfo()).toMatchObject({ round: 1, timeRemainingMs: 7000 });
+
+      expect(session.resume("player-1")).toEqual({ success: true });
+      const resumed = session.getRoundInfo();
+      expect(resumed.paused).toBe(false);
+      expect(resumed.pausedBy).toBeUndefined();
+      expect(resumed.timeRemainingMs).toBe(7000);
+
+      clock.advanceTime(6999);
+      expect(session.getRoundInfo().round).toBe(1);
+      clock.advanceTime(1);
+      expect(session.getRoundInfo().round).toBe(2);
+      // The next round starts with the full time again
+      expect(session.getRoundInfo().timeRemainingMs).toBe(durationMs);
+    });
+
+    it("does not resolve while paused even when everyone is ready, and resolves on resume", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
+      session.pause("player-2");
+      session.markReady("player-1");
+      session.markReady("player-2");
+      expect(session.getRoundInfo().round).toBe(1);
+
+      session.resume("player-1");
+      expect(session.getRoundInfo()).toMatchObject({ round: 2, paused: false });
+    });
+
+    it("keeps the round open on resume when not everyone is ready any more", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
+      session.markReady("player-1");
+      session.pause("player-1");
+      session.unmarkReady("player-1");
+      session.markReady("player-2");
+      session.resume("player-2");
+      expect(session.getRoundInfo()).toMatchObject({ round: 1, paused: false });
+    });
+
+    it("lets only present human players pause or resume", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
+      expect(session.pause("player-9").success).toBe(false);
+      session.quitGame("player-2", { permanent: false }); // away
+      expect(session.pause("player-2").success).toBe(false);
+
+      const withBot = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+      expect(withBot.pause("player-2").success).toBe(false); // bot seat
+      expect(withBot.pause("player-1").success).toBe(true);
+      expect(withBot.pause("player-1")).toMatchObject({ success: false, error: "Game is already paused" });
+      expect(withBot.resume("player-2").success).toBe(false);
+    });
+
+    it("cannot pause in the lobby, and a reset to the lobby clears the pause", () => {
+      const clock = new FakeClock();
+      const lobby = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+      expect(lobby.pause("player-1").success).toBe(false);
+
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+      session.pause("player-1");
+      session.resetToLobby();
+      expect(session.getRoundInfo().paused).toBe(false);
+    });
+
+    it("resumes by itself when the last present human steps away", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+      clock.advanceTime(4000);
+      session.pause("player-1");
+      session.quitGame("player-1", { permanent: false });
+      expect(session.getRoundInfo()).toMatchObject({ paused: false, timeRemainingMs: 6000 });
+      clock.advanceTime(6000);
+      expect(session.getRoundInfo().round).toBe(2);
+    });
+  });
+
   it("accumulates the events of every resolved round in the history", () => {
     const clock = new FakeClock();
     const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
