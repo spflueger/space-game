@@ -87,6 +87,8 @@ export class GameSession {
       };
     }
 
+    this.syncPlayerNames();
+
     if (options?.startInLobby) {
       this.status = "lobby";
     } else {
@@ -159,6 +161,7 @@ export class GameSession {
     const seat = this.seats[seatId];
     if (!seat) return false;
     seat.name = name.trim() || seat.name;
+    this.syncPlayerNames();
     this.touchActivity();
     return true;
   }
@@ -174,6 +177,7 @@ export class GameSession {
       const idx = seatId.replace("player-", "");
       seat.name = `Bot ${idx}`;
     }
+    this.syncPlayerNames();
     this.touchActivity();
     return true;
   }
@@ -198,6 +202,7 @@ export class GameSession {
     if (name?.trim()) {
       seat.name = name.trim();
     }
+    this.syncPlayerNames();
     this.touchActivity();
     return { success: true, seat };
   }
@@ -245,6 +250,7 @@ export class GameSession {
       this.creatorSeatId = toSeatId;
     }
 
+    this.syncPlayerNames();
     this.touchActivity();
     return { success: true, seat: toSeat };
   }
@@ -277,6 +283,7 @@ export class GameSession {
       }
     }
 
+    this.syncPlayerNames();
     this.touchActivity();
     return true;
   }
@@ -312,6 +319,7 @@ export class GameSession {
       seat.ready = false;
     }
 
+    this.syncPlayerNames();
     this.touchActivity();
     return true;
   }
@@ -352,6 +360,7 @@ export class GameSession {
     seat.ready = false;
     // Issue a new token so kicked player can no longer authenticate to this seat
     seat.token = this.tokenGen(seatId);
+    this.syncPlayerNames();
     this.touchActivity();
     return true;
   }
@@ -406,6 +415,7 @@ export class GameSession {
     // Regenerate state with settled config
     this.rng = createRng(this.config.seed);
     this.state = createInitialState(this.config);
+    this.syncPlayerNames();
     this.status = "in_progress";
     this.touchActivity();
     this.startRound();
@@ -425,6 +435,7 @@ export class GameSession {
       seat.isAway = false;
       const idx = seatId.replace("player-", "");
       seat.name = `Bot ${idx} (Resigned)`;
+      this.syncPlayerNames();
     } else {
       // Temporarily away: bot plays on their behalf, but player can rejoin with same token
       seat.isAway = true;
@@ -514,6 +525,9 @@ export class GameSession {
       }
     }
 
+    // Event texts are written at resolve time, so names must match the seats first
+    this.syncPlayerNames();
+
     // Resolve turn
     const { nextState, events } = resolveTurn(
       this.state,
@@ -535,6 +549,26 @@ export class GameSession {
       this.startRound();
     } else {
       this.status = "game_over";
+    }
+  }
+
+  /**
+   * Copies the seat names into the game state's player records. The engine writes event texts
+   * and the client shows names from `state.players`, which the map generator fills with
+   * placeholder names ("Player N"). Replaces the players record instead of mutating it.
+   */
+  private syncPlayerNames(): void {
+    let changed = false;
+    const players = { ...this.state.players };
+    for (const [id, player] of Object.entries(players)) {
+      const seatName = this.seats[id]?.name;
+      if (seatName && seatName !== player.name) {
+        players[id] = { ...player, name: seatName };
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.state = { ...this.state, players };
     }
   }
 

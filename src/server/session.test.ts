@@ -173,6 +173,49 @@ describe("GameSession", () => {
     expect(session.getPlayerView("player-1").actionBudget).toBe(3);
   });
 
+  describe("player names", () => {
+    it("shows seat names (humans and bots) in the player view", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+      session.setPlayerName("player-1", "Ada");
+      const players = session.getPlayerView("player-1").players;
+      expect(players["player-1"]!.name).toBe("Ada");
+      expect(players["player-2"]!.name).toBe("Bot 2");
+    });
+
+    it("writes seat names into the round's event texts", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
+      session.setPlayerName("player-1", "Ada");
+      session.submitOrders("player-1", [{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }]);
+      session.advanceRound();
+      const generate = session.getLastEvents().find((e) => e.type === "GENERATE_APPLIED");
+      expect(generate?.description).toContain("Ada");
+      expect(session.getLastEvents().some((e) => e.description.includes("Player 1"))).toBe(false);
+    });
+
+    it("keeps seat names through lobby config changes, start and reset", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+      session.setPlayerName("player-1", "Ada");
+      session.addBot();
+      expect(session.getState().players["player-1"]!.name).toBe("Ada");
+      expect(session.getState().players["player-3"]!.name).toBe("Bot 3");
+      session.startGame();
+      expect(session.getState().players["player-1"]!.name).toBe("Ada");
+      session.resetToLobby();
+      expect(session.getState().players["player-1"]!.name).toBe("Ada");
+    });
+
+    it("shows the resigned name after a player quits for good", () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
+      session.setPlayerName("player-2", "Bob");
+      session.quitGame("player-2");
+      expect(session.getState().players["player-2"]!.name).toBe("Bot 2 (Resigned)");
+    });
+  });
+
   it("accumulates the events of every resolved round in the history", () => {
     const clock = new FakeClock();
     const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
