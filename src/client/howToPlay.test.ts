@@ -41,13 +41,13 @@ describe("howToPlaySections", () => {
     expect(out).toContain("makes 2 forces per round");
     expect(out).toContain("3 actions per planet");
     expect(out).toContain("+4 extra forces");
-    expect(out).toContain("within 2 jumps, for 5 rounds");
+    expect(out).toContain("within 2 jumps, live for 5 rounds");
   });
 
   it("uses singular wording for 1", () => {
     const out = text({ ...TUNED, actionsPerPlanet: 1, scanRadius: 1, scanDuration: 1, passiveProduction: 1, generateBonus: 1 });
     expect(out).toContain("1 action per planet");
-    expect(out).toContain("within 1 jump, for 1 round");
+    expect(out).toContain("within 1 jump, live for 1 round");
     expect(out).toContain("makes 1 force per round");
     expect(out).toContain("+1 extra force on");
   });
@@ -61,7 +61,7 @@ describe("howToPlaySections", () => {
     expect(out).toContain("makes forces per round");
     expect(out).toContain("actions per planet");
     expect(out).toContain("Generate: extra forces on that planet");
-    expect(out).toContain("within a few jumps, for a few rounds");
+    expect(out).toContain("within a few jumps, live for a few rounds");
     // No digits at all: nothing here may look like a game setting
     expect(out).not.toMatch(/\d/);
     for (const value of [DEFAULT_CONFIG.maxRounds, DEFAULT_CONFIG.roundDurationSeconds]) {

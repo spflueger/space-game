@@ -140,6 +140,7 @@ export function resolveScans(
           round: currentRound,
           forces: targetPlanet.forces,
           ownerId: targetPlanet.ownerId,
+          source: "scan",
         };
       }
     }

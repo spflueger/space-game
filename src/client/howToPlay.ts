@@ -76,7 +76,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
         `You get ${actions} per planet you own (⚡ in the header). Unused actions are lost.`,
         "Send: select your planet, then a neighbouring one (or drag to it). Pick how many forces to send.",
         `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet.`,
-        `Scan: see forces on planets within ${radius}, for ${duration}.`,
+        `Scan: see forces and owners on planets within ${radius}, live for ${duration}.`,
       ],
     },
     {
@@ -94,6 +94,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       lines: [
         "Fleets that arrive at an enemy or neutral planet fight with dice. Ties go to the defender.",
         "You only see forces on your own planets and on planets you scanned or fought at lately.",
+        "When that runs out, a planet still shows the last owner you saw, but not its forces.",
       ],
     },
   ];

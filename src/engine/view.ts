@@ -31,10 +31,14 @@ export interface PlayerView {
  * Derives a fog-of-war filtered view for a specific player (SPEC §3.4).
  *
  * Rules:
- * - Topology (planets, positions, routes) and ownership are fully visible to all players.
+ * - Topology (planets, positions, routes) is fully visible to all players.
  * - Forces on a planet are visible ONLY IF:
  *     1. The planet is owned by playerId, OR
- *     2. The planet was scanned by playerId in the previous round (from state.scanIntel[playerId]).
+ *     2. playerId has active scan or combat intel on it (from state.scanIntel[playerId]).
+ *        An active scan is live (current forces and owner); combat intel is a snapshot.
+ * - Ownership is visible for own planets and planets with active intel. Other planets show their
+ *   owner only when `fogHidesOwnership` is off; under fog they show the last known owner, if any
+ *   (forces stay hidden), otherwise none.
  * - Fleets in transit are visible ONLY to their owner.
  * - Pure function: returns a new object without mutating `state`.
  */
@@ -47,6 +51,7 @@ export function getPlayerView(
   const playerIntel = state.scanIntel[playerId];
   const intelForces = playerIntel?.planetForces || {};
   const intelPlanets = playerIntel?.planets || {};
+  const lastKnownOwners = playerIntel?.lastKnownOwners || {};
 
   const planetsView: Record<string, PlanetView> = {};
 
@@ -54,8 +59,10 @@ export function getPlayerView(
     const isOwn = planet.ownerId === playerId;
     const planetIntel = intelPlanets[id];
     const hasIntel = planetIntel !== undefined || intelForces[id] !== undefined;
+    // An active scan is live: it shows the planet as it is now. Combat intel is a snapshot.
+    const isLiveScan = planetIntel?.source === "scan";
 
-    const knownForces = isOwn
+    const knownForces = isOwn || isLiveScan
       ? planet.forces
       : planetIntel !== undefined
       ? planetIntel.forces
@@ -66,10 +73,15 @@ export function getPlayerView(
     let visibleOwnerId: string | null;
     if (isOwn) {
       visibleOwnerId = playerId;
+    } else if (isLiveScan) {
+      visibleOwnerId = planet.ownerId;
     } else if (hasIntel) {
       visibleOwnerId = planetIntel?.ownerId !== undefined ? planetIntel.ownerId : planet.ownerId;
+    } else if (!fogHidesOwnership) {
+      visibleOwnerId = planet.ownerId;
     } else {
-      visibleOwnerId = fogHidesOwnership ? null : planet.ownerId;
+      // Under fog: the last known owner (e.g. who took it from us), possibly stale; forces stay hidden
+      visibleOwnerId = lastKnownOwners[id]?.ownerId ?? null;
     }
 
     planetsView[id] = {
