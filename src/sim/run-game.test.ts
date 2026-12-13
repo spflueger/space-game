@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { runGame, aggregateSimulationStats, type GameSimulationResult } from "./run-game.js";
-import { DEFAULT_CONFIG, type GameConfig } from "../config.js";
+import { CLASSIC_RULES, DEFAULT_CONFIG, type GameConfig } from "../config.js";
 
 describe("runGame and simulation stats", () => {
   it("runs a game deterministically to termination within maxRounds", () => {
@@ -40,5 +40,24 @@ describe("runGame and simulation stats", () => {
     expect(stats.winRateByPlayer["player-2"]).toBe(0.25);
     expect(stats.drawRate).toBe(0.25);
     expect(stats.averageRounds).toBe(13); // (10 + 12 + 15 + 15) / 4 = 13.0
+    expect(stats.roundLimitGames).toBe(0);
+  });
+
+  it("counts games that end at the round limit with several players alive", () => {
+    const alive = { isAlive: true } as any;
+    const mockResults: GameSimulationResult[] = [
+      { seed: 1, roundsPlayed: 30, winnerId: "player-1", isDraw: false, finalState: { players: { a: alive, b: alive } } as any },
+      { seed: 2, roundsPlayed: 9, winnerId: "player-2", isDraw: false, finalState: { players: { a: { isAlive: false }, b: alive } } as any },
+    ];
+    const stats = aggregateSimulationStats(mockResults, 2);
+    expect(stats.roundLimitGames).toBe(1);
+    expect(stats.roundLimitRate).toBe(0.5);
+  });
+
+  it("runs Classic and New rules games without errors", () => {
+    for (const rules of [CLASSIC_RULES, {}]) {
+      const result = runGame({ ...DEFAULT_CONFIG, ...rules, seed: 7, playerCount: 3, planetCount: 9, maxRounds: 20 });
+      expect(result.finalState.isGameOver).toBe(true);
+    }
   });
 });
