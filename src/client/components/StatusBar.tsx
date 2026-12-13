@@ -26,6 +26,12 @@ interface StatusBarProps {
   budgetAlertTrigger?: number;
   /** Whether this commander has been defeated / eliminated */
   isEliminated?: boolean;
+  /** Whether the round timer is paused (the timer pill then shows the frozen time) */
+  paused?: boolean;
+  /** Who paused ("you" or a name), shown with the paused indicator */
+  pausedBy?: string | null;
+  /** Pauses or resumes the round timer; the button is hidden without it */
+  onTogglePause?: () => void;
 }
 
 export function StatusBar({
@@ -48,6 +54,9 @@ export function StatusBar({
   lastReplayRound = null,
   budgetAlertTrigger = 0,
   isEliminated = false,
+  paused = false,
+  pausedBy = null,
+  onTogglePause,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [budgetShaking, setBudgetShaking] = useState(false);
@@ -67,7 +76,9 @@ export function StatusBar({
   const formatSecs = seconds < 10 ? `0${seconds}` : `${seconds}`;
 
   let timerClass = "timer-normal";
-  if (!isGameOver) {
+  if (paused) {
+    timerClass = "timer-paused";
+  } else if (!isGameOver) {
     if (seconds <= 5) {
       timerClass = "timer-urgent";
     } else if (seconds <= 15) {
@@ -92,6 +103,20 @@ export function StatusBar({
       title={i < remainingBudget ? "Available Action Token" : "Allocated Action Token"}
     />
   ));
+
+  const pausedTitle = paused ? `Game paused${pausedBy ? ` by ${pausedBy}` : ""}: the round timer is stopped` : undefined;
+  const pauseButton = onTogglePause && (
+    <button
+      type="button"
+      class={`hud-pill pill-btn pill-pause ${paused ? "pause-active" : ""}`}
+      id="btn-header-pause"
+      title={paused ? "Resume the round timer for everyone" : "Pause the round timer for everyone"}
+      onClick={onTogglePause}
+    >
+      <span class="pill-icon">{paused ? "▶" : "⏸"}</span>
+      {!compact && <span class="pill-value">{paused ? "RESUME" : "PAUSE"}</span>}
+    </button>
+  );
 
   const showResetMatch = isCreator && !!onResetMatch;
   const closeMenu = () => setMenuOpen(false);
@@ -124,7 +149,8 @@ export function StatusBar({
             <span class="pill-value">{roundText}</span>
           </div>
 
-          <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info">
+          <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info" title={pausedTitle}>
+            {paused && <span class="pill-icon">⏸</span>}
             <span class="pill-value">00:{formatSecs}</span>
           </div>
 
@@ -151,6 +177,8 @@ export function StatusBar({
               <span class="pill-value">R{lastReplayRound}</span>
             </button>
           )}
+
+          {pauseButton}
         </div>
 
         {onShowHelp && <HelpButton class="help-btn-header" onClick={onShowHelp} />}
@@ -237,10 +265,11 @@ export function StatusBar({
         </div>
 
         {/* Turn Countdown Timer */}
-        <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info">
-          <span class="pill-icon">⏱</span>
-          <span class="pill-label">TIME:</span>
+        <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info" title={pausedTitle}>
+          <span class="pill-icon">{paused ? "⏸" : "⏱"}</span>
+          <span class="pill-label">{paused ? "PAUSED:" : "TIME:"}</span>
           <span class="pill-value">00:{formatSecs}</span>
+          {paused && pausedBy && <span class="pill-sub">by {pausedBy}</span>}
         </div>
 
         {/* Action Budget Gauge */}
@@ -270,6 +299,9 @@ export function StatusBar({
             <span class="pill-value">{lastReplayRound ? `Round ${lastReplayRound}` : "Last Round"}</span>
           </button>
         )}
+
+        {/* Pause / Resume the round timer for everyone */}
+        {pauseButton}
 
         <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
           {onShowHelp && <HelpButton class="btn-sm help-btn-header" onClick={onShowHelp} />}

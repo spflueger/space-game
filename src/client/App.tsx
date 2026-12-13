@@ -59,12 +59,21 @@ import { PlannedOrderMarkers, RoundReplayLayer, MARKER_BUTTON_HIT_DIAMETER } fro
 import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
+import { canTogglePause, pausedByLabel } from "./pause.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
 interface GameSessionState {
   seat: { id: string; name: string; ready: boolean };
-  roundInfo: { round: number; status?: string; isGameOver: boolean; winnerId: string | null; timeRemainingMs: number };
+  roundInfo: {
+    round: number;
+    status?: string;
+    isGameOver: boolean;
+    winnerId: string | null;
+    timeRemainingMs: number;
+    paused?: boolean;
+    pausedBy?: string;
+  };
   view: PlayerView;
   eventLog: TurnEvent[];
   creatorSeatId?: string;
@@ -796,6 +805,26 @@ export function App() {
       }
     }
   }, [currentGameId, playerToken, fetchLobby]);
+
+  // Pause or resume the round timer for everyone (SPEC §3.7)
+  const handleTogglePause = useCallback(async () => {
+    if (!currentGameId || !playerToken || !sessionState) return;
+    const action = sessionState.roundInfo.paused ? "resume" : "pause";
+    try {
+      const res = await fetch(`/api/games/${currentGameId}/${action}`, {
+        method: "POST",
+        headers: { "x-player-token": playerToken },
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showTacticalToast(err.error || `Could not ${action} the game`, "warning");
+      }
+    } catch (err) {
+      console.error(`${action} error:`, err);
+    } finally {
+      await fetchState();
+    }
+  }, [currentGameId, playerToken, sessionState, fetchState, showTacticalToast]);
 
   // Rejoin active match
   const handleRejoinGame = useCallback(async () => {
@@ -1647,6 +1676,9 @@ export function App() {
         lastReplayRound={sessionState ? latestEventRound(sessionState.eventLog) : null}
         budgetAlertTrigger={budgetAlertTrigger}
         isEliminated={sessionState?.view?.players[playerId]?.isAlive === false}
+        paused={sessionState?.roundInfo.paused === true}
+        pausedBy={pausedByLabel(sessionState?.roundInfo, sessionState?.view?.players, playerId)}
+        onTogglePause={canTogglePause(sessionState?.roundInfo) ? handleTogglePause : undefined}
       />
       {helpDialog}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
