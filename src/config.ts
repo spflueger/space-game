@@ -45,6 +45,10 @@ export interface GameConfig {
   scanDuration: number;
   /** Whether planets outside own control or active intel hide their true owner */
   fogHidesOwnership: boolean;
+  /** NEW (DDR-003): rounds without production after a conquest, beyond the conquest round (0 = produce at once) */
+  conquestProductionDelayRounds: number;
+  /** NEW (DDR-003): GENERATE orders per planet per round (0 = unlimited) */
+  maxGeneratePerPlanet: number;
 }
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -69,6 +73,8 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   scanRadius: 1,
   scanDuration: 2,
   fogHidesOwnership: true,
+  conquestProductionDelayRounds: 0,
+  maxGeneratePerPlanet: 0,
 });
 
 export interface ConfigValidationError {
@@ -245,6 +251,20 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({
       field: "scanDuration",
       message: "scanDuration must be an integer >= 1",
+    });
+  }
+
+  if (!Number.isInteger(config.conquestProductionDelayRounds) || config.conquestProductionDelayRounds < 0) {
+    errors.push({
+      field: "conquestProductionDelayRounds",
+      message: "conquestProductionDelayRounds must be an integer >= 0",
+    });
+  }
+
+  if (!Number.isInteger(config.maxGeneratePerPlanet) || config.maxGeneratePerPlanet < 0) {
+    errors.push({
+      field: "maxGeneratePerPlanet",
+      message: "maxGeneratePerPlanet must be an integer >= 0 (0 = unlimited)",
     });
   }
 

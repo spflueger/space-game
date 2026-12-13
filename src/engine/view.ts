@@ -11,6 +11,10 @@ export interface PlanetView {
   productionRate: number;
   sector?: number;
   position?: { x: number; y: number };
+  /** Own planets only: true while the planet cannot produce or GENERATE (DDR-003 §7) */
+  productionBlocked?: boolean;
+  /** True while the planet is under siege, shown only to the players involved (DDR-003 §4) */
+  contested?: boolean;
 }
 
 export interface PlayerView {
@@ -25,6 +29,8 @@ export interface PlayerView {
   winnerId: string | null;
   /** Action budget available to the player this round */
   actionBudget: number;
+  /** GENERATE orders allowed per planet per round (0 = unlimited, DDR-003 §7) */
+  maxGeneratePerPlanet?: number;
 }
 
 /**
@@ -45,7 +51,7 @@ export interface PlayerView {
 export function getPlayerView(
   state: GameState,
   playerId: string,
-  config?: Partial<Pick<GameConfig, "fogHidesOwnership" | "actionsPerPlanet">>
+  config?: Partial<Pick<GameConfig, "fogHidesOwnership" | "actionsPerPlanet" | "maxGeneratePerPlanet">>
 ): PlayerView {
   const fogHidesOwnership = config?.fogHidesOwnership ?? false;
   const playerIntel = state.scanIntel[playerId];
@@ -93,6 +99,9 @@ export function getPlayerView(
       sector: planet.sector,
       position: planet.position ? { ...planet.position } : undefined,
     };
+    if (isOwn && planet.productionBlockedUntilRound !== undefined && state.round <= planet.productionBlockedUntilRound) {
+      planetsView[id]!.productionBlocked = true;
+    }
   }
 
   // Fleets: only own fleets
@@ -113,5 +122,6 @@ export function getPlayerView(
     isGameOver: state.isGameOver ?? false,
     winnerId: state.winnerId ?? null,
     actionBudget,
+    maxGeneratePerPlanet: config?.maxGeneratePerPlanet ?? 0,
   };
 }

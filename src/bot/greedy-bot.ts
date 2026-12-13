@@ -106,16 +106,28 @@ export function botOrders(
     }
   }
 
-  // Spend any remaining budget on GENERATE orders across owned planets
+  // Spend any remaining budget on GENERATE orders across owned planets that may produce,
+  // respecting the per-planet GENERATE cap (DDR-003 §7)
+  const maxGenerate = view.maxGeneratePerPlanet ?? config.maxGeneratePerPlanet ?? 0;
+  const generators = ownedPlanets.filter((p) => !p.productionBlocked && !p.contested);
+  const generateCount: Record<string, number> = {};
   let planetIdx = 0;
-  while (orders.length < budget && ownedPlanets.length > 0) {
-    const planet = ownedPlanets[planetIdx % ownedPlanets.length]!;
+  let idleSteps = 0;
+  while (orders.length < budget && generators.length > 0 && idleSteps < generators.length) {
+    const planet = generators[planetIdx % generators.length]!;
+    planetIdx++;
+    const count = generateCount[planet.id] ?? 0;
+    if (maxGenerate > 0 && count >= maxGenerate) {
+      idleSteps++;
+      continue;
+    }
+    idleSteps = 0;
+    generateCount[planet.id] = count + 1;
     orders.push({
       type: "GENERATE",
       playerId,
       planetId: planet.id,
     });
-    planetIdx++;
   }
 
   return orders;

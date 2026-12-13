@@ -96,4 +96,21 @@ describe("botOrders (greedy bot)", () => {
     const orders2 = botOrders(view, "player-1", DEFAULT_CONFIG);
     expect(orders1).toEqual(orders2);
   });
+
+  it("respects the GENERATE cap and skips planets that cannot produce (DDR-003)", () => {
+    const config = { ...DEFAULT_CONFIG, actionsPerPlanet: 3, maxGeneratePerPlanet: 1 };
+    const blocked: GameState = {
+      ...state,
+      planets: {
+        ...state.planets,
+        "p-1": { ...state.planets["p-1"]!, ownerId: "player-1", forces: 1, productionBlockedUntilRound: 1 },
+      },
+    };
+    const view = getPlayerView(blocked, "player-1", config);
+    const orders = botOrders(view, "player-1", config, createRng(3));
+    const generates = orders.filter((o) => o.type === "GENERATE");
+    expect(generates.every((o) => o.planetId !== "p-1")).toBe(true);
+    expect(generates.filter((o) => o.planetId === "p-0").length).toBeLessThanOrEqual(1);
+    expect(validateOrders(blocked, "player-1", orders, config).rejectedOrders).toEqual([]);
+  });
 });
