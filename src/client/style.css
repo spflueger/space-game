@@ -2349,3 +2349,98 @@ html[data-layout="side"] .lobby-container {
   color: #22c55e;
   font-weight: 600;
 }
+
+/* DEV view: header toggle, game history panel and the past-round banner */
+.hud-pill.pill-btn.dev-active {
+  border-color: #a855f7;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.35);
+  background: rgba(168, 85, 247, 0.18);
+}
+
+.history-panel .history-title {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.history-mode {
+  font-size: 10px;
+  color: #c4b5fd;
+  border: 1px solid #a855f7;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-left: 4px;
+}
+
+.history-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.history-error {
+  color: #fca5a5;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.history-row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 6px;
+  cursor: pointer;
+}
+
+.history-row:hover {
+  background: rgba(30, 41, 59, 0.9);
+}
+
+.history-row-selected {
+  border-color: #a855f7;
+  background: rgba(168, 85, 247, 0.15);
+}
+
+.history-round {
+  font-weight: 600;
+  min-width: 32px;
+  color: #c4b5fd;
+}
+
+.history-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.history-banner {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border: 1px solid #a855f7;
+  border-radius: 6px;
+  background: rgba(30, 27, 75, 0.92);
+  color: #ede9fe;
+  font-size: 13px;
+}

@@ -1,0 +1,118 @@
+import { describe, it, expect } from "vitest";
+import { DEFAULT_CONFIG } from "../config.js";
+import { createInitialState } from "../map/index.js";
+import type { RoundRecord, TurnEvent } from "../types.js";
+import { buildMoveList, devRequestUrls, godView, historyOrderMarkers, stepHistory } from "./devHistory.js";
+
+const config = { ...DEFAULT_CONFIG, fogHidesOwnership: true };
+const state = createInitialState(config);
+const players = { "player-1": { name: "Ada" }, "player-2": { name: "Bot 2" } };
+
+describe("devRequestUrls", () => {
+  it("never requests the history in the USER view", () => {
+    expect(devRequestUrls("game-1", false)).toEqual({
+      stateUrl: "/api/games/game-1/state",
+      historyUrl: null,
+      downloadUrl: null,
+    });
+  });
+
+  it("requests the revealed state, the history and the download in the DEV view", () => {
+    expect(devRequestUrls("game-1", true)).toEqual({
+      stateUrl: "/api/games/game-1/state?revealAll=true",
+      historyUrl: "/api/games/game-1/history",
+      downloadUrl: "/api/games/game-1/history?download=1",
+    });
+  });
+});
+
+describe("godView", () => {
+  it("shows true owners, forces and every fleet", () => {
+    const withFleet = {
+      ...state,
+      fleets: [{ id: "f1", ownerId: "player-2", from: "p-1-0", to: "p-1-1", forces: 3, remainingDistance: 1 }],
+    };
+    const view = godView(withFleet, "player-1", config);
+    expect(view.planets["p-1-0"]).toMatchObject({ ownerId: "player-2", forces: 10 });
+    expect(view.planets["p-0-1"]!.forces).toBe(state.planets["p-0-1"]!.forces);
+    expect(view.fleets).toHaveLength(1);
+    expect(view.playerId).toBe("player-1");
+  });
+});
+
+describe("buildMoveList", () => {
+  it("lists conquests, eliminations and game over per round", () => {
+    const events: TurnEvent[] = [
+      { type: "GENERATE_APPLIED", round: 1, playerId: "player-1", description: "x" },
+      {
+        type: "PLANET_CONQUERED",
+        round: 1,
+        playerId: "player-1",
+        planetId: "p-0-1",
+        description: "Ada conquered Sector 1 - 1 from Neutral",
+        data: { previousOwnerId: null },
+      },
+      { type: "PLAYER_ELIMINATED", round: 1, playerId: "player-2", description: "Bot 2 has been eliminated" },
+    ];
+    const rounds: RoundRecord[] = [
+      { round: 1, stateBefore: state, orders: {}, events },
+      { round: 2, stateBefore: state, orders: {}, events: [] },
+    ];
+    expect(buildMoveList(rounds, players)).toEqual([
+      {
+        round: 1,
+        items: [
+          { icon: "⚔", text: `Ada took ${state.planets["p-0-1"]!.name} from Neutral` },
+          { icon: "💀", text: "Bot 2 has been eliminated" },
+        ],
+      },
+      { round: 2, items: [] },
+    ]);
+  });
+});
+
+describe("stepHistory", () => {
+  it("moves between rounds and back to live (null)", () => {
+    expect(stepHistory(null, 3, "prev")).toBe(2);
+    expect(stepHistory(2, 3, "prev")).toBe(1);
+    expect(stepHistory(0, 3, "prev")).toBe(0);
+    expect(stepHistory(1, 3, "next")).toBe(2);
+    expect(stepHistory(2, 3, "next")).toBeNull();
+    expect(stepHistory(null, 3, "next")).toBeNull();
+    expect(stepHistory(2, 3, "first")).toBe(0);
+    expect(stepHistory(1, 3, "live")).toBeNull();
+    expect(stepHistory(null, 0, "prev")).toBeNull();
+  });
+});
+
+describe("historyOrderMarkers", () => {
+  const points = Object.fromEntries(
+    Object.values(state.planets).map((p, i) => [p.id, { x: i * 50, y: i * 30, radius: 10 }])
+  );
+
+  it("draws every player's orders and fleets in transit, read-only, from each player's side", () => {
+    const record: RoundRecord = {
+      round: 1,
+      stateBefore: {
+        ...state,
+        fleets: [{ id: "f1", ownerId: "player-2", from: "p-1-0", to: "p-1-2", forces: 4, remainingDistance: 1 }],
+      },
+      orders: {
+        "player-1": [
+          { type: "SEND_FORCES", playerId: "player-1", planetId: "p-0-0", toPlanetId: "p-0-2", forces: 5 },
+          { type: "GENERATE", playerId: "player-1", planetId: "p-0-0" },
+        ],
+        "player-2": [{ type: "SCAN", playerId: "player-2", planetId: "p-1-0" }],
+      },
+      events: [],
+    };
+    const view = godView(record.stateBefore, "player-1", config);
+    const markers = historyOrderMarkers(record, view, points, 2);
+    expect(markers.arrows.map((a) => [a.key, a.forces, a.kind])).toEqual([
+      ["player-1:p-0-0->p-0-2", 5, "attack"],
+      ["player-2:p-1-0->p-1-2", 4, "attack"],
+    ]);
+    expect(markers.arrows.every((a) => !a.canIncrease && !a.canDecrease)).toBe(true);
+    expect(markers.badges.map((b) => b.key).sort()).toEqual(["player-1:gen-p-0-0", "player-2:scan-p-1-0"]);
+  });
+});

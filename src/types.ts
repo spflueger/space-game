@@ -116,3 +116,17 @@ export interface GameState {
   winnerId?: string | null;
   isGameOver?: boolean;
 }
+
+/**
+ * One resolved round of the full game history (DEV mode only, SPEC §3.7). Holds hidden data:
+ * never send it to a client outside the gated history endpoint.
+ */
+export interface RoundRecord {
+  round: number;
+  /** Full, unfiltered game state at the start of the round (deep copy) */
+  stateBefore: GameState;
+  /** Orders handed to the engine per player, as submitted (bots and away players included) */
+  orders: Record<string, Order[]>;
+  /** Every event of the round, unfiltered */
+  events: TurnEvent[];
+}

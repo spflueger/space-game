@@ -60,6 +60,16 @@ import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
 import { canTogglePause, pausedByLabel } from "./pause.js";
+import {
+  buildMoveList,
+  devRequestUrls,
+  godView,
+  historyOrderMarkers,
+  stepHistory,
+  type GameRecord,
+  type HistoryStep,
+} from "./devHistory.js";
+import { HistoryPanel } from "./components/HistoryPanel.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
@@ -186,7 +196,12 @@ export function App() {
   const [sessionState, setSessionState] = useState<GameSessionState | null>(null);
   const [orderDraft, setOrderDraft] = useState<OrderDraftState | null>(null);
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(null);
-  const [revealAllForces, setRevealAllForces] = useState(false);
+  // DEV view (SPEC §3.7): god mode plus the game history. Only offered on a DEV_MODE server.
+  const [devView, setDevView] = useState(false);
+  const [historyRecord, setHistoryRecord] = useState<GameRecord | null>(null);
+  const [historyIndex, setHistoryIndex] = useState<number | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [currentConfig, setCurrentConfig] = useState<Record<string, any> | null>(null);
   const [isReady, setIsReady] = useState(false);
 
@@ -347,6 +362,90 @@ export function App() {
   const view = sessionState?.view ?? null;
   const playerId = currentSeatId || sessionState?.seat.id || "player-1";
 
+  // DEV history: the selected past round, shown on the map instead of the live view
+  const devAvailable = sessionState?.devMode === true;
+  const pastRound =
+    devView && historyRecord && historyIndex !== null ? (historyRecord.rounds[historyIndex] ?? null) : null;
+  const pastView = useMemo(
+    () => (pastRound ? godView(pastRound.stateBefore, playerId, historyRecord?.config) : null),
+    [pastRound, playerId, historyRecord]
+  );
+  const mapView = pastView ?? view;
+  // Order input is blocked while a past round is shown (read by the input handlers)
+  const viewingPastRef = useRef(false);
+  viewingPastRef.current = pastRound !== null;
+
+  useEffect(() => {
+    if (historyIndex !== null) {
+      setSelectedPlanetId(null);
+      setActiveHud(null);
+    }
+  }, [historyIndex]);
+
+  const liveRoundNumber = sessionState?.roundInfo.round ?? null;
+  const fetchHistory = useCallback(async () => {
+    if (!currentGameId || !playerToken) return;
+    // Never asked for in the USER view: the URL only exists in the DEV view
+    const { historyUrl } = devRequestUrls(currentGameId, devView);
+    if (!historyUrl) return;
+    setHistoryLoading(true);
+    try {
+      const res = await fetch(historyUrl, { headers: { "x-player-token": playerToken } });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setHistoryError(err.error || `History unavailable (${res.status})`);
+        return;
+      }
+      setHistoryRecord((await res.json()) as GameRecord);
+      setHistoryError(null);
+    } catch (err) {
+      console.error("History error:", err);
+      setHistoryError("History unavailable");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [currentGameId, playerToken, devView]);
+
+  // Load the history when the DEV view opens and after every resolved round; drop it when it closes
+  useEffect(() => {
+    if (!devView) {
+      setHistoryRecord(null);
+      setHistoryIndex(null);
+      setHistoryError(null);
+      return;
+    }
+    fetchHistory();
+  }, [devView, liveRoundNumber, fetchHistory]);
+
+  // A DEV view left on is switched off in a game whose server is not in DEV_MODE
+  useEffect(() => {
+    if (sessionState && !devAvailable && devView) setDevView(false);
+  }, [sessionState, devAvailable, devView]);
+
+  const handleDownloadRecord = useCallback(async () => {
+    if (!currentGameId || !playerToken) return;
+    const { downloadUrl } = devRequestUrls(currentGameId, devView);
+    if (!downloadUrl) return;
+    try {
+      const res = await fetch(downloadUrl, { headers: { "x-player-token": playerToken } });
+      if (!res.ok) {
+        setHistoryError(`Download failed (${res.status})`);
+        return;
+      }
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `space-game-${currentGameId}.json`;
+      const blobUrl = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = filename;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch (err) {
+      console.error("Download error:", err);
+      setHistoryError("Download failed");
+    }
+  }, [currentGameId, playerToken, devView]);
+
   // Round replay: plays once when a newly resolved round shows up in the event log while watching.
   // The first log of a game (page load, rejoin) only sets the baseline, so nothing replays on load.
   const [replay, setReplay] = useState<{ data: RoundReplay; runId: number } | null>(null);
@@ -380,6 +479,16 @@ export function App() {
     const latest = latestEventRound(sessionState.eventLog);
     if (latest !== null) startReplay(sessionState.eventLog, latest);
   }, [sessionState, startReplay]);
+
+  // DEV history: play the selected past round's replay on the map
+  const handlePlayHistoryRound = useCallback(() => {
+    if (!pastRound) return;
+    startReplay(pastRound.events, pastRound.round);
+  }, [pastRound, startReplay]);
+  const handleHistoryStep = useCallback(
+    (step: HistoryStep) => setHistoryIndex((i) => stepHistory(i, historyRecord?.rounds.length ?? 0, step)),
+    [historyRecord]
+  );
 
   // Track announced eliminations so each defeated commander is announced once
   const announcedEliminationsRef = useRef<Set<string>>(new Set());
@@ -436,6 +545,7 @@ export function App() {
 
   const handleOrdersChanged = useCallback(
     (newDraft: OrderDraftState) => {
+      if (viewingPastRef.current) return; // a past round is shown: no order input
       setOrderDraft(newDraft);
       setIsReady(false);
       if (currentGameId && playerToken) {
@@ -505,7 +615,7 @@ export function App() {
     }
 
     try {
-      const url = `/api/games/${currentGameId}/state${revealAllForces ? "?revealAll=true" : ""}`;
+      const url = devRequestUrls(currentGameId, devView).stateUrl;
       const res = await fetch(url, {
         headers: { "x-player-token": playerToken },
       });
@@ -538,7 +648,7 @@ export function App() {
       console.error("Failed to fetch state:", err);
       await fetchLobby();
     }
-  }, [currentGameId, revealAllForces, playerToken, fetchLobby]);
+  }, [currentGameId, devView, playerToken, fetchLobby]);
 
   const loadGameConfig = useCallback(async () => {
     if (!currentGameId) return;
@@ -992,13 +1102,14 @@ export function App() {
 
   // Stable between renders while the view is unchanged, so the map does not rebuild its scene
   // on every pointer move or poll
-  const model = useMemo(() => (view ? toRenderModel(view, 800, 800) : null), [view]);
+  const model = useMemo(() => (mapView ? toRenderModel(mapView, 800, 800) : null), [mapView]);
 
   // Planet interactions
   const handlePlanetClick = useCallback(
     (evt: MouseEvent, planetId: string) => {
       evt.stopPropagation();
       if (justFinishedPinchRef.current || justFinishedDragRef.current) return;
+      if (viewingPastRef.current) return; // a past round is shown: no order input
 
       // When multiple planet hit areas overlap on coarse pointers, the closer planet to the tap wins
       let resolvedPlanetId = planetId;
@@ -1058,6 +1169,7 @@ export function App() {
         return;
       }
       if (!view || view.planets[planetId]?.ownerId !== playerId) return;
+      if (viewingPastRef.current) return; // a past round is shown: no order input
       dragOriginIdRef.current = planetId;
       dragMovedRef.current = false;
       dragStartPosRef.current = { x: evt.clientX, y: evt.clientY };
@@ -1569,7 +1681,9 @@ export function App() {
   const planetPoints: Record<string, PlanetPoint> = {};
   for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
   const plannedMarkers =
-    view && orderDraft
+    pastRound && pastView
+      ? historyOrderMarkers(pastRound, pastView, planetPoints, historyRecord?.config.generateBonus ?? 2)
+      : view && orderDraft
       ? buildOrderMarkers(orderDraft.orders, view, planetPoints, currentConfig?.generateBonus ?? 2)
       : { arrows: [], badges: [] };
   const isCoarse =
@@ -1595,7 +1709,7 @@ export function App() {
   const logRounds: LogRound[] = view
     ? buildEventLog(sessionState?.eventLog ?? [], {
         players: view.players,
-        dev: revealAllForces,
+        dev: devView,
       })
     : [];
 
@@ -1679,6 +1793,8 @@ export function App() {
         paused={sessionState?.roundInfo.paused === true}
         pausedBy={pausedByLabel(sessionState?.roundInfo, sessionState?.view?.players, playerId)}
         onTogglePause={canTogglePause(sessionState?.roundInfo) ? handleTogglePause : undefined}
+        devView={devView}
+        onToggleDevView={devAvailable ? () => setDevView((on) => !on) : undefined}
       />
       {helpDialog}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
@@ -1802,7 +1918,7 @@ export function App() {
                   scale={feedbackLabelScale}
                   onAdjust={handleAdjustSend}
                   onRemove={handleRemoveSend}
-                  editableFrom={editAllArrows ? "all" : selectedPlanetId}
+                  editableFrom={pastRound ? null : editAllArrows ? "all" : selectedPlanetId}
                   onSelectOrigin={handleSelectArrowOrigin}
                   controlScale={touchControlScale(
                     mapViewportSize,
@@ -1930,6 +2046,18 @@ export function App() {
 
           {perfOpen && <PerfMeter fpsCap={fpsCap} onFpsCapChange={changeFpsCap} onClose={togglePerf} />}
 
+          {/* DEV history: a past round is on the map, order input is off */}
+          {pastRound && (
+            <div class="history-banner" role="status">
+              <span>
+                🕑 Viewing round {pastRound.round} (start of round, all players' orders)
+              </span>
+              <button type="button" class="btn btn-secondary btn-sm" onClick={() => setHistoryIndex(null)}>
+                Back to live
+              </button>
+            </div>
+          )}
+
           {/* Tactical Notification Toast */}
           {tacticalToast && (
             <div class="tactical-toast-container" key={tacticalToast.id}>
@@ -2029,9 +2157,23 @@ export function App() {
               onToggleReady={handleToggleReady}
             />
 
+            {devView && (
+              <HistoryPanel
+                rows={historyRecord ? buildMoveList(historyRecord.rounds, view?.players ?? {}) : []}
+                selected={historyIndex}
+                liveRound={sessionState?.roundInfo.round ?? 1}
+                loading={historyLoading}
+                error={historyError}
+                onSelect={setHistoryIndex}
+                onStep={handleHistoryStep}
+                onPlayRound={handlePlayHistoryRound}
+                onDownload={handleDownloadRecord}
+              />
+            )}
+
             <BattleLog
               rounds={logRounds}
-              revealAll={revealAllForces}
+              revealAll={devView}
               openState={logOpenState}
               onToggleSection={(key, open) => {
                 logOpenState.set(key, open);

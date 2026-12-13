@@ -32,6 +32,10 @@ interface StatusBarProps {
   pausedBy?: string | null;
   /** Pauses or resumes the round timer; the button is hidden without it */
   onTogglePause?: () => void;
+  /** DEV view (god mode and game history) is on */
+  devView?: boolean;
+  /** Switches USER / DEV view; only passed on a DEV_MODE server, the toggle is hidden without it */
+  onToggleDevView?: () => void;
 }
 
 export function StatusBar({
@@ -57,6 +61,8 @@ export function StatusBar({
   paused = false,
   pausedBy = null,
   onTogglePause,
+  devView = false,
+  onToggleDevView,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [budgetShaking, setBudgetShaking] = useState(false);
@@ -115,6 +121,22 @@ export function StatusBar({
     >
       <span class="pill-icon">{paused ? "▶" : "⏸"}</span>
       {!compact && <span class="pill-value">{paused ? "RESUME" : "PAUSE"}</span>}
+    </button>
+  );
+
+  const devButton = onToggleDevView && (
+    <button
+      type="button"
+      class={`hud-pill pill-btn pill-dev ${devView ? "dev-active" : ""}`}
+      id="btn-header-dev"
+      title={
+        devView
+          ? "DEV view: everything visible plus the game history. Click: back to the USER view"
+          : "USER view: the game as designed, with fog. Click: DEV view (god mode and history)"
+      }
+      onClick={onToggleDevView}
+    >
+      <span class="pill-value">{devView ? "DEV" : "USER"}</span>
     </button>
   );
 
@@ -179,6 +201,7 @@ export function StatusBar({
           )}
 
           {pauseButton}
+          {devButton}
         </div>
 
         {onShowHelp && <HelpButton class="help-btn-header" onClick={onShowHelp} />}
@@ -302,6 +325,9 @@ export function StatusBar({
 
         {/* Pause / Resume the round timer for everyone */}
         {pauseButton}
+
+        {/* USER / DEV view toggle (DEV_MODE servers only) */}
+        {devButton}
 
         <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
           {onShowHelp && <HelpButton class="btn-sm help-btn-header" onClick={onShowHelp} />}
