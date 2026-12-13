@@ -2,10 +2,26 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { type GameConfig, DEFAULT_CONFIG, validateConfig } from "../config.js";
-import { GameSession } from "./session.js";
+import { GameSession, type PlayerSeat } from "./session.js";
 import { validateOrders } from "../engine/orders.js";
 import { filterEventsForPlayer } from "../engine/log.js";
 import type { Order } from "../types.js";
+
+/** A seat as other players may see it: never includes the login token. */
+export type PublicSeat = Omit<PlayerSeat, "token">;
+
+/**
+ * Strips login tokens from the seat list before it goes into a response. Every player receives
+ * only their own token, in the top-level `token` field of the join/claim/create response.
+ */
+export function publicSeats(seats: Readonly<Record<string, PlayerSeat>>): Record<string, PublicSeat> {
+  const result: Record<string, PublicSeat> = {};
+  for (const [id, seat] of Object.entries(seats)) {
+    const { token: _token, ...rest } = seat;
+    result[id] = rest;
+  }
+  return result;
+}
 
 export interface HttpServerOptions {
   staticDir?: string;
@@ -166,7 +182,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             name: firstHuman?.name ?? "Player 1",
             token: firstHuman?.token ?? "",
             status: session.getStatus(),
-            seats,
+            seats: publicSeats(seats),
           });
         });
         return;
@@ -193,7 +209,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           gameId,
           status: session.getStatus(),
           config: session.getConfig(),
-          seats: session.getSeats(),
+          seats: publicSeats(session.getSeats()),
           roundInfo: session.getRoundInfo(),
           creatorSeatId: session.getCreatorSeatId(),
           devMode,
@@ -265,7 +281,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
                   name: switchRes.seat.name,
                   token: switchRes.seat.token,
                   status: session.getStatus(),
-                  seats: session.getSeats(),
+                  seats: publicSeats(session.getSeats()),
                 });
               }
 
@@ -278,7 +294,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
                 name: existingSeat.name,
                 token: existingSeat.token,
                 status: session.getStatus(),
-                seats: session.getSeats(),
+                seats: publicSeats(session.getSeats()),
               });
             }
           }
@@ -306,7 +322,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             name: claimRes.seat.name,
             token: claimRes.seat.token,
             status: session.getStatus(),
-            seats: session.getSeats(),
+            seats: publicSeats(session.getSeats()),
           });
         });
         return;
@@ -343,7 +359,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             seatId: switchRes.seat.id,
             name: switchRes.seat.name,
             token: switchRes.seat.token,
-            seats: session.getSeats(),
+            seats: publicSeats(session.getSeats()),
           });
         });
         return;
@@ -366,7 +382,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           }
           return sendJson(200, {
             success: true,
-            seats: session.getSeats(),
+            seats: publicSeats(session.getSeats()),
           });
         });
         return;
@@ -382,7 +398,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             success: true,
             seatId: seat.id,
             ready: seat.ready,
-            seats: session.getSeats(),
+            seats: publicSeats(session.getSeats()),
           });
         });
         return;
@@ -401,7 +417,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           if (!ok) return sendError(400, "Cannot kick this player");
           return sendJson(200, {
             success: true,
-            seats: session.getSeats(),
+            seats: publicSeats(session.getSeats()),
           });
         });
         return;
@@ -427,7 +443,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           return sendJson(200, {
             success: true,
             config: session.getConfig(),
-            seats: session.getSeats(),
+            seats: publicSeats(session.getSeats()),
           });
         });
         return;
@@ -501,7 +517,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendJson(200, {
           success: true,
           status: session.getStatus(),
-          seats: session.getSeats(),
+          seats: publicSeats(session.getSeats()),
         });
       }
 
@@ -555,7 +571,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           return sendJson(200, {
             success: true,
             config: session.getConfig(),
-            seats: session.getSeats(),
+            seats: publicSeats(session.getSeats()),
           });
         });
         return;
@@ -598,7 +614,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             gameId,
             seatId: firstHuman?.id ?? "player-1",
             token: firstHuman?.token ?? "",
-            seats,
+            seats: publicSeats(seats),
             config: newConfig,
           });
         });
