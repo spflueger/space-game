@@ -652,6 +652,15 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendJson(200, { success, ready: seat.ready, roundInfo: session.getRoundInfo() });
       }
 
+      // POST /api/games/:id/pause and /resume (round timer, SPEC §3.7)
+      if (method === "POST" && (subpath === "pause" || subpath === "resume")) {
+        const result = subpath === "pause" ? session.pause(seat.id) : session.resume(seat.id);
+        if (!result.success) {
+          return sendError(409, result.error ?? `Cannot ${subpath} the game`);
+        }
+        return sendJson(200, { success: true, roundInfo: session.getRoundInfo() });
+      }
+
       return sendError(404, `Unsupported endpoint: ${method} ${pathname}`);
     }
 

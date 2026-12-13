@@ -36,7 +36,17 @@ export interface RoundInfo {
   isGameOver: boolean;
   winnerId: string | null;
   roundEndsAt: number;
+  /** Frozen at the remaining time while the round timer is paused */
   timeRemainingMs: number;
+  /** Whether the round timer is paused (SPEC §3.7) */
+  paused: boolean;
+  /** Seat id of the player who paused, while paused */
+  pausedBy?: string;
+}
+
+export interface PauseResult {
+  success: boolean;
+  error?: string;
 }
 
 export class GameSession {
@@ -54,6 +64,10 @@ export class GameSession {
   private lastEvents: TurnEvent[] = [];
   private readonly eventHistory: TurnEvent[] = [];
   private lastActivityAt: number;
+  /** Seat that paused the round timer, or null while it runs */
+  private pausedBy: string | null = null;
+  /** Remaining round time, kept while paused */
+  private pausedRemainingMs = 0;
 
   constructor(
     config: GameConfig,
@@ -128,13 +142,20 @@ export class GameSession {
 
   public getRoundInfo(): RoundInfo {
     const now = this.clock.now();
+    const paused = this.isPaused();
+    let timeRemainingMs = 0;
+    if (this.status === "in_progress") {
+      timeRemainingMs = paused ? this.pausedRemainingMs : Math.max(0, this.roundEndsAt - now);
+    }
     return {
       round: this.state.round,
       status: this.status,
       isGameOver: this.state.isGameOver ?? false,
       winnerId: this.state.winnerId ?? null,
       roundEndsAt: this.roundEndsAt,
-      timeRemainingMs: this.status === "in_progress" ? Math.max(0, this.roundEndsAt - now) : 0,
+      timeRemainingMs,
+      paused,
+      ...(paused ? { pausedBy: this.pausedBy! } : {}),
     };
   }
 
@@ -306,6 +327,7 @@ export class GameSession {
     }
 
     this.status = "lobby";
+    this.clearPause();
     this.pendingOrders = {};
     this.lastEvents = [];
     this.eventHistory.length = 0;
@@ -443,6 +465,10 @@ export class GameSession {
     }
 
     if (this.status === "in_progress") {
+      // Nobody left who could resume: let the bots play on instead of freezing the game
+      if (this.isPaused() && !this.hasActiveHuman()) {
+        this.resumeTimer();
+      }
       // Check if all remaining active human players are ready
       this.checkAllReady();
     }
@@ -507,8 +533,71 @@ export class GameSession {
     return ready ? this.markReady(playerId) : this.unmarkReady(playerId);
   }
 
+  public isPaused(): boolean {
+    return this.pausedBy !== null;
+  }
+
+  /** Who may pause or resume: a seated human who is present (not a bot, not away). */
+  private canControlTimer(seatId: string): PauseResult {
+    const seat = this.seats[seatId];
+    if (!seat) return { success: false, error: `Seat '${seatId}' not found` };
+    if (seat.isBot || seat.isAway) {
+      return { success: false, error: "Only a present human player can pause or resume the game" };
+    }
+    if (this.status !== "in_progress" || this.state.isGameOver) {
+      return { success: false, error: "Game is not in progress" };
+    }
+    return { success: true };
+  }
+
+  /** Stops the round timer and keeps the remaining time (SPEC §3.7). */
+  public pause(seatId: string): PauseResult {
+    const allowed = this.canControlTimer(seatId);
+    if (!allowed.success) return allowed;
+    if (this.isPaused()) return { success: false, error: "Game is already paused" };
+
+    if (this.currentTimeoutId !== null) {
+      this.clock.clearTimeout(this.currentTimeoutId);
+      this.currentTimeoutId = null;
+    }
+    this.pausedRemainingMs = Math.max(0, this.roundEndsAt - this.clock.now());
+    this.pausedBy = seatId;
+    this.touchActivity();
+    return { success: true };
+  }
+
+  /** Restarts the round timer with the time that was left; resolves at once if everyone is ready. */
+  public resume(seatId: string): PauseResult {
+    const allowed = this.canControlTimer(seatId);
+    if (!allowed.success) return allowed;
+    if (!this.isPaused()) return { success: false, error: "Game is not paused" };
+
+    this.resumeTimer();
+    this.touchActivity();
+    this.checkAllReady();
+    return { success: true };
+  }
+
+  private resumeTimer(): void {
+    const remainingMs = this.pausedRemainingMs;
+    this.clearPause();
+    this.roundEndsAt = this.clock.now() + remainingMs;
+    this.currentTimeoutId = this.clock.setTimeout(() => {
+      this.advanceRound();
+    }, remainingMs);
+  }
+
+  private clearPause(): void {
+    this.pausedBy = null;
+    this.pausedRemainingMs = 0;
+  }
+
+  private hasActiveHuman(): boolean {
+    return Object.values(this.seats).some((s) => !s.isBot && !s.isAway);
+  }
+
   public advanceRound(): void {
-    if (this.state.isGameOver) {
+    if (this.state.isGameOver || this.isPaused()) {
       return;
     }
 
@@ -582,6 +671,8 @@ export class GameSession {
   }
 
   private checkAllReady(): void {
+    // A paused round never resolves; resume() checks again
+    if (this.isPaused()) return;
     const activeHumanSeats = Object.values(this.seats).filter((s) => !s.isBot && !s.isAway);
     const allHumansReady = activeHumanSeats.length > 0 && activeHumanSeats.every((s) => s.ready);
 
