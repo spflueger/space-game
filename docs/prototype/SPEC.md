@@ -51,7 +51,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 ### 3.3 Production
 - Every owned planet gains `passiveProduction` forces per round, at the production step of [DDR-001](../decisions/domain/DDR-001-turn-structure-and-phases.md).
 - Every `GENERATE` action adds `generateBonus` on top of that.
-- Production goes to the planet's owner **after** combat. A `GENERATE` on a planet that changed owner in that round's combat is **void**. It does not benefit the conqueror and is not refunded. With `productionTiming: beforeBattles` production comes before the battles instead ([3.8](#38-combat-and-economy-options-new-rules)).
+- **When** production applies depends on `productionTiming` ([3.8](#38-combat-and-economy-options-new-rules)). With `afterBattles` (Classic), production goes to the planet's owner **after** combat, and a `GENERATE` on a planet that changed owner in that round's combat is **void**: it does not benefit the conqueror and is not refunded. With `beforeBattles` (New rules, the default), production comes before arrivals and battles and goes to the owner at the start of the round.
 - `Planet.productionRate` stays a per-planet field, but is set uniformly to `passiveProduction` in v1.
 - With the New rules ([3.8](#38-combat-and-economy-options-new-rules)), a conquered planet produces nothing for `conquestProductionDelayRounds` more rounds, `GENERATE` is capped at `maxGeneratePerPlanet` per planet, and contested or neutralized planets produce nothing ([DDR-003 §7](../decisions/domain/DDR-003-combat-and-economy-options.md#7-economy)).
 
@@ -147,7 +147,7 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `retreatCostsAction` | `false` | NEW. Whether a retreat uses one action |
 | `conquestProductionDelayRounds` | `1` | NEW. Rounds without production after the conquest round. Classic: `0` |
 | `maxGeneratePerPlanet` | `1` | NEW. `GENERATE` per planet per round, `0` = unlimited. Classic: `0` |
-| `productionTiming` | `afterBattles` | NEW. `afterBattles` or `beforeBattles`: production before arrivals, so new units defend ([3.8](#38-combat-and-economy-options-new-rules)) |
+| `productionTiming` | `beforeBattles` | NEW. `afterBattles` or `beforeBattles`: production before arrivals, so new units defend ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `afterBattles` |
 
 ## 6. Round Loop
 

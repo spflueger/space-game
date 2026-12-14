@@ -36,7 +36,7 @@ preset is the default for new games.
 | `retreatCostsAction` | `false` | `false` | Whether a RETREAT order uses one action |
 | `conquestProductionDelayRounds` | `0` | `1` | Rounds without production after a conquest, see 7 |
 | `maxGeneratePerPlanet` | `0` | `1` | GENERATE orders per planet per round; `0` = unlimited |
-| `productionTiming` | `afterBattles` | `afterBattles` | When production applies in the round, see 8 |
+| `productionTiming` | `afterBattles` | `beforeBattles` | When production applies in the round, see 8 |
 
 The host picks a preset from a dropdown in the lobby. Custom presets are stored in the host's
 browser and can be exported and imported as JSON.
@@ -106,7 +106,8 @@ exactly as before, including several attackers fighting one after another in sea
 - A planet that becomes neutral (see 5) produces nothing.
 
 ### 8. Production timing (`productionTiming`)
-Added 2026-12-14 (user decision).
+Added 2026-12-14 (user decision). The New rules preset uses `beforeBattles` (user decision Q44,
+2026-12-14); Classic keeps `afterBattles`.
 - `afterBattles` (as before, [DDR-001](./DDR-001-turn-structure-and-phases.md)): production and
   GENERATE apply after the battles. A GENERATE on a planet lost that round is void.
 - `beforeBattles`: production (passive and GENERATE) applies **after retreats and departures, but
