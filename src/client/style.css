@@ -2522,3 +2522,6 @@ html[data-layout="side"] .lobby-container {
 .planned-compact-tap:hover .planned-compact-disc { fill: rgba(30, 41, 59, 0.98); }
 .planned-btn-done .planned-btn-bg { fill: rgba(21, 128, 61, 0.95); stroke: #4ade80; }
 .planned-btn-done:hover .planned-btn-bg { fill: #16a34a; }
+
+/* DEV history: start / end board switch (T96) */
+.history-phase-switch { display: inline-flex; gap: 2px; }

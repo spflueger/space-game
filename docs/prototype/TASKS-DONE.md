@@ -721,3 +721,8 @@ Done on branch `feat/ui-feedback`, after the 2026-12 playtest feedback. Summary 
   - Files: `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/App.tsx`, `src/client/howToPlay.ts`, `src/client/style.css`
   - Build: arrows are a thin line with the units in a disc; tapping the disc expands it (− / + / ×, ✓ folds); empty map, a planet click and Esc fold it; E expands all (saved as `space_game_expand_all_arrows`, default off); history arrows are compact and read-only.
   - Tests: `src/client/feedback.test.ts`.
+
+- [x] **T96. History start and end boards**
+  - Files: `src/client/devHistory.ts`, `src/client/components/HistoryPanel.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.7
+  - Build: selecting a round shows its start board with all orders for 1.5 s, then plays the replay with the order markers hidden, then shows the end board; Start / End switch; Play round restarts the sequence; no live replay over a past board. No new server data.
+  - Tests: `src/client/devHistory.test.ts`.

@@ -81,9 +81,13 @@ import {
   buildMoveList,
   devRequestUrls,
   godView,
+  historyBoard,
   historyOrderMarkers,
+  roundEndState,
   stepHistory,
+  HISTORY_ORDERS_PREVIEW_MS,
   type GameRecord,
+  type HistoryPhase,
   type HistoryStep,
 } from "./devHistory.js";
 import { HistoryPanel } from "./components/HistoryPanel.js";
@@ -393,9 +397,15 @@ export function App() {
   const devAvailable = sessionState?.devMode === true;
   const pastRound =
     devView && historyRecord && historyIndex !== null ? (historyRecord.rounds[historyIndex] ?? null) : null;
+  // Start board with orders, replay without them, then the end board (T96)
+  const [historyPhase, setHistoryPhase] = useState<HistoryPhase>("start");
+  const pastBoard = useMemo(
+    () => (pastRound && historyRecord && historyIndex !== null ? historyBoard(historyRecord, historyIndex, historyPhase) : null),
+    [pastRound, historyRecord, historyIndex, historyPhase]
+  );
   const pastView = useMemo(
-    () => (pastRound ? godView(pastRound.stateBefore, playerId, historyRecord?.config) : null),
-    [pastRound, playerId, historyRecord]
+    () => (pastBoard ? godView(pastBoard.state, playerId, historyRecord?.config) : null),
+    [pastBoard, playerId, historyRecord]
   );
   const mapView = pastView ?? view;
   // Order input is blocked while a past round is shown (read by the input handlers)
@@ -494,6 +504,8 @@ export function App() {
     const seen = lastSeenEventRoundRef.current;
     lastSeenEventRoundRef.current = { gameId: currentGameId, round: latest };
     if (!seen || seen.gameId !== currentGameId) return;
+    // A past round on the map (DEV history) keeps its own replay; the live one is under ↺ R
+    if (viewingPastRef.current) return;
     if (latest !== null && (seen.round === null || latest > seen.round)) {
       startReplay(sessionState.eventLog, latest);
     }
@@ -507,26 +519,60 @@ export function App() {
     if (latest !== null) startReplay(sessionState.eventLog, latest);
   }, [sessionState, startReplay]);
 
-  // DEV history: play the selected past round's replay on the map
-  const handlePlayHistoryRound = useCallback(() => {
-    if (!pastRound) return;
-    startReplay(pastRound.events, pastRound.round);
-  }, [pastRound, startReplay]);
-  // Selecting or stepping to a past round plays its replay at once (DEV debugging); back to live
-  // stops it. Keyed on the round number, so a history refetch does not replay it again.
-  const pastRoundNumber = pastRound?.round ?? null;
+  // DEV history (T96): a selected round shows its start board with every player's orders for a
+  // moment, then plays its replay without the order markers, then shows the end board.
+  const historyTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const clearHistoryTimers = useCallback(() => {
+    for (const t of historyTimersRef.current) clearTimeout(t);
+    historyTimersRef.current = [];
+  }, []);
+  const stopReplay = useCallback(() => {
+    if (replayTimerRef.current) clearTimeout(replayTimerRef.current);
+    setReplay(null);
+  }, []);
   const pastRoundRef = useRef(pastRound);
   pastRoundRef.current = pastRound;
+  const startReplayRef = useRef(startReplay);
+  startReplayRef.current = startReplay;
+  const runHistorySequence = useCallback(() => {
+    clearHistoryTimers();
+    stopReplay();
+    setHistoryPhase("start");
+    historyTimersRef.current.push(
+      setTimeout(() => {
+        const past = pastRoundRef.current;
+        if (!past) return;
+        setHistoryPhase("playing");
+        startReplayRef.current(past.events, past.round);
+        historyTimersRef.current.push(setTimeout(() => setHistoryPhase("end"), REPLAY_TOTAL_MS));
+      }, HISTORY_ORDERS_PREVIEW_MS)
+    );
+  }, [clearHistoryTimers, stopReplay]);
+  /** The start / end switch: stops the sequence and holds that board */
+  const showHistoryPhase = useCallback(
+    (phase: "start" | "end") => {
+      clearHistoryTimers();
+      stopReplay();
+      setHistoryPhase(phase);
+    },
+    [clearHistoryTimers, stopReplay]
+  );
+  const handlePlayHistoryRound = useCallback(() => {
+    if (pastRoundRef.current) runHistorySequence();
+  }, [runHistorySequence]);
+  // Selecting or stepping to a past round runs the sequence; back to live stops it. Keyed on the
+  // round number, so a history refetch does not restart it.
+  const pastRoundNumber = pastRound?.round ?? null;
   useEffect(() => {
-    const past = pastRoundRef.current;
-    if (pastRoundNumber === null || !past) {
-      if (replayTimerRef.current) clearTimeout(replayTimerRef.current);
-      setReplay(null);
+    if (pastRoundNumber === null) {
+      clearHistoryTimers();
+      stopReplay();
+      setHistoryPhase("start");
       return;
     }
-    startReplay(past.events, past.round);
-    // startReplay changes with every session update; only a new round selection replays
-  }, [pastRoundNumber]);
+    runHistorySequence();
+  }, [pastRoundNumber, runHistorySequence, clearHistoryTimers, stopReplay]);
+  useEffect(() => clearHistoryTimers, [clearHistoryTimers]);
   const handleHistoryStep = useCallback(
     (step: HistoryStep) => setHistoryIndex((i) => stepHistory(i, historyRecord?.rounds.length ?? 0, step)),
     [historyRecord]
@@ -1753,7 +1799,9 @@ export function App() {
   for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
   const plannedMarkers =
     pastRound && pastView
-      ? historyOrderMarkers(pastRound, pastView, planetPoints, historyRecord?.config.generateBonus ?? 2)
+      ? pastBoard?.showOrders
+        ? historyOrderMarkers(pastRound, pastView, planetPoints, historyRecord?.config.generateBonus ?? 2)
+        : { arrows: [], badges: [] }
       : view && orderDraft
       ? buildOrderMarkers(orderDraft.orders, view, planetPoints, currentConfig?.generateBonus ?? 2)
       : { arrows: [], badges: [] };
@@ -2158,7 +2206,13 @@ export function App() {
           {pastRound && (
             <div class="history-banner" role="status">
               <span>
-                🕑 Viewing round {pastRound.round} (start of round, all players' orders)
+                🕑 Viewing round {pastRound.round} (
+                {historyPhase === "playing"
+                  ? "replaying"
+                  : pastBoard?.shows === "end"
+                  ? "end of round"
+                  : "start of round, all players' orders"}
+                )
               </span>
               <button type="button" class="btn btn-secondary btn-sm" onClick={() => setHistoryIndex(null)}>
                 Back to live
@@ -2286,6 +2340,9 @@ export function App() {
                 onSelect={setHistoryIndex}
                 onStep={handleHistoryStep}
                 onPlayRound={handlePlayHistoryRound}
+                phase={historyPhase}
+                hasEnd={historyRecord !== null && historyIndex !== null && roundEndState(historyRecord, historyIndex) !== null}
+                onShowPhase={showHistoryPhase}
                 onDownload={handleDownloadRecord}
               />
             )}

@@ -162,3 +162,39 @@ export function historyOrderMarkers(
   }
   return result;
 }
+
+/**
+ * What a past round shows on the map (T96): `start` = the board at the round's start with every
+ * player's orders, `playing` = the same board without the order markers while the replay
+ * animates them, `end` = the board after the round, without orders.
+ */
+export type HistoryPhase = "start" | "playing" | "end";
+
+/** How long the orders stay visible on the start board before the replay begins (ms). */
+export const HISTORY_ORDERS_PREVIEW_MS = 1500;
+
+/**
+ * The full state at the end of round `index`: the next round's start, or for the last recorded
+ * round the record's current state (the live game the record was fetched with). Null if unknown.
+ */
+export function roundEndState(record: Pick<GameRecord, "rounds" | "currentState">, index: number): GameState | null {
+  if (index < 0 || index >= record.rounds.length) return null;
+  const next = record.rounds[index + 1];
+  if (next) return next.stateBefore;
+  return record.currentState ?? null;
+}
+
+/** The board and markers for a history phase. Falls back to the start when the end is unknown. */
+export function historyBoard(
+  record: Pick<GameRecord, "rounds" | "currentState">,
+  index: number,
+  phase: HistoryPhase
+): { state: GameState; showOrders: boolean; shows: "start" | "end" } | null {
+  const round = record.rounds[index];
+  if (!round) return null;
+  if (phase === "end") {
+    const end = roundEndState(record, index);
+    if (end) return { state: end, showOrders: false, shows: "end" };
+  }
+  return { state: round.stateBefore, showOrders: phase === "start", shows: "start" };
+}
