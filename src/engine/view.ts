@@ -37,6 +37,8 @@ export interface PlayerView {
   retreatCostsAction?: boolean;
   /** Where unused actions go at resolve time (DDR-003 §9); "off" = they are lost */
   autoGenerate?: GameConfig["autoGenerate"];
+  /** Whether a contested planet's owner gets no production, Generate or Scan there (DDR-003 §4) */
+  siegeBlocksPlanet?: boolean;
 }
 
 /**
@@ -60,7 +62,12 @@ export function getPlayerView(
   config?: Partial<
     Pick<
       GameConfig,
-      "fogHidesOwnership" | "actionsPerPlanet" | "maxGeneratePerPlanet" | "retreatCostsAction" | "autoGenerate"
+      | "fogHidesOwnership"
+      | "actionsPerPlanet"
+      | "maxGeneratePerPlanet"
+      | "retreatCostsAction"
+      | "autoGenerate"
+      | "siegeBlocksPlanet"
     >
   >
 ): PlayerView {
@@ -157,5 +164,6 @@ export function getPlayerView(
     maxGeneratePerPlanet: config?.maxGeneratePerPlanet ?? 0,
     retreatCostsAction: config?.retreatCostsAction ?? false,
     autoGenerate: config?.autoGenerate ?? "off",
+    siegeBlocksPlanet: config?.siegeBlocksPlanet ?? true,
   };
 }

@@ -24,8 +24,11 @@ type HowToPlayConfig = Partial<
     | "maxGeneratePerPlanet"
     | "productionTiming"
     | "autoGenerate"
+    | "siegeBlocksPlanet"
   >
 >;
+
+type NonNumericKey = "combatModel" | "productionTiming" | "autoGenerate" | "siegeBlocksPlanet";
 
 function plural(n: number, word: string): string {
   return n === 1 ? `${n} ${word}` : `${n} ${word}s`;
@@ -40,12 +43,12 @@ function plural(n: number, word: string): string {
  * that line is worded generically instead ("a time limit", "a few rounds").
  */
 export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySection[] {
-  const known = (key: Exclude<keyof HowToPlayConfig, "combatModel" | "productionTiming" | "autoGenerate">): number | null => {
+  const known = (key: Exclude<keyof HowToPlayConfig, NonNumericKey>): number | null => {
     const value = config?.[key];
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   };
   /** `n` with its unit (`3 actions`) when known, otherwise the generic wording. */
-  const count = (key: Exclude<keyof HowToPlayConfig, "combatModel" | "productionTiming" | "autoGenerate">, unit: string, generic: string): string => {
+  const count = (key: Exclude<keyof HowToPlayConfig, NonNumericKey>, unit: string, generic: string): string => {
     const n = known(key);
     return n === null ? generic : plural(n, unit);
   };
@@ -64,6 +67,8 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
   const delay = known("conquestProductionDelayRounds");
   const generateCap = known("maxGeneratePerPlanet");
 
+  // DDR-003 §4: only with sieges (exchanges > 0) and while the room blocks besieged planets
+  const siegeBlocks = exchanges !== null && exchanges > 0 && config?.siegeBlocksPlanet !== false;
   // Unused actions: lost, or spent as Generate at resolve time (DDR-003 §9)
   const unusedActions =
     config?.autoGenerate === "farthestFromHome"
@@ -112,7 +117,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       lines: [
         `You have ${timeLimit} to give orders. Mark Ready to finish early.`,
         "Then everyone's orders play out at once.",
-        `Every planet you own makes ${production} per round.`,
+        `Every planet you own makes ${production} per round${siegeBlocks ? " (besieged: no production, Generate or Scan)" : ""}.`,
       ],
     },
     {

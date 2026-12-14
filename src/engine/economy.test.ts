@@ -206,4 +206,24 @@ describe("production timing (DDR-003 §8)", () => {
     expect(events.some((e) => e.type === "PRODUCTION_AWARDED" && e.planetId === "h")).toBe(false);
     expect(events.some((e) => e.type === "PRODUCTION_BLOCKED" && e.planetId === "h")).toBe(true);
   });
+
+  it("siegeBlocksPlanet off: a contested planet produces, generates and scans as usual", () => {
+    const s = state();
+    const owner = s.planets.h!.ownerId!;
+    s.sieges = { h: { landed: { "player-1": 3 }, rotation: ["player-1"], nextStart: 0 } };
+    const open = { ...before, combatModel: "duel", exchangesPerRound: 1, siegeBlocksPlanet: false } as GameConfig;
+    const orders: Order[] = [
+      { type: "GENERATE", playerId: owner, planetId: "h" },
+      { type: "SCAN", playerId: owner, planetId: "h" },
+    ];
+    expect(validateOrders(s, owner, orders, open).rejectedOrders).toEqual([]);
+    expect(validateOrders(s, owner, orders, { ...open, siegeBlocksPlanet: true }).rejectedOrders).toHaveLength(2);
+    const { events } = resolveTurn(s, { [owner]: orders }, open, 3);
+    expect(events.some((e) => e.type === "PRODUCTION_AWARDED" && e.planetId === "h")).toBe(true);
+    expect(events.some((e) => e.type === "GENERATE_APPLIED" && e.planetId === "h")).toBe(true);
+    expect(events.some((e) => e.type === "PRODUCTION_BLOCKED" && e.planetId === "h")).toBe(false);
+    if (events.some((e) => e.type === "SIEGE_CONTINUES" && e.planetId === "h")) {
+      expect(events.some((e) => e.type === "SCAN_PERFORMED" && e.planetId === "h")).toBe(true);
+    }
+  });
 });

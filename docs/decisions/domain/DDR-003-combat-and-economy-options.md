@@ -38,6 +38,7 @@ preset is the default for new games.
 | `maxGeneratePerPlanet` | `0` | `1` | GENERATE orders per planet per round; `0` = unlimited |
 | `productionTiming` | `afterBattles` | `beforeBattles` | When production applies in the round, see 8 |
 | `autoGenerate` | `off` | `farthestFromHome` | Unused actions become GENERATE automatically, see 9 |
+| `siegeBlocksPlanet` | `true` | `true` | A contested planet's owner gets no production, GENERATE or SCAN there, see 4 |
 
 The host picks a preset from a dropdown in the lobby. Custom presets are stored in the host's
 browser and can be exported and imported as JSON.
@@ -60,7 +61,10 @@ exactly as before, including several attackers fighting one after another in sea
 - A planet's battle stops after `exchangesPerRound` exchanges in a round. If the defender and at
   least one attacker still have units, the planet is **contested**: the attackers' units stay
   landed on it, per player.
-- The defender keeps ownership. A contested planet has **no production, no GENERATE and no SCAN**.
+- The defender keeps ownership. A contested planet has **no production, no GENERATE and no SCAN**
+  while `siegeBlocksPlanet` is `true` (default). With `false` (added 2026-12-14, user decision) the
+  owner produces, generates (also auto GENERATE, see 9) and scans there as usual. Classic has no
+  sieges, so the setting only matters with `exchangesPerRound > 0`.
 - Both sides may reinforce. Arriving units of a landed attacker join its landed force; arriving
   units of the owner join the defenders. A new attacker joins the siege.
 - **Visibility:** the defender sees the landed forces. Each landed attacker sees the defenders and
@@ -130,7 +134,7 @@ Added 2026-12-14 (user decision).
   an action) is spent automatically as a GENERATE on one of their planets. This holds for every
   player, whether the round ended by the timer or because all were ready. Bots and away players
   normally use their budget already; if they do not, the same rule fills it.
-- **Eligible planets:** owned at the start of the round, not contested, not production-blocked
+- **Eligible planets:** owned at the start of the round, not contested (while `siegeBlocksPlanet`), not production-blocked
   (see 7), and below `maxGeneratePerPlanet` counting the player's own GENERATE orders of the round
   (`0` = unlimited). The planets are filled in passes of one GENERATE each, so with no cap every
   eligible planet gets one before any gets a second.

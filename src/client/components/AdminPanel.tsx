@@ -68,11 +68,12 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     maxGeneratePerPlanet: config.maxGeneratePerPlanet ?? NEW_RULES.maxGeneratePerPlanet,
     productionTiming: config.productionTiming ?? NEW_RULES.productionTiming,
     autoGenerate: config.autoGenerate ?? NEW_RULES.autoGenerate,
+    siegeBlocksPlanet: config.siegeBlocksPlanet ?? NEW_RULES.siegeBlocksPlanet,
   };
 }
 
 /** Boolean settings edited through a true/false select. */
-const BOOLEAN_FIELDS = new Set(["fogHidesOwnership", "retreatCostsAction"]);
+const BOOLEAN_FIELDS = new Set(["fogHidesOwnership", "retreatCostsAction", "siegeBlocksPlanet"]);
 
 export function syncFormDataWithConfig(
   currentFormData: Record<string, any>,
@@ -224,6 +225,7 @@ export function AdminPanel({
       exchangesPerRound: Number(formData.exchangesPerRound),
       retreatHitChance: Number(formData.retreatHitChance),
       retreatCostsAction: formData.retreatCostsAction === true,
+      siegeBlocksPlanet: formData.siegeBlocksPlanet !== false,
       conquestProductionDelayRounds: Number(formData.conquestProductionDelayRounds),
       maxGeneratePerPlanet: Number(formData.maxGeneratePerPlanet),
       productionTiming: formData.productionTiming === "beforeBattles" ? "beforeBattles" : "afterBattles",
@@ -361,6 +363,15 @@ export function AdminPanel({
               <select id="cfg-retreatCostsAction" name="retreatCostsAction" value={String(formData.retreatCostsAction ?? false)} onChange={handleChange}>
                 <option value="false">false (free)</option>
                 <option value="true">true (1 action)</option>
+              </select>
+            </div>
+            <div class="admin-form-group" title="true: while enemy units are landed on a planet, its owner gets no production, no Generate and no Scan there. false: the besieged planet produces and scans as usual.">
+              <label htmlFor="cfg-siegeBlocksPlanet">
+                Siege Blocks Production &amp; Scan <NewTag />
+              </label>
+              <select id="cfg-siegeBlocksPlanet" name="siegeBlocksPlanet" value={String(formData.siegeBlocksPlanet ?? NEW_RULES.siegeBlocksPlanet)} onChange={handleChange}>
+                <option value="true">true (besieged planet is blocked)</option>
+                <option value="false">false (produces and scans as usual)</option>
               </select>
             </div>
             <div class="admin-form-group" title="Rounds without production (and without Generate) after the conquest round. 0 = the new owner produces at once.">

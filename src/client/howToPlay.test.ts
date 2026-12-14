@@ -95,6 +95,8 @@ describe("howToPlaySections", () => {
     const out = text({ ...TUNED, ...NEW_RULES });
     expect(out).toContain("1 vs 1 (at most 2 vs 1), one d6 roll each");
     expect(out).toContain("2 exchanges per round");
+    expect(out).toContain("besieged: no production, Generate or Scan");
+    expect(text({ ...TUNED, ...NEW_RULES, siegeBlocksPlanet: false })).not.toContain("besieged:");
     expect(out).toContain("Retreat");
     expect(out).toContain("new conquests make nothing for 1 more round");
     expect(out).toContain("at most 1× per round");

@@ -46,7 +46,7 @@ export function validateOrders(
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
-    Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "retreatCostsAction">>
+    Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "retreatCostsAction" | "siegeBlocksPlanet">>
 ): ValidationResult {
   const budget = actionBudget(state, playerId, config);
   const acceptedOrders: Order[] = [];
@@ -170,7 +170,11 @@ export function validateOrders(
       allocatedForces[order.planetId] = currentAllocated + sendOrder.forces;
       spent++;
       acceptedOrders.push(order);
-    } else if ((order.type === "GENERATE" || order.type === "SCAN") && isContested(state, order.planetId)) {
+    } else if (
+      (order.type === "GENERATE" || order.type === "SCAN") &&
+      (config.siegeBlocksPlanet ?? true) &&
+      isContested(state, order.planetId)
+    ) {
       rejectedOrders.push({
         order,
         reason: `Planet '${order.planetId}' is contested: no ${order.type} during the siege`,

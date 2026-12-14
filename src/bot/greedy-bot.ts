@@ -139,7 +139,9 @@ export function botOrders(
   // Spend any remaining budget on GENERATE orders across owned planets that may produce,
   // respecting the per-planet GENERATE cap (DDR-003 §7)
   const maxGenerate = view.maxGeneratePerPlanet ?? config.maxGeneratePerPlanet ?? 0;
-  const generators = ownedPlanets.filter((p) => !p.productionBlocked && !p.contested);
+  // A contested planet cannot generate while the siege blocks it (DDR-003 §4)
+  const siegeBlocks = view.siegeBlocksPlanet ?? config.siegeBlocksPlanet ?? true;
+  const generators = ownedPlanets.filter((p) => !p.productionBlocked && !(p.contested && siegeBlocks));
   const generateCount: Record<string, number> = {};
   let planetIdx = 0;
   let idleSteps = 0;
