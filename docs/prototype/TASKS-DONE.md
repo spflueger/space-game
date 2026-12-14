@@ -731,3 +731,8 @@ Done on branch `feat/ui-feedback`, after the 2026-12 playtest feedback. Summary 
   - Files: `src/client/mapFrame.ts`, `src/client/render.ts`, `src/client/pixiLifecycle.ts`, `src/client/components/PixiMap.tsx`, `src/client/App.tsx`, `src/client/style.css`
   - Build: map area = container minus padding (rectangle); SVG viewBox and Pixi offset keep the 800-unit board centred on the shorter side; pan, wheel and pinch use the frame; the camera is clamped to the board plus 40 % of the visible size; the planet popup is placed inside the visible part of the map.
   - Tests: `src/client/mapFrame.test.ts`, `src/client/pixiLifecycle.test.ts`.
+
+- [x] **T98. Map elements follow the zoom**
+  - Files: `src/client/render.ts`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/App.tsx`
+  - Build: `zoomFollowScale` clamps the on-screen size instead of counter-scaling: labels 7–17 px, bubbles 30 (touch 44)–64 px; `touchMinScale` keeps arrow controls at a 44 px touch target and may go below 1; the icon size option multiplies on top. `bubbleScale` and `touchControlScale` removed.
+  - Tests: `src/client/render.test.ts`, `src/client/feedback.test.ts`.

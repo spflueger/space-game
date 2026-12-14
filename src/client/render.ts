@@ -111,33 +111,6 @@ export const BUBBLE_GEOMETRY = {
 } as const;
 
 /**
- * Calculates a counter-scale factor so action bubbles and steppers maintain finger-sized
- * targets on touch screens and small viewports without growing on standard desktop.
- * - Minimum on-screen diameter for Generate/Scan discs is ~44px.
- * - Target on-screen diameter for steppers is ~36px.
- * - On desktop (viewport >= 800, zoom 1), returns 1.0.
- * - As viewport shrinks or camera zooms out, counter-scales up so on-screen px stay usable.
- */
-export function bubbleScale(
-  viewportSize: number,
-  zoom: number,
-  minDiscPx = 44,
-  maxScale = 2.4
-): number {
-  // Screen factor converts world units (out of 800) into actual screen pixels
-  const screenScale = (Math.max(200, viewportSize) / 800) * Math.max(0.2, zoom);
-  // Base disc diameter is 44 world units (radius 22)
-  const baseDiscUnits = BUBBLE_GEOMETRY.radius * 2;
-  const currentDiscPx = baseDiscUnits * screenScale;
-
-  if (currentDiscPx >= minDiscPx) {
-    return 1;
-  }
-  const needed = minDiscPx / currentDiscPx;
-  return Math.min(maxScale, Math.max(1, needed));
-}
-
-/**
  * Calculates the hit area radius in world units for a planet.
  * On coarse pointers (touch), guarantees a minimum on-screen radius of ~22px.
  */
@@ -200,6 +173,39 @@ export function fontCounterScale(
   return Math.min(maxScale, Math.max(1, minScreenPx / currentPx));
 }
 
+/**
+ * Scale for an on-map element that grows and shrinks WITH the zoom (T98), within limits: its
+ * on-screen size is `baseUnits` map units at the current zoom, clamped to [minPx, maxPx]. The
+ * element lives in the camera group, so 1 means "follows the zoom exactly".
+ */
+export function zoomFollowScale(
+  viewportSize: number,
+  zoom: number,
+  baseUnits: number,
+  minPx: number,
+  maxPx: number
+): number {
+  const screenScale = (Math.max(200, viewportSize) / 800) * Math.max(0.2, zoom);
+  const px = baseUnits * screenScale;
+  const target = Math.max(minPx, Math.min(maxPx, px));
+  return target / px;
+}
+
+/** On-screen limits (px) of an 11-unit label: still readable far out, not huge far in. */
+export const MAP_LABEL_PX = { base: 11, min: 7, max: 17 };
+/** On-screen limits (px) of an action bubble disc; touch screens keep a finger-sized minimum. */
+export const BUBBLE_DISC_PX = { min: 30, minCoarse: 44, max: 64 };
+
+/** Scale for badges, arrow numbers and replay labels (T98). */
+export function mapLabelScale(viewportSize: number, zoom: number): number {
+  return zoomFollowScale(viewportSize, zoom, MAP_LABEL_PX.base, MAP_LABEL_PX.min, MAP_LABEL_PX.max);
+}
+
+/** Scale for the action bubbles and their ✓ (T98). */
+export function mapBubbleScale(viewportSize: number, zoom: number, coarsePointer: boolean): number {
+  const min = coarsePointer ? BUBBLE_DISC_PX.minCoarse : BUBBLE_DISC_PX.min;
+  return zoomFollowScale(viewportSize, zoom, BUBBLE_GEOMETRY.radius * 2, min, Math.max(min, BUBBLE_DISC_PX.max));
+}
 
 export const STEPPER_OFFSET =
   BUBBLE_GEOMETRY.radius + BUBBLE_GEOMETRY.stepperGap + BUBBLE_GEOMETRY.stepperRadius;

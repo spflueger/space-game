@@ -40,7 +40,7 @@ interface PlannedOrderMarkersProps {
   expandedKey: string | null;
   /** Tap on a compact number (key) or on ✓ (null) */
   onToggleExpand: (arrowKey: string | null, evt: MouseEvent) => void;
-  /** Extra scale so the buttons are finger-sized on touch screens */
+  /** Smallest scale of the controls, so they stay finger-sized on touch screens (0 = none) */
   controlScale: number;
 }
 
