@@ -2523,3 +2523,19 @@ html[data-layout="side"] .lobby-container {
 
 /* DEV history: start / end board switch (T96) */
 .history-phase-switch { display: inline-flex; gap: 2px; }
+
+/* Who has the DEV view on (T99), shown to every player */
+.lobby-badge-dev {
+  background: #7e22ce;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+.hud-pill.pill-dev-viewers {
+  border-color: #a855f7;
+  background: rgba(168, 85, 247, 0.18);
+  color: #e9d5ff;
+  max-width: 220px;
+}

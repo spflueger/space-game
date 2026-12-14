@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { GameSession, type Clock } from "./session.js";
+import { GameSession, DEV_VIEW_WINDOW_MS, type Clock } from "./session.js";
 import { DEFAULT_CONFIG, type GameConfig } from "../config.js";
 import type { Order } from "../types.js";
 
@@ -663,5 +663,32 @@ describe("GameSession", () => {
       expect(occupiedSwitch.success).toBe(false);
       expect(occupiedSwitch.error).toContain("already occupied");
     });
+  });
+});
+
+describe("DEV view bookkeeping (T99)", () => {
+  it("lists a seat as DEV viewer for a while after it fetched hidden data", () => {
+    const clock = new FakeClock();
+    const session = new GameSession({ ...DEFAULT_CONFIG, playerCount: 3 } as GameConfig, {
+      clock,
+      humanPlayerCount: 2,
+    });
+    expect(session.getDevViewers().size).toBe(0);
+    session.markDevView("player-2");
+    expect([...session.getDevViewers()]).toEqual(["player-2"]);
+    clock.advanceTime(DEV_VIEW_WINDOW_MS);
+    expect(session.getDevViewers().has("player-2")).toBe(true);
+    clock.advanceTime(1);
+    expect(session.getDevViewers().size).toBe(0);
+    // A new request marks it again
+    session.markDevView("player-2");
+    session.markDevView("player-1");
+    expect([...session.getDevViewers()].sort()).toEqual(["player-1", "player-2"]);
+  });
+
+  it("ignores unknown seats", () => {
+    const session = new GameSession(DEFAULT_CONFIG, { clock: new FakeClock(), humanPlayerCount: 1 });
+    session.markDevView("player-99");
+    expect(session.getDevViewers().size).toBe(0);
   });
 });

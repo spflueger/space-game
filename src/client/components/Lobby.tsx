@@ -9,6 +9,8 @@ export interface LobbySeat {
   isBot: boolean;
   ready: boolean;
   isAway?: boolean;
+  /** Uses the DEV view right now and sees hidden data (T99) */
+  devViewing?: boolean;
 }
 
 export interface LobbyProps {
@@ -296,6 +298,11 @@ export function Lobby({
                           </span>
                         )}
                         {seat.isAway && <span class="lobby-badge-away">Away</span>}
+                        {seat.devViewing && (
+                          <span class="lobby-badge-dev" title="Has the DEV view on: sees all hidden information">
+                            👁 DEV
+                          </span>
+                        )}
                       </div>
                       <div class="lobby-seat-type">
                         {seat.isBot ? "🤖 CPU Bot" : "👤 Human Commander"}

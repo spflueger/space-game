@@ -7,18 +7,24 @@ import { validateOrders } from "../engine/orders.js";
 import { filterEventsForPlayer } from "../engine/log.js";
 import type { Order } from "../types.js";
 
-/** A seat as other players may see it: never includes the login token. */
-export type PublicSeat = Omit<PlayerSeat, "token">;
+/**
+ * A seat as other players may see it: never includes the login token. `devViewing` tells every
+ * player that this seat currently uses the DEV view and sees hidden data (T99).
+ */
+export type PublicSeat = Omit<PlayerSeat, "token"> & { devViewing: boolean };
 
 /**
  * Strips login tokens from the seat list before it goes into a response. Every player receives
  * only their own token, in the top-level `token` field of the join/claim/create response.
  */
-export function publicSeats(seats: Readonly<Record<string, PlayerSeat>>): Record<string, PublicSeat> {
+export function publicSeats(
+  seats: Readonly<Record<string, PlayerSeat>>,
+  devViewers: ReadonlySet<string> = new Set()
+): Record<string, PublicSeat> {
   const result: Record<string, PublicSeat> = {};
   for (const [id, seat] of Object.entries(seats)) {
     const { token: _token, ...rest } = seat;
-    result[id] = rest;
+    result[id] = { ...rest, devViewing: devViewers.has(id) };
   }
   return result;
 }
@@ -209,7 +215,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           gameId,
           status: session.getStatus(),
           config: session.getConfig(),
-          seats: publicSeats(session.getSeats()),
+          seats: publicSeats(session.getSeats(), session.getDevViewers()),
           roundInfo: session.getRoundInfo(),
           creatorSeatId: session.getCreatorSeatId(),
           devMode,
@@ -281,7 +287,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
                   name: switchRes.seat.name,
                   token: switchRes.seat.token,
                   status: session.getStatus(),
-                  seats: publicSeats(session.getSeats()),
+                  seats: publicSeats(session.getSeats(), session.getDevViewers()),
                 });
               }
 
@@ -294,7 +300,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
                 name: existingSeat.name,
                 token: existingSeat.token,
                 status: session.getStatus(),
-                seats: publicSeats(session.getSeats()),
+                seats: publicSeats(session.getSeats(), session.getDevViewers()),
               });
             }
           }
@@ -322,7 +328,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             name: claimRes.seat.name,
             token: claimRes.seat.token,
             status: session.getStatus(),
-            seats: publicSeats(session.getSeats()),
+            seats: publicSeats(session.getSeats(), session.getDevViewers()),
           });
         });
         return;
@@ -359,7 +365,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             seatId: switchRes.seat.id,
             name: switchRes.seat.name,
             token: switchRes.seat.token,
-            seats: publicSeats(session.getSeats()),
+            seats: publicSeats(session.getSeats(), session.getDevViewers()),
           });
         });
         return;
@@ -382,7 +388,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           }
           return sendJson(200, {
             success: true,
-            seats: publicSeats(session.getSeats()),
+            seats: publicSeats(session.getSeats(), session.getDevViewers()),
           });
         });
         return;
@@ -398,7 +404,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             success: true,
             seatId: seat.id,
             ready: seat.ready,
-            seats: publicSeats(session.getSeats()),
+            seats: publicSeats(session.getSeats(), session.getDevViewers()),
           });
         });
         return;
@@ -417,7 +423,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           if (!ok) return sendError(400, "Cannot kick this player");
           return sendJson(200, {
             success: true,
-            seats: publicSeats(session.getSeats()),
+            seats: publicSeats(session.getSeats(), session.getDevViewers()),
           });
         });
         return;
@@ -443,7 +449,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           return sendJson(200, {
             success: true,
             config: session.getConfig(),
-            seats: publicSeats(session.getSeats()),
+            seats: publicSeats(session.getSeats(), session.getDevViewers()),
           });
         });
         return;
@@ -517,7 +523,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendJson(200, {
           success: true,
           status: session.getStatus(),
-          seats: publicSeats(session.getSeats()),
+          seats: publicSeats(session.getSeats(), session.getDevViewers()),
         });
       }
 
@@ -527,6 +533,8 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         const revealAllRequested = parsedUrl.searchParams.get("revealAll") === "true";
         const revealAll = devMode && revealAllRequested;
         if (revealAll) {
+          // Everyone sees who looks at hidden data (T99)
+          session.markDevView(seat.id);
           const rawState = session.getState();
           for (const [pId, p] of Object.entries(rawState.planets)) {
             if (view.planets[pId]) {
@@ -563,13 +571,14 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         if (!devMode) {
           return sendError(403, "The game history is only available when the server runs in DEV_MODE");
         }
+        session.markDevView(seat.id);
         const roundInfo = session.getRoundInfo();
         const record = {
           format: "space-game-record/1",
           gameId,
           exportedAt: new Date().toISOString(),
           config: session.getConfig(),
-          seats: publicSeats(session.getSeats()),
+          seats: publicSeats(session.getSeats(), session.getDevViewers()),
           roundInfo,
           rounds: session.getRoundHistory(),
           currentState: session.getState(),
@@ -608,7 +617,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           return sendJson(200, {
             success: true,
             config: session.getConfig(),
-            seats: publicSeats(session.getSeats()),
+            seats: publicSeats(session.getSeats(), session.getDevViewers()),
           });
         });
         return;

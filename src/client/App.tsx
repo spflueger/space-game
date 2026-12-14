@@ -101,6 +101,7 @@ import {
   type HistoryStep,
 } from "./devHistory.js";
 import { HistoryPanel } from "./components/HistoryPanel.js";
+import { devViewerLabels } from "./devViewers.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
@@ -1946,6 +1947,7 @@ export function App() {
         onTogglePause={canTogglePause(sessionState?.roundInfo) ? handleTogglePause : undefined}
         devView={devView}
         onToggleDevView={devAvailable ? () => setDevView((on) => !on) : undefined}
+        devViewers={devViewerLabels(lobbyData?.seats, sessionState?.seat.id ?? currentSeatId)}
       />
       {helpDialog}
       {optionsDialog}

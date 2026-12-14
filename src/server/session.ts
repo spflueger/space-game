@@ -23,6 +23,9 @@ export const systemClock: Clock = {
 
 export type SessionStatus = "lobby" | "in_progress" | "game_over";
 
+/** A seat counts as using the DEV view this long after its last request for hidden data (ms). */
+export const DEV_VIEW_WINDOW_MS = 15_000;
+
 export interface PlayerSeat {
   id: string;
   name: string;
@@ -71,6 +74,8 @@ export class GameSession {
   private pausedBy: string | null = null;
   /** Remaining round time, kept while paused */
   private pausedRemainingMs = 0;
+  /** When each seat last fetched hidden data (revealAll state or the history), DEV_MODE only */
+  private readonly devViewAt = new Map<string, number>();
 
   constructor(
     config: GameConfig,
@@ -124,6 +129,24 @@ export class GameSession {
 
   public getState(): Readonly<GameState> {
     return this.state;
+  }
+
+  /**
+   * Records that a seat just fetched hidden data through the DEV view (T99). Every player sees
+   * who does (anti-cheat transparency), see `getDevViewers`.
+   */
+  public markDevView(seatId: string): void {
+    if (this.seats[seatId]) this.devViewAt.set(seatId, this.clock.now());
+  }
+
+  /** Seats that fetched hidden data within the last `windowMs` (the client polls every ~2 s). */
+  public getDevViewers(windowMs = DEV_VIEW_WINDOW_MS): Set<string> {
+    const now = this.clock.now();
+    const viewers = new Set<string>();
+    for (const [seatId, at] of this.devViewAt) {
+      if (now - at <= windowMs && this.seats[seatId]) viewers.add(seatId);
+    }
+    return viewers;
   }
 
   public getSeats(): Readonly<Record<string, PlayerSeat>> {

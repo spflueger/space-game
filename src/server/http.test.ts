@@ -289,6 +289,37 @@ describe("HTTP API", () => {
     });
   });
 
+  describe("DEV viewer indicator (T99)", () => {
+    it("tells every player which seat fetched hidden data, without tokens", async () => {
+      const { body } = await makeRequest(port, "/api/games", {
+        method: "POST",
+        body: { startInLobby: false, humanPlayerCount: 2 },
+      });
+      const { gameId, token } = body;
+      const lobbyBefore = await makeRequest(port, `/api/games/${gameId}/lobby`);
+      expect(lobbyBefore.body.seats["player-1"].devViewing).toBe(false);
+      expect(lobbyBefore.body.seats["player-2"].devViewing).toBe(false);
+
+      // A normal state request does not count
+      await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-token": token } });
+      expect((await makeRequest(port, `/api/games/${gameId}/lobby`)).body.seats["player-1"].devViewing).toBe(false);
+
+      await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, { headers: { "x-player-token": token } });
+      const lobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
+      expect(lobby.body.seats["player-1"].devViewing).toBe(true);
+      expect(lobby.body.seats["player-2"].devViewing).toBe(false);
+      expect(JSON.stringify(lobby.body.seats)).not.toContain(token);
+    });
+
+    it("counts the history endpoint as DEV view too", async () => {
+      const { body } = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
+      const { gameId, token } = body;
+      await makeRequest(port, `/api/games/${gameId}/history`, { headers: { "x-player-token": token } });
+      const lobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
+      expect(lobby.body.seats["player-1"].devViewing).toBe(true);
+    });
+  });
+
   it("supports dev mode revealAll and game restart with config update", async () => {
     const createRes = await makeRequest(port, "/api/games", {
       method: "POST",
@@ -528,6 +559,16 @@ describe("HTTP API", () => {
       expect(otherPlanets.length).toBeGreaterThan(0);
       // All other planets should have null forces
       expect(otherPlanets.every((p: any) => p.forces === null)).toBe(true);
+    });
+
+    it("never marks anyone as DEV viewer without DEV_MODE", async () => {
+      const { body } = await makeRequest(prodPort, "/api/games", { method: "POST", body: { startInLobby: false } });
+      const { gameId, token } = body;
+      const headers = { "x-player-token": token };
+      await makeRequest(prodPort, `/api/games/${gameId}/state?revealAll=true`, { headers });
+      await makeRequest(prodPort, `/api/games/${gameId}/history`, { headers });
+      const lobby = await makeRequest(prodPort, `/api/games/${gameId}/lobby`);
+      expect(lobby.body.seats["player-1"].devViewing).toBe(false);
     });
 
     it("never sends the history without DEV_MODE, even with a valid token", async () => {
