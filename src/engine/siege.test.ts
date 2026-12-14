@@ -333,4 +333,23 @@ describe("retreat (DDR-003 §6)", () => {
     expect(always.events.find((e) => e.type === "RETREAT")!.data!.lost).toBe(2);
     expect(always.nextState.planets.a!.forces).toBe(3 + 1);
   });
+
+  it("resolves before departures: units the defender sends away this round still shoot", () => {
+    const s = sieged();
+    s.planets.b!.forces = 4;
+    const orders: Record<string, Order[]> = {
+      ...retreat("a"),
+      "player-2": [{ type: "SEND_FORCES", playerId: "player-2", planetId: "b", toPlanetId: "c", forces: 3 }],
+    };
+    const { events } = resolveTurn(s, orders, { ...config, retreatHitChance: 1 }, 5);
+    const ev = events.find((e) => e.type === "RETREAT")!;
+    // 4 defenders at round start (not the 1 left after the departure) fire 4 shots, all hit
+    expect(ev.data!.lost).toBe(4);
+    expect(ev.data!.survivors).toBe(1);
+    expect(events.some((e) => e.type === "FLEET_DEPARTED" && e.playerId === "player-2")).toBe(true);
+    // The retreat comes first in the log as well
+    expect(events.findIndex((e) => e.type === "RETREAT")).toBeLessThan(
+      events.findIndex((e) => e.type === "FLEET_DEPARTED")
+    );
+  });
 });

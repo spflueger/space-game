@@ -34,10 +34,10 @@ export interface ResolveTurnResult {
 /**
  * Resolves one round of the game deterministically in DDR-001 order:
  * 1. Validate orders & action budgets per player.
- * 2. Deduct departures & launch fleets into transit.
- * 3. Advance transiting fleets by 1 speed unit.
- * 4. Resolve arrivals & battles on contested planets.
- * 5. Update planet ownership based on battle outcomes.
+ * 2. Retreats from contested planets, under fire from all defenders at round start (DDR-003 §6).
+ * 3. Deduct departures & launch fleets into transit.
+ * 4. Advance transiting fleets by 1 speed unit.
+ * 5. Resolve arrivals & battles, update planet ownership and sieges.
  * 6. Award production forces to current planet owners (voiding GENERATE/SCAN on captured planets).
  * 7. Gather scan intel for the upcoming round.
  * 8. Check victory / elimination conditions.
@@ -104,34 +104,17 @@ export function resolveTurn(
     sieges[pId] = { landed: { ...siege.landed }, rotation: [...siege.rotation], nextStart: siege.nextStart };
   }
 
-  // 2. Deduct departures and launch fleets
   // Counter for unique fleet ids: based on round and existing fleets
   const fleetIdCounter = round * 1000 + state.fleets.length + 1;
-  const { updatedPlanets: planetsAfterDepartures, launchedFleets } = executeDepartures(
-    state.planets,
-    state.routes,
-    validSendOrders,
-    fleetIdCounter
-  );
 
-  for (const fleet of launchedFleets) {
-    events.push({
-      type: "FLEET_DEPARTED",
-      round,
-      playerId: fleet.ownerId,
-      planetId: fleet.from,
-      description: `${playerName(fleet.ownerId)} dispatched ${fleet.forces} forces from ${planetName(fleet.from)} to ${planetName(fleet.to)}`,
-      data: { fleetId: fleet.id, forces: fleet.forces, to: fleet.to },
-    });
-  }
-
-  // 2b. Retreats (DDR-003 §6): before the exchanges, under retreat fire, then travel as a fleet
-  let retreatFleetCounter = 0;
+  // 2. Retreats (DDR-003 §6): first, before departures, so the retreat fire uses every defender on the
+  // planet at the start of the round (units sent away this round still shoot). Survivors travel as a fleet.
+  const retreatFleets: Fleet[] = [];
   for (const order of validRetreatOrders) {
     const siege = sieges[order.planetId];
     const fleeing = siege?.landed[order.playerId] ?? 0;
     if (!siege || fleeing <= 0) continue;
-    const planet = planetsAfterDepartures[order.planetId]!;
+    const planet = state.planets[order.planetId]!;
     const shots = Math.min(Math.max(0, planet.forces), fleeing);
     let lost = 0;
     for (let i = 0; i < shots; i++) {
@@ -144,8 +127,8 @@ export function resolveTurn(
     if (Object.values(siege.landed).every((n) => n <= 0)) delete sieges[order.planetId];
     const distance = state.routes.find((r) => r.from === order.planetId && r.to === order.toPlanetId)?.distance ?? 1;
     if (survivors > 0) {
-      launchedFleets.push({
-        id: `fleet-${fleetIdCounter + launchedFleets.length}-r${retreatFleetCounter++}`,
+      retreatFleets.push({
+        id: `fleet-${fleetIdCounter}-r${retreatFleets.length}`,
         ownerId: order.playerId,
         from: order.planetId,
         to: order.toPlanetId,
@@ -166,12 +149,33 @@ export function resolveTurn(
     });
   }
 
-  // 3. Advance transiting fleets by 1 speed unit
+  // 3. Deduct departures and launch fleets
+  const { updatedPlanets: planetsAfterDepartures, launchedFleets } = executeDepartures(
+    state.planets,
+    state.routes,
+    validSendOrders,
+    fleetIdCounter
+  );
+
+  for (const fleet of launchedFleets) {
+    events.push({
+      type: "FLEET_DEPARTED",
+      round,
+      playerId: fleet.ownerId,
+      planetId: fleet.from,
+      description: `${playerName(fleet.ownerId)} dispatched ${fleet.forces} forces from ${planetName(fleet.from)} to ${planetName(fleet.to)}`,
+      data: { fleetId: fleet.id, forces: fleet.forces, to: fleet.to },
+    });
+  }
+  // Retreat fleets travel like any fleet, after this round's departures in the fleet list
+  launchedFleets.push(...retreatFleets);
+
+  // 4. Advance transiting fleets by 1 speed unit
   // Fleets include previously in-transit fleets PLUS newly launched fleets
   const allActiveFleets = [...state.fleets, ...launchedFleets];
   const { inTransitFleets, arrivingFleets } = advanceFleets(allActiveFleets);
 
-  // 4. Resolve arrivals & battles on contested planets
+  // 5. Resolve arrivals & battles on contested planets
   const planetsWorking = { ...planetsAfterDepartures };
   const arrivalsByPlanet = groupArrivalsByPlanet(planetsWorking, arrivingFleets);
   const conqueredPlanetIds = new Set<string>();
@@ -451,7 +455,7 @@ export function resolveTurn(
     }
   }
 
-  // 4b. Production delay after a conquest (DDR-003 §7): no production in rounds r .. r+N
+  // 5b. Production delay after a conquest (DDR-003 §7): no production in rounds r .. r+N
   const productionDelay = config.conquestProductionDelayRounds ?? 0;
   if (productionDelay > 0) {
     for (const pId of conqueredPlanetIds) {
@@ -471,7 +475,7 @@ export function resolveTurn(
     }
   }
 
-  // 5. Award production forces to current planet owners (post-combat)
+  // 6. Award production forces to current planet owners (post-combat)
   const { updatedPlanets: planetsAfterProduction, productionGainedByPlanet } = applyProduction(
     planetsWorking,
     validGenerateOrders,
@@ -572,7 +576,7 @@ export function resolveTurn(
     }
   }
 
-  // 6. Gather scan and combat intel for the upcoming round
+  // 7. Gather scan and combat intel for the upcoming round
   const scanDuration = config.scanDuration ?? 2;
   const nextRound = round + 1;
   const newScans = resolveScans(
@@ -697,7 +701,7 @@ export function resolveTurn(
     }
   }
 
-  // 7. Update player elimination and victory conditions
+  // 8. Update player elimination and victory conditions
   const updatedPlayers: Record<string, Player> = {};
   for (const [pId, p] of Object.entries(state.players)) {
     // Check if player owns any planets or has fleets in transit
