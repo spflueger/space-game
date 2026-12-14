@@ -85,6 +85,31 @@ describe("GameSession", () => {
     expect(session.getRoundInfo().round).toBe(2);
   });
 
+  it("does not carry lobby ready ticks into round 1: the host's end turn waits for the others", () => {
+    const clock = new FakeClock();
+    const session = new GameSession(testConfig, { clock, humanPlayerCount: 2, startInLobby: true });
+    session.setLobbyReady("player-1", true);
+    session.setLobbyReady("player-2", true);
+    expect(session.startGame()).toBe(true);
+    expect(session.getSeats()["player-2"]!.ready).toBe(false);
+
+    session.markReady("player-1");
+    expect(session.getRoundInfo().round).toBe(1);
+    session.markReady("player-2");
+    expect(session.getRoundInfo().round).toBe(2);
+  });
+
+  it("an eliminated player never holds up the round", () => {
+    const clock = new FakeClock();
+    const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
+    // Player 2 is out of the game (eliminated); player 1 alone decides when the round ends
+    const state = session.getState() as { players: Record<string, { isAlive: boolean }> };
+    state.players["player-2"] = { ...state.players["player-2"]!, isAlive: false };
+
+    session.markReady("player-1");
+    expect(session.getRoundInfo().round).toBe(2);
+  });
+
   it("accepts orders and latest submission wins", () => {
     const clock = new FakeClock();
     const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });

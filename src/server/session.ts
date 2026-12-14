@@ -473,6 +473,10 @@ export class GameSession {
     this.eventHistory.length = 0;
     this.roundHistory.length = 0;
     this.status = "in_progress";
+    // Ready ticks from the lobby must not count as "round done" in round 1
+    for (const seat of Object.values(this.seats)) {
+      seat.ready = false;
+    }
     this.touchActivity();
     this.startRound();
     return true;
@@ -717,7 +721,10 @@ export class GameSession {
   private checkAllReady(): void {
     // A paused round never resolves; resume() checks again
     if (this.isPaused()) return;
-    const activeHumanSeats = Object.values(this.seats).filter((s) => !s.isBot && !s.isAway);
+    // Eliminated players have nothing left to order, so they never hold up the round
+    const activeHumanSeats = Object.values(this.seats).filter(
+      (s) => !s.isBot && !s.isAway && this.state.players[s.id]?.isAlive !== false
+    );
     const allHumansReady = activeHumanSeats.length > 0 && activeHumanSeats.every((s) => s.ready);
 
     if (allHumansReady) {
