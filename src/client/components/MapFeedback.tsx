@@ -1,5 +1,5 @@
 import type { OrderArrowKind, OrderMarkers, PlanetPoint, RoundReplay, ReplayResult, SiegeMarker } from "../feedback.js";
-import { REPLAY_TIMING, shipLaunchDelays } from "../feedback.js";
+import { REPLAY_TIMING, shipLaunchDelays, isArrowExpanded, compactArrowLabel, type ArrowExpandMode } from "../feedback.js";
 
 /** Diameter (map units) of a −/+/× touch target, before scaling. */
 export const MARKER_BUTTON_HIT_DIAMETER = 34;
@@ -34,10 +34,12 @@ interface PlannedOrderMarkersProps {
   onAdjust: (fromId: string, toId: string, delta: 1 | -1, evt: MouseEvent) => void;
   /** Remove every queued send on the route, or the queued retreat for a retreat arrow */
   onRemove: (fromId: string, toId: string, evt: MouseEvent, kind: OrderArrowKind) => void;
-  /** Which arrows show −/+/×: all of them, or only those leaving this planet (null = none) */
-  editableFrom: "all" | string | null;
-  /** Tap on an arrow label without buttons: select its origin so its buttons show */
-  onSelectOrigin: (fromId: string, evt: MouseEvent) => void;
+  /** all: every arrow expanded; single: compact, one expanded at a time; readOnly: no controls */
+  mode: ArrowExpandMode;
+  /** The arrow the player expanded in `single` mode */
+  expandedKey: string | null;
+  /** Tap on a compact number (key) or on ✓ (null) */
+  onToggleExpand: (arrowKey: string | null, evt: MouseEvent) => void;
   /** Extra scale so the buttons are finger-sized on touch screens */
   controlScale: number;
 }
@@ -55,7 +57,7 @@ interface MarkerButtonProps {
   y: number;
   label: string;
   title: string;
-  kind: "step" | "remove";
+  kind: "step" | "remove" | "done";
   enabled: boolean;
   onActivate: (evt: MouseEvent) => void;
 }
@@ -82,54 +84,86 @@ function MarkerButton({ x, y, label, title, kind, enabled, onActivate }: MarkerB
   );
 }
 
+/** Radius (map units, before the counter-scale) of a compact arrow's number disc. */
+const COMPACT_R = 13;
+
 /**
- * Arrows for queued sends (⚔ attack / 🛡 reinforce with units, − / + to change the units, × to
- * remove) and badges for Generate and Scan.
+ * Arrows for queued sends and badges for Generate and Scan (T95). An arrow is compact by default:
+ * a thin line with its units in a small disc in the middle. Tapping the disc expands it to the
+ * pill with − / + to change the units, × to remove and ✓ to fold it again.
  */
 export function PlannedOrderMarkers({
   markers,
   scale,
   onAdjust,
   onRemove,
-  editableFrom,
-  onSelectOrigin,
+  mode,
+  expandedKey,
+  onToggleExpand,
   controlScale,
 }: PlannedOrderMarkersProps) {
   if (markers.arrows.length === 0 && markers.badges.length === 0) return null;
   const lineScale = Math.min(scale, 1.6);
+  // Expanded arrows last, so their buttons lie above the compact numbers of other arrows
+  const arrows = [...markers.arrows].sort(
+    (a, b) => Number(isArrowExpanded(a.key, mode, expandedKey)) - Number(isArrowExpanded(b.key, mode, expandedKey))
+  );
   return (
     <g class="planned-orders">
-      {markers.arrows.map((a) => {
+      {arrows.map((a) => {
         const color = arrowColor(a.kind);
         const angle = (Math.atan2(a.y2 - a.y1, a.x2 - a.x1) * 180) / Math.PI;
-        const label = `${arrowIcon(a.kind)} ${a.forces}`;
-        const textW = textWidth(label, 12.5);
-        const editable = editableFrom === "all" || editableFrom === a.fromId;
-        // A retreat always takes every landed unit: no −/+, only the ×
-        const steppable = editable && a.kind !== "retreat";
-        // Pill: [−] label [+], with the × on the upper right corner; a plain label when not editable
-        const w = steppable ? textW + 2 * (BUTTON_R * 2 + 6) + 4 : textW + 20;
-        const stepX = w / 2 - BUTTON_R - 4;
-        const pillScale = editable ? Math.max(scale, controlScale) : scale;
-        return (
-          <g key={a.key} class={`planned-arrow planned-${a.kind}`}>
-            <g style={{ pointerEvents: "none" }}>
+        const expanded = isArrowExpanded(a.key, mode, expandedKey);
+        const line = (
+          <g style={{ pointerEvents: "none" }}>
+            {expanded && (
               <line x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={9 * lineScale} opacity="0.18" stroke-linecap="round" />
-              <line class={`planned-arrow-line ${a.kind === "retreat" ? "planned-arrow-retreat" : ""}`} x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={3.2 * lineScale} stroke-linecap="round" />
-              <g transform={`translate(${a.x2}, ${a.y2}) rotate(${angle}) scale(${lineScale * 1.7})`}>
-                <path d="M2,0 L-8,-5.5 L-5,0 L-8,5.5 Z" fill={color} />
+            )}
+            <line class={`planned-arrow-line ${a.kind === "retreat" ? "planned-arrow-retreat" : ""}`} x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={(expanded ? 3.2 : 2.2) * lineScale} stroke-linecap="round" />
+            <g transform={`translate(${a.x2}, ${a.y2}) rotate(${angle}) scale(${lineScale * (expanded ? 1.7 : 1.3)})`}>
+              <path d="M2,0 L-8,-5.5 L-5,0 L-8,5.5 Z" fill={color} />
+            </g>
+          </g>
+        );
+
+        if (!expanded) {
+          const text = compactArrowLabel(a.kind, a.forces);
+          const r = Math.max(COMPACT_R, textWidth(text, 6.5) / 2 + 6);
+          const tappable = mode !== "readOnly";
+          return (
+            <g key={a.key} class={`planned-arrow planned-${a.kind} planned-compact`}>
+              {line}
+              <g
+                transform={`translate(${a.labelX}, ${a.labelY}) scale(${tappable ? Math.max(scale, controlScale) : scale})`}
+                class={tappable ? "planned-compact-tap" : ""}
+                style={{ pointerEvents: tappable ? "all" : "none" }}
+                onPointerDown={tappable ? stop : undefined}
+                onClick={tappable ? (e) => onToggleExpand(a.key, e) : undefined}
+              >
+                {tappable && <title>Tap to change or remove this order</title>}
+                {tappable && <circle r={r + 6} fill="rgba(0,0,0,0.001)" />}
+                <circle r={r} class="planned-compact-disc" stroke={color} />
+                <text class="planned-compact-text" y={1}>
+                  {text}
+                </text>
               </g>
             </g>
+          );
+        }
+
+        const label = `${arrowIcon(a.kind)} ${a.forces}`;
+        const textW = textWidth(label, 12.5);
+        // A retreat always takes every landed unit: no −/+, only the ×
+        const steppable = a.kind !== "retreat";
+        // Pill: [−] label [+], with × on the upper right and, when folding is possible, ✓ on the upper left
+        const w = steppable ? textW + 2 * (BUTTON_R * 2 + 6) + 4 : textW + 20;
+        const stepX = w / 2 - BUTTON_R - 4;
+        const pillScale = Math.max(scale, controlScale);
+        return (
+          <g key={a.key} class={`planned-arrow planned-${a.kind}`}>
+            {line}
             <g transform={`translate(${a.labelX}, ${a.labelY}) scale(${pillScale})`}>
-              {editable ? (
-                <rect x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx={PILL_H / 2} class="planned-pill" stroke={color} style={{ pointerEvents: "none" }} />
-              ) : (
-                <g class="planned-pill-select" onPointerDown={stop} onClick={(e) => onSelectOrigin(a.fromId, e)}>
-                  <title>Select the origin planet to edit this order</title>
-                  <rect x={-w / 2 - 6} y={-PILL_H / 2 - 6} width={w + 12} height={PILL_H + 12} fill="rgba(0,0,0,0.001)" />
-                  <rect x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx={PILL_H / 2} class="planned-pill" stroke={color} />
-                </g>
-              )}
+              <rect x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx={PILL_H / 2} class="planned-pill" stroke={color} style={{ pointerEvents: "none" }} />
               <text class="planned-pill-text" y={1} style={{ pointerEvents: "none" }}>
                 {label}
               </text>
@@ -155,16 +189,25 @@ export function PlannedOrderMarkers({
                   />
                 </>
               )}
-              {editable && (
-                  <MarkerButton
-                    x={w / 2 + 2}
-                    y={-PILL_H / 2 - 4}
-                    label="×"
-                    title={a.kind === "retreat" ? "Cancel this retreat" : "Remove this order"}
-                    kind="remove"
-                    enabled
-                    onActivate={(e) => onRemove(a.fromId, a.toId, e, a.kind)}
-                  />
+              <MarkerButton
+                x={w / 2 + 2}
+                y={-PILL_H / 2 - 4}
+                label="×"
+                title={a.kind === "retreat" ? "Cancel this retreat" : "Remove this order"}
+                kind="remove"
+                enabled
+                onActivate={(e) => onRemove(a.fromId, a.toId, e, a.kind)}
+              />
+              {mode === "single" && (
+                <MarkerButton
+                  x={-w / 2 - 2}
+                  y={-PILL_H / 2 - 4}
+                  label="✓"
+                  title="Done: fold this order back to its number"
+                  kind="done"
+                  enabled
+                  onActivate={(e) => onToggleExpand(null, e)}
+                />
               )}
             </g>
           </g>
