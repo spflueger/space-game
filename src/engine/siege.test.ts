@@ -143,6 +143,7 @@ describe("resolveTurn with sieges (DDR-003 §4)", () => {
     exchangesPerRound: 1,
     conquestProductionDelayRounds: 0,
     maxGeneratePerPlanet: 0,
+    productionTiming: "afterBattles",
     actionsPerPlanet: 2,
   } as GameConfig;
 
@@ -253,6 +254,7 @@ describe("retreat (DDR-003 §6)", () => {
     retreatCostsAction: false,
     conquestProductionDelayRounds: 0,
     maxGeneratePerPlanet: 0,
+    productionTiming: "afterBattles",
   } as GameConfig;
 
   const sieged = (): GameState => ({

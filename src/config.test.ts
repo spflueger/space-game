@@ -124,6 +124,8 @@ describe("GameConfig and validation", () => {
 
   it("defaults to the New rules preset and accepts the Classic preset (DDR-003 §1)", () => {
     expect(DEFAULT_CONFIG).toMatchObject(NEW_RULES);
+    expect(DEFAULT_CONFIG.productionTiming).toBe("beforeBattles");
+    expect(CLASSIC_RULES.productionTiming).toBe("afterBattles");
     expect(validateConfig({ ...DEFAULT_CONFIG, ...CLASSIC_RULES })).toEqual([]);
   });
 

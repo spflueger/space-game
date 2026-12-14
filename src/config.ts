@@ -100,7 +100,7 @@ export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   retreatCostsAction: false,
   conquestProductionDelayRounds: 1,
   maxGeneratePerPlanet: 1,
-  productionTiming: "afterBattles",
+  productionTiming: "beforeBattles",
 });
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({

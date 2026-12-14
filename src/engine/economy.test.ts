@@ -16,6 +16,7 @@ describe("economy options (DDR-003 §7)", () => {
     actionsPerPlanet: 3,
     conquestProductionDelayRounds: 1,
     maxGeneratePerPlanet: 0,
+    productionTiming: "afterBattles",
   } as GameConfig;
 
   const state = (): GameState => ({
