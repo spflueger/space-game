@@ -16,7 +16,7 @@ interface HistoryPanelProps {
 
 /**
  * DEV view only (SPEC §3.7): the game's rounds as a move list. Selecting a round shows the board
- * at that round's start with every player's orders; ⏭ goes back to the live game.
+ * at that round's start with every player's orders and plays its replay; ⏭ goes back to the live game.
  */
 export function HistoryPanel({
   rows,
@@ -51,11 +51,11 @@ export function HistoryPanel({
         <button
           type="button"
           class="btn btn-secondary btn-sm"
-          title="Play the selected round's replay on the map"
+          title="Play the selected round's replay on the map again"
           disabled={selected === null}
           onClick={onPlayRound}
         >
-          ▶ Play round
+          ↻ Play round
         </button>
         <button type="button" class="btn btn-secondary btn-sm" title="Download the game record (JSON)" onClick={onDownload}>
           ⬇

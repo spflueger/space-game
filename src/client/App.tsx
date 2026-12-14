@@ -493,6 +493,21 @@ export function App() {
     if (!pastRound) return;
     startReplay(pastRound.events, pastRound.round);
   }, [pastRound, startReplay]);
+  // Selecting or stepping to a past round plays its replay at once (DEV debugging); back to live
+  // stops it. Keyed on the round number, so a history refetch does not replay it again.
+  const pastRoundNumber = pastRound?.round ?? null;
+  const pastRoundRef = useRef(pastRound);
+  pastRoundRef.current = pastRound;
+  useEffect(() => {
+    const past = pastRoundRef.current;
+    if (pastRoundNumber === null || !past) {
+      if (replayTimerRef.current) clearTimeout(replayTimerRef.current);
+      setReplay(null);
+      return;
+    }
+    startReplay(past.events, past.round);
+    // startReplay changes with every session update; only a new round selection replays
+  }, [pastRoundNumber]);
   const handleHistoryStep = useCallback(
     (step: HistoryStep) => setHistoryIndex((i) => stepHistory(i, historyRecord?.rounds.length ?? 0, step)),
     [historyRecord]
