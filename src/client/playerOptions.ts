@@ -24,7 +24,7 @@ export interface PlayerOptions {
 export const DEFAULT_PLAYER_OPTIONS: PlayerOptions = {
   iconScale: 1,
   soundMuted: false,
-  masterVolume: 80,
+  masterVolume: 70,
   effectsVolume: 80,
   interfaceVolume: 50,
 };

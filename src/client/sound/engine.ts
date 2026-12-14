@@ -25,6 +25,9 @@ export interface SoundVolumes {
   ui: number;
 }
 
+/** Cutoff of the soft lowpass on the whole output */
+export const OUTPUT_LOWPASS_HZ = 4500;
+
 /** Reverb send level for a kind's reverb amount of 1 (the sampler's default slider) */
 const REVERB_LEVEL = 0.78;
 
@@ -47,7 +50,7 @@ interface Graph {
 
 export class SoundEngine {
   private graph: Graph | null = null;
-  private volumes: SoundVolumes = { muted: false, master: 0.8, effects: 0.8, ui: 0.5 };
+  private volumes: SoundVolumes = { muted: false, master: 0.7, effects: 0.8, ui: 0.5 };
 
   /** Creates or resumes the AudioContext; call from a user gesture. */
   unlock(): void {
@@ -98,8 +101,13 @@ export class SoundEngine {
     const ctx = new Ctor();
     const master = ctx.createGain();
     master.connect(ctx.destination);
+    // A soft lowpass at the very end takes the edge off every sound (gentle set)
+    const soft = ctx.createBiquadFilter();
+    soft.type = "lowpass";
+    soft.frequency.value = OUTPUT_LOWPASS_HZ;
+    soft.connect(master);
     const comp = ctx.createDynamicsCompressor();
-    comp.connect(master);
+    comp.connect(soft);
     const fx = ctx.createGain();
     fx.connect(comp);
     const ui = ctx.createGain();
