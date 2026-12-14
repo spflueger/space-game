@@ -257,8 +257,15 @@ export function App() {
       master: playerOptions.masterVolume / 100,
       effects: playerOptions.effectsVolume / 100,
       ui: playerOptions.interfaceVolume / 100,
+      music: playerOptions.musicVolume / 100,
     });
   }, [playerOptions]);
+  // Background music (T102): only inside a game or its lobby; starts after the first gesture
+  const musicChoice = currentGameId ? playerOptions.music : "off";
+  useEffect(() => {
+    soundEngine.setMusic(musicChoice);
+  }, [musicChoice]);
+  useEffect(() => () => soundEngine.setMusic("off"), []);
   useEffect(() => {
     const unlock = () => soundEngine.unlock();
     window.addEventListener("pointerdown", unlock, { capture: true, passive: true });

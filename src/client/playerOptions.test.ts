@@ -82,6 +82,9 @@ describe("player options (T93)", () => {
       ...DEFAULT_PLAYER_OPTIONS,
       masterVolume: 100,
     });
+    expect(normalizePlayerOptions({ music: "B", musicVolume: 120 })).toMatchObject({ music: "B", musicVolume: 100 });
+    expect(normalizePlayerOptions({ music: "C" }).music).toBe("off");
+    expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ music: "off", musicVolume: 50 });
     expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ soundMuted: false, masterVolume: 70, effectsVolume: 80, interfaceVolume: 50 });
   });
 });

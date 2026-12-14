@@ -1,4 +1,5 @@
 import type { SoundCue } from "./plan.js";
+import { MUSIC, MusicScheduler, type MusicChoice, type MusicVoice, type PadOptions } from "./music.js";
 import {
   SOUND_REVERB,
   SOUND_VARIANTS,
@@ -23,6 +24,8 @@ export interface SoundVolumes {
   effects: number;
   /** 0..1, interface clicks */
   ui: number;
+  /** 0..1, background music */
+  music: number;
 }
 
 /**
@@ -31,6 +34,12 @@ export interface SoundVolumes {
  * compressor still catches the peaks.
  */
 export const FX_GAIN = 3.5;
+/** Make-up gain of the music output */
+export const MUS_GAIN = 2.5;
+/** Reverb send of the music bus */
+const MUSIC_REVERB = 0.6;
+/** Time constant of the music fade-out on stop, s */
+const MUSIC_FADE_S = 0.25;
 
 /** Cutoff of the soft lowpass on the whole output */
 export const OUTPUT_LOWPASS_HZ = 4500;
@@ -52,18 +61,37 @@ interface Graph {
   fx: GainNode;
   ui: GainNode;
   verb: ConvolverNode;
+  comp: DynamicsCompressorNode;
+  ir: AudioBuffer;
   noise: AudioBuffer;
+}
+
+interface MusicPlayback {
+  choice: "A" | "B";
+  scheduler: MusicScheduler;
+  out: GainNode;
 }
 
 export class SoundEngine {
   private graph: Graph | null = null;
-  private volumes: SoundVolumes = { muted: false, master: 0.7, effects: 0.8, ui: 0.5 };
+  private volumes: SoundVolumes = { muted: false, master: 0.7, effects: 0.8, ui: 0.5, music: 0.5 };
+  /** The music the player chose (off, A, B); it only plays once audio is unlocked and not muted */
+  private musicChoice: MusicChoice = "off";
+  private music: MusicPlayback | null = null;
 
   /** Creates or resumes the AudioContext; call from a user gesture. */
   unlock(): void {
     try {
       const g = this.ensure();
-      if (g && g.ctx.state === "suspended") void g.ctx.resume().catch(() => undefined);
+      if (!g) return;
+      if (g.ctx.state === "suspended") {
+        void g.ctx
+          .resume()
+          .then(() => this.applyMusic())
+          .catch(() => undefined);
+      } else {
+        this.applyMusic();
+      }
     } catch {
       // No audio
     }
@@ -72,6 +100,72 @@ export class SoundEngine {
   setVolumes(volumes: SoundVolumes): void {
     this.volumes = volumes;
     this.applyVolumes();
+    this.applyMusic();
+  }
+
+  /** Off, A or B; switches live. Mute stops it too. Never runs two pieces at once. */
+  setMusic(choice: MusicChoice): void {
+    this.musicChoice = choice;
+    this.applyMusic();
+  }
+
+  private applyMusic(): void {
+    try {
+      const want = this.volumes.muted ? "off" : this.musicChoice;
+      if (this.music && this.music.choice === want) return;
+      this.stopMusic();
+      if (want === "off") return;
+      const g = this.ready();
+      if (!g) return; // starts on the first gesture (unlock)
+      this.startMusic(g, want);
+    } catch {
+      // Music is optional
+    }
+  }
+
+  private startMusic(g: Graph, choice: "A" | "B"): void {
+    const out = g.ctx.createGain();
+    out.gain.value = this.volumes.music * MUS_GAIN;
+    out.connect(g.comp);
+    const bus = g.ctx.createGain();
+    const rv = g.ctx.createConvolver();
+    const send = g.ctx.createGain();
+    rv.buffer = g.ir;
+    send.gain.value = MUSIC_REVERB;
+    bus.connect(out);
+    bus.connect(send);
+    send.connect(rv);
+    rv.connect(out);
+    const v = voice(g, bus);
+    const piece = MUSIC[choice];
+    const scheduler = new MusicScheduler(
+      piece.beat,
+      () => g.ctx.currentTime,
+      (t, i) => {
+        try {
+          piece.step(v, t, i);
+        } catch {
+          // A broken step never breaks the game
+        }
+      },
+      { setInterval: (fn, ms) => window.setInterval(fn, ms), clearInterval: (id) => window.clearInterval(id as number) }
+    );
+    this.music = { choice, scheduler, out };
+    scheduler.start();
+  }
+
+  private stopMusic(): void {
+    const m = this.music;
+    if (!m) return;
+    this.music = null;
+    m.scheduler.stop();
+    try {
+      const ctx = this.graph?.ctx;
+      if (ctx) m.out.gain.setTargetAtTime(0, ctx.currentTime, MUSIC_FADE_S);
+      setTimeout(() => m.out.disconnect(), 1500);
+    } catch {
+      // Already gone
+    }
   }
 
   /** Plays the cues of one round replay, starting now. */
@@ -135,7 +229,7 @@ export class SoundEngine {
     verb.buffer = ir;
     verb.connect(fx);
 
-    this.graph = { ctx, master, fx, ui, verb, noise };
+    this.graph = { ctx, master, fx, ui, verb, comp, ir, noise };
     this.applyVolumes();
     return this.graph;
   }
@@ -147,6 +241,7 @@ export class SoundEngine {
     g.master.gain.value = v.muted ? 0 : v.master;
     g.fx.gain.value = v.effects * FX_GAIN;
     g.ui.gain.value = v.ui * FX_GAIN;
+    if (this.music) this.music.out.gain.value = v.music * MUS_GAIN;
   }
 
   private play(g: Graph, kind: SoundKind, t: number, n: number | undefined, out: GainNode): void {
@@ -175,7 +270,7 @@ function envelope(param: AudioParam, t: number, a: number, peak: number, dur: nu
   param.setTargetAtTime(0.0001, t + a, Math.max(0.015, (dur - a) / 3.5));
 }
 
-function voice(g: Graph, bus: GainNode): Voice {
+function voice(g: Graph, bus: GainNode): Voice & MusicVoice {
   const { ctx } = g;
   const tone = (t: number, f: number, dur: number, o: ToneOptions = {}): void => {
     const { type = "sine", peak = 0.25, a = 0.01, f2, lp = 0 } = o;
@@ -228,7 +323,26 @@ function voice(g: Graph, bus: GainNode): Voice {
   const metal = (t: number, base: number, dur: number, peak: number): void => {
     [1, 2.41, 3.87, 5.3].forEach((m, i) => tone(t, base * m, dur / (1 + i * 0.6), { peak: peak / (i + 1.5) }));
   };
-  return { tone, noise, metal, random: Math.random };
+  const pad = (t: number, f: number, dur: number, o: PadOptions = {}): void => {
+    const { type = "triangle", peak = 0.03, a = 2, r = 2.5, lp = 1000 } = o;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    osc.type = type;
+    osc.frequency.value = f;
+    filter.type = "lowpass";
+    filter.frequency.value = lp;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(peak, t + a);
+    gain.gain.setValueAtTime(peak, t + dur - r);
+    gain.gain.linearRampToValueAtTime(0, t + dur);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(bus);
+    osc.start(t);
+    osc.stop(t + dur + 0.1);
+  };
+  return { tone, noise, metal, pad, random: Math.random };
 }
 
 /** The one engine of the page */

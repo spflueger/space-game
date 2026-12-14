@@ -2484,6 +2484,7 @@ html[data-layout="side"] .lobby-container {
 .options-slider-row input[type="range"] { flex: 1; }
 .options-hint { font-size: 11px; color: #64748b; margin: 6px 0 0; }
 .options-check input[type="checkbox"] { width: 18px; height: 18px; accent-color: #38bdf8; cursor: pointer; }
+.options-row select { max-width: 60%; font-size: 13px; }
 
 /* ✓ that closes the planet action popup (T94) */
 .action-popup-close { cursor: pointer; pointer-events: all; }

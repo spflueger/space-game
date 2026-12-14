@@ -4,6 +4,8 @@
  * New options are added as new fields with a default and a clamp; the sound options came with T101.
  */
 
+import type { MusicChoice } from "./sound/music.js";
+
 export const PLAYER_OPTIONS_STORAGE_KEY = "space_game_player_options";
 
 /** Smallest and largest map icon size factor (50% .. 200%). */
@@ -19,6 +21,9 @@ export interface PlayerOptions {
   masterVolume: number;
   effectsVolume: number;
   interfaceVolume: number;
+  /** Background music piece, off by default (T102) */
+  music: MusicChoice;
+  musicVolume: number;
 }
 
 export const DEFAULT_PLAYER_OPTIONS: PlayerOptions = {
@@ -27,6 +32,8 @@ export const DEFAULT_PLAYER_OPTIONS: PlayerOptions = {
   masterVolume: 70,
   effectsVolume: 80,
   interfaceVolume: 50,
+  music: "off",
+  musicVolume: 50,
 };
 
 /** Minimal storage interface (localStorage in the browser, a stub in tests). */
@@ -60,6 +67,8 @@ export function normalizePlayerOptions(raw: unknown): PlayerOptions {
     masterVolume: clampVolume(obj.masterVolume, d.masterVolume),
     effectsVolume: clampVolume(obj.effectsVolume, d.effectsVolume),
     interfaceVolume: clampVolume(obj.interfaceVolume, d.interfaceVolume),
+    music: obj.music === "A" || obj.music === "B" || obj.music === "off" ? obj.music : d.music,
+    musicVolume: clampVolume(obj.musicVolume, d.musicVolume),
   };
 }
 
