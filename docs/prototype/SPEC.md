@@ -172,6 +172,11 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 
 Players who submit nothing simply do nothing that round (planets still produce).
 
+**Readiness** (fixed after the 2026-12 playtest):
+- "All players ready" means every human seat that is present (not a bot, not stepped away) and still alive. An eliminated player never holds up a round.
+- The ready ticks of the lobby are cleared when the game starts, so the host's end turn in round 1 waits for the others like in every later round.
+- If no alive, present human is left, the round timer resolves each round.
+
 **Pause** (added after the 2026-12 playtest, so players can analyse a situation together, e.g. with the replay of the last round):
 - Any present human player (not a bot, not a player who stepped away) can pause or resume a running game for everyone, with one Pause / Resume button in the status header.
 - While paused, the round timer stops and the remaining time is kept. The round never resolves while paused, even if all humans are ready. Players can still plan orders, watch the replay and read the log.

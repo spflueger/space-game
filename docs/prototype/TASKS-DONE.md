@@ -741,3 +741,8 @@ Done on branch `feat/ui-feedback`, after the 2026-12 playtest feedback. Summary 
   - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/devViewers.ts`, `src/client/components/StatusBar.tsx`, `src/client/components/Lobby.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.7
   - Build: `GameSession.markDevView` on every revealAll state and history request, `getDevViewers` (15 s window); `publicSeats` adds `devViewing` (tokens still stripped); header pill 👁 DEV with the names and a lobby seat badge for every player.
   - Tests: `src/server/session.test.ts`, `src/server/http.test.ts`, `src/client/devViewers.test.ts`.
+
+- [x] **T100. Round readiness fixes**
+  - Files: `src/server/session.ts`, SPEC §6
+  - Build: `startGame` clears the lobby ready flags, so round 1 no longer resolves when only the host ends the turn; `checkAllReady` ignores eliminated players (only present, alive humans count).
+  - Tests: `src/server/session.test.ts`.
