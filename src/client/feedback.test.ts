@@ -70,6 +70,23 @@ describe("buildOrderMarkers", () => {
     expect(arrows[0]!.y1).not.toBe(arrows[1]!.y1);
   });
 
+  it("draws a queued retreat as a retreat arrow with all landed units and no −/+ (DDR-003 §6)", () => {
+    const siegeView: PlayerView = {
+      ...view,
+      planets: {
+        ...view.planets,
+        c: { id: "c", name: "Gamma", ownerId: "player-2", forces: 3, productionRate: 1, contested: true, landed: { "player-1": 4 } },
+      },
+    };
+    const retreat: Order = { type: "RETREAT", playerId: "player-1", planetId: "c", toPlanetId: "a" };
+    const { arrows } = buildOrderMarkers([retreat, send("a", "c", 2)], siegeView, points, 2);
+    const r = arrows.find((a) => a.kind === "retreat")!;
+    expect([r.fromId, r.toId, r.forces, r.canIncrease, r.canDecrease]).toEqual(["c", "a", 4, false, false]);
+    // The send the other way is offset to its own side of the route
+    const s2 = arrows.find((a) => a.kind === "attack")!;
+    expect(s2.x1).not.toBe(r.x2);
+  });
+
   it("adds one generate badge with the total bonus and a scan badge", () => {
     const orders: Order[] = [
       { type: "GENERATE", playerId: "player-1", planetId: "a" },

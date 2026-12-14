@@ -1941,6 +1941,11 @@ html[data-layout="side"] .lobby-container {
   animation: planned-march 0.9s linear infinite;
 }
 
+/* Queued retreat (DDR-003 §6): longer, sparser dashes than a send */
+.planned-arrow-line.planned-arrow-retreat {
+  stroke-dasharray: 3 9;
+}
+
 @keyframes planned-march {
   to { stroke-dashoffset: -12; }
 }

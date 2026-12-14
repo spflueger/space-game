@@ -27,7 +27,8 @@ export interface PlanetPoint {
 // Planned-order markers
 // ---------------------------------------------------------------------------
 
-export type OrderArrowKind = "attack" | "reinforce";
+/** "retreat": a queued RETREAT of the landed units from a siege (DDR-003 §6), no −/+ */
+export type OrderArrowKind = "attack" | "reinforce" | "retreat";
 
 export interface OrderArrow {
   key: string;
@@ -82,7 +83,7 @@ export function buildOrderMarkers(
   points: Record<string, PlanetPoint>,
   generateBonus: number
 ): OrderMarkers {
-  const sends = new Map<string, { fromId: string; toId: string; forces: number }>();
+  const sends = new Map<string, { fromId: string; toId: string; forces: number; retreat?: boolean }>();
   const generateCounts = new Map<string, number>();
   const scans = new Set<string>();
   const queuedByOrigin = new Map<string, number>();
@@ -98,6 +99,15 @@ export function buildOrderMarkers(
       generateCounts.set(order.planetId, (generateCounts.get(order.planetId) ?? 0) + 1);
     } else if (order.type === "SCAN") {
       scans.add(order.planetId);
+    } else if (order.type === "RETREAT") {
+      // All landed units leave; a planet has at most one retreat per player
+      const forces = view.planets[order.planetId]?.landed?.[view.playerId] ?? 0;
+      sends.set(`retreat:${order.planetId}->${order.toPlanetId}`, {
+        fromId: order.planetId,
+        toId: order.toPlanetId,
+        forces,
+        retreat: true,
+      });
     }
   }
 
@@ -113,7 +123,8 @@ export function buildOrderMarkers(
     const ux = dx / length;
     const uy = dy / length;
     // Perpendicular to the right of the direction of travel
-    const hasReverse = sends.has(`${send.toId}->${send.fromId}`);
+    const hasReverse =
+      sends.has(`${send.toId}->${send.fromId}`) || sends.has(`retreat:${send.toId}->${send.fromId}`);
     const offset = hasReverse ? ARROW_PAIR_OFFSET : 0;
     const ox = -uy * offset;
     const oy = ux * offset;
@@ -133,9 +144,10 @@ export function buildOrderMarkers(
       labelX: (x1 + x2) / 2,
       labelY: (y1 + y2) / 2,
       forces: send.forces,
-      kind: targetOwner === view.playerId ? "reinforce" : "attack",
-      canIncrease: (view.planets[send.fromId]?.forces ?? 0) - (queuedByOrigin.get(send.fromId) ?? 0) > 0,
-      canDecrease: send.forces > 1,
+      kind: send.retreat ? "retreat" : targetOwner === view.playerId ? "reinforce" : "attack",
+      canIncrease:
+        !send.retreat && (view.planets[send.fromId]?.forces ?? 0) - (queuedByOrigin.get(send.fromId) ?? 0) > 0,
+      canDecrease: !send.retreat && send.forces > 1,
     });
   }
 
