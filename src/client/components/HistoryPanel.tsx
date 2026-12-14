@@ -1,4 +1,4 @@
-import type { MoveListRow, HistoryStep } from "../devHistory.js";
+import type { MoveListRow, HistoryStep, HistoryPhase } from "../devHistory.js";
 
 interface HistoryPanelProps {
   rows: MoveListRow[];
@@ -12,11 +12,18 @@ interface HistoryPanelProps {
   /** Plays the replay animation of the selected round */
   onPlayRound: () => void;
   onDownload: () => void;
+  /** What the selected round shows: start board with orders, replay, or end board (T96) */
+  phase?: HistoryPhase;
+  /** The end board of the selected round is known */
+  hasEnd?: boolean;
+  /** The start / end switch */
+  onShowPhase?: (phase: "start" | "end") => void;
 }
 
 /**
  * DEV view only (SPEC §3.7): the game's rounds as a move list. Selecting a round shows the board
- * at that round's start with every player's orders and plays its replay; ⏭ goes back to the live game.
+ * at that round's start with every player's orders, plays its replay and ends on the board after
+ * the round; Start / End switch between the two boards; ⏭ goes back to the live game.
  */
 export function HistoryPanel({
   rows,
@@ -28,6 +35,9 @@ export function HistoryPanel({
   onStep,
   onPlayRound,
   onDownload,
+  phase = "start",
+  hasEnd = false,
+  onShowPhase,
 }: HistoryPanelProps) {
   const hasRounds = rows.length > 0;
   return (
@@ -51,12 +61,36 @@ export function HistoryPanel({
         <button
           type="button"
           class="btn btn-secondary btn-sm"
-          title="Play the selected round's replay on the map again"
+          title="Show the round's start with all orders, then play its replay and end on the round's result"
           disabled={selected === null}
           onClick={onPlayRound}
         >
           ↻ Play round
         </button>
+        {onShowPhase && (
+          <span class="history-phase-switch" role="group" aria-label="Board of the selected round">
+            <button
+              type="button"
+              class={`btn btn-sm ${selected !== null && phase === "start" ? "btn-primary" : "btn-secondary"}`}
+              title="The board at the round's start, with every player's orders"
+              disabled={selected === null}
+              aria-pressed={selected !== null && phase === "start"}
+              onClick={() => onShowPhase("start")}
+            >
+              Start
+            </button>
+            <button
+              type="button"
+              class={`btn btn-sm ${selected !== null && phase === "end" ? "btn-primary" : "btn-secondary"}`}
+              title="The board after the round, with the new unit numbers"
+              disabled={selected === null || !hasEnd}
+              aria-pressed={selected !== null && phase === "end"}
+              onClick={() => onShowPhase("end")}
+            >
+              End
+            </button>
+          </span>
+        )}
         <button type="button" class="btn btn-secondary btn-sm" title="Download the game record (JSON)" onClick={onDownload}>
           ⬇
         </button>

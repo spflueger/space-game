@@ -2,7 +2,15 @@ import { describe, it, expect } from "vitest";
 import { DEFAULT_CONFIG } from "../config.js";
 import { createInitialState } from "../map/index.js";
 import type { RoundRecord, TurnEvent } from "../types.js";
-import { buildMoveList, devRequestUrls, godView, historyOrderMarkers, stepHistory } from "./devHistory.js";
+import {
+  buildMoveList,
+  devRequestUrls,
+  godView,
+  historyBoard,
+  historyOrderMarkers,
+  roundEndState,
+  stepHistory,
+} from "./devHistory.js";
 
 const config = { ...DEFAULT_CONFIG, fogHidesOwnership: true };
 const state = createInitialState(config);
@@ -120,5 +128,37 @@ describe("historyOrderMarkers", () => {
     ]);
     expect(markers.arrows.every((a) => !a.canIncrease && !a.canDecrease)).toBe(true);
     expect(markers.badges.map((b) => b.key).sort()).toEqual(["player-1:gen-p-0-0", "player-2:scan-p-1-0"]);
+  });
+});
+
+describe("history start / end boards (T96)", () => {
+  const at = (round: number) => ({ ...state, round });
+  const record = {
+    rounds: [
+      { round: 1, stateBefore: at(1), orders: {}, events: [] },
+      { round: 2, stateBefore: at(2), orders: {}, events: [] },
+    ] as RoundRecord[],
+    currentState: at(3),
+  };
+
+  it("ends a round on the next round's start, the last one on the current state", () => {
+    expect(roundEndState(record, 0)!.round).toBe(2);
+    expect(roundEndState(record, 1)!.round).toBe(3);
+    expect(roundEndState(record, 2)).toBeNull();
+    expect(roundEndState(record, -1)).toBeNull();
+  });
+
+  it("shows the start with orders, the start without orders while replaying, then the end", () => {
+    expect(historyBoard(record, 0, "start")).toMatchObject({ showOrders: true, shows: "start" });
+    expect(historyBoard(record, 0, "start")!.state.round).toBe(1);
+    expect(historyBoard(record, 0, "playing")).toMatchObject({ showOrders: false, shows: "start" });
+    expect(historyBoard(record, 0, "end")).toMatchObject({ showOrders: false, shows: "end" });
+    expect(historyBoard(record, 0, "end")!.state.round).toBe(2);
+    expect(historyBoard(record, 5, "start")).toBeNull();
+  });
+
+  it("falls back to the start board when the end is unknown", () => {
+    const noCurrent = { rounds: record.rounds, currentState: undefined as unknown as typeof state };
+    expect(historyBoard(noCurrent, 1, "end")).toMatchObject({ shows: "start", showOrders: false });
   });
 });
