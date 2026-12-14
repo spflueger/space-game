@@ -25,6 +25,13 @@ export interface SoundVolumes {
   ui: number;
 }
 
+/**
+ * Make-up gain of the effects and interface chain (as in the sampler): the gentle set is soft in
+ * shape, this brings it to a normal listening level. It sits before the compressor, so the
+ * compressor still catches the peaks.
+ */
+export const FX_GAIN = 3.5;
+
 /** Cutoff of the soft lowpass on the whole output */
 export const OUTPUT_LOWPASS_HZ = 4500;
 
@@ -138,8 +145,8 @@ export class SoundEngine {
     if (!g) return;
     const v = this.volumes;
     g.master.gain.value = v.muted ? 0 : v.master;
-    g.fx.gain.value = v.effects;
-    g.ui.gain.value = v.ui;
+    g.fx.gain.value = v.effects * FX_GAIN;
+    g.ui.gain.value = v.ui * FX_GAIN;
   }
 
   private play(g: Graph, kind: SoundKind, t: number, n: number | undefined, out: GainNode): void {
