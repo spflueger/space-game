@@ -697,3 +697,8 @@ Done on branch `feat/combat-options` (not fast-track on `main`), after the 2026-
   - Files: `src/engine/space.ts`, `src/engine/index.ts`, `src/config.ts`, `src/client/components/AdminPanel.tsx`, `src/client/howToPlay.ts`, `src/client/log.ts`, `src/client/devHistory.ts`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, DDR-003 §10, SPEC §3.8, §5 and §8.3
   - Build: `crossingFleets` `pass` / `skirmish` (New rules: `skirmish`): enemy fleets on one route in opposite directions fight in space before the planet battles (room's combat model, no defender, `exchangesPerRound` exchanges), survivors fly on; `SPACE_SKIRMISH` event for both players, replay clash in the middle of the route, retreat ships and labels in the replay.
   - Tests: `src/engine/space.test.ts`, `src/client/feedback.test.ts`, `src/client/howToPlay.test.ts`.
+
+- [x] **T92. DEV history plays the round replay**
+  - Files: `src/client/App.tsx`, `src/client/components/HistoryPanel.tsx`, `docs/prototype/SPEC.md`
+  - Build: selecting or stepping to a past round in the DEV history plays its replay animation from the round record (all players' events); back to live stops it; ↻ Play round replays it.
+  - Tests: none new (UI wiring; the replay model is covered in `src/client/feedback.test.ts`).
