@@ -35,6 +35,15 @@ function costsAction(state: OrderDraftState, order: Order): boolean {
 }
 
 /**
+ * True when the player has landed units on someone else's planet (a siege): a drag or click from
+ * there queues a RETREAT instead of a send (DDR-003 §6).
+ */
+export function isMySiegeOrigin(view: PlayerView, playerId: string, planetId: string): boolean {
+  const planet = view.planets[planetId];
+  return !!planet && planet.ownerId !== playerId && (planet.landed?.[playerId] ?? 0) > 0;
+}
+
+/**
  * Queues a RETREAT of the player's whole landed force from a contested planet to a neighbouring
  * planet (DDR-003 §6). A neighbour that is not the player's is attacked, or occupied if empty.
  */

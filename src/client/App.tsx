@@ -41,6 +41,7 @@ import {
   generateBlockedReason,
   autoGenerateHint,
   addRetreatOrder,
+  isMySiegeOrigin,
   scanBlockedReason,
   incrementGenerateAction,
   decrementGenerateAction,
@@ -1050,6 +1051,15 @@ export function App() {
   const dispatchMove = useCallback(
     (originId: string, targetId: string, evt?: MouseEvent | PointerEvent) => {
       if (!view || !orderDraft) return;
+      if (isMySiegeOrigin(view, playerId, originId)) {
+        // Our landed force on someone else's planet moves only as a whole RETREAT (DDR-003 §6)
+        const res = addRetreatOrder(orderDraft, view, originId, targetId);
+        if (res.success) {
+          handleOrdersChanged(res.nextState);
+          clearSelection();
+        } else handleOrderError(res.error || "Retreat failed");
+        return;
+      }
       const available = getAvailableForces(originId);
       if (available <= 0) {
         showTacticalToast("No forces available to move from this planet.", "warning");
@@ -1071,7 +1081,19 @@ export function App() {
 
       openHud(originId, targetId, available);
     },
-    [view, orderDraft, getAvailableForces, applySendForces, openHud, showTacticalToast, triggerBudgetAlert]
+    [
+      view,
+      orderDraft,
+      playerId,
+      getAvailableForces,
+      applySendForces,
+      openHud,
+      showTacticalToast,
+      triggerBudgetAlert,
+      handleOrdersChanged,
+      handleOrderError,
+      clearSelection,
+    ]
   );
 
   const cancelDragAndPan = useCallback(() => {
@@ -1151,7 +1173,7 @@ export function App() {
       if (
         view &&
         selectedPlanetId &&
-        view.planets[selectedPlanetId]?.ownerId === playerId &&
+        (view.planets[selectedPlanetId]?.ownerId === playerId || isMySiegeOrigin(view, playerId, selectedPlanetId)) &&
         resolvedPlanetId !== selectedPlanetId
       ) {
         const reachable = getReachablePlanetIds(view, selectedPlanetId);
@@ -1173,7 +1195,8 @@ export function App() {
       if (activePointersRef.current.size >= 2) {
         return;
       }
-      if (!view || view.planets[planetId]?.ownerId !== playerId) return;
+      if (!view) return;
+      if (view.planets[planetId]?.ownerId !== playerId && !isMySiegeOrigin(view, playerId, planetId)) return;
       if (viewingPastRef.current) return; // a past round is shown: no order input
       dragOriginIdRef.current = planetId;
       dragMovedRef.current = false;
