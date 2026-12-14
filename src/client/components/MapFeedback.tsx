@@ -1,4 +1,4 @@
-import type { OrderMarkers, PlanetPoint, RoundReplay, ReplayResult, SiegeMarker } from "../feedback.js";
+import type { OrderArrowKind, OrderMarkers, PlanetPoint, RoundReplay, ReplayResult, SiegeMarker } from "../feedback.js";
 import { REPLAY_TIMING, shipLaunchDelays } from "../feedback.js";
 
 /** Diameter (map units) of a −/+/× touch target, before scaling. */
@@ -12,6 +12,15 @@ export const MARKER_BUTTON_HIT_DIAMETER = 34;
 
 const ATTACK_COLOR = "#fb923c";
 const REINFORCE_COLOR = "#22d3ee";
+const RETREAT_COLOR = "#f59e0b";
+
+function arrowColor(kind: OrderArrowKind): string {
+  return kind === "attack" ? ATTACK_COLOR : kind === "retreat" ? RETREAT_COLOR : REINFORCE_COLOR;
+}
+
+function arrowIcon(kind: OrderArrowKind): string {
+  return kind === "attack" ? "⚔" : kind === "retreat" ? "↩" : "🛡";
+}
 
 function textWidth(text: string, pxPerChar: number): number {
   // Emoji and symbols are wider than letters; a rough estimate is enough for a pill background
@@ -23,8 +32,8 @@ interface PlannedOrderMarkersProps {
   scale: number;
   /** +1 / −1 unit on a queued send route */
   onAdjust: (fromId: string, toId: string, delta: 1 | -1, evt: MouseEvent) => void;
-  /** Remove every queued send on the route */
-  onRemove: (fromId: string, toId: string, evt: MouseEvent) => void;
+  /** Remove every queued send on the route, or the queued retreat for a retreat arrow */
+  onRemove: (fromId: string, toId: string, evt: MouseEvent, kind: OrderArrowKind) => void;
   /** Which arrows show −/+/×: all of them, or only those leaving this planet (null = none) */
   editableFrom: "all" | string | null;
   /** Tap on an arrow label without buttons: select its origin so its buttons show */
@@ -91,20 +100,22 @@ export function PlannedOrderMarkers({
   return (
     <g class="planned-orders">
       {markers.arrows.map((a) => {
-        const color = a.kind === "attack" ? ATTACK_COLOR : REINFORCE_COLOR;
+        const color = arrowColor(a.kind);
         const angle = (Math.atan2(a.y2 - a.y1, a.x2 - a.x1) * 180) / Math.PI;
-        const label = `${a.kind === "attack" ? "⚔" : "🛡"} ${a.forces}`;
+        const label = `${arrowIcon(a.kind)} ${a.forces}`;
         const textW = textWidth(label, 12.5);
         const editable = editableFrom === "all" || editableFrom === a.fromId;
+        // A retreat always takes every landed unit: no −/+, only the ×
+        const steppable = editable && a.kind !== "retreat";
         // Pill: [−] label [+], with the × on the upper right corner; a plain label when not editable
-        const w = editable ? textW + 2 * (BUTTON_R * 2 + 6) + 4 : textW + 20;
+        const w = steppable ? textW + 2 * (BUTTON_R * 2 + 6) + 4 : textW + 20;
         const stepX = w / 2 - BUTTON_R - 4;
         const pillScale = editable ? Math.max(scale, controlScale) : scale;
         return (
           <g key={a.key} class={`planned-arrow planned-${a.kind}`}>
             <g style={{ pointerEvents: "none" }}>
               <line x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={9 * lineScale} opacity="0.18" stroke-linecap="round" />
-              <line class="planned-arrow-line" x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={3.2 * lineScale} stroke-linecap="round" />
+              <line class={`planned-arrow-line ${a.kind === "retreat" ? "planned-arrow-retreat" : ""}`} x1={a.x1} y1={a.y1} x2={a.x2} y2={a.y2} stroke={color} stroke-width={3.2 * lineScale} stroke-linecap="round" />
               <g transform={`translate(${a.x2}, ${a.y2}) rotate(${angle}) scale(${lineScale * 1.7})`}>
                 <path d="M2,0 L-8,-5.5 L-5,0 L-8,5.5 Z" fill={color} />
               </g>
@@ -122,7 +133,7 @@ export function PlannedOrderMarkers({
               <text class="planned-pill-text" y={1} style={{ pointerEvents: "none" }}>
                 {label}
               </text>
-              {editable && (
+              {steppable && (
                 <>
                   <MarkerButton
                     x={-stepX}
@@ -142,16 +153,18 @@ export function PlannedOrderMarkers({
                     enabled={a.canIncrease}
                     onActivate={(e) => onAdjust(a.fromId, a.toId, 1, e)}
                   />
+                </>
+              )}
+              {editable && (
                   <MarkerButton
                     x={w / 2 + 2}
                     y={-PILL_H / 2 - 4}
                     label="×"
-                    title="Remove this order"
+                    title={a.kind === "retreat" ? "Cancel this retreat" : "Remove this order"}
                     kind="remove"
                     enabled
-                    onActivate={(e) => onRemove(a.fromId, a.toId, e)}
+                    onActivate={(e) => onRemove(a.fromId, a.toId, e, a.kind)}
                   />
-                </>
               )}
             </g>
           </g>

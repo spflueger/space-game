@@ -48,6 +48,7 @@ import {
   decrementBubbleAction,
   adjustSendForces,
   removeSendRoute,
+  removeRetreatOrder,
   type OrderDraftState,
 } from "./orders.js";
 import { buildEventLog, type LogRound } from "./log.js";
@@ -60,6 +61,7 @@ import {
   type PlanetPoint,
   siegeMarkers,
   type RoundReplay,
+  type OrderArrowKind,
 } from "./feedback.js";
 import { PlannedOrderMarkers, RoundReplayLayer, SiegeMarkers, MARKER_BUTTON_HIT_DIAMETER } from "./components/MapFeedback.js";
 import { PerfMeter } from "./components/PerfMeter.js";
@@ -1580,10 +1582,12 @@ export function App() {
     setSelectedPlanetId(fromId);
   }, []);
   const handleRemoveSend = useCallback(
-    (fromId: string, toId: string, evt: MouseEvent) => {
+    (fromId: string, toId: string, evt: MouseEvent, kind: OrderArrowKind) => {
       evt.stopPropagation();
       if (!orderDraft) return;
-      handleOrdersChanged(removeSendRoute(orderDraft, fromId, toId));
+      handleOrdersChanged(
+        kind === "retreat" ? removeRetreatOrder(orderDraft, fromId) : removeSendRoute(orderDraft, fromId, toId)
+      );
     },
     [orderDraft, handleOrdersChanged]
   );

@@ -569,6 +569,12 @@ export function removeSendRoute(
   return next;
 }
 
+/** Removes the player's queued RETREAT from a planet (the × on its map arrow), if any. */
+export function removeRetreatOrder(state: OrderDraftState, planetId: string): OrderDraftState {
+  const index = state.orders.findIndex((o) => o.type === "RETREAT" && o.planetId === planetId);
+  return index === -1 ? state : removeDraftOrder(state, index);
+}
+
 /**
  * Hint next to the action budget while unused actions will be spent automatically as GENERATE at
  * resolve time (DDR-003 §9), or null when the setting is off or nothing is left.

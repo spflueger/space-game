@@ -682,3 +682,8 @@ Done on branch `feat/combat-options` (not fast-track on `main`), after the 2026-
   - Files: `src/engine/autoGenerate.ts`, `src/engine/index.ts`, `src/types.ts`, `src/map/index.ts`, `src/engine/view.ts`, `src/client/orders.ts`, `src/client/components/StatusBar.tsx`, `src/client/components/AdminPanel.tsx`, `src/client/feedback.ts`
   - Build: `autoGenerate` `off` / `random` / `farthestFromHome` (New rules: `farthestFromHome`), `Player.homePlanetId`, `data.auto` events, header hint, replay label.
   - Tests: `src/engine/autoGenerate.test.ts`, `src/client/orders.test.ts`, `src/client/feedback.test.ts`.
+
+- [x] **T89. Retreat on the map**
+  - Files: `src/client/App.tsx`, `src/client/orders.ts`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/style.css`, `docs/prototype/SPEC.md`
+  - Build: drag or click from a besieged planet to a neighbour queues the retreat; a queued retreat is a dashed amber ↩ arrow with the landed units and a × (no −/+), also in the DEV history.
+  - Tests: `src/client/orders.test.ts`, `src/client/feedback.test.ts`.
