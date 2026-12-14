@@ -41,6 +41,8 @@ interface StatusBarProps {
   devView?: boolean;
   /** Switches USER / DEV view; only passed on a DEV_MODE server, the toggle is hidden without it */
   onToggleDevView?: () => void;
+  /** Players who currently use the DEV view and see hidden data, shown to everyone (T99) */
+  devViewers?: string[];
 }
 
 export function StatusBar({
@@ -59,6 +61,7 @@ export function StatusBar({
   onResetMatch,
   onShowHelp,
   onShowOptions,
+  devViewers = [],
   onReplayLastRound,
   canReplay = false,
   isReplaying = false,
@@ -147,6 +150,19 @@ export function StatusBar({
     </button>
   );
 
+  // Anti-cheat transparency (T99): everyone sees who has the DEV view on
+  const devViewersPill = devViewers.length > 0 && (
+    <div
+      class="hud-pill pill-dev-viewers"
+      id="dev-viewers-info"
+      role="status"
+      title={`DEV view on (sees all hidden information): ${devViewers.join(", ")}`}
+    >
+      <span class="pill-icon">👁</span>
+      <span class="pill-value pill-ellipsis">DEV: {devViewers.join(", ")}</span>
+    </div>
+  );
+
   const showResetMatch = isCreator && !!onResetMatch;
   const closeMenu = () => setMenuOpen(false);
 
@@ -210,6 +226,8 @@ export function StatusBar({
 
           {pauseButton}
           {devButton}
+        {devViewersPill}
+          {devViewersPill}
         </div>
 
         {onShowOptions && <OptionsButton class="help-btn-header" onClick={onShowOptions} />}

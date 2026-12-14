@@ -736,3 +736,8 @@ Done on branch `feat/ui-feedback`, after the 2026-12 playtest feedback. Summary 
   - Files: `src/client/render.ts`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/App.tsx`
   - Build: `zoomFollowScale` clamps the on-screen size instead of counter-scaling: labels 7–17 px, bubbles 30 (touch 44)–64 px; `touchMinScale` keeps arrow controls at a 44 px touch target and may go below 1; the icon size option multiplies on top. `bubbleScale` and `touchControlScale` removed.
   - Tests: `src/client/render.test.ts`, `src/client/feedback.test.ts`.
+
+- [x] **T99. Everyone sees who uses the DEV view**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/devViewers.ts`, `src/client/components/StatusBar.tsx`, `src/client/components/Lobby.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.7
+  - Build: `GameSession.markDevView` on every revealAll state and history request, `getDevViewers` (15 s window); `publicSeats` adds `devViewing` (tokens still stripped); header pill 👁 DEV with the names and a lobby seat badge for every player.
+  - Tests: `src/server/session.test.ts`, `src/server/http.test.ts`, `src/client/devViewers.test.ts`.
