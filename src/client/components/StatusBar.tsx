@@ -1,5 +1,6 @@
 import { useState, useEffect } from "preact/hooks";
 import { HelpButton } from "./HowToPlay.js";
+import { OptionsButton } from "./PlayerOptionsDialog.js";
 
 interface StatusBarProps {
   seatName: string;
@@ -19,6 +20,8 @@ interface StatusBarProps {
   onResetMatch?: () => void;
   /** Opens the how-to-play dialog (the `?` button). */
   onShowHelp?: () => void;
+  /** Opens the personal options (the ⚙ button, T93); hidden without it */
+  onShowOptions?: () => void;
   /** Replays the combat, movements, and outcomes of the last round */
   onReplayLastRound?: () => void;
   canReplay?: boolean;
@@ -55,6 +58,7 @@ export function StatusBar({
   onQuit,
   onResetMatch,
   onShowHelp,
+  onShowOptions,
   onReplayLastRound,
   canReplay = false,
   isReplaying = false,
@@ -208,6 +212,7 @@ export function StatusBar({
           {devButton}
         </div>
 
+        {onShowOptions && <OptionsButton class="help-btn-header" onClick={onShowOptions} />}
         {onShowHelp && <HelpButton class="help-btn-header" onClick={onShowHelp} />}
 
         {(showResetMatch || onQuit) && (
@@ -339,6 +344,7 @@ export function StatusBar({
         {devButton}
 
         <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
+          {onShowOptions && <OptionsButton class="btn-sm help-btn-header" onClick={onShowOptions} />}
           {onShowHelp && <HelpButton class="btn-sm help-btn-header" onClick={onShowHelp} />}
 
           {/* Creator / Host Cancel & Return All to Lobby Button */}

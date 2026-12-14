@@ -1,0 +1,109 @@
+import { useEffect, useRef } from "preact/hooks";
+import { ICON_SCALE_MAX, ICON_SCALE_MIN, type PlayerOptions } from "../playerOptions.js";
+
+/** The ⚙ button in the header that opens the personal options. */
+export function OptionsButton({ onClick, class: extra = "" }: { onClick: () => void; class?: string }) {
+  return (
+    <button
+      type="button"
+      id="btn-player-options"
+      class={`btn btn-secondary help-btn ${extra}`.trim()}
+      title="Options (this browser only)"
+      aria-label="Options"
+      onClick={onClick}
+    >
+      ⚙
+    </button>
+  );
+}
+
+interface PlayerOptionsDialogProps {
+  options: PlayerOptions;
+  onChange: (options: PlayerOptions) => void;
+  onClose: () => void;
+}
+
+/**
+ * Personal options (T93), saved in this browser only. One section per topic, so later options
+ * (sound volumes) get their own section. Closes on ✕, a tap outside the card or Esc.
+ */
+export function PlayerOptionsDialog({ options, onChange, onClose }: PlayerOptionsDialogProps) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [onClose]);
+
+  const percent = Math.round(options.iconScale * 100);
+
+  return (
+    <div class="howto-backdrop" onClick={onClose}>
+      <div
+        class="howto-card options-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="options-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div class="howto-head">
+          <h2 id="options-title" class="howto-title">
+            Options
+          </h2>
+          <button
+            ref={closeRef}
+            type="button"
+            class="btn btn-secondary howto-close"
+            aria-label="Close"
+            title="Close"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+        <div class="howto-body">
+          <section class="howto-section">
+            <h3 class="howto-section-title">
+              <span aria-hidden="true">🗺</span> Map
+            </h3>
+            <label class="options-row" for="opt-icon-scale">
+              <span>Map icon size</span>
+              <span class="options-value">{percent}%</span>
+            </label>
+            <div class="options-slider-row">
+              <input
+                id="opt-icon-scale"
+                type="range"
+                min={Math.round(ICON_SCALE_MIN * 100)}
+                max={Math.round(ICON_SCALE_MAX * 100)}
+                step={10}
+                value={percent}
+                onInput={(e) =>
+                  onChange({ ...options, iconScale: Number((e.target as HTMLInputElement).value) / 100 })
+                }
+              />
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                disabled={percent === 100}
+                onClick={() => onChange({ ...options, iconScale: 1 })}
+              >
+                Reset
+              </button>
+            </div>
+            <p class="options-hint">
+              Badges, planned move arrows, popup buttons and replay labels. Saved in this browser only.
+            </p>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

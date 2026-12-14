@@ -103,6 +103,10 @@ Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisi
 - **Crossing fleets:** with `crossingFleets: skirmish`, enemy fleets on the same route in opposite directions fight in space before any planet battle, with the room's combat model and `exchangesPerRound` exchanges (`0` = until one side is gone); the survivors fly on. Only the two players see the skirmish (log 💥, a clash in the middle of the route in the replay). `pass` lets them fly past each other ([DDR-003 §10](../decisions/domain/DDR-003-combat-and-economy-options.md#10-crossing-fleets-crossingfleets)).
 - Bots retreat when the known defenders outnumber their landed force 2:1, and reinforce their own contested planets.
 
+### 3.9 Map Interface (playtest feedback)
+Added after the 2026-12 playtest feedback; client only, nothing changes in the rules or the server.
+- **Player options** (⚙ in the status header): personal settings saved in this browser only (`localStorage`), never a lobby setting. **Map icon size** 50–200 % scales the action popups, order badges, planned-move arrows with their numbers and buttons, and the replay labels. Later personal options (for example sound volumes) go into the same dialog.
+
 ## 4. Map
 
 - Fixed planet count per game (`planetCount`), generated from `seed`.

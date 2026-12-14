@@ -5,6 +5,13 @@ import { PendingOrders } from "./components/PendingOrders.js";
 import { BattleLog } from "./components/BattleLog.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
+import { PlayerOptionsDialog } from "./components/PlayerOptionsDialog.js";
+import {
+  browserOptionsStorage,
+  loadPlayerOptions,
+  savePlayerOptions,
+  type PlayerOptions,
+} from "./playerOptions.js";
 import { ActionBubble } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
@@ -217,6 +224,13 @@ export function App() {
   const layout = useLayoutMode();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  // Personal display options (T93): this browser only, never sent to the server
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [playerOptions, setPlayerOptions] = useState<PlayerOptions>(() => loadPlayerOptions(browserOptionsStorage()));
+  const updatePlayerOptions = useCallback((next: PlayerOptions) => {
+    setPlayerOptions(savePlayerOptions(browserOptionsStorage(), next));
+  }, []);
+  const closeOptions = useCallback(() => setOptionsOpen(false), []);
 
   // Performance meter (key P) and the map frame-rate cap, remembered per browser
   const [perfOpen, setPerfOpen] = useState(() => {
@@ -1723,8 +1737,10 @@ export function App() {
     [selectedPlanetId, view, playerId]
   );
 
-  const currentBubbleScale = bubbleScale(mapViewportSize, camera.zoom);
-  const feedbackLabelScale = fontCounterScale(mapViewportSize, camera.zoom, 11, 11);
+  // The player's icon size option (T93) scales popups, badges, arrows and replay labels
+  const iconScale = playerOptions.iconScale;
+  const currentBubbleScale = bubbleScale(mapViewportSize, camera.zoom) * iconScale;
+  const feedbackLabelScale = fontCounterScale(mapViewportSize, camera.zoom, 11, 11) * iconScale;
   const planetPoints: Record<string, PlanetPoint> = {};
   for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
   const plannedMarkers =
@@ -1788,6 +1804,9 @@ export function App() {
 
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const helpDialog = helpOpen ? <HowToPlay config={currentConfig} onClose={closeHelp} /> : null;
+  const optionsDialog = optionsOpen ? (
+    <PlayerOptionsDialog options={playerOptions} onChange={updatePlayerOptions} onClose={closeOptions} />
+  ) : null;
 
   if (isLobbyMode) {
     return (
@@ -1845,6 +1864,7 @@ export function App() {
         onQuit={handleQuitGame}
         onResetMatch={handleResetMatchToLobby}
         onShowHelp={() => setHelpOpen(true)}
+        onShowOptions={() => setOptionsOpen(true)}
         onReplayLastRound={handleReplayLastRound}
         canReplay={!!sessionState && latestEventRound(sessionState.eventLog) !== null}
         isReplaying={!!replay}
@@ -1858,6 +1878,7 @@ export function App() {
         onToggleDevView={devAvailable ? () => setDevView((on) => !on) : undefined}
       />
       {helpDialog}
+      {optionsDialog}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
         <div id="map-container" ref={attachMapContainer}>
           <div
