@@ -274,13 +274,14 @@ Greedy bots, 200 games each, 6 planets per player, max 30 rounds (`npm run simul
 | Players | Rules | Avg. length | Ended at round limit | Seat win rates |
 |---|---|---|---|---|
 | 2 | Classic | 25.9 | 59.5% | P1 45.5%, P2 54.5% |
-| 2 | New rules | 28.8 | 82.5% | P1 48.0%, P2 52.0% |
+| 2 | New rules | 29.1 | 87.0% | P1 53.0%, P2 47.0% |
 | 3 | Classic | 29.6 | 92.0% | P1 23.0%, P2 40.5%, P3 36.0% |
-| 3 | New rules | 29.9 | 99.0% | P1 26.5%, P2 38.5%, P3 34.5% |
+| 3 | New rules | 30.0 | 100% | P1 29.0%, P2 33.0%, P3 38.0% |
 
-- The New rules slow the game: more games end at the round limit. With `maxRounds` 50, 2 players: Classic 43%, New rules 56% at the limit. Playtest whether `maxRounds` should rise with the New rules.
+- New rules as of 2026-12-14: with `productionTiming: beforeBattles` and `autoGenerate: farthestFromHome`. (The first version, with production after the battles and no auto Generate, gave 28.8 rounds / 82.5% for 2 players and 29.9 / 99.0% for 3.) Classic results are unchanged by the new settings.
+- The New rules slow the game: more games end at the round limit. With `maxRounds` 50, 2 players: Classic 42.5% (35.9 rounds), New rules 59.5% (44.0 rounds) at the limit. Playtest whether `maxRounds` should rise with the New rules.
 - Seat balance is about the same or slightly better.
-- In 60 three-player games with the New rules, the bots gave no rejected orders, and there were 2517 siege continuations, 298 retreats and 37 neutralized planets.
+- In 60 three-player games with the New rules, the bots gave no rejected orders, and there were 2653 siege continuations, 439 retreats and 30 neutralized planets.
 - Not checked: whether human games end sooner than bot games (the greedy bots rarely finish an opponent).
 
 ## 9. Backlog (explicitly out of scope)

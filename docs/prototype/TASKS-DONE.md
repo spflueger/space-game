@@ -667,3 +667,18 @@ Done on branch `feat/combat-options` (not fast-track on `main`), after the 2026-
   - Files: `src/client/howToPlay.ts`, `src/sim/run-game.ts`, `scripts/simulate.ts`, `docs/prototype/SPEC.md`
   - Build: rule lines that follow the room's config, `--rules classic|new` and the round-limit share in the simulator, SPEC §3.8, §5 and §8.3.
   - Tests: `src/client/howToPlay.test.ts`, `src/sim/run-game.test.ts`.
+
+- [x] **T86. Retreats before departures**
+  - Files: `src/engine/index.ts`, `docs/decisions/domain/DDR-003-combat-and-economy-options.md`, `docs/prototype/SPEC.md`
+  - Build: retreats resolve first in the round; the retreat fire uses all defenders at round start, also units sent away that round.
+  - Tests: `src/engine/siege.test.ts`.
+
+- [x] **T87. Production timing setting**
+  - Files: `src/config.ts`, `src/engine/index.ts`, `src/client/components/AdminPanel.tsx`, `src/client/howToPlay.ts`
+  - Build: `productionTiming` `afterBattles` / `beforeBattles` (New rules: `beforeBattles`), production before arrivals goes to the round-start owner, How to Play orders the resolution lines by it.
+  - Tests: `src/engine/economy.test.ts`, `src/client/howToPlay.test.ts`, `src/config.test.ts`.
+
+- [x] **T88. Auto Generate from unused actions**
+  - Files: `src/engine/autoGenerate.ts`, `src/engine/index.ts`, `src/types.ts`, `src/map/index.ts`, `src/engine/view.ts`, `src/client/orders.ts`, `src/client/components/StatusBar.tsx`, `src/client/components/AdminPanel.tsx`, `src/client/feedback.ts`
+  - Build: `autoGenerate` `off` / `random` / `farthestFromHome` (New rules: `farthestFromHome`), `Player.homePlanetId`, `data.auto` events, header hint, replay label.
+  - Tests: `src/engine/autoGenerate.test.ts`, `src/client/orders.test.ts`, `src/client/feedback.test.ts`.
