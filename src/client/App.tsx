@@ -12,7 +12,7 @@ import {
   savePlayerOptions,
   type PlayerOptions,
 } from "./playerOptions.js";
-import { ActionBubble } from "./components/ActionBubble.js";
+import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { HowToPlay } from "./components/HowToPlay.js";
@@ -30,6 +30,7 @@ import {
 import {
   toRenderModel,
   calculateActionBubbles,
+  actionPopupCloseAnchor,
   getReachablePlanetIds,
   fitMapViewportSize,
   bubbleScale,
@@ -1778,6 +1779,11 @@ export function App() {
         })
       : [];
 
+  const actionPopupClose =
+    selectedRenderPlanet && actionBubbles.length > 0
+      ? actionPopupCloseAnchor(actionBubbles, selectedRenderPlanet.y, currentBubbleScale)
+      : null;
+
   const logRounds: LogRound[] = view
     ? buildEventLog(sessionState?.eventLog ?? [], {
         players: view.players,
@@ -2043,6 +2049,17 @@ export function App() {
                     }
                   />
                 ))}
+                {actionPopupClose && (
+                  <ActionPopupClose
+                    x={actionPopupClose.x}
+                    y={actionPopupClose.y}
+                    scale={currentBubbleScale}
+                    onClose={(e) => {
+                      e.stopPropagation();
+                      clearSelection();
+                    }}
+                  />
+                )}
               </g>
             </svg>
           </div>

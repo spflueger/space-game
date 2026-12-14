@@ -105,6 +105,7 @@ Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisi
 
 ### 3.9 Map Interface (playtest feedback)
 Added after the 2026-12 playtest feedback; client only, nothing changes in the rules or the server.
+- **Planet popup** (Generate / Scan bubbles of a selected own planet): a ✓ closes it, as do a click on empty map, a second click on the planet and Esc. Near an edge of the visible map the bubbles move inwards together (or below the planet near the top) instead of being squeezed.
 - **Player options** (⚙ in the status header): personal settings saved in this browser only (`localStorage`), never a lobby setting. **Map icon size** 50–200 % scales the action popups, order badges, planned-move arrows with their numbers and buttons, and the replay labels. Later personal options (for example sound volumes) go into the same dialog.
 
 ## 4. Map

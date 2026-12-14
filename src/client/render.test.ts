@@ -4,6 +4,8 @@ import {
   PLAYER_COLORS,
   calculateForcePresets,
   calculateActionBubbles,
+  actionPopupCloseAnchor,
+  pairShift,
   getReachablePlanetIds,
   getPlanetDisplayName,
   formatOrderDisplay,
@@ -419,5 +421,44 @@ describe("fontCounterScale", () => {
     const scale = fontCounterScale(360, 1, 11, 11);
     expect(scale).toBeGreaterThan(1);
     expect(11 * (360 / 800) * scale).toBeGreaterThanOrEqual(10.9);
+  });
+});
+
+describe("action popup placement (T94)", () => {
+  it("pairShift moves a pair inwards as one and leaves a fitting pair alone", () => {
+    expect(pairShift(10, 90, 0, 100)).toBe(0);
+    expect(pairShift(-20, 60, 0, 100)).toBe(20);
+    expect(pairShift(40, 130, 0, 100)).toBe(-30);
+    expect(pairShift(-10, 200, 0, 100)).toBe(0); // wider than the room
+  });
+
+  it("keeps both bubbles apart near a side edge of the visible area instead of squeezing them", () => {
+    const bounds = { minX: 300, minY: 0, maxX: 800, maxY: 800 };
+    const free = calculateActionBubbles(500, 400, 22, 2, 800, 800, null, 1, 1);
+    const edge = calculateActionBubbles(305, 400, 22, 2, 800, 800, null, 1, 1, false, bounds);
+    const gap = (bs: typeof free) => bs[1]!.x - bs[0]!.x;
+    expect(gap(edge)).toBeCloseTo(gap(free), 5);
+    expect(edge[0]!.x).toBeGreaterThan(300);
+  });
+
+  it("flips the bubbles below the planet near the top of the visible area", () => {
+    const top = { minX: 0, minY: 200, maxX: 800, maxY: 800 };
+    const bubbles = calculateActionBubbles(400, 230, 22, 2, 800, 800, null, 0, 1, false, top);
+    for (const b of bubbles) expect(b.y).toBeGreaterThan(230);
+    const free = calculateActionBubbles(400, 600, 22, 2, 800, 800, null, 0, 1, false, top);
+    for (const b of free) expect(b.y).toBeLessThan(600);
+  });
+
+  it("puts the ✓ centred on the far side of the bubbles from the planet, inside the visible area", () => {
+    for (let planetY = 40; planetY <= 760; planetY += 10) {
+      const bubbles = calculateActionBubbles(400, planetY, 22, 2, 800, 800, null, 0, 1);
+      const anchor = actionPopupCloseAnchor(bubbles, planetY, 1)!;
+      expect(anchor.x).toBeCloseTo(400, 5);
+      const above = bubbles[0]!.y < planetY;
+      if (above) expect(anchor.y).toBeLessThan(Math.min(...bubbles.map((b) => b.y)));
+      else expect(anchor.y).toBeGreaterThan(Math.max(...bubbles.map((b) => b.y)));
+      expect(anchor.y - 12).toBeGreaterThanOrEqual(0);
+    }
+    expect(actionPopupCloseAnchor([], 100)).toBeNull();
   });
 });

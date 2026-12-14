@@ -227,6 +227,43 @@ export interface ActionBubble {
   disabled?: boolean;
 }
 
+/** The part of the board (map units) the player currently sees, for placing popups (T94). */
+export interface VisibleBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/**
+ * How far to move a left/right pair as one so both fit in [lo, hi]: towards the inside when one
+ * sticks out, 0 when both fit or the pair is wider than the room.
+ */
+export function pairShift(left: number, right: number, lo: number, hi: number): number {
+  if (right - left > hi - lo) return 0;
+  if (left < lo) return lo - left;
+  if (right > hi) return hi - right;
+  return 0;
+}
+
+/**
+ * Where the ✓ that closes the action popup goes (T94): centred between the bubbles, on the side
+ * away from the planet, so it never covers a bubble or its steppers.
+ */
+export function actionPopupCloseAnchor(
+  bubbles: readonly Pick<ActionBubble, "x" | "y">[],
+  planetY: number,
+  scale = 1
+): { x: number; y: number } | null {
+  if (bubbles.length === 0) return null;
+  const x = bubbles.reduce((sum, b) => sum + b.x, 0) / bubbles.length;
+  const above = bubbles.every((b) => b.y < planetY);
+  const y = above
+    ? Math.min(...bubbles.map((b) => b.y)) - (BUBBLE_GEOMETRY.radius + 16) * scale
+    : Math.max(...bubbles.map((b) => b.y)) + (BUBBLE_GEOMETRY.radius + 16) * scale;
+  return { x, y };
+}
+
 /**
  * Calculates positions and labels for quick action bubbles next to a selected owned planet.
  */
@@ -240,12 +277,20 @@ export function calculateActionBubbles(
   activeAction?: "GENERATE" | "SCAN" | null,
   generateCount = 0,
   scale = 1,
-  hasScan = false
+  hasScan = false,
+  bounds?: VisibleBounds
 ): ActionBubble[] {
+  // The popup stays inside what the player sees (T94); without bounds, inside the board
+  const minX = bounds?.minX ?? 0;
+  const minY = bounds?.minY ?? 0;
+  const maxX = bounds?.maxX ?? mapWidth;
+  const maxY = bounds?.maxY ?? mapHeight;
+
   // Bubble offset: place them above-left and above-right of the planet
   // If too close to the top boundary, place them below
   const offsetDistance = planetRadius + 34 * scale;
-  const isNearTop = planetY - offsetDistance < 40 * scale;
+  // Room above for the bubbles and the ✓ that closes the popup (actionPopupCloseAnchor)
+  const isNearTop = planetY - offsetDistance < minY + 50 * scale;
   const yDir = isNearTop ? 1 : -1;
 
   // Horizontal spread: ensure the right stepper on Generate doesn't overlap the Scan bubble when scaled
@@ -258,14 +303,18 @@ export function calculateActionBubbles(
   let scanX = planetX + dx;
   let scanY = planetY + dy;
 
-  // Clamp within map bounds. The horizontal clamp leaves room for a stepper disc on either side
-  // of the bubble, so the "-" / "+" steppers are not cut off for planets near the left or right edge.
+  // Keep the popup inside the bounds. The horizontal padding leaves room for a stepper disc on
+  // either side of a bubble. Near a side edge both bubbles move inwards together, so they keep
+  // their spacing instead of being squeezed onto each other (T94).
   const padX = (STEPPER_OFFSET + BUBBLE_GEOMETRY.stepperRadius + 4) * scale;
   const padY = Math.max(25, (BUBBLE_GEOMETRY.radius + 3) * scale);
-  genX = Math.max(padX, Math.min(mapWidth - padX, genX));
-  genY = Math.max(padY, Math.min(mapHeight - padY, genY));
-  scanX = Math.max(padX, Math.min(mapWidth - padX, scanX));
-  scanY = Math.max(padY, Math.min(mapHeight - padY, scanY));
+  const shiftX = pairShift(genX, scanX, minX + padX, maxX - padX);
+  genX += shiftX;
+  scanX += shiftX;
+  genX = Math.max(minX + padX, Math.min(maxX - padX, genX));
+  scanX = Math.max(minX + padX, Math.min(maxX - padX, scanX));
+  genY = Math.max(minY + padY, Math.min(maxY - padY, genY));
+  scanY = Math.max(minY + padY, Math.min(maxY - padY, scanY));
 
   const isGenActive = activeAction === "GENERATE" || generateCount > 0;
   const isScanActive = hasScan || activeAction === "SCAN";
