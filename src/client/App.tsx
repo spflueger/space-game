@@ -39,6 +39,7 @@ import {
   hasPlanetScanOrder,
   toggleOrSwitchBubbleAction,
   generateBlockedReason,
+  autoGenerateHint,
   addRetreatOrder,
   scanBlockedReason,
   incrementGenerateAction,
@@ -1788,6 +1789,11 @@ export function App() {
         timeRemainingMs={sessionState?.roundInfo.timeRemainingMs ?? 0}
         remainingBudget={orderDraft?.remainingBudget ?? 0}
         totalBudget={orderDraft?.totalBudget ?? 0}
+        autoGenerateHint={autoGenerateHint(
+          view?.autoGenerate,
+          orderDraft?.remainingBudget ?? 0,
+          sessionState?.roundInfo.isGameOver ?? false
+        )}
         isCreator={
           (sessionState?.creatorSeatId && sessionState.seat.id === sessionState.creatorSeatId) ||
           (lobbyData?.creatorSeatId && sessionState?.seat.id === lobbyData.creatorSeatId) ||

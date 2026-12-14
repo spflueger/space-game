@@ -29,6 +29,8 @@ export function createInitialState(config: GameConfig): GameState {
       id,
       name: `Player ${s + 1}`,
       isAlive: true,
+      // The layout puts each player's home at index 0 of their sector
+      homePlanetId: `p-${s}-0`,
     };
   }
 

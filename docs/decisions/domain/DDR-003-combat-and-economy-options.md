@@ -37,6 +37,7 @@ preset is the default for new games.
 | `conquestProductionDelayRounds` | `0` | `1` | Rounds without production after a conquest, see 7 |
 | `maxGeneratePerPlanet` | `0` | `1` | GENERATE orders per planet per round; `0` = unlimited |
 | `productionTiming` | `afterBattles` | `beforeBattles` | When production applies in the round, see 8 |
+| `autoGenerate` | `off` | `farthestFromHome` | Unused actions become GENERATE automatically, see 9 |
 
 The host picks a preset from a dropdown in the lobby. Custom presets are stored in the host's
 browser and can be exported and imported as JSON.
@@ -123,11 +124,34 @@ Added 2026-12-14 (user decision). The New rules preset uses `beforeBattles` (use
 - Planets that become contested in round r's battles still produced in round r (before the battle);
   the block starts in round r+1.
 
+### 9. Auto GENERATE from unused actions (`autoGenerate`)
+Added 2026-12-14 (user decision).
+- At resolve time, every action a player left unused (budget minus the accepted orders that cost
+  an action) is spent automatically as a GENERATE on one of their planets. This holds for every
+  player, whether the round ended by the timer or because all were ready. Bots and away players
+  normally use their budget already; if they do not, the same rule fills it.
+- **Eligible planets:** owned at the start of the round, not contested, not production-blocked
+  (see 7), and below `maxGeneratePerPlanet` counting the player's own GENERATE orders of the round
+  (`0` = unlimited). The planets are filled in passes of one GENERATE each, so with no cap every
+  eligible planet gets one before any gets a second.
+- **Order:** `farthestFromHome` sorts by route hops from the player's **original** home planet,
+  farthest first, also after the home planet is lost; ties are broken by the seeded rng.
+  `random` uses the seeded rng. `off`: unused actions are lost (as before).
+- Actions left when no planet is eligible are lost.
+- Auto GENERATEs are ordinary GENERATEs (same timing, cap and void rules, see 7 and 8). They are
+  logged as `GENERATE_APPLIED` (or `GENERATE_VOID`) with `data.auto: true` and shown as "auto".
+- Determinism ([ADR-001](../architecture/ADR-001-deterministic-game-engine.md)): the rng for auto
+  GENERATE is a separate stream derived from the round seed, so it never changes the battle dice.
+- The original home planet is stored as `Player.homePlanetId` when the map is created. Games
+  created before fall back to the layout's home id. Other players' home ids are not sent to clients.
+
 ## Gameplay Implications
 - Sieges turn big battles into multi-round fights where reinforcements, retreats and intel matter.
   Taking a neutral planet usually takes 1–2 rounds with the New rules preset.
 - `beforeBattles` makes empty planets harder to grab (they always have at least their production
   when attacked) and makes a last-minute GENERATE a real defence.
+- `autoGenerate` removes the penalty for running out of time: forgotten actions still grow the
+  frontier (`farthestFromHome` usually means the front line).
 - The GENERATE cap and the production delay slow snowballing and reward spreading production
   across planets (logistics).
 - All of this slows the game: compare the round-limit share in simulations before changing

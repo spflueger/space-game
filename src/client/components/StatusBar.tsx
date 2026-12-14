@@ -9,6 +9,8 @@ interface StatusBarProps {
   winnerId: string | null;
   timeRemainingMs: number;
   remainingBudget: number;
+  /** "Unused actions auto-generate…" while autoGenerate is on and actions are left (DDR-003 §9) */
+  autoGenerateHint?: string | null;
   totalBudget: number;
   isCreator?: boolean;
   /** Phone layouts: logo only, short pills, Quit and End & Return in a `⋮` menu. */
@@ -47,6 +49,7 @@ export function StatusBar({
   timeRemainingMs,
   remainingBudget,
   totalBudget,
+  autoGenerateHint = null,
   isCreator = false,
   compact = false,
   onQuit,
@@ -179,12 +182,13 @@ export function StatusBar({
           <div
             class={`hud-pill pill-budget ${budgetShaking ? "budget-exhausted-shake" : ""}`}
             id="budget-info"
-            title="Action budget left"
+            title={autoGenerateHint ? `Action budget left. ${autoGenerateHint}` : "Action budget left"}
           >
             <span class="pill-icon">⚡</span>
             <span class="pill-value">
               {remainingBudget}/{totalBudget}
             </span>
+            {autoGenerateHint && <span class="pill-sub budget-auto-hint">➕auto</span>}
           </div>
 
           {canReplay && onReplayLastRound && (
@@ -306,6 +310,11 @@ export function StatusBar({
             {remainingBudget} / {totalBudget}
           </span>
           <div class="budget-pips-container">{budgetPips}</div>
+          {autoGenerateHint && (
+            <span class="pill-sub budget-auto-hint" id="budget-auto-hint" title={autoGenerateHint}>
+              {autoGenerateHint}
+            </span>
+          )}
         </div>
 
         {/* Replay Last Round Pill */}

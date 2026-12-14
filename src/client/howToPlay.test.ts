@@ -32,6 +32,7 @@ describe("howToPlaySections", () => {
       { ...TUNED, ...NEW_RULES, productionTiming: "beforeBattles" as const },
       { ...TUNED, ...NEW_RULES, productionTiming: "afterBattles" as const },
       { ...TUNED, ...CLASSIC_RULES, productionTiming: "beforeBattles" as const },
+      { ...TUNED, actionsPerPlanet: 10, autoGenerate: "farthestFromHome" as const },
     ];
     for (const config of variants) {
       const sections = howToPlaySections(config);
@@ -115,5 +116,12 @@ describe("howToPlaySections", () => {
     expect(after[0]).toMatch(/^First, reinforcements land/);
     expect(after[2]).toMatch(/^Finally, production and Generate apply/);
     expect(resolution(undefined)).toEqual(after);
+  });
+
+  it("says where unused actions go (DDR-003 §9)", () => {
+    expect(text({ ...TUNED, autoGenerate: "farthestFromHome" })).toContain("Unused actions become Generate, farthest from home first.");
+    expect(text({ ...TUNED, autoGenerate: "random" })).toContain("on random planets");
+    expect(text({ ...TUNED, autoGenerate: "off" })).toContain("Unused actions are lost.");
+    expect(text()).toContain("Unused actions are lost.");
   });
 });

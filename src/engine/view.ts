@@ -35,6 +35,8 @@ export interface PlayerView {
   maxGeneratePerPlanet?: number;
   /** Whether a RETREAT order uses an action (DDR-003 §6) */
   retreatCostsAction?: boolean;
+  /** Where unused actions go at resolve time (DDR-003 §9); "off" = they are lost */
+  autoGenerate?: GameConfig["autoGenerate"];
 }
 
 /**
@@ -56,7 +58,10 @@ export function getPlayerView(
   state: GameState,
   playerId: string,
   config?: Partial<
-    Pick<GameConfig, "fogHidesOwnership" | "actionsPerPlanet" | "maxGeneratePerPlanet" | "retreatCostsAction">
+    Pick<
+      GameConfig,
+      "fogHidesOwnership" | "actionsPerPlanet" | "maxGeneratePerPlanet" | "retreatCostsAction" | "autoGenerate"
+    >
   >
 ): PlayerView {
   const fogHidesOwnership = config?.fogHidesOwnership ?? false;
@@ -137,12 +142,20 @@ export function getPlayerView(
     playerId,
     planets: planetsView,
     routes: state.routes.map((r) => ({ ...r })),
-    players: { ...state.players },
+    // Other players' home planet ids stay server-side (only the viewer's own is sent)
+    players: Object.fromEntries(
+      Object.entries(state.players).map(([id, p]) => {
+        if (id === playerId || p.homePlanetId === undefined) return [id, { ...p }];
+        const { homePlanetId: _hidden, ...rest } = p;
+        return [id, rest];
+      })
+    ),
     fleets: ownFleets,
     isGameOver: state.isGameOver ?? false,
     winnerId: state.winnerId ?? null,
     actionBudget,
     maxGeneratePerPlanet: config?.maxGeneratePerPlanet ?? 0,
     retreatCostsAction: config?.retreatCostsAction ?? false,
+    autoGenerate: config?.autoGenerate ?? "off",
   };
 }

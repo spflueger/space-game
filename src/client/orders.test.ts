@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  autoGenerateHint,
   createOrderDraftState,
   addSendForcesOrder,
   addGenerateOrder,
@@ -435,5 +436,16 @@ describe("RETREAT in the order draft (DDR-003 §6)", () => {
     expect(res.nextState.remainingBudget).toBe(0);
     expect(addRetreatOrder(state, costly, "a", "b").error).toMatch(/No landed forces/);
     expect(addRetreatOrder(state, costly, "b", "b").error).toMatch(/No direct route/);
+  });
+});
+
+describe("autoGenerateHint (DDR-003 §9)", () => {
+  it("shows only while the setting is on and actions are left", () => {
+    expect(autoGenerateHint("farthestFromHome", 2)).toContain("farthest from home");
+    expect(autoGenerateHint("random", 1)).toContain("random");
+    expect(autoGenerateHint("off", 3)).toBeNull();
+    expect(autoGenerateHint(undefined, 3)).toBeNull();
+    expect(autoGenerateHint("random", 0)).toBeNull();
+    expect(autoGenerateHint("random", 2, true)).toBeNull();
   });
 });

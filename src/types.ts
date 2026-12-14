@@ -25,6 +25,8 @@ export interface Player {
   id: string;
   name: string;
   isAlive: boolean;
+  /** The player's original home planet; kept after it is lost (DDR-003 §9 auto Generate) */
+  homePlanetId?: string;
 }
 
 export interface Fleet {
@@ -52,6 +54,8 @@ export interface SendForcesOrder extends BaseOrder {
 
 export interface GenerateOrder extends BaseOrder {
   type: "GENERATE";
+  /** Added by the engine from an unused action (autoGenerate, DDR-003 §9), never by a player */
+  auto?: true;
 }
 
 export interface ScanOrder extends BaseOrder {

@@ -20,6 +20,7 @@ import { advanceFleets, executeDepartures, groupArrivalsByPlanet } from "./movem
 import { validateOrders } from "./orders.js";
 import { applyProduction, resolveScans } from "./production.js";
 import { resolvePlanetBattle } from "./siege.js";
+import { autoGenerateOrders } from "./autoGenerate.js";
 import type { Siege } from "../types.js";
 
 export { actionBudget, validateOrders } from "./orders.js";
@@ -72,6 +73,8 @@ export function resolveTurn(
 
   // Sort players for deterministic iteration order
   const playerIds = Object.keys(state.players).sort();
+  // Own seeded stream for auto GENERATE (DDR-003 §9), so it never shifts the battle dice
+  const autoRng = (config.autoGenerate ?? "off") === "off" ? null : createRng(seed + 0x9e3779b9);
 
   for (const pId of playerIds) {
     const rawOrders = ordersByPlayer[pId] || [];
@@ -98,6 +101,11 @@ export function resolveTurn(
       } else if (order.type === "RETREAT") {
         validRetreatOrders.push(order as RetreatOrder);
       }
+    }
+
+    // Unused actions become GENERATE orders on eligible planets (DDR-003 §9)
+    if (autoRng) {
+      validGenerateOrders.push(...autoGenerateOrders(state, pId, validation.acceptedOrders, config, autoRng));
     }
   }
 
@@ -155,18 +163,21 @@ export function resolveTurn(
       });
     }
 
-    // GENERATE actions: one event per planet with the stacked count. Void if the planet changed hands.
-    const generateCountByPlanet = new Map<string, { playerId: string; count: number }>();
+    // GENERATE actions: one event per planet with the stacked count, auto GENERATE (DDR-003 §9) as a
+    // separate event with data.auto. Void if the planet changed hands.
+    const generateCountByPlanet = new Map<string, { playerId: string; planetId: string; count: number; auto: boolean }>();
     for (const order of validGenerateOrders) {
-      const entry = generateCountByPlanet.get(order.planetId);
+      const auto = order.auto === true;
+      const key = `${order.planetId}|${auto ? 1 : 0}`;
+      const entry = generateCountByPlanet.get(key);
       if (entry) {
         entry.count++;
       } else {
-        generateCountByPlanet.set(order.planetId, { playerId: order.playerId, count: 1 });
+        generateCountByPlanet.set(key, { playerId: order.playerId, planetId: order.planetId, count: 1, auto });
       }
     }
-    for (const pId of [...generateCountByPlanet.keys()].sort()) {
-      const { playerId, count } = generateCountByPlanet.get(pId)!;
+    for (const key of [...generateCountByPlanet.keys()].sort()) {
+      const { playerId, planetId: pId, count, auto } = generateCountByPlanet.get(key)!;
       const name = planetName(pId);
       const isLost = lostPlanetIds.has(pId) || updatedPlanets[pId]?.ownerId !== playerId;
       const isVoid = isLost || blockedPlanetIds.has(pId);
@@ -176,8 +187,8 @@ export function resolveTurn(
           round,
           playerId,
           planetId: pId,
-          description: `${playerName(playerId)}'s generate at ${name} was void: ${isLost ? "the planet was lost" : "the planet is contested"}`,
-          data: { count },
+          description: `${playerName(playerId)}'s ${auto ? "auto " : ""}generate at ${name} was void: ${isLost ? "the planet was lost" : "the planet is contested"}`,
+          data: auto ? { count, auto } : { count },
         });
       } else {
         const forces = count * config.generateBonus;
@@ -186,8 +197,8 @@ export function resolveTurn(
           round,
           playerId,
           planetId: pId,
-          description: `${playerName(playerId)} generated +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}`,
-          data: { count, forces },
+          description: `${playerName(playerId)} ${auto ? "auto-generated" : "generated"} +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}${auto ? " (auto, unused actions)" : ""}`,
+          data: auto ? { count, forces, auto } : { count, forces },
         });
       }
     }

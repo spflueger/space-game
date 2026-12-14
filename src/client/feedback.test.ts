@@ -314,3 +314,16 @@ describe("sieges on the map and in the replay (DDR-003 §4)", () => {
     expect(results.map((r) => r.text)).toEqual(["SIEGE", "NEUTRAL"]);
   });
 });
+
+describe("auto Generate in the replay (DDR-003 §9)", () => {
+  it("labels auto Generate and keeps effect keys unique next to a manual one", () => {
+    const events: TurnEvent[] = [
+      { type: "GENERATE_APPLIED", round: 6, playerId: "player-1", planetId: "a", description: "", data: { count: 1, forces: 2 } },
+      { type: "GENERATE_APPLIED", round: 6, playerId: "player-1", planetId: "a", description: "", data: { count: 1, forces: 2, auto: true } },
+    ];
+    const replay = buildRoundReplay(events, 6, "player-1", view.players);
+    expect(replay.results.map((r) => r.sub)).toEqual(["generated", "auto-generated"]);
+    const keys = replay.effects.map((e) => e.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+});
