@@ -711,3 +711,8 @@ Done on branch `feat/ui-feedback`, after the 2026-12 playtest feedback. Summary 
   - Files: `src/client/playerOptions.ts`, `src/client/components/PlayerOptionsDialog.tsx`, `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
   - Build: ⚙ dialog in the header, saved in `localStorage` only; "Map icon size" 50–200 % multiplies the popup, badge, arrow and replay label scales.
   - Tests: `src/client/playerOptions.test.ts`.
+
+- [x] **T94. ✓ closes the planet popup**
+  - Files: `src/client/render.ts`, `src/client/components/ActionBubble.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: green ✓ centred on the far side of the Generate / Scan bubbles closes the popup (empty map, the same planet and Esc already did); the bubbles take optional visible bounds and move inwards as a pair instead of being clamped onto each other.
+  - Tests: `src/client/render.test.ts`.

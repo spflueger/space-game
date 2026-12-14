@@ -112,3 +112,32 @@ export function ActionBubble({
     </g>
   );
 }
+
+/** The ✓ that closes the action popup (T94); the map background, the same planet and Esc also do. */
+export function ActionPopupClose({
+  x,
+  y,
+  scale = 1,
+  onClose,
+}: {
+  x: number;
+  y: number;
+  scale?: number;
+  onClose: (evt: MouseEvent) => void;
+}) {
+  return (
+    <g
+      class="action-popup-close interactive"
+      transform={`translate(${x}, ${y}) scale(${scale})`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={onClose}
+    >
+      <title>Done: close the planet popup (Esc)</title>
+      <circle r={18} fill="rgba(0,0,0,0.001)" />
+      <circle class="action-popup-close-bg" r={12} />
+      <text class="action-popup-close-label" y={0} dy="0.35em">
+        ✓
+      </text>
+    </g>
+  );
+}

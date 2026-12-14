@@ -2485,3 +2485,21 @@ html[data-layout="side"] .lobby-container {
 .options-slider-row { display: flex; gap: 8px; align-items: center; }
 .options-slider-row input[type="range"] { flex: 1; }
 .options-hint { font-size: 11px; color: #64748b; margin: 6px 0 0; }
+
+/* ✓ that closes the planet action popup (T94) */
+.action-popup-close { cursor: pointer; pointer-events: all; }
+.action-popup-close-bg {
+  fill: rgba(21, 128, 61, 0.92);
+  stroke: #4ade80;
+  stroke-width: 1.5;
+  transition: fill 0.12s;
+}
+.action-popup-close:hover .action-popup-close-bg { fill: #16a34a; }
+.action-popup-close-label {
+  fill: #f0fdf4;
+  font-size: 15px;
+  font-weight: 800;
+  text-anchor: middle;
+  font-family: system-ui, sans-serif;
+  pointer-events: none;
+}
