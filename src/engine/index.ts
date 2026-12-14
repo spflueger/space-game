@@ -5,6 +5,7 @@ import type {
   GenerateOrder,
   Order,
   OwnerIntel,
+  Planet,
   PlanetIntel,
   Player,
   ScanIntel,
@@ -39,6 +40,8 @@ export interface ResolveTurnResult {
  * 4. Advance transiting fleets by 1 speed unit.
  * 5. Resolve arrivals & battles, update planet ownership and sieges.
  * 6. Award production forces to current planet owners (voiding GENERATE/SCAN on captured planets).
+ *    With productionTiming "beforeBattles" (DDR-003 §8) production runs instead as step 3b, after
+ *    departures and before arrivals: it goes to the round-start owner and its units defend.
  * 7. Gather scan intel for the upcoming round.
  * 8. Check victory / elimination conditions.
  *
@@ -107,6 +110,106 @@ export function resolveTurn(
   // Counter for unique fleet ids: based on round and existing fleets
   const fleetIdCounter = round * 1000 + state.fleets.length + 1;
 
+  /**
+   * Passive production and GENERATE (DDR-001 production step), with the DDR-003 blocks: no
+   * production while a planet is contested or within its delay after a conquest. Emits the
+   * PRODUCTION_BLOCKED and GENERATE events; PRODUCTION_AWARDED comes from emitProductionAwarded.
+   */
+  const runProduction = (
+    planets: Record<string, Planet>,
+    lostPlanetIds: Set<string>,
+    contestedIds: ReadonlySet<string>
+  ): { planets: Record<string, Planet>; gained: Record<string, number> } => {
+    const blockedPlanetIds = new Set<string>();
+    for (const pId of contestedIds) {
+      if (planets[pId]?.ownerId) blockedPlanetIds.add(pId);
+    }
+    for (const planet of Object.values(planets)) {
+      if (planet.productionBlockedUntilRound !== undefined && round <= planet.productionBlockedUntilRound) {
+        blockedPlanetIds.add(planet.id);
+      }
+    }
+
+    const { updatedPlanets, productionGainedByPlanet } = applyProduction(
+      planets,
+      validGenerateOrders,
+      lostPlanetIds,
+      config,
+      blockedPlanetIds
+    );
+
+    for (const pId of [...blockedPlanetIds].sort()) {
+      const p = updatedPlanets[pId]!;
+      if (p.ownerId === null) continue;
+      const until = p.productionBlockedUntilRound;
+      events.push({
+        type: "PRODUCTION_BLOCKED",
+        round,
+        playerId: p.ownerId,
+        planetId: pId,
+        description:
+          until !== undefined && round <= until
+            ? `${p.name} produced nothing: recently conquered (production resumes in round ${until + 1})`
+            : `${p.name} produced nothing: the planet is contested`,
+        data: { until: until ?? null },
+      });
+    }
+
+    // GENERATE actions: one event per planet with the stacked count. Void if the planet changed hands.
+    const generateCountByPlanet = new Map<string, { playerId: string; count: number }>();
+    for (const order of validGenerateOrders) {
+      const entry = generateCountByPlanet.get(order.planetId);
+      if (entry) {
+        entry.count++;
+      } else {
+        generateCountByPlanet.set(order.planetId, { playerId: order.playerId, count: 1 });
+      }
+    }
+    for (const pId of [...generateCountByPlanet.keys()].sort()) {
+      const { playerId, count } = generateCountByPlanet.get(pId)!;
+      const name = planetName(pId);
+      const isLost = lostPlanetIds.has(pId) || updatedPlanets[pId]?.ownerId !== playerId;
+      const isVoid = isLost || blockedPlanetIds.has(pId);
+      if (isVoid) {
+        events.push({
+          type: "GENERATE_VOID",
+          round,
+          playerId,
+          planetId: pId,
+          description: `${playerName(playerId)}'s generate at ${name} was void: ${isLost ? "the planet was lost" : "the planet is contested"}`,
+          data: { count },
+        });
+      } else {
+        const forces = count * config.generateBonus;
+        events.push({
+          type: "GENERATE_APPLIED",
+          round,
+          playerId,
+          planetId: pId,
+          description: `${playerName(playerId)} generated +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}`,
+          data: { count, forces },
+        });
+      }
+    }
+    return { planets: updatedPlanets, gained: productionGainedByPlanet };
+  };
+
+  const emitProductionAwarded = (planets: Record<string, Planet>, gained: Record<string, number>) => {
+    for (const [pId, forces] of Object.entries(gained)) {
+      if (forces > 0) {
+        const p = planets[pId]!;
+        events.push({
+          type: "PRODUCTION_AWARDED",
+          round,
+          playerId: p.ownerId!,
+          planetId: pId,
+          description: `${p.name} produced ${forces} forces`,
+          data: { forces },
+        });
+      }
+    }
+  };
+
   // 2. Retreats (DDR-003 §6): first, before departures, so the retreat fire uses every defender on the
   // planet at the start of the round (units sent away this round still shoot). Survivors travel as a fleet.
   const retreatFleets: Fleet[] = [];
@@ -170,13 +273,24 @@ export function resolveTurn(
   // Retreat fleets travel like any fleet, after this round's departures in the fleet list
   launchedFleets.push(...retreatFleets);
 
+  // 3b. Production before the battles (productionTiming beforeBattles, DDR-003 §8): after departures
+  // and retreats, before arrivals. It goes to the round-start owner, and the new units defend now.
+  const productionBeforeBattles = (config.productionTiming ?? "afterBattles") === "beforeBattles";
+  let planetsBeforeBattles = planetsAfterDepartures;
+  if (productionBeforeBattles) {
+    const stillContested = new Set(Object.keys(sieges));
+    const produced = runProduction(planetsAfterDepartures, new Set(), stillContested);
+    planetsBeforeBattles = produced.planets;
+    emitProductionAwarded(produced.planets, produced.gained);
+  }
+
   // 4. Advance transiting fleets by 1 speed unit
   // Fleets include previously in-transit fleets PLUS newly launched fleets
   const allActiveFleets = [...state.fleets, ...launchedFleets];
   const { inTransitFleets, arrivingFleets } = advanceFleets(allActiveFleets);
 
   // 5. Resolve arrivals & battles on contested planets
-  const planetsWorking = { ...planetsAfterDepartures };
+  const planetsWorking = { ...planetsBeforeBattles };
   const arrivalsByPlanet = groupArrivalsByPlanet(planetsWorking, arrivingFleets);
   const conqueredPlanetIds = new Set<string>();
   const combatAttackersByPlanet: Record<string, Set<string>> = {};
@@ -465,82 +579,23 @@ export function resolveTurn(
       }
     }
   }
-  const blockedPlanetIds = new Set<string>();
-  for (const pId of contestedPlanetIds) {
-    if (planetsWorking[pId]?.ownerId) blockedPlanetIds.add(pId);
-  }
-  for (const planet of Object.values(planetsWorking)) {
-    if (planet.productionBlockedUntilRound !== undefined && round <= planet.productionBlockedUntilRound) {
-      blockedPlanetIds.add(planet.id);
-    }
+
+  // 6. Award production forces to current planet owners (post-combat). With beforeBattles it
+  // already happened before the battles (step 3b).
+  let planetsAfterProduction: Record<string, Planet>;
+  let awardedProduction: Record<string, number> = {};
+  if (productionBeforeBattles) {
+    planetsAfterProduction = planetsWorking;
+  } else {
+    const produced = runProduction(planetsWorking, conqueredPlanetIds, contestedPlanetIds);
+    planetsAfterProduction = produced.planets;
+    awardedProduction = produced.gained;
   }
 
-  // 6. Award production forces to current planet owners (post-combat)
-  const { updatedPlanets: planetsAfterProduction, productionGainedByPlanet } = applyProduction(
-    planetsWorking,
-    validGenerateOrders,
-    conqueredPlanetIds,
-    config,
-    blockedPlanetIds
-  );
-
-  for (const pId of [...blockedPlanetIds].sort()) {
-    const p = planetsAfterProduction[pId]!;
-    if (p.ownerId === null) continue;
-    const until = p.productionBlockedUntilRound;
-    events.push({
-      type: "PRODUCTION_BLOCKED",
-      round,
-      playerId: p.ownerId,
-      planetId: pId,
-      description:
-        until !== undefined && round <= until
-          ? `${p.name} produced nothing: recently conquered (production resumes in round ${until + 1})`
-          : `${p.name} produced nothing: the planet is contested`,
-      data: { until: until ?? null },
-    });
-  }
   // A block that has run out is dropped, so the state stays small
   for (const p of Object.values(planetsAfterProduction)) {
     if (p.productionBlockedUntilRound !== undefined && p.productionBlockedUntilRound <= round) {
       delete p.productionBlockedUntilRound;
-    }
-  }
-
-  // GENERATE actions: one event per planet with the stacked count. Void if the planet changed hands.
-  const generateCountByPlanet = new Map<string, { playerId: string; count: number }>();
-  for (const order of validGenerateOrders) {
-    const entry = generateCountByPlanet.get(order.planetId);
-    if (entry) {
-      entry.count++;
-    } else {
-      generateCountByPlanet.set(order.planetId, { playerId: order.playerId, count: 1 });
-    }
-  }
-  for (const pId of [...generateCountByPlanet.keys()].sort()) {
-    const { playerId, count } = generateCountByPlanet.get(pId)!;
-    const name = planetName(pId);
-    const isLost = conqueredPlanetIds.has(pId) || planetsAfterProduction[pId]?.ownerId !== playerId;
-    const isVoid = isLost || blockedPlanetIds.has(pId);
-    if (isVoid) {
-      events.push({
-        type: "GENERATE_VOID",
-        round,
-        playerId,
-        planetId: pId,
-        description: `${playerName(playerId)}'s generate at ${name} was void: ${isLost ? "the planet was lost" : "the planet is contested"}`,
-        data: { count },
-      });
-    } else {
-      const forces = count * config.generateBonus;
-      events.push({
-        type: "GENERATE_APPLIED",
-        round,
-        playerId,
-        planetId: pId,
-        description: `${playerName(playerId)} generated +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}`,
-        data: { count, forces },
-      });
     }
   }
 
@@ -562,19 +617,7 @@ export function resolveTurn(
     });
   }
 
-  for (const [pId, gained] of Object.entries(productionGainedByPlanet)) {
-    if (gained > 0) {
-      const p = planetsAfterProduction[pId]!;
-      events.push({
-        type: "PRODUCTION_AWARDED",
-        round,
-        playerId: p.ownerId!,
-        planetId: pId,
-        description: `${p.name} produced ${gained} forces`,
-        data: { forces: gained },
-      });
-    }
-  }
+  emitProductionAwarded(planetsAfterProduction, awardedProduction);
 
   // 7. Gather scan and combat intel for the upcoming round
   const scanDuration = config.scanDuration ?? 2;

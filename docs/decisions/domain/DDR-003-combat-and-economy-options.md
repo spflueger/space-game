@@ -36,6 +36,7 @@ preset is the default for new games.
 | `retreatCostsAction` | `false` | `false` | Whether a RETREAT order uses one action |
 | `conquestProductionDelayRounds` | `0` | `1` | Rounds without production after a conquest, see 7 |
 | `maxGeneratePerPlanet` | `0` | `1` | GENERATE orders per planet per round; `0` = unlimited |
+| `productionTiming` | `afterBattles` | `afterBattles` | When production applies in the round, see 8 |
 
 The host picks a preset from a dropdown in the lobby. Custom presets are stored in the host's
 browser and can be exported and imported as JSON.
@@ -104,9 +105,28 @@ exactly as before, including several attackers fighting one after another in sea
   ones are rejected. The cap only limits stacking: passive production is not affected.
 - A planet that becomes neutral (see 5) produces nothing.
 
+### 8. Production timing (`productionTiming`)
+Added 2026-12-14 (user decision).
+- `afterBattles` (as before, [DDR-001](./DDR-001-turn-structure-and-phases.md)): production and
+  GENERATE apply after the battles. A GENERATE on a planet lost that round is void.
+- `beforeBattles`: production (passive and GENERATE) applies **after retreats and departures, but
+  before arrivals and battles**. The order is validate → retreats → departures → production →
+  movement and arrivals → battles. The new units defend in this round's battle, and a GENERATE can
+  no longer become void through a loss in the same round.
+- The same limits apply in both timings: the GENERATE cap, the production delay after a conquest,
+  and no production on planets contested at that moment (after retreats).
+- **Production belongs to the owner at the start of the round.** With `beforeBattles`, a planet
+  conquered in round r already produced for its old owner in round r, before the battle. The delay
+  still blocks the new owner in rounds r .. r+N, so the new owner waits as long as with
+  `afterBattles`. This is accepted: the old owner's last units simply fight in the battle.
+- Planets that become contested in round r's battles still produced in round r (before the battle);
+  the block starts in round r+1.
+
 ## Gameplay Implications
 - Sieges turn big battles into multi-round fights where reinforcements, retreats and intel matter.
   Taking a neutral planet usually takes 1–2 rounds with the New rules preset.
+- `beforeBattles` makes empty planets harder to grab (they always have at least their production
+  when attacked) and makes a last-minute GENERATE a real defence.
 - The GENERATE cap and the production delay slow snowballing and reward spreading production
   across planets (logistics).
 - All of this slows the game: compare the round-limit share in simulations before changing

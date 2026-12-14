@@ -22,6 +22,7 @@ type HowToPlayConfig = Partial<
     | "exchangesPerRound"
     | "conquestProductionDelayRounds"
     | "maxGeneratePerPlanet"
+    | "productionTiming"
   >
 >;
 
@@ -38,12 +39,12 @@ function plural(n: number, word: string): string {
  * that line is worded generically instead ("a time limit", "a few rounds").
  */
 export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySection[] {
-  const known = (key: Exclude<keyof HowToPlayConfig, "combatModel">): number | null => {
+  const known = (key: Exclude<keyof HowToPlayConfig, "combatModel" | "productionTiming">): number | null => {
     const value = config?.[key];
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   };
   /** `n` with its unit (`3 actions`) when known, otherwise the generic wording. */
-  const count = (key: Exclude<keyof HowToPlayConfig, "combatModel">, unit: string, generic: string): string => {
+  const count = (key: Exclude<keyof HowToPlayConfig, "combatModel" | "productionTiming">, unit: string, generic: string): string => {
     const n = known(key);
     return n === null ? generic : plural(n, unit);
   };
@@ -62,14 +63,27 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
   const delay = known("conquestProductionDelayRounds");
   const generateCap = known("maxGeneratePerPlanet");
 
-  const attackLine =
+  // The order of the turn resolution lines follows productionTiming (DDR-003 §8)
+  const productionFirst = config?.productionTiming === "beforeBattles";
+  const attack =
     exchanges !== null && exchanges > 0
-      ? `Next, hostile fleets attack, ${plural(exchanges, "exchange")} per round. A siege goes on until one side is gone (↩ Retreat).`
-      : "Next, hostile fleets attack. If defenders fall, the planet is conquered.";
-  const productionLine =
-    delay !== null && delay > 0
-      ? `Finally, production and Generate apply. Lost planets void Generate; new conquests make nothing for ${plural(delay, "more round")}.`
-      : "Finally, production and Generate apply. If you lose the planet, your Generate order is void.";
+      ? `hostile fleets attack, ${plural(exchanges, "exchange")} per round. A siege lasts until one side is gone (↩ Retreat).`
+      : "hostile fleets attack. If defenders fall, the planet is conquered.";
+  const noProductionAfterConquest =
+    delay !== null && delay > 0 ? `new conquests make nothing for ${plural(delay, "more round")}` : null;
+  const resolutionLines = productionFirst
+    ? [
+        "First, production and Generate apply, then reinforcements land: all of them defend this round.",
+        `Next, ${attack}`,
+        `What a planet makes goes to its owner at round start${noProductionAfterConquest ? `; ${noProductionAfterConquest}` : ", even if it falls"}.`,
+      ]
+    : [
+        "First, reinforcements land to assist defense before battles begin.",
+        `Next, ${attack}`,
+        noProductionAfterConquest
+          ? `Finally, production and Generate apply. Lost planets void Generate; ${noProductionAfterConquest}.`
+          : "Finally, production and Generate apply. If you lose the planet, your Generate order is void.",
+      ];
   const diceLine =
     combatModel === "duel"
       ? `Battles pair units 1 vs 1 (at most 2 vs 1), one ${dieSides === null ? "die" : `d${dieSides}`} roll each. A tie hits both or neither.`
@@ -106,11 +120,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
     {
       icon: "⚙️",
       title: "Turn resolution",
-      lines: [
-        "First, reinforcements land to assist defense before battles begin.",
-        attackLine,
-        productionLine,
-      ],
+      lines: resolutionLines,
     },
     {
       icon: "⚔️",
