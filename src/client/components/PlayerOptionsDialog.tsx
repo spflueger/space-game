@@ -24,8 +24,7 @@ interface PlayerOptionsDialogProps {
 }
 
 /**
- * Personal options (T93), saved in this browser only. One section per topic, so later options
- * (sound volumes) get their own section. Closes on ✕, a tap outside the card or Esc.
+ * Personal options (T93, sound T101), saved in this browser only. One section per topic. Closes on ✕, a tap outside the card or Esc.
  */
 export function PlayerOptionsDialog({ options, onChange, onClose }: PlayerOptionsDialogProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -102,8 +101,52 @@ export function PlayerOptionsDialog({ options, onChange, onClose }: PlayerOption
               Badges, planned move arrows, popup buttons and replay labels. Saved in this browser only.
             </p>
           </section>
+          <section class="howto-section">
+            <h3 class="howto-section-title">
+              <span aria-hidden="true">🔊</span> Sound
+            </h3>
+            <label class="options-row options-check" for="opt-sound-muted">
+              <span>Mute all sounds</span>
+              <input
+                id="opt-sound-muted"
+                type="checkbox"
+                checked={options.soundMuted}
+                onChange={(e) => onChange({ ...options, soundMuted: (e.target as HTMLInputElement).checked })}
+              />
+            </label>
+            {VOLUME_SLIDERS.map(({ key, id, label }) => (
+              <div key={key}>
+                <label class="options-row" for={id}>
+                  <span>{label}</span>
+                  <span class="options-value">{options[key]}%</span>
+                </label>
+                <div class="options-slider-row">
+                  <input
+                    id={id}
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={options[key]}
+                    disabled={options.soundMuted}
+                    onInput={(e) => onChange({ ...options, [key]: Number((e.target as HTMLInputElement).value) })}
+                  />
+                </div>
+              </div>
+            ))}
+            <p class="options-hint">
+              One sound per kind of event when a round is replayed, then a bell. Interface: the click when you
+              queue or remove an order or end your turn. Saved in this browser only.
+            </p>
+          </section>
         </div>
       </div>
     </div>
   );
 }
+
+const VOLUME_SLIDERS: { key: "masterVolume" | "effectsVolume" | "interfaceVolume"; id: string; label: string }[] = [
+  { key: "masterVolume", id: "opt-volume-master", label: "Master volume" },
+  { key: "effectsVolume", id: "opt-volume-effects", label: "Game sounds" },
+  { key: "interfaceVolume", id: "opt-volume-interface", label: "Interface clicks" },
+];

@@ -1,7 +1,7 @@
 /**
  * Personal display options of one player (T93). They live in this browser only (localStorage),
  * never in the room settings: the right icon size depends on the player's own screen.
- * New options (for example sound volumes) are added as new fields with a default and a clamp.
+ * New options are added as new fields with a default and a clamp; the sound options came with T101.
  */
 
 export const PLAYER_OPTIONS_STORAGE_KEY = "space_game_player_options";
@@ -13,9 +13,21 @@ export const ICON_SCALE_MAX = 2;
 export interface PlayerOptions {
   /** Factor for badges, planned-order arrows and numbers, popup buttons and replay labels */
   iconScale: number;
+  /** All game sounds off (T101) */
+  soundMuted: boolean;
+  /** Volumes in whole percent, 0..100 (T101) */
+  masterVolume: number;
+  effectsVolume: number;
+  interfaceVolume: number;
 }
 
-export const DEFAULT_PLAYER_OPTIONS: PlayerOptions = { iconScale: 1 };
+export const DEFAULT_PLAYER_OPTIONS: PlayerOptions = {
+  iconScale: 1,
+  soundMuted: false,
+  masterVolume: 80,
+  effectsVolume: 80,
+  interfaceVolume: 50,
+};
 
 /** Minimal storage interface (localStorage in the browser, a stub in tests). */
 export interface OptionsStorage {
@@ -31,11 +43,23 @@ export function clampIconScale(value: unknown): number {
   return Math.round(clamped * 100) / 100;
 }
 
+/** A volume in whole percent 0..100; junk gives `fallback`. */
+export function clampVolume(value: unknown, fallback: number): number {
+  const n = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : NaN;
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(Math.max(0, Math.min(100, n)));
+}
+
 /** Every field checked and clamped, unknown fields dropped, missing fields defaulted. */
 export function normalizePlayerOptions(raw: unknown): PlayerOptions {
   const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const d = DEFAULT_PLAYER_OPTIONS;
   return {
-    iconScale: "iconScale" in obj ? clampIconScale(obj.iconScale) : DEFAULT_PLAYER_OPTIONS.iconScale,
+    iconScale: "iconScale" in obj ? clampIconScale(obj.iconScale) : d.iconScale,
+    soundMuted: typeof obj.soundMuted === "boolean" ? obj.soundMuted : d.soundMuted,
+    masterVolume: clampVolume(obj.masterVolume, d.masterVolume),
+    effectsVolume: clampVolume(obj.effectsVolume, d.effectsVolume),
+    interfaceVolume: clampVolume(obj.interfaceVolume, d.interfaceVolume),
   };
 }
 

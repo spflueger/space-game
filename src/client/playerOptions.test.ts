@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   clampIconScale,
+  clampVolume,
   DEFAULT_PLAYER_OPTIONS,
   ICON_SCALE_MAX,
   ICON_SCALE_MIN,
@@ -39,16 +40,17 @@ describe("player options (T93)", () => {
     expect(loadPlayerOptions(memoryStorage({ [PLAYER_OPTIONS_STORAGE_KEY]: "{not json" }))).toEqual(
       DEFAULT_PLAYER_OPTIONS
     );
-    expect(normalizePlayerOptions({ iconScale: 9, junk: true })).toEqual({ iconScale: 2 });
+    expect(normalizePlayerOptions({ iconScale: 9, junk: true })).toEqual({ ...DEFAULT_PLAYER_OPTIONS, iconScale: 2 });
     expect(normalizePlayerOptions(null)).toEqual(DEFAULT_PLAYER_OPTIONS);
   });
 
   it("saves clamped values and loads them back", () => {
     const storage = memoryStorage();
-    expect(savePlayerOptions(storage, { iconScale: 0.2 })).toEqual({ iconScale: 0.5 });
-    expect(loadPlayerOptions(storage)).toEqual({ iconScale: 0.5 });
-    savePlayerOptions(storage, { iconScale: 1.4 });
-    expect(JSON.parse(storage.data[PLAYER_OPTIONS_STORAGE_KEY]!)).toEqual({ iconScale: 1.4 });
+    const small = { ...DEFAULT_PLAYER_OPTIONS, iconScale: 0.5 };
+    expect(savePlayerOptions(storage, { ...DEFAULT_PLAYER_OPTIONS, iconScale: 0.2 })).toEqual(small);
+    expect(loadPlayerOptions(storage)).toEqual(small);
+    savePlayerOptions(storage, { ...DEFAULT_PLAYER_OPTIONS, iconScale: 1.4 });
+    expect(JSON.parse(storage.data[PLAYER_OPTIONS_STORAGE_KEY]!)).toEqual({ ...DEFAULT_PLAYER_OPTIONS, iconScale: 1.4 });
   });
 
   it("keeps working when storage throws", () => {
@@ -61,6 +63,25 @@ describe("player options (T93)", () => {
       },
     };
     expect(loadPlayerOptions(broken)).toEqual(DEFAULT_PLAYER_OPTIONS);
-    expect(savePlayerOptions(broken, { iconScale: 1.5 })).toEqual({ iconScale: 1.5 });
+    expect(savePlayerOptions(broken, { ...DEFAULT_PLAYER_OPTIONS, iconScale: 1.5 })).toEqual({
+      ...DEFAULT_PLAYER_OPTIONS,
+      iconScale: 1.5,
+    });
+  });
+
+  it("clamps the sound options (T101) and keeps old saves without them working", () => {
+    expect(clampVolume(150, 80)).toBe(100);
+    expect(clampVolume(-5, 80)).toBe(0);
+    expect(clampVolume(33.6, 80)).toBe(34);
+    expect(clampVolume("40", 80)).toBe(40);
+    expect(clampVolume("", 80)).toBe(80);
+    expect(clampVolume(null, 50)).toBe(50);
+    // A save from before the sound options: icon size kept, sound defaults filled in
+    expect(normalizePlayerOptions({ iconScale: 1.5 })).toEqual({ ...DEFAULT_PLAYER_OPTIONS, iconScale: 1.5 });
+    expect(normalizePlayerOptions({ soundMuted: "yes", masterVolume: 999 })).toEqual({
+      ...DEFAULT_PLAYER_OPTIONS,
+      masterVolume: 100,
+    });
+    expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ soundMuted: false, masterVolume: 80, effectsVolume: 80, interfaceVolume: 50 });
   });
 });

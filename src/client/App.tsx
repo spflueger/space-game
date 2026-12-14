@@ -6,6 +6,8 @@ import { BattleLog } from "./components/BattleLog.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
 import { PlayerOptionsDialog } from "./components/PlayerOptionsDialog.js";
+import { soundEngine } from "./sound/engine.js";
+import { buildRoundSoundPlan } from "./sound/plan.js";
 import {
   clampCamera,
   frameSide,
@@ -248,6 +250,24 @@ export function App() {
     setPlayerOptions(savePlayerOptions(browserOptionsStorage(), next));
   }, []);
   const closeOptions = useCallback(() => setOptionsOpen(false), []);
+  // Game sounds (T101): volumes follow the options live; the first gesture unlocks the audio
+  useEffect(() => {
+    soundEngine.setVolumes({
+      muted: playerOptions.soundMuted,
+      master: playerOptions.masterVolume / 100,
+      effects: playerOptions.effectsVolume / 100,
+      ui: playerOptions.interfaceVolume / 100,
+    });
+  }, [playerOptions]);
+  useEffect(() => {
+    const unlock = () => soundEngine.unlock();
+    window.addEventListener("pointerdown", unlock, { capture: true, passive: true });
+    window.addEventListener("keydown", unlock, { capture: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock, { capture: true });
+      window.removeEventListener("keydown", unlock, { capture: true });
+    };
+  }, []);
 
   // Performance meter (key P) and the map frame-rate cap, remembered per browser
   const [perfOpen, setPerfOpen] = useState(() => {
@@ -508,9 +528,11 @@ export function App() {
   const lastSeenEventRoundRef = useRef<{ gameId: string | null; round: number | null } | null>(null);
   const replayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startReplay = useCallback(
-    (events: TurnEvent[], round: number) => {
+    (events: TurnEvent[], round: number, withSound = true) => {
       const players = sessionState?.view.players ?? {};
       const data = buildRoundReplay(events, round, playerId, players);
+      // One sound per kind (T101); a DEV history round only sounds when played explicitly
+      if (withSound) soundEngine.playPlan(buildRoundSoundPlan(events, round, playerId));
       if (replayTimerRef.current) clearTimeout(replayTimerRef.current);
       setReplay({ data, runId: Date.now() });
       replayTimerRef.current = setTimeout(() => setReplay(null), REPLAY_TOTAL_MS + 500);
@@ -553,7 +575,7 @@ export function App() {
   pastRoundRef.current = pastRound;
   const startReplayRef = useRef(startReplay);
   startReplayRef.current = startReplay;
-  const runHistorySequence = useCallback(() => {
+  const runHistorySequence = useCallback((withSound = false) => {
     clearHistoryTimers();
     stopReplay();
     setHistoryPhase("start");
@@ -562,7 +584,7 @@ export function App() {
         const past = pastRoundRef.current;
         if (!past) return;
         setHistoryPhase("playing");
-        startReplayRef.current(past.events, past.round);
+        startReplayRef.current(past.events, past.round, withSound);
         historyTimersRef.current.push(setTimeout(() => setHistoryPhase("end"), REPLAY_TOTAL_MS));
       }, HISTORY_ORDERS_PREVIEW_MS)
     );
@@ -577,7 +599,7 @@ export function App() {
     [clearHistoryTimers, stopReplay]
   );
   const handlePlayHistoryRound = useCallback(() => {
-    if (pastRoundRef.current) runHistorySequence();
+    if (pastRoundRef.current) runHistorySequence(true);
   }, [runHistorySequence]);
   // Selecting or stepping to a past round runs the sequence; back to live stops it. Keyed on the
   // round number, so a history refetch does not restart it.
@@ -653,6 +675,7 @@ export function App() {
   const handleOrdersChanged = useCallback(
     (newDraft: OrderDraftState) => {
       if (viewingPastRef.current) return; // a past round is shown: no order input
+      soundEngine.click();
       setOrderDraft(newDraft);
       setIsReady(false);
       if (currentGameId && playerToken) {
@@ -1737,6 +1760,7 @@ export function App() {
       }
     } else {
       try {
+        soundEngine.click();
         await syncOrders(orderDraft, currentGameId, playerToken);
         await fetch(`/api/games/${currentGameId}/ready`, {
           method: "POST",
