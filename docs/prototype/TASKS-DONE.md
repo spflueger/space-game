@@ -746,3 +746,8 @@ Done on branch `feat/ui-feedback`, after the 2026-12 playtest feedback. Summary 
   - Files: `src/server/session.ts`, SPEC §6
   - Build: `startGame` clears the lobby ready flags, so round 1 no longer resolves when only the host ends the turn; `checkAllReady` ignores eliminated players (only present, alive humans count).
   - Tests: `src/server/session.test.ts`.
+
+- [x] **T101. Game sounds**
+  - Files: `src/client/sound/variants.ts`, `src/client/sound/plan.ts`, `src/client/sound/engine.ts`, `src/client/playerOptions.ts`, `src/client/components/PlayerOptionsDialog.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.10
+  - Build: Web Audio synthesis ported from the sound sampler, A and B variant per kind with a per-variant reverb send; `buildRoundSoundPlan` makes one cue per kind per round (battle scaled and capped, result by priority, bell or victory / defeat); played from the round replay, explicit DEV history playback only; interface click on order changes and end turn; Sound section in the ⚙ options (mute, master / game / interface volume).
+  - Tests: `src/client/sound/plan.test.ts`, `src/client/playerOptions.test.ts`.
