@@ -23,20 +23,20 @@ export type SoundKind =
 
 export type SoundVariant = "A" | "B";
 
-/** The variant played for each kind. Defaults until the owner picks: A, fleet launch B. */
+/** The variant played for each kind, as the owner picked them in the sound sampler (2026-12-15). */
 export const SOUND_VARIANTS: Record<SoundKind, SoundVariant> = {
   production: "A",
   scan: "A",
   launch: "B",
   laser: "A",
   boom: "A",
-  skirmish: "A",
+  skirmish: "B",
   captured: "A",
-  lost: "A",
+  lost: "B",
   defended: "A",
-  siege: "A",
+  siege: "B",
   retreat: "A",
-  bell: "A",
+  bell: "B",
   victory: "A",
   defeat: "A",
   click: "A",
