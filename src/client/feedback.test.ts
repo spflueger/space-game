@@ -7,7 +7,7 @@ import {
   buildRoundReplay,
   latestEventRound,
   shipLaunchDelays,
-  touchControlScale,
+  touchMinScale,
   REPLAY_TIMING,
   siegeMarkers,
   type PlanetPoint,
@@ -312,16 +312,16 @@ describe("latestEventRound", () => {
   });
 });
 
-describe("touchControlScale", () => {
-  it("keeps mouse controls at scale 1", () => {
-    expect(touchControlScale(400, 0.5, false, 34)).toBe(1);
+describe("touchMinScale (T98)", () => {
+  it("sets no minimum for mouse controls", () => {
+    expect(touchMinScale(400, 0.5, false, 34)).toBe(0);
   });
 
-  it("grows touch targets to the minimum on-screen size, within the cap", () => {
+  it("keeps touch targets at the minimum on-screen size, below 1 when zoomed in", () => {
     // 34 units at 400px viewport and zoom 1 = 17px on screen: needs about 2.6x for 44px
-    expect(touchControlScale(400, 1, true, 34)).toBeCloseTo(44 / 17);
-    expect(touchControlScale(800, 2, true, 34)).toBe(1);
-    expect(touchControlScale(200, 0.2, true, 34)).toBe(3);
+    expect(touchMinScale(400, 1, true, 34)).toBeCloseTo(44 / 17);
+    // 34 units at 800px and zoom 2 = 68px: the controls may shrink to 44/68 of their size
+    expect(touchMinScale(800, 2, true, 34)).toBeCloseTo(44 / 68);
   });
 });
 

@@ -202,23 +202,20 @@ export function buildOrderMarkers(
 }
 
 /**
- * Scale for the −/+/× buttons on planned-order arrows so each touch target is at least `minPx`
- * on screen on touch devices. `hitDiameter` is the target size in map units before scaling.
- * Mouse pointers keep scale 1 (the label counter-scale still applies on top).
+ * Smallest scale that keeps a touch target of `hitDiameter` map units at least `minPx` on screen
+ * (T98): 0 on mouse pointers (no minimum), and it may be below 1 when zoomed in, so the controls
+ * can follow the zoom down to that size instead of growing with it.
  */
-export function touchControlScale(
+export function touchMinScale(
   viewportSize: number,
   zoom: number,
   coarsePointer: boolean,
   hitDiameter: number,
-  minPx = 44,
-  maxScale = 3
+  minPx = 44
 ): number {
-  if (!coarsePointer) return 1;
+  if (!coarsePointer) return 0;
   const screenScale = (Math.max(200, viewportSize) / 800) * Math.max(0.2, zoom);
-  const px = hitDiameter * screenScale;
-  if (px >= minPx) return 1;
-  return Math.min(maxScale, minPx / px);
+  return minPx / (hitDiameter * screenScale);
 }
 
 // ---------------------------------------------------------------------------

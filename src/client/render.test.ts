@@ -6,6 +6,11 @@ import {
   calculateActionBubbles,
   actionPopupCloseAnchor,
   pairShift,
+  zoomFollowScale,
+  mapLabelScale,
+  mapBubbleScale,
+  MAP_LABEL_PX,
+  BUBBLE_DISC_PX,
   getReachablePlanetIds,
   getPlanetDisplayName,
   formatOrderDisplay,
@@ -14,7 +19,6 @@ import {
   MAP_EDGE_MARGIN,
   MIN_MAP_VIEWPORT_PX,
   fitMapViewportSize,
-  bubbleScale,
   planetHitRadius,
   findClosestPlanetAtPoint,
   fontCounterScale,
@@ -347,36 +351,6 @@ describe("action bubble geometry", () => {
   });
 });
 
-describe("bubbleScale", () => {
-  it("returns 1.0 on desktop (viewport >= 800, zoom 1)", () => {
-    expect(bubbleScale(800, 1)).toBe(1);
-    expect(bubbleScale(1000, 1)).toBe(1);
-    expect(bubbleScale(1200, 1.2)).toBe(1);
-  });
-
-  it("scales up on small viewports so on-screen disc is at least 44px", () => {
-    const scale360 = bubbleScale(360, 1);
-    expect(scale360).toBeGreaterThan(1.5);
-    // On-screen size: base 44 * (360/800) * scale360 >= 44
-    const onScreenDisc = 44 * (360 / 800) * scale360;
-    expect(onScreenDisc).toBeGreaterThanOrEqual(43.9);
-  });
-
-  it("compensates when zoom changes (zooming in lowers counter-scale, zooming out raises it)", () => {
-    const scaleZoom1 = bubbleScale(360, 1);
-    const scaleZoomIn = bubbleScale(360, 2);
-    const scaleZoomOut = bubbleScale(360, 0.6);
-
-    expect(scaleZoomIn).toBeLessThan(scaleZoom1);
-    expect(scaleZoomOut).toBeGreaterThan(scaleZoom1);
-  });
-
-  it("clamps to maxScale", () => {
-    const clamped = bubbleScale(200, 0.2, 44, 2.4);
-    expect(clamped).toBe(2.4);
-  });
-});
-
 describe("planetHitRadius and findClosestPlanetAtPoint", () => {
   it("uses default hit radius on fine pointer (desktop mouse)", () => {
     expect(planetHitRadius(20, 800, 1, false)).toBe(28);
@@ -460,5 +434,30 @@ describe("action popup placement (T94)", () => {
       expect(anchor.y - 12).toBeGreaterThanOrEqual(0);
     }
     expect(actionPopupCloseAnchor([], 100)).toBeNull();
+  });
+});
+
+describe("map elements follow the zoom within limits (T98)", () => {
+  const px = (scale: number, units: number, viewport: number, zoom: number) => scale * units * (viewport / 800) * zoom;
+
+  it("follows the zoom exactly between the limits", () => {
+    expect(zoomFollowScale(800, 1, 11, 7, 17)).toBe(1);
+    expect(zoomFollowScale(800, 1.4, 11, 7, 17)).toBe(1);
+  });
+
+  it("labels shrink when zooming out and grow when zooming in, but stay readable and not huge", () => {
+    const sizes = [0.3, 0.5, 0.8, 1, 1.5, 2.5, 3.5].map((z) => px(mapLabelScale(800, z), 11, 800, z));
+    for (let i = 1; i < sizes.length; i++) expect(sizes[i]!).toBeGreaterThanOrEqual(sizes[i - 1]! - 1e-9);
+    expect(sizes[0]!).toBeLessThan(11); // smaller than at zoom 1
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(MAP_LABEL_PX.min - 1e-9);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(MAP_LABEL_PX.max + 1e-9);
+  });
+
+  it("bubbles keep a finger-sized disc on touch screens and a smaller minimum with a mouse", () => {
+    const disc = 44;
+    expect(px(mapBubbleScale(800, 0.3, true), disc, 800, 0.3)).toBeCloseTo(BUBBLE_DISC_PX.minCoarse, 6);
+    expect(px(mapBubbleScale(800, 0.3, false), disc, 800, 0.3)).toBeCloseTo(BUBBLE_DISC_PX.min, 6);
+    expect(px(mapBubbleScale(800, 3.5, true), disc, 800, 3.5)).toBeCloseTo(BUBBLE_DISC_PX.max, 6);
+    expect(mapBubbleScale(800, 1, false)).toBe(1);
   });
 });

@@ -43,8 +43,8 @@ import {
   actionPopupCloseAnchor,
   getReachablePlanetIds,
   fitMapArea,
-  bubbleScale,
-  fontCounterScale,
+  mapBubbleScale,
+  mapLabelScale,
   planetHitRadius,
   findClosestPlanetAtPoint,
 } from "./render.js";
@@ -75,7 +75,7 @@ import {
   keepExpandedArrow,
   buildRoundReplay,
   latestEventRound,
-  touchControlScale,
+  touchMinScale,
   REPLAY_TOTAL_MS,
   type PlanetPoint,
   siegeMarkers,
@@ -1798,8 +1798,11 @@ export function App() {
   const visibleBounds = visibleWorldBounds(mapFrame, camera);
   // The player's icon size option (T93) scales popups, badges, arrows and replay labels
   const iconScale = playerOptions.iconScale;
-  const currentBubbleScale = bubbleScale(mapViewportSize, camera.zoom) * iconScale;
-  const feedbackLabelScale = fontCounterScale(mapViewportSize, camera.zoom, 11, 11) * iconScale;
+  // Popups, badges, arrows and labels grow and shrink with the zoom within limits (T98)
+  const coarsePointer =
+    typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  const currentBubbleScale = mapBubbleScale(mapViewportSize, camera.zoom, coarsePointer) * iconScale;
+  const feedbackLabelScale = mapLabelScale(mapViewportSize, camera.zoom) * iconScale;
   const planetPoints: Record<string, PlanetPoint> = {};
   for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
   const plannedMarkers =
@@ -2071,7 +2074,7 @@ export function App() {
                   mode={pastRound ? "readOnly" : expandAllArrows ? "all" : "single"}
                   expandedKey={keepExpandedArrow(expandedArrowKey, plannedMarkers.arrows)}
                   onToggleExpand={handleToggleArrow}
-                  controlScale={touchControlScale(
+                  controlScale={touchMinScale(
                     mapViewportSize,
                     camera.zoom,
                     isCoarse,
