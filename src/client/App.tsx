@@ -7,6 +7,16 @@ import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
 import { PlayerOptionsDialog } from "./components/PlayerOptionsDialog.js";
 import {
+  clampCamera,
+  frameSide,
+  frameViewBox,
+  screenToSvg,
+  squareOffset,
+  unitsPerPx,
+  visibleWorldBounds,
+  type MapFrame,
+} from "./mapFrame.js";
+import {
   browserOptionsStorage,
   loadPlayerOptions,
   savePlayerOptions,
@@ -32,7 +42,7 @@ import {
   calculateActionBubbles,
   actionPopupCloseAnchor,
   getReachablePlanetIds,
-  fitMapViewportSize,
+  fitMapArea,
   bubbleScale,
   fontCounterScale,
   planetHitRadius,
@@ -371,18 +381,26 @@ export function App() {
     setMapContainerEl(el);
   }, []);
   const viewportWrapperRef = useRef<HTMLDivElement | null>(null);
-  const [mapViewportSize, setMapViewportSize] = useState<number>(800);
+  // The map fills its whole area (T97). `mapViewportSize` is the shorter side: the 800 board
+  // units fit it at zoom 1, and every scale calculation keeps using it.
+  const [mapFrame, setMapFrame] = useState<MapFrame>({ width: 800, height: 800 });
+  const mapViewportSize = frameSide(mapFrame);
+  const mapFrameRef = useRef(mapFrame);
+  mapFrameRef.current = mapFrame;
+  // Panning may go past the board edge by a margin, but the board never gets lost (T97)
+  useEffect(() => {
+    const clamped = clampCamera(camera, mapFrame);
+    if (clamped !== camera) setCamera(clamped);
+  }, [camera, mapFrame]);
 
-  // Keep map viewport strictly square and filling the container (minus its CSS padding)
   useEffect(() => {
     if (!mapContainerEl) return;
     const updateSize = () => {
       const style = getComputedStyle(mapContainerEl);
       const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
       const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
-      setMapViewportSize(
-        fitMapViewportSize(mapContainerEl.clientWidth, mapContainerEl.clientHeight, padX || 0, padY || 0)
-      );
+      const next = fitMapArea(mapContainerEl.clientWidth, mapContainerEl.clientHeight, padX || 0, padY || 0);
+      setMapFrame((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
     };
     updateSize();
     const ro = new ResizeObserver(updateSize);
@@ -1303,30 +1321,18 @@ export function App() {
         const currP2 = activePointersRef.current.get(id2);
         if (currP1 && currP2) {
           const wrapper = viewportWrapperRef.current;
-          const rect = wrapper?.getBoundingClientRect() || { left: 0, top: 0, width: 800, height: 800 };
-          const startP1Rel = {
-            x: pinchStartRef.current.p1.x - rect.left,
-            y: pinchStartRef.current.p1.y - rect.top,
-          };
-          const startP2Rel = {
-            x: pinchStartRef.current.p2.x - rect.left,
-            y: pinchStartRef.current.p2.y - rect.top,
-          };
-          const currP1Rel = {
-            x: currP1.x - rect.left,
-            y: currP1.y - rect.top,
-          };
-          const currP2Rel = {
-            x: currP2.x - rect.left,
-            y: currP2.y - rect.top,
-          };
+          const rect = wrapper?.getBoundingClientRect() || { left: 0, top: 0 };
+          // pinchCamera works in the centred square (SVG unit 0 at its corner): shift by its offset
+          const frame = mapFrameRef.current;
+          const off = squareOffset(frame);
+          const rel = (p: { x: number; y: number }) => ({ x: p.x - rect.left - off.x, y: p.y - rect.top - off.y });
           const next = pinchCamera(
             pinchStartRef.current.camera,
-            startP1Rel,
-            startP2Rel,
-            currP1Rel,
-            currP2Rel,
-            rect.width,
+            rel(pinchStartRef.current.p1),
+            rel(pinchStartRef.current.p2),
+            rel(currP1),
+            rel(currP2),
+            frameSide(frame),
             800
           );
           setCamera(next);
@@ -1392,9 +1398,7 @@ export function App() {
           return;
         }
         panMovedRef.current = true;
-        const wrapper = viewportWrapperRef.current;
-        const rect = wrapper?.getBoundingClientRect() || { width: 800, height: 800 };
-        const scale = 800 / (rect.width || 800);
+        const scale = unitsPerPx(mapFrameRef.current);
         setCamera((prev) => ({
           ...prev,
           panX: panStartRef.current.panX + dx * scale,
@@ -1521,10 +1525,8 @@ export function App() {
       if (evt.deltaY === 0) return;
       setActiveHud(null);
       const wrapper = viewportWrapperRef.current;
-      const rect = wrapper?.getBoundingClientRect() || { left: 0, top: 0, width: 800, height: 800 };
-      const scale = 800 / (rect.width || 800);
-      const focalX = (evt.clientX - rect.left) * scale;
-      const focalY = (evt.clientY - rect.top) * scale;
+      const rect = wrapper?.getBoundingClientRect() || { left: 0, top: 0 };
+      const { x: focalX, y: focalY } = screenToSvg(mapFrameRef.current, evt.clientX - rect.left, evt.clientY - rect.top);
       // Scale with the wheel delta: a trackpad sends many tiny events and a fixed step per
       // event made it zoom to the limit within a single two-finger swipe.
       const factor = wheelZoomFactor(evt.deltaY, evt.deltaMode, evt.ctrlKey);
@@ -1791,6 +1793,9 @@ export function App() {
     [selectedPlanetId, view, playerId]
   );
 
+  // The SVG viewBox of the whole map area and the board part on screen, for popups (T97)
+  const mapViewBox = frameViewBox(mapFrame);
+  const visibleBounds = visibleWorldBounds(mapFrame, camera);
   // The player's icon size option (T93) scales popups, badges, arrows and replay labels
   const iconScale = playerOptions.iconScale;
   const currentBubbleScale = bubbleScale(mapViewportSize, camera.zoom) * iconScale;
@@ -1821,7 +1826,8 @@ export function App() {
           getPlanetActiveBubbleAction(orderDraft, selectedPlanetId!),
           getPlanetGenerateCount(orderDraft, selectedPlanetId!),
           currentBubbleScale,
-          hasPlanetScanOrder(orderDraft, selectedPlanetId!)
+          hasPlanetScanOrder(orderDraft, selectedPlanetId!),
+          visibleBounds
         ).map((bubble) => {
           // Grey out actions the rules forbid on this planet right now (DDR-003)
           const reason =
@@ -1946,8 +1952,8 @@ export function App() {
             id="map-viewport-wrapper"
             ref={viewportWrapperRef}
             style={{
-              width: `${mapViewportSize}px`,
-              height: `${mapViewportSize}px`,
+              width: `${mapFrame.width}px`,
+              height: `${mapFrame.height}px`,
             }}
             class={isPanningRef.current ? "panning" : ""}
           >
@@ -1963,7 +1969,7 @@ export function App() {
             {/* Interactive SVG overlay for hit-testing, trajectory line, HUD, and action bubbles */}
             <svg
               id="game-map-overlay"
-              viewBox="0 0 800 800"
+              viewBox={`${mapViewBox.x} ${mapViewBox.y} ${mapViewBox.w} ${mapViewBox.h}`}
               preserveAspectRatio="xMidYMid meet"
               onPointerDown={trackPointerDown}
               onPointerMove={handlePointerMove}
@@ -1975,10 +1981,10 @@ export function App() {
               {/* Background hit area for map panning and deselection */}
               <rect
                 id="map-background-hit"
-                x="0"
-                y="0"
-                width="800"
-                height="800"
+                x={mapViewBox.x}
+                y={mapViewBox.y}
+                width={mapViewBox.w}
+                height={mapViewBox.h}
                 fill="transparent"
                 style={{ pointerEvents: "all" }}
                 onPointerDown={handleBackgroundPointerDown}

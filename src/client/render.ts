@@ -420,6 +420,23 @@ export function fitMapViewportSize(
 }
 
 /**
+ * Size (px) of the map area that fills a container (T97): the whole box once the container's
+ * padding is taken off, each side never below `minSize`.
+ */
+export function fitMapArea(
+  containerWidth: number,
+  containerHeight: number,
+  paddingX = 0,
+  paddingY = 0,
+  minSize = MIN_MAP_VIEWPORT_PX
+): { width: number; height: number } {
+  return {
+    width: Math.max(minSize, Math.floor(containerWidth - paddingX)),
+    height: Math.max(minSize, Math.floor(containerHeight - paddingY)),
+  };
+}
+
+/**
  * Transforms a PlayerView into an absolute 2D coordinate model for canvas or SVG rendering.
  * Scales the galaxy outwards to `MAP_EDGE_MARGIN` from the edge so the map fills its viewport.
  */

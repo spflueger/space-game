@@ -3,7 +3,7 @@ import { Application, Container, Graphics, Text, TextStyle } from "pixi.js";
 import { fontCounterScale, type RenderMapModel } from "../render.js";
 import type { CameraState } from "../camera.js";
 import { animationFps, MAP_ANIMATION_FPS, perfCounters } from "../perf.js";
-import { FALLBACK_PIXI_VIEWPORT_PX, createViewportSizer, retryAsync } from "../pixiLifecycle.js";
+import { FALLBACK_PIXI_VIEWPORT_PX, createViewportSizer, retryAsync, type ViewportSize } from "../pixiLifecycle.js";
 
 /** Removes and frees all children (textures of labels included), so rebuilds do not pile up. */
 function destroyChildren(container: Container): void {
@@ -64,10 +64,15 @@ export function PixiMap({
   // Single place that maps the camera onto the Pixi scene (world + parallax background).
   function applyCamera() {
     const { width, height } = viewportSizeRef.current;
-    const baseScale = Math.min(width || 800, height || 800) / 800;
+    const side = Math.min(width || 800, height || 800);
+    const baseScale = side / 800;
+    // The board's 800 units sit in the centred square of the (possibly wider) area (T97), the
+    // same as the SVG overlay's viewBox (mapFrame.ts)
+    const offX = ((width || 800) - side) / 2;
+    const offY = ((height || 800) - side) / 2;
     const { panX, panY, zoom } = cameraRef.current;
     if (worldContainerRef.current) {
-      worldContainerRef.current.position.set(panX * baseScale, panY * baseScale);
+      worldContainerRef.current.position.set(offX + panX * baseScale, offY + panY * baseScale);
       worldContainerRef.current.scale.set(zoom * baseScale);
     }
     if (backgroundContainerRef.current) {
@@ -154,12 +159,12 @@ export function PixiMap({
     const sizer = createViewportSizer();
 
     // Resize the renderer and everything derived from its size (background, camera, fonts)
-    function applyViewportSize(size: number) {
+    function applyViewportSize(size: ViewportSize) {
       const app = appRef.current;
       if (!app || !isInitializedRef.current) return;
-      viewportSizeRef.current = { width: size, height: size };
+      viewportSizeRef.current = { ...size };
       const currentDpr = Math.max(1, window.devicePixelRatio || 1);
-      app.renderer.resize(size, size, currentDpr);
+      app.renderer.resize(size.width, size.height, currentDpr);
       if (backgroundContainerRef.current) {
         setupCosmicBackground(backgroundContainerRef.current);
       }
@@ -168,14 +173,14 @@ export function PixiMap({
       requestRender();
     }
 
-    async function startApplication(size: number): Promise<Application> {
+    async function startApplication(size: ViewportSize): Promise<Application> {
       const dpr = Math.max(1, window.devicePixelRatio || 1);
       // A failed init leaves an unusable Application behind, so every attempt gets a fresh one
       const candidate = new Application();
       try {
         await candidate.init({
-          width: size,
-          height: size,
+          width: size.width,
+          height: size.height,
           backgroundColor: 0x070a12,
           backgroundAlpha: 1,
           antialias: true,
@@ -200,8 +205,8 @@ export function PixiMap({
 
       const rect = containerRef.current.getBoundingClientRect();
       sizer.measure(rect.width, rect.height);
-      const initialSize = sizer.latest ?? FALLBACK_PIXI_VIEWPORT_PX;
-      viewportSizeRef.current = { width: initialSize, height: initialSize };
+      const initialSize = sizer.latest ?? { width: FALLBACK_PIXI_VIEWPORT_PX, height: FALLBACK_PIXI_VIEWPORT_PX };
+      viewportSizeRef.current = { ...initialSize };
 
       let app: Application;
       try {
@@ -272,8 +277,8 @@ export function PixiMap({
       // chunk makes that window long on a cold cache). Catch up before the first draw.
       const correction = sizer.rendererReady(initialSize);
       if (correction !== null) {
-        viewportSizeRef.current = { width: correction, height: correction };
-        app.renderer.resize(correction, correction, Math.max(1, window.devicePixelRatio || 1));
+        viewportSizeRef.current = { ...correction };
+        app.renderer.resize(correction.width, correction.height, Math.max(1, window.devicePixelRatio || 1));
       }
 
       // Deep space ambiance (nebulae and multi-tier starfield)
@@ -541,7 +546,9 @@ export function PixiMap({
         planetsContainer.addChild(planetG);
 
         const currentZoom = cameraRef.current.zoom;
-        const currentViewportWidth = viewportSizeRef.current.width || 800;
+        // The shorter side shows the board's 800 units (T97), so the scales follow it
+        const currentViewportWidth =
+          Math.min(viewportSizeRef.current.width || 800, viewportSizeRef.current.height || 800);
         const forceScale = fontCounterScale(currentViewportWidth, currentZoom, 11, 12);
         const nameScale = fontCounterScale(currentViewportWidth, currentZoom, 11, 11);
 

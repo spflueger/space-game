@@ -397,13 +397,12 @@ main {
   padding: 8px;
 }
 
-/* Width and height are set inline to the same square size (see App.tsx), which already
-   accounts for the container padding. Do not add max-width/max-height here: a clamp that
-   differs from that size makes the box non-square, and the Pixi canvas (stretched to fill
-   it) then drifts away from the SVG overlay (letterboxed with `meet`). */
+/* Width and height are set inline to the whole map area (see App.tsx and mapFrame.ts, T97),
+   which already accounts for the container padding. Do not add max-width/max-height here: a
+   clamp that differs from that size makes the Pixi canvas (stretched to fill the box) drift
+   away from the SVG overlay, whose viewBox is computed for exactly that size. */
 #map-viewport-wrapper {
   position: relative;
-  aspect-ratio: 1 / 1;
   flex: none;
   display: flex;
   justify-content: center;
@@ -432,7 +431,6 @@ svg#game-map-overlay {
   height: 100%;
   max-width: 100%;
   max-height: 100%;
-  aspect-ratio: 1 / 1;
   display: block;
   pointer-events: auto;
   border-radius: 12px;
