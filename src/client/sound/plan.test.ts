@@ -97,7 +97,9 @@ describe("round sound plan (T101)", () => {
     const engine = new SoundEngine();
     expect(() => {
       engine.unlock();
-      engine.setVolumes({ muted: false, master: 1, effects: 1, ui: 1 });
+      engine.setVolumes({ muted: false, master: 1, effects: 1, ui: 1, music: 1 });
+      engine.setMusic("A");
+      engine.setMusic("off");
       engine.playPlan([{ kind: "bell", atMs: 0 }]);
       engine.click();
     }).not.toThrow();

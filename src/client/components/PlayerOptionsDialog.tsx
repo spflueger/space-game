@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 import { ICON_SCALE_MAX, ICON_SCALE_MIN, type PlayerOptions } from "../playerOptions.js";
+import { MUSIC_CHOICES, type MusicChoice } from "../sound/music.js";
 
 /** The ⚙ button in the header that opens the personal options. */
 export function OptionsButton({ onClick, class: extra = "" }: { onClick: () => void; class?: string }) {
@@ -134,9 +135,41 @@ export function PlayerOptionsDialog({ options, onChange, onClose }: PlayerOption
                 </div>
               </div>
             ))}
+            <label class="options-row" for="opt-music">
+              <span>Music</span>
+              <select
+                id="opt-music"
+                value={options.music}
+                disabled={options.soundMuted}
+                onChange={(e) => onChange({ ...options, music: (e.target as HTMLSelectElement).value as MusicChoice })}
+              >
+                {MUSIC_CHOICES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label class="options-row" for="opt-volume-music">
+              <span>Music volume</span>
+              <span class="options-value">{options.musicVolume}%</span>
+            </label>
+            <div class="options-slider-row">
+              <input
+                id="opt-volume-music"
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={options.musicVolume}
+                disabled={options.soundMuted || options.music === "off"}
+                onInput={(e) => onChange({ ...options, musicVolume: Number((e.target as HTMLInputElement).value) })}
+              />
+            </div>
             <p class="options-hint">
               One sound per kind of event when a round is replayed, then a bell. Interface: the click when you
-              queue or remove an order or end your turn. Saved in this browser only.
+              queue or remove an order or end your turn. Music plays in the game and its lobby. Saved in this browser
+              only.
             </p>
           </section>
         </div>
