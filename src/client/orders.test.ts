@@ -18,6 +18,7 @@ import {
   generateBlockedReason,
   scanBlockedReason,
   addRetreatOrder,
+  isMySiegeOrigin,
 } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -436,6 +437,13 @@ describe("RETREAT in the order draft (DDR-003 §6)", () => {
     expect(res.nextState.remainingBudget).toBe(0);
     expect(addRetreatOrder(state, costly, "a", "b").error).toMatch(/No landed forces/);
     expect(addRetreatOrder(state, costly, "b", "b").error).toMatch(/No direct route/);
+  });
+
+  it("treats only a planet with our landed units that we do not own as a retreat origin", () => {
+    expect(isMySiegeOrigin(view, "player-1", "b")).toBe(true);
+    expect(isMySiegeOrigin(view, "player-1", "a")).toBe(false);
+    expect(isMySiegeOrigin(view, "player-2", "b")).toBe(false);
+    expect(isMySiegeOrigin(view, "player-1", "missing")).toBe(false);
   });
 });
 
