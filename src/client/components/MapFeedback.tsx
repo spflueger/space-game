@@ -341,6 +341,34 @@ export function RoundReplayLayer({ replay, points, scale }: RoundReplayLayerProp
         );
       })}
 
+      {replay.skirmishes.map((sk) => {
+        const from = points[sk.fromId];
+        const to = points[sk.toId];
+        if (!from || !to) return null;
+        // Space skirmish (DDR-003 §10): a clash in the middle of the route, then its label there
+        const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2, radius: 8 };
+        return (
+          <g key={sk.key}>
+            <g transform={`translate(${mid.x}, ${mid.y})`} class="replay-effect replay-clash replay-skirmish">
+              {[0, 1, 2].map((i) => (
+                <circle
+                  key={i}
+                  r={mid.radius + 4}
+                  fill="none"
+                  stroke={i === 1 ? "#fde68a" : sk.colors[i === 0 ? 0 : 1]}
+                  stroke-width={2.5}
+                  style={{ "--delay": ms(REPLAY_TIMING.flightMs / 2 + i * 180), "--hold": ms(REPLAY_TIMING.actionMs - REPLAY_TIMING.flightMs) }}
+                />
+              ))}
+              <text class="replay-clash-icon" y={1} style={{ "--delay": ms(REPLAY_TIMING.flightMs / 2) }}>
+                💥
+              </text>
+            </g>
+            <ResultLabel result={sk.result} point={mid} scale={scale} />
+          </g>
+        );
+      })}
+
       {replay.results.map((r) => {
         const p = points[r.planetId];
         return p ? <ResultLabel key={r.key} result={r} point={p} scale={scale} /> : null;

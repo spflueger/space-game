@@ -21,6 +21,7 @@ import { validateOrders } from "./orders.js";
 import { applyProduction, resolveScans } from "./production.js";
 import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
+import { resolveCrossingSkirmishes } from "./space.js";
 import type { Siege } from "../types.js";
 
 export { actionBudget, validateOrders } from "./orders.js";
@@ -38,7 +39,8 @@ export interface ResolveTurnResult {
  * 1. Validate orders & action budgets per player.
  * 2. Retreats from contested planets, under fire from all defenders at round start (DDR-003 §6).
  * 3. Deduct departures & launch fleets into transit.
- * 4. Advance transiting fleets by 1 speed unit.
+ * 4. Space skirmishes of crossing enemy fleets (crossingFleets "skirmish", DDR-003 §10), then
+ *    advance transiting fleets by 1 speed unit.
  * 5. Resolve arrivals & battles, update planet ownership and sieges.
  * 6. Award production forces to current planet owners (voiding GENERATE/SCAN on captured planets).
  *    With productionTiming "beforeBattles" (DDR-003 §8) production runs instead as step 3b, after
@@ -300,7 +302,41 @@ export function resolveTurn(
 
   // 4. Advance transiting fleets by 1 speed unit
   // Fleets include previously in-transit fleets PLUS newly launched fleets
-  const allActiveFleets = [...state.fleets, ...launchedFleets];
+  let allActiveFleets = [...state.fleets, ...launchedFleets];
+
+  // 4a. Enemy fleets crossing on one route fight in space first (DDR-003 §10); survivors fly on
+  if ((config.crossingFleets ?? "pass") === "skirmish") {
+    const space = resolveCrossingSkirmishes(
+      allActiveFleets,
+      state.routes,
+      {
+        combatModel: config.combatModel ?? "risk",
+        dieSides: config.dieSides ?? 6,
+        exchangesPerRound: config.exchangesPerRound ?? 0,
+      },
+      rng
+    );
+    allActiveFleets = space.fleets;
+    for (const sk of space.skirmishes) {
+      const side = (s: typeof sk.a) =>
+        `${playerName(s.playerId)} (${s.forces}, ${planetName(s.from)} → ${planetName(s.to)}) lost ${s.losses}`;
+      const destroyed = [sk.a, sk.b].filter((s) => s.losses >= s.forces).map((s) => playerName(s.playerId));
+      events.push({
+        type: "SPACE_SKIRMISH",
+        round,
+        playerId: sk.a.playerId,
+        description:
+          `Fleets met in space between ${planetName(sk.a.from)} and ${planetName(sk.a.to)}: ${side(sk.a)}, ${side(sk.b)}` +
+          (destroyed.length > 0 ? `. ${destroyed.join(" and ")} destroyed` : ". Both fly on"),
+        data: {
+          a: { ...sk.a },
+          b: { ...sk.b },
+          exchanges: sk.exchanges,
+          visibleTo: [sk.a.playerId, sk.b.playerId],
+        },
+      });
+    }
+  }
   const { inTransitFleets, arrivingFleets } = advanceFleets(allActiveFleets);
 
   // 5. Resolve arrivals & battles on contested planets

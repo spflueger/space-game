@@ -53,6 +53,7 @@ const EVENT_ICONS: Record<string, string> = {
   RETREAT: "↩️",
   PLANET_NEUTRALIZED: "⚪",
   PRODUCTION_BLOCKED: "⏳",
+  SPACE_SKIRMISH: "💥",
 };
 
 export function getEventIcon(type: string): string {

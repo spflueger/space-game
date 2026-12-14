@@ -261,11 +261,23 @@ export interface ReplayResult {
   stack: number;
 }
 
+/** A space skirmish of crossing fleets (DDR-003 §10), drawn in the middle of the route. */
+export interface ReplaySkirmish {
+  key: string;
+  /** The route's two planets */
+  fromId: string;
+  toId: string;
+  colors: [string, string];
+  /** Result label; its `planetId` is empty, the layer places it at the middle of the route */
+  result: ReplayResult;
+}
+
 export interface RoundReplay {
   round: number;
   flights: ReplayFlight[];
   effects: ReplayEffect[];
   results: ReplayResult[];
+  skirmishes: ReplaySkirmish[];
 }
 
 /** Highest round that has any event, or null when there are none yet. */
@@ -343,9 +355,12 @@ export function buildRoundReplay(
   };
 
   for (const e of roundEvents) {
-    if (e.type !== "FLEET_DEPARTED" || !e.playerId || !e.planetId) continue;
+    if (!e.playerId || !e.planetId) continue;
     const to = str(e.data?.to);
-    if (to) addFlight(e.playerId, e.planetId, to, num(e.data?.forces));
+    if (!to) continue;
+    if (e.type === "FLEET_DEPARTED") addFlight(e.playerId, e.planetId, to, num(e.data?.forces));
+    // Retreat (DDR-003 §6): the survivors leave the besieged planet
+    else if (e.type === "RETREAT" && num(e.data?.survivors) > 0) addFlight(e.playerId, e.planetId, to, num(e.data?.survivors));
   }
   // Attacks on the viewer: their departures are hidden, the battle event says where they came from
   const departedKeys = new Set(flightsByKey.keys());
@@ -370,6 +385,43 @@ export function buildRoundReplay(
     results.push({ ...r, key: `${r.planetId}-${stack}`, stack });
   };
   const battlePlanets = new Set<string>();
+
+  // Space skirmishes (DDR-003 §10): a clash in the middle of the route, and the enemy's surviving
+  // ships flying on (the viewer does not see the enemy's departure otherwise)
+  const skirmishes: ReplaySkirmish[] = [];
+  for (const e of roundEvents) {
+    if (e.type !== "SPACE_SKIRMISH") continue;
+    const a = skirmishSide(e.data?.a);
+    const b = skirmishSide(e.data?.b);
+    if (!a || !b) continue;
+    for (const side of [a, b]) {
+      const survivors = side.forces - side.losses;
+      if (survivors > 0 && !flightsByKey.has(`${side.playerId}|${side.from}|${side.to}`)) {
+        addFlight(side.playerId, side.from, side.to, survivors);
+      }
+    }
+    const own = a.playerId === viewerId ? a : b.playerId === viewerId ? b : null;
+    const enemy = own === a ? b : a;
+    const sub = own
+      ? `${enemy.losses} killed · −${own.losses} lost`
+      : `${nameOf(a.playerId)} −${a.losses} · ${nameOf(b.playerId)} −${b.losses}`;
+    skirmishes.push({
+      key: `skirmish-${a.from}-${a.to}-${skirmishes.length}`,
+      fromId: a.from,
+      toId: a.to,
+      colors: [playerColor(a.playerId), playerColor(b.playerId)],
+      result: {
+        key: `skirmish-result-${skirmishes.length}`,
+        planetId: "",
+        text: "SKIRMISH",
+        vs: own ? { prefix: "vs", name: nameOf(enemy.playerId), color: playerColor(enemy.playerId) } : undefined,
+        sub,
+        color: playerColor(own ? own.playerId : a.playerId),
+        tone: own ? (own.losses < enemy.losses ? "good" : own.losses > enemy.losses ? "bad" : "info") : "info",
+        stack: 0,
+      },
+    });
+  }
 
   for (const e of roundEvents) {
     const planetId = e.planetId;
@@ -450,6 +502,17 @@ export function buildRoundReplay(
         }
         break;
       }
+      case "RETREAT": {
+        const lost = num(e.data?.lost);
+        pushResult({
+          planetId,
+          text: "RETREAT",
+          sub: `${num(e.data?.forces)} out · −${lost} to retreat fire`,
+          color: playerColor(actor),
+          tone: lost > 0 ? "bad" : "info",
+        });
+        break;
+      }
       case "PLANET_NEUTRALIZED":
         effects.push({ key: `capture-${planetId}-${effects.length}`, planetId, kind: "capture", color: playerColor(null) });
         pushResult({ planetId, text: "NEUTRAL", sub: "no defenders left", color: playerColor(null), tone: "info" });
@@ -481,7 +544,25 @@ export function buildRoundReplay(
     }
   }
 
-  return { round, flights: [...flightsByKey.values()], effects, results };
+  return { round, flights: [...flightsByKey.values()], effects, results, skirmishes };
+}
+
+interface SkirmishSideData {
+  playerId: string;
+  from: string;
+  to: string;
+  forces: number;
+  losses: number;
+}
+
+function skirmishSide(value: unknown): SkirmishSideData | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const playerId = str(v.playerId);
+  const from = str(v.from);
+  const to = str(v.to);
+  if (!playerId || !from || !to) return null;
+  return { playerId, from, to, forces: num(v.forces), losses: num(v.losses) };
 }
 
 /** A siege marker on a contested planet the viewer may see (DDR-003 §4). */

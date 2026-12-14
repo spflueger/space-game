@@ -96,6 +96,8 @@ describe("howToPlaySections", () => {
     expect(out).toContain("1 vs 1 (at most 2 vs 1), one d6 roll each");
     expect(out).toContain("2 exchanges per round");
     expect(out).toContain("besieged: no production, Generate or Scan");
+    expect(out).toContain("Enemy fleets that cross on a route fight in space first.");
+    expect(text({ ...TUNED, ...CLASSIC_RULES })).not.toContain("fight in space");
     expect(text({ ...TUNED, ...NEW_RULES, siegeBlocksPlanet: false })).not.toContain("besieged:");
     expect(out).toContain("Retreat");
     expect(out).toContain("new conquests make nothing for 1 more round");

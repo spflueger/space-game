@@ -69,6 +69,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     productionTiming: config.productionTiming ?? NEW_RULES.productionTiming,
     autoGenerate: config.autoGenerate ?? NEW_RULES.autoGenerate,
     siegeBlocksPlanet: config.siegeBlocksPlanet ?? NEW_RULES.siegeBlocksPlanet,
+    crossingFleets: config.crossingFleets ?? NEW_RULES.crossingFleets,
   };
 }
 
@@ -226,6 +227,7 @@ export function AdminPanel({
       retreatHitChance: Number(formData.retreatHitChance),
       retreatCostsAction: formData.retreatCostsAction === true,
       siegeBlocksPlanet: formData.siegeBlocksPlanet !== false,
+      crossingFleets: formData.crossingFleets === "pass" ? "pass" : "skirmish",
       conquestProductionDelayRounds: Number(formData.conquestProductionDelayRounds),
       maxGeneratePerPlanet: Number(formData.maxGeneratePerPlanet),
       productionTiming: formData.productionTiming === "beforeBattles" ? "beforeBattles" : "afterBattles",
@@ -349,6 +351,15 @@ export function AdminPanel({
                 Siege Exchanges / Round <NewTag />
               </label>
               <input type="number" id="cfg-exchangesPerRound" name="exchangesPerRound" min="0" value={formData.exchangesPerRound ?? 2} onInput={handleChange} required />
+            </div>
+            <div class="admin-form-group" title="Enemy fleets flying the same route in opposite directions. pass: they fly past each other. skirmish: they fight in space first (combat model above, Siege Exchanges / Round exchanges, 0 = until one side is gone) and the survivors fly on.">
+              <label htmlFor="cfg-crossingFleets">
+                Crossing Fleets <NewTag />
+              </label>
+              <select id="cfg-crossingFleets" name="crossingFleets" value={formData.crossingFleets ?? NEW_RULES.crossingFleets} onChange={handleChange}>
+                <option value="skirmish">skirmish (fight in space, survivors fly on)</option>
+                <option value="pass">pass (fly past each other)</option>
+              </select>
             </div>
             <div class="admin-form-group" title="Retreat fire: chance that one defender's shot destroys a fleeing unit (0 to 1). Shots = min(defenders, fleeing units).">
               <label htmlFor="cfg-retreatHitChance">

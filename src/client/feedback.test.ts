@@ -140,6 +140,43 @@ describe("shipLaunchDelays", () => {
 const players = view.players;
 
 describe("buildRoundReplay", () => {
+  it("draws a space skirmish in the middle of the route and the enemy's survivors flying on (DDR-003 §10)", () => {
+    const events: TurnEvent[] = [
+      { type: "FLEET_DEPARTED", round: 5, playerId: "player-1", planetId: "a", description: "", data: { forces: 6, to: "b" } },
+      {
+        type: "SPACE_SKIRMISH",
+        round: 5,
+        playerId: "player-1",
+        description: "",
+        data: {
+          a: { playerId: "player-1", from: "a", to: "b", forces: 6, losses: 1 },
+          b: { playerId: "player-2", from: "b", to: "a", forces: 4, losses: 3 },
+          exchanges: 2,
+          visibleTo: ["player-1", "player-2"],
+        },
+      },
+    ];
+    const replay = buildRoundReplay(events, 5, "player-1", players);
+    expect(replay.skirmishes).toHaveLength(1);
+    expect(replay.skirmishes[0]).toMatchObject({ fromId: "a", toId: "b" });
+    expect(replay.skirmishes[0]!.result).toMatchObject({ text: "SKIRMISH", sub: "3 killed · −1 lost", tone: "good" });
+    expect(replay.flights.map((f) => [f.ownerId, f.fromId, f.toId, f.units])).toEqual([
+      ["player-1", "a", "b", 6],
+      ["player-2", "b", "a", 1],
+    ]);
+    // An onlooker (DEV) sees both sides' losses
+    expect(buildRoundReplay(events, 5, "player-3", players).skirmishes[0]!.result.sub).toBe("Ann −1 · Bob −3");
+  });
+
+  it("shows a retreat as ships leaving the besieged planet and a RETREAT label", () => {
+    const events: TurnEvent[] = [
+      { type: "RETREAT", round: 6, playerId: "player-1", planetId: "c", description: "", data: { forces: 5, lost: 2, survivors: 3, to: "a" } },
+    ];
+    const replay = buildRoundReplay(events, 6, "player-1", players);
+    expect(replay.flights.map((f) => [f.fromId, f.toId, f.units])).toEqual([["c", "a", 3]]);
+    expect(replay.results).toEqual([expect.objectContaining({ planetId: "c", text: "RETREAT", sub: "5 out · −2 to retreat fire", tone: "bad" })]);
+  });
+
   it("shows the viewer's won attack with ships, a clash and WON with own losses", () => {
     const events: TurnEvent[] = [
       { type: "FLEET_DEPARTED", round: 2, playerId: "player-1", planetId: "a", description: "", data: { forces: 8, to: "c" } },

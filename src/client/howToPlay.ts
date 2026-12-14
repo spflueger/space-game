@@ -25,10 +25,11 @@ type HowToPlayConfig = Partial<
     | "productionTiming"
     | "autoGenerate"
     | "siegeBlocksPlanet"
+    | "crossingFleets"
   >
 >;
 
-type NonNumericKey = "combatModel" | "productionTiming" | "autoGenerate" | "siegeBlocksPlanet";
+type NonNumericKey = "combatModel" | "productionTiming" | "autoGenerate" | "siegeBlocksPlanet" | "crossingFleets";
 
 function plural(n: number, word: string): string {
   return n === 1 ? `${n} ${word}` : `${n} ${word}s`;
@@ -116,7 +117,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       title: "Each round",
       lines: [
         `You have ${timeLimit} to give orders. Mark Ready to finish early.`,
-        "Then everyone's orders play out at once.",
+        `Then everyone's orders play out at once.${config?.crossingFleets === "skirmish" ? " Enemy fleets that cross on a route fight in space first." : ""}`,
         `Every planet you own makes ${production} per round${siegeBlocks ? " (besieged: no production, Generate or Scan)" : ""}.`,
       ],
     },
