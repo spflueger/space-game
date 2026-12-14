@@ -66,6 +66,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     retreatCostsAction: config.retreatCostsAction ?? NEW_RULES.retreatCostsAction,
     conquestProductionDelayRounds: config.conquestProductionDelayRounds ?? NEW_RULES.conquestProductionDelayRounds,
     maxGeneratePerPlanet: config.maxGeneratePerPlanet ?? NEW_RULES.maxGeneratePerPlanet,
+    productionTiming: config.productionTiming ?? NEW_RULES.productionTiming,
   };
 }
 
@@ -224,6 +225,7 @@ export function AdminPanel({
       retreatCostsAction: formData.retreatCostsAction === true,
       conquestProductionDelayRounds: Number(formData.conquestProductionDelayRounds),
       maxGeneratePerPlanet: Number(formData.maxGeneratePerPlanet),
+      productionTiming: formData.productionTiming === "beforeBattles" ? "beforeBattles" : "afterBattles",
     };
 
     const res = await onRestart(parsedConfig);
@@ -367,6 +369,15 @@ export function AdminPanel({
                 Max Generate / Planet <NewTag />
               </label>
               <input type="number" id="cfg-maxGeneratePerPlanet" name="maxGeneratePerPlanet" min="0" value={formData.maxGeneratePerPlanet ?? 1} onInput={handleChange} required />
+            </div>
+            <div class="admin-form-group" title="afterBattles: production and Generate come after the battles (a lost planet voids its Generate). beforeBattles: they come before arrivals, so new units defend this round.">
+              <label htmlFor="cfg-productionTiming">
+                Production Timing <NewTag />
+              </label>
+              <select id="cfg-productionTiming" name="productionTiming" value={formData.productionTiming ?? NEW_RULES.productionTiming} onChange={handleChange}>
+                <option value="afterBattles">after battles</option>
+                <option value="beforeBattles">before battles (new units defend)</option>
+              </select>
             </div>
             <hr style={{ border: 0, borderTop: "1px solid #30363d", margin: "6px 0" }} />
 

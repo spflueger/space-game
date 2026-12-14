@@ -51,7 +51,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 ### 3.3 Production
 - Every owned planet gains `passiveProduction` forces per round, at the production step of [DDR-001](../decisions/domain/DDR-001-turn-structure-and-phases.md).
 - Every `GENERATE` action adds `generateBonus` on top of that.
-- Production goes to the planet's owner **after** combat. A `GENERATE` on a planet that changed owner in that round's combat is **void**. It does not benefit the conqueror and is not refunded.
+- Production goes to the planet's owner **after** combat. A `GENERATE` on a planet that changed owner in that round's combat is **void**. It does not benefit the conqueror and is not refunded. With `productionTiming: beforeBattles` production comes before the battles instead ([3.8](#38-combat-and-economy-options-new-rules)).
 - `Planet.productionRate` stays a per-planet field, but is set uniformly to `passiveProduction` in v1.
 - With the New rules ([3.8](#38-combat-and-economy-options-new-rules)), a conquered planet produces nothing for `conquestProductionDelayRounds` more rounds, `GENERATE` is capped at `maxGeneratePerPlanet` per planet, and contested or neutralized planets produce nothing ([DDR-003 §7](../decisions/domain/DDR-003-combat-and-economy-options.md#7-economy)).
 
@@ -98,6 +98,7 @@ Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisi
 - **Sieges:** a battle runs `exchangesPerRound` exchanges per round. Undecided, the planet stays **contested**: the attackers stay landed, the owner keeps it but it neither produces nor scans. The map shows a dashed amber ring with the landed units to the players involved ([DDR-003 §4](../decisions/domain/DDR-003-combat-and-economy-options.md#4-sieges-exchangesperround-0)).
 - **Several attackers** fight the defender one at a time in a rotating order; if the defender falls while two or more colours remain, the planet turns **neutral** ([DDR-003 §5](../decisions/domain/DDR-003-combat-and-economy-options.md#5-several-attackers-on-one-planet-sieges-or-duel)).
 - **Retreat** (↩ in the planet panel): the whole landed force leaves to a neighbouring planet first in the round, before departures, under fire from every defender there at the start of the round ([DDR-003 §6](../decisions/domain/DDR-003-combat-and-economy-options.md#6-retreat)).
+- **Production timing:** `beforeBattles` moves production and `GENERATE` before arrivals and battles; the units defend at once and belong to the owner at the start of the round ([DDR-003 §8](../decisions/domain/DDR-003-combat-and-economy-options.md#8-production-timing-productiontiming)).
 - Bots retreat when the known defenders outnumber their landed force 2:1, and reinforce their own contested planets.
 
 ## 4. Map
@@ -146,6 +147,7 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `retreatCostsAction` | `false` | NEW. Whether a retreat uses one action |
 | `conquestProductionDelayRounds` | `1` | NEW. Rounds without production after the conquest round. Classic: `0` |
 | `maxGeneratePerPlanet` | `1` | NEW. `GENERATE` per planet per round, `0` = unlimited. Classic: `0` |
+| `productionTiming` | `afterBattles` | NEW. `afterBattles` or `beforeBattles`: production before arrivals, so new units defend ([3.8](#38-combat-and-economy-options-new-rules)) |
 
 ## 6. Round Loop
 

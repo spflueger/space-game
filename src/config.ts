@@ -2,6 +2,8 @@ export type MapDistribution = "scatter" | "ring";
 export type NeutralDistributionStrategy = "uniform" | "random" | "distance";
 export type NeutralDistanceFocus = "center" | "home";
 export type CombatModel = "risk" | "duel";
+/** When production applies in a round (DDR-003 §8) */
+export type ProductionTiming = "afterBattles" | "beforeBattles";
 
 export interface GameConfig {
   /** Seeds map generation and combat dice */
@@ -60,6 +62,8 @@ export interface GameConfig {
   retreatHitChance: number;
   /** NEW (DDR-003): whether a RETREAT order uses one action */
   retreatCostsAction: boolean;
+  /** NEW (DDR-003 §8): production after the battles (as before) or before them, so new units defend */
+  productionTiming: ProductionTiming;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -72,6 +76,7 @@ export type RuleSettings = Pick<
   | "retreatCostsAction"
   | "conquestProductionDelayRounds"
   | "maxGeneratePerPlanet"
+  | "productionTiming"
 >;
 
 /** "Classic" preset: the rules before DDR-003 (Risk dice to the end, no limits). */
@@ -83,6 +88,7 @@ export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
   retreatCostsAction: false,
   conquestProductionDelayRounds: 0,
   maxGeneratePerPlanet: 0,
+  productionTiming: "afterBattles",
 });
 
 /** "New rules" preset, the default for new games (DDR-003 §1). */
@@ -94,6 +100,7 @@ export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   retreatCostsAction: false,
   conquestProductionDelayRounds: 1,
   maxGeneratePerPlanet: 1,
+  productionTiming: "afterBattles",
 });
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -336,6 +343,12 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({ field: "retreatHitChance", message: "retreatHitChance must be a number between 0 and 1" });
   }
 
+  if (config.productionTiming !== "afterBattles" && config.productionTiming !== "beforeBattles") {
+    errors.push({
+      field: "productionTiming",
+      message: "productionTiming must be 'afterBattles' or 'beforeBattles'",
+    });
+  }
   if (typeof config.retreatCostsAction !== "boolean") {
     errors.push({ field: "retreatCostsAction", message: "retreatCostsAction must be a boolean" });
   }

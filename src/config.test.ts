@@ -139,5 +139,7 @@ describe("GameConfig and validation", () => {
     expect(fields({ retreatCostsAction: "yes" as never })).toContain("retreatCostsAction");
     expect(fields({ conquestProductionDelayRounds: -1 })).toContain("conquestProductionDelayRounds");
     expect(fields({ maxGeneratePerPlanet: 0.5 })).toContain("maxGeneratePerPlanet");
+    expect(fields({ productionTiming: "never" as never })).toContain("productionTiming");
+    expect(fields({ productionTiming: "beforeBattles" })).toEqual([]);
   });
 });

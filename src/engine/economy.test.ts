@@ -100,3 +100,107 @@ describe("economy options (DDR-003 §7)", () => {
     expect(unlimited.nextState.planets.a!.forces).toBe(25);
   });
 });
+
+/** productionTiming (DDR-003 §8): production after the battles (as before) or before them. */
+describe("production timing (DDR-003 §8)", () => {
+  const classic: GameConfig = {
+    ...DEFAULT_CONFIG,
+    combatModel: "risk",
+    exchangesPerRound: 0,
+    passiveProduction: 1,
+    generateBonus: 2,
+    actionsPerPlanet: 2,
+    conquestProductionDelayRounds: 1,
+    maxGeneratePerPlanet: 0,
+    productionTiming: "afterBattles",
+  } as GameConfig;
+  const before = { ...classic, productionTiming: "beforeBattles" } as GameConfig;
+
+  // player-2's planet e is empty; player-1 attacks it from a with 1 unit
+  const state = (): GameState => ({
+    round: 4,
+    turn: 4,
+    planets: {
+      a: { id: "a", name: "A", ownerId: "player-1", forces: 10, productionRate: 1 },
+      e: { id: "e", name: "E", ownerId: "player-2", forces: 0, productionRate: 1 },
+      h: { id: "h", name: "H", ownerId: "player-2", forces: 10, productionRate: 1 },
+    },
+    routes: [
+      { from: "a", to: "e", distance: 1 },
+      { from: "e", to: "a", distance: 1 },
+      { from: "e", to: "h", distance: 1 },
+      { from: "h", to: "e", distance: 1 },
+    ],
+    players: {
+      "player-1": { id: "player-1", name: "P1", isAlive: true },
+      "player-2": { id: "player-2", name: "P2", isAlive: true },
+    },
+    fleets: [],
+    scanIntel: {},
+    isGameOver: false,
+    winnerId: null,
+  });
+  const attack: Order = { type: "SEND_FORCES", playerId: "player-1", planetId: "a", toPlanetId: "e", forces: 1 };
+  const generate: Order = { type: "GENERATE", playerId: "player-2", planetId: "e" };
+
+  it("afterBattles: an empty planet is taken without a fight and its Generate is void", () => {
+    const { nextState, events } = resolveTurn(state(), { "player-1": [attack], "player-2": [generate] }, classic, 3);
+    expect(events.some((e) => e.type === "BATTLE_RESOLVED")).toBe(false);
+    expect(nextState.planets.e!.ownerId).toBe("player-1");
+    expect(nextState.planets.e!.forces).toBe(1); // blocked after the conquest
+    expect(events.some((e) => e.type === "GENERATE_VOID" && e.planetId === "e")).toBe(true);
+  });
+
+  it("beforeBattles: the empty planet gets +1 first, so the attacker has to fight", () => {
+    const { events } = resolveTurn(state(), { "player-1": [attack] }, before, 3);
+    const battle = events.find((e) => e.type === "BATTLE_RESOLVED" && e.planetId === "e");
+    expect(battle).toBeDefined();
+    expect(events.some((e) => e.type === "PLANET_CONQUERED" && /undefended/.test(e.description))).toBe(false);
+    // Production is logged before the battle
+    expect(events.findIndex((e) => e.type === "PRODUCTION_AWARDED" && e.planetId === "e")).toBeLessThan(
+      events.indexOf(battle!)
+    );
+  });
+
+  it("beforeBattles: Generate counts in the defence and is never void through the loss", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { nextState, events } = resolveTurn(state(), { "player-1": [attack], "player-2": [generate] }, before, seed);
+      expect(events.some((e) => e.type === "GENERATE_APPLIED" && e.planetId === "e")).toBe(true);
+      expect(events.some((e) => e.type === "GENERATE_VOID")).toBe(false);
+      const battle = events.find((e) => e.type === "BATTLE_RESOLVED" && e.planetId === "e")!;
+      const data = battle.data as { attackerLosses: number; defenderLosses: number; winnerSide: string };
+      if (data.winnerSide === "defender") {
+        // 0 + 1 passive + 2 Generate defended, and nothing more is produced after the battle
+        expect(nextState.planets.e!.ownerId).toBe("player-2");
+        expect(nextState.planets.e!.forces).toBe(3 - data.defenderLosses);
+      } else {
+        expect(data.defenderLosses).toBe(3);
+      }
+    }
+  });
+
+  it("beforeBattles: the round-start owner keeps the conquest round's production, the delay still blocks the new owner", () => {
+    const s = state();
+    s.planets.e!.forces = 1;
+    const big: Order = { ...attack, forces: 9 };
+    const r1 = resolveTurn(s, { "player-1": [big] }, before, 3);
+    expect(r1.nextState.planets.e!.ownerId).toBe("player-1");
+    // P2's +1 was produced before the battle and fought; P1 gets nothing in round 4 and 5
+    expect(r1.events.some((e) => e.type === "PRODUCTION_AWARDED" && e.planetId === "e" && e.playerId === "player-2")).toBe(true);
+    expect(r1.nextState.planets.e!.productionBlockedUntilRound).toBe(5);
+    const forcesAfter = r1.nextState.planets.e!.forces;
+    const r2 = resolveTurn(r1.nextState, {}, before, 4);
+    expect(r2.nextState.planets.e!.forces).toBe(forcesAfter);
+    const r3 = resolveTurn(r2.nextState, {}, before, 5);
+    expect(r3.nextState.planets.e!.forces).toBe(forcesAfter + 1);
+  });
+
+  it("beforeBattles: a contested planet produces nothing", () => {
+    const s = state();
+    s.sieges = { h: { landed: { "player-1": 3 }, rotation: ["player-1"], nextStart: 0 } };
+    const duel = { ...before, combatModel: "duel", exchangesPerRound: 1 } as GameConfig;
+    const { events } = resolveTurn(s, {}, duel, 3);
+    expect(events.some((e) => e.type === "PRODUCTION_AWARDED" && e.planetId === "h")).toBe(false);
+    expect(events.some((e) => e.type === "PRODUCTION_BLOCKED" && e.planetId === "h")).toBe(true);
+  });
+});

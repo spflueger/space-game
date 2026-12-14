@@ -24,7 +24,16 @@ describe("howToPlaySections", () => {
   });
 
   it("stays short and easy to read, with and without a config", () => {
-    for (const config of [undefined, TUNED, { ...TUNED, ...NEW_RULES }, { ...TUNED, ...CLASSIC_RULES }]) {
+    const variants = [
+      undefined,
+      TUNED,
+      { ...TUNED, ...NEW_RULES },
+      { ...TUNED, ...CLASSIC_RULES },
+      { ...TUNED, ...NEW_RULES, productionTiming: "beforeBattles" as const },
+      { ...TUNED, ...NEW_RULES, productionTiming: "afterBattles" as const },
+      { ...TUNED, ...CLASSIC_RULES, productionTiming: "beforeBattles" as const },
+    ];
+    for (const config of variants) {
       const sections = howToPlaySections(config);
       const lines = sections.flatMap((s) => s.lines);
       expect(lines.length).toBeLessThanOrEqual(15);
@@ -92,5 +101,19 @@ describe("howToPlaySections", () => {
     expect(classic).toContain("Ties go to the defender");
     expect(classic).not.toContain("siege");
     expect(classic).not.toContain("×");
+  });
+
+  it("orders the turn resolution lines by the production timing (DDR-003 §8)", () => {
+    const resolution = (c: Parameters<typeof howToPlaySections>[0]) =>
+      howToPlaySections(c).find((s) => s.title === "Turn resolution")!.lines;
+    const before = resolution({ ...TUNED, ...CLASSIC_RULES, productionTiming: "beforeBattles" });
+    expect(before[0]).toMatch(/^First, production and Generate apply/);
+    expect(before[0]).toContain("then reinforcements land");
+    expect(before[1]).toMatch(/^Next, hostile fleets attack/);
+    expect(before[2]).toContain("owner at round start");
+    const after = resolution({ ...TUNED, ...CLASSIC_RULES, productionTiming: "afterBattles" });
+    expect(after[0]).toMatch(/^First, reinforcements land/);
+    expect(after[2]).toMatch(/^Finally, production and Generate apply/);
+    expect(resolution(undefined)).toEqual(after);
   });
 });
