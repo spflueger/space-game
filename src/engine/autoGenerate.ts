@@ -8,7 +8,7 @@ import { actionBudget, isContested } from "./orders.js";
  * eligible planets comes from route hops and the given seeded rng only.
  *
  * - Unused actions = budget minus the accepted orders that cost an action.
- * - Eligible planets: owned at round start, not contested, not production-blocked, and below
+ * - Eligible planets: owned at round start, not contested (while `siegeBlocksPlanet`), not production-blocked, and below
  *   `maxGeneratePerPlanet` counting the player's own GENERATE orders (0 = unlimited).
  * - The planets are filled in passes, one GENERATE each per pass, so with no cap every planet gets
  *   one before any planet gets a second. Actions left when no planet is eligible are lost.
@@ -18,7 +18,7 @@ export function autoGenerateOrders(
   playerId: string,
   acceptedOrders: readonly Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
-    Partial<Pick<GameConfig, "autoGenerate" | "maxGeneratePerPlanet" | "retreatCostsAction">>,
+    Partial<Pick<GameConfig, "autoGenerate" | "maxGeneratePerPlanet" | "retreatCostsAction" | "siegeBlocksPlanet">>,
   rng: Pick<Rng, "int">
 ): GenerateOrder[] {
   const mode = config.autoGenerate ?? "off";
@@ -30,11 +30,12 @@ export function autoGenerateOrders(
   if (remaining <= 0) return [];
 
   const round = state.round ?? 0;
+  const siegeBlocks = config.siegeBlocksPlanet ?? true;
   const eligible = Object.values(state.planets)
     .filter(
       (p) =>
         p.ownerId === playerId &&
-        !isContested(state, p.id) &&
+        !(siegeBlocks && isContested(state, p.id)) &&
         !(p.productionBlockedUntilRound !== undefined && round <= p.productionBlockedUntilRound)
     )
     .map((p) => p.id)

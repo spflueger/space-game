@@ -388,6 +388,8 @@ describe("DDR-003 economy limits in the order draft", () => {
     expect(addGenerateOrder(state, view, "b").success).toBe(false);
     expect(generateBlockedReason(state, view, "c")).toMatch(/Contested/);
     expect(scanBlockedReason(view, "c")).toMatch(/Contested/);
+    expect(scanBlockedReason({ ...view, siegeBlocksPlanet: false }, "c")).toBeNull();
+    expect(generateBlockedReason(state, { ...view, siegeBlocksPlanet: false }, "c")).toBeNull();
     expect(addScanOrder(state, view, "c").success).toBe(false);
   });
 

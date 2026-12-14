@@ -141,6 +141,8 @@ describe("GameConfig and validation", () => {
     expect(fields({ exchangesPerRound: 0 })).toEqual([]);
     expect(fields({ retreatHitChance: 1.5 })).toContain("retreatHitChance");
     expect(fields({ retreatCostsAction: "yes" as never })).toContain("retreatCostsAction");
+    expect(fields({ siegeBlocksPlanet: "no" as never })).toContain("siegeBlocksPlanet");
+    expect(fields({ siegeBlocksPlanet: false })).toEqual([]);
     expect(fields({ conquestProductionDelayRounds: -1 })).toContain("conquestProductionDelayRounds");
     expect(fields({ maxGeneratePerPlanet: 0.5 })).toContain("maxGeneratePerPlanet");
     expect(fields({ productionTiming: "never" as never })).toContain("productionTiming");

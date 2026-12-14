@@ -146,12 +146,12 @@ export function addSendForcesOrder(
  */
 export function generateBlockedReason(
   state: OrderDraftState | null,
-  view: Pick<PlayerView, "planets"> & Partial<Pick<PlayerView, "maxGeneratePerPlanet">>,
+  view: Pick<PlayerView, "planets"> & Partial<Pick<PlayerView, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>,
   planetId: string
 ): string | null {
   const planet = view.planets[planetId];
   if (planet?.productionBlocked) return "Recently conquered: this planet cannot produce yet";
-  if (planet?.contested) return "Contested: this planet cannot produce during the siege";
+  if (planet?.contested && view.siegeBlocksPlanet !== false) return "Contested: this planet cannot produce during the siege";
   const max = view.maxGeneratePerPlanet ?? 0;
   if (max > 0 && getPlanetGenerateCount(state, planetId) >= max) {
     return `At most ${max} Generate per planet per round`;
@@ -160,8 +160,13 @@ export function generateBlockedReason(
 }
 
 /** Why a SCAN cannot be ordered from this planet right now (contested, DDR-003 §4), or null. */
-export function scanBlockedReason(view: Pick<PlayerView, "planets">, planetId: string): string | null {
-  return view.planets[planetId]?.contested ? "Contested: no scans during the siege" : null;
+export function scanBlockedReason(
+  view: Pick<PlayerView, "planets"> & Partial<Pick<PlayerView, "siegeBlocksPlanet">>,
+  planetId: string
+): string | null {
+  return view.planets[planetId]?.contested && view.siegeBlocksPlanet !== false
+    ? "Contested: no scans during the siege"
+    : null;
 }
 
 export function addGenerateOrder(

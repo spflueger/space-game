@@ -115,6 +115,9 @@ export function resolveTurn(
     sieges[pId] = { landed: { ...siege.landed }, rotation: [...siege.rotation], nextStart: siege.nextStart };
   }
 
+  /** Whether a contested planet's owner loses production, Generate and Scan there (DDR-003 §4) */
+  const siegeBlocks = config.siegeBlocksPlanet ?? true;
+
   // Counter for unique fleet ids: based on round and existing fleets
   const fleetIdCounter = round * 1000 + state.fleets.length + 1;
 
@@ -289,7 +292,7 @@ export function resolveTurn(
   const productionBeforeBattles = (config.productionTiming ?? "afterBattles") === "beforeBattles";
   let planetsBeforeBattles = planetsAfterDepartures;
   if (productionBeforeBattles) {
-    const stillContested = new Set(Object.keys(sieges));
+    const stillContested = siegeBlocks ? new Set(Object.keys(sieges)) : new Set<string>();
     const produced = runProduction(planetsAfterDepartures, new Set(), stillContested);
     planetsBeforeBattles = produced.planets;
     emitProductionAwarded(produced.planets, produced.gained);
@@ -598,7 +601,7 @@ export function resolveTurn(
   if (productionBeforeBattles) {
     planetsAfterProduction = planetsWorking;
   } else {
-    const produced = runProduction(planetsWorking, conqueredPlanetIds, contestedPlanetIds);
+    const produced = runProduction(planetsWorking, conqueredPlanetIds, siegeBlocks ? contestedPlanetIds : new Set());
     planetsAfterProduction = produced.planets;
     awardedProduction = produced.gained;
   }
@@ -614,7 +617,7 @@ export function resolveTurn(
   for (const order of validScanOrders) {
     const isVoid =
       conqueredPlanetIds.has(order.planetId) ||
-      contestedPlanetIds.has(order.planetId) ||
+      (siegeBlocks && contestedPlanetIds.has(order.planetId)) ||
       planetsAfterProduction[order.planetId]?.ownerId !== order.playerId;
     events.push({
       type: isVoid ? "SCAN_VOID" : "SCAN_PERFORMED",
@@ -637,7 +640,7 @@ export function resolveTurn(
     planetsAfterProduction,
     state.routes,
     validScanOrders,
-    new Set([...conqueredPlanetIds, ...contestedPlanetIds]),
+    new Set([...conqueredPlanetIds, ...(siegeBlocks ? contestedPlanetIds : [])]),
     round,
     config
   );

@@ -68,6 +68,8 @@ export interface GameConfig {
   productionTiming: ProductionTiming;
   /** NEW (DDR-003 §9): spend unused actions as GENERATE automatically ("off" = they are lost) */
   autoGenerate: AutoGenerateMode;
+  /** NEW (DDR-003 §4): a contested planet's owner gets no production, Generate or Scan there */
+  siegeBlocksPlanet: boolean;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -82,6 +84,7 @@ export type RuleSettings = Pick<
   | "maxGeneratePerPlanet"
   | "productionTiming"
   | "autoGenerate"
+  | "siegeBlocksPlanet"
 >;
 
 /** "Classic" preset: the rules before DDR-003 (Risk dice to the end, no limits). */
@@ -95,6 +98,7 @@ export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
   maxGeneratePerPlanet: 0,
   productionTiming: "afterBattles",
   autoGenerate: "off",
+  siegeBlocksPlanet: true,
 });
 
 /** "New rules" preset, the default for new games (DDR-003 §1). */
@@ -108,6 +112,7 @@ export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   maxGeneratePerPlanet: 1,
   productionTiming: "beforeBattles",
   autoGenerate: "farthestFromHome",
+  siegeBlocksPlanet: true,
 });
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -361,6 +366,9 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
       field: "productionTiming",
       message: "productionTiming must be 'afterBattles' or 'beforeBattles'",
     });
+  }
+  if (typeof config.siegeBlocksPlanet !== "boolean") {
+    errors.push({ field: "siegeBlocksPlanet", message: "siegeBlocksPlanet must be a boolean" });
   }
   if (typeof config.retreatCostsAction !== "boolean") {
     errors.push({ field: "retreatCostsAction", message: "retreatCostsAction must be a boolean" });

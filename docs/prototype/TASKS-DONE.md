@@ -687,3 +687,8 @@ Done on branch `feat/combat-options` (not fast-track on `main`), after the 2026-
   - Files: `src/client/App.tsx`, `src/client/orders.ts`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/style.css`, `docs/prototype/SPEC.md`
   - Build: drag or click from a besieged planet to a neighbour queues the retreat; a queued retreat is a dashed amber ↩ arrow with the landed units and a × (no −/+), also in the DEV history.
   - Tests: `src/client/orders.test.ts`, `src/client/feedback.test.ts`.
+
+- [x] **T90. Siege blocking setting**
+  - Files: `src/config.ts`, `src/engine/orders.ts`, `src/engine/autoGenerate.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/client/orders.ts`, `src/client/howToPlay.ts`, `src/client/components/AdminPanel.tsx`, `src/bot/greedy-bot.ts`, DDR-003 §4, SPEC §3.8 and §5
+  - Build: `siegeBlocksPlanet` (both presets `true`): off, a besieged planet's owner keeps production, `GENERATE` (also auto) and `SCAN`; client hints and How to Play follow it.
+  - Tests: `src/engine/economy.test.ts`, `src/client/orders.test.ts`, `src/client/howToPlay.test.ts`, `src/config.test.ts`.
