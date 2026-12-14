@@ -62,6 +62,7 @@ import {
 import { buildEventLog, type LogRound } from "./log.js";
 import {
   buildOrderMarkers,
+  keepExpandedArrow,
   buildRoundReplay,
   latestEventRound,
   touchControlScale,
@@ -259,23 +260,26 @@ export function App() {
       return !open;
     });
   }, []);
-  // −/+/× on every planned-order arrow, or only on the arrows of the selected planet
-  const [editAllArrows, setEditAllArrows] = useState(() => {
+  // Planned-order arrows (T95): compact numbers by default, one expanded at a time; the E key
+  // expands all of them (saved in this browser)
+  const [expandAllArrows, setExpandAllArrows] = useState(() => {
     try {
-      return localStorage.getItem("space_game_edit_all_arrows") !== "0";
+      return localStorage.getItem("space_game_expand_all_arrows") === "1";
     } catch {
-      return true;
+      return false;
     }
   });
-  const toggleEditAllArrows = useCallback(() => {
-    setEditAllArrows((all) => {
+  const [expandedArrowKey, setExpandedArrowKey] = useState<string | null>(null);
+  const toggleExpandAllArrows = useCallback(() => {
+    setExpandAllArrows((all) => {
       try {
-        localStorage.setItem("space_game_edit_all_arrows", all ? "0" : "1");
+        localStorage.setItem("space_game_expand_all_arrows", all ? "0" : "1");
       } catch {
         // storage unavailable
       }
       return !all;
     });
+    setExpandedArrowKey(null);
   }, []);
 
   const changeFpsCap = useCallback((cap: FpsCap) => {
@@ -929,6 +933,7 @@ export function App() {
   const clearSelection = useCallback(() => {
     setSelectedPlanetId(null);
     setActiveHud(null);
+    setExpandedArrowKey(null);
   }, []);
 
   // One-click quit: immediate view transition to lobby, server informed (seat is temporarily away)
@@ -1197,6 +1202,8 @@ export function App() {
         }
       }
 
+      // A click on a planet also folds an expanded order arrow (T95)
+      setExpandedArrowKey(null);
       if (selectedPlanetId === resolvedPlanetId) {
         clearSelection();
         return;
@@ -1505,7 +1512,7 @@ export function App() {
         togglePerf();
       } else if (e.key.toLowerCase() === "e" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        toggleEditAllArrows();
+        toggleExpandAllArrows();
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActiveHud(null);
@@ -1515,7 +1522,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleEditAllArrows]);
+  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -1606,10 +1613,10 @@ export function App() {
     },
     [orderDraft, view, handleOrdersChanged]
   );
-  const handleSelectArrowOrigin = useCallback((fromId: string, evt: MouseEvent) => {
+  const handleToggleArrow = useCallback((arrowKey: string | null, evt: MouseEvent) => {
     evt.stopPropagation();
     setActiveHud(null);
-    setSelectedPlanetId(fromId);
+    setExpandedArrowKey((current) => (arrowKey === null || current === arrowKey ? null : arrowKey));
   }, []);
   const handleRemoveSend = useCallback(
     (fromId: string, toId: string, evt: MouseEvent, kind: OrderArrowKind) => {
@@ -2007,8 +2014,9 @@ export function App() {
                   scale={feedbackLabelScale}
                   onAdjust={handleAdjustSend}
                   onRemove={handleRemoveSend}
-                  editableFrom={pastRound ? null : editAllArrows ? "all" : selectedPlanetId}
-                  onSelectOrigin={handleSelectArrowOrigin}
+                  mode={pastRound ? "readOnly" : expandAllArrows ? "all" : "single"}
+                  expandedKey={keepExpandedArrow(expandedArrowKey, plannedMarkers.arrows)}
+                  onToggleExpand={handleToggleArrow}
                   controlScale={touchControlScale(
                     mapViewportSize,
                     camera.zoom,
@@ -2118,18 +2126,18 @@ export function App() {
             </button>
             <button
               type="button"
-              class={`map-control-btn ${editAllArrows ? "" : "replay-active"}`}
+              class={`map-control-btn ${expandAllArrows ? "replay-active" : ""}`}
               title={
-                editAllArrows
-                  ? "Order buttons on all arrows. Click: only on the selected planet's arrows (Key: E)"
-                  : "Order buttons only on the selected planet's arrows. Click: on all arrows (Key: E)"
+                expandAllArrows
+                  ? "All planned moves show their −/+/× buttons. Click: compact numbers, tap one to edit it (Key: E)"
+                  : "Planned moves are compact numbers, tap one to edit it. Click: show −/+/× on all of them (Key: E)"
               }
-              onClick={toggleEditAllArrows}
+              onClick={toggleExpandAllArrows}
             >
               <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
                 <path d="M11.01 1.99a1.75 1.75 0 0 1 2.47 0l.53.53a1.75 1.75 0 0 1 0 2.47L6.1 12.9a.75.75 0 0 1-.35.2l-3 .75a.75.75 0 0 1-.91-.91l.75-3a.75.75 0 0 1 .2-.35l8.22-7.6Z" />
               </svg>
-              <span class="control-key-hint">{editAllArrows ? "all" : "sel"}</span>
+              <span class="control-key-hint">{expandAllArrows ? "all" : "one"}</span>
             </button>
             <button
               type="button"

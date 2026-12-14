@@ -126,7 +126,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       title: "Your orders",
       lines: [
         `You get ${actions} per planet you own (⚡ in the header). ${unusedActions}`,
-        "Send: select your planet, then a neighbouring one (or drag to it). Pick how many forces to send.",
+        "Send: select your planet, then a neighbour (or drag to it). Tap a planned move's number to change it.",
         `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
         `Scan: see forces and owners on planets within ${radius}, live for ${duration}.`,
       ],

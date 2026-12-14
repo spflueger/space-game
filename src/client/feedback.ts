@@ -49,6 +49,32 @@ export interface OrderArrow {
   canDecrease: boolean;
 }
 
+/**
+ * How planned-order arrows show their controls (T95): `all` = every arrow expanded (the E key),
+ * `single` = compact, the player expands one arrow at a time by tapping its number,
+ * `readOnly` = compact without any controls (DEV history).
+ */
+export type ArrowExpandMode = "all" | "single" | "readOnly";
+
+/** Whether an arrow shows its full pill with −/+/× instead of the compact number. */
+export function isArrowExpanded(arrowKey: string, mode: ArrowExpandMode, expandedKey: string | null): boolean {
+  if (mode === "readOnly") return false;
+  return mode === "all" || arrowKey === expandedKey;
+}
+
+/** The compact arrow's number: the units, with ↩ for a retreat. */
+export function compactArrowLabel(kind: OrderArrowKind, forces: number): string {
+  return kind === "retreat" ? `↩${forces}` : `${forces}`;
+}
+
+/**
+ * The expanded arrow after the orders changed: it stays open while its route still has an order,
+ * so −/+ keep working, and closes when the order is gone.
+ */
+export function keepExpandedArrow(expandedKey: string | null, arrows: readonly Pick<OrderArrow, "key">[]): string | null {
+  return expandedKey !== null && arrows.some((a) => a.key === expandedKey) ? expandedKey : null;
+}
+
 export type OrderBadgeKind = "generate" | "scan";
 
 export interface OrderBadge {

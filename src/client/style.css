@@ -2503,3 +2503,22 @@ html[data-layout="side"] .lobby-container {
   font-family: system-ui, sans-serif;
   pointer-events: none;
 }
+
+/* Compact planned-order arrows (T95): the units in a small disc, tap to expand */
+.planned-compact-disc {
+  fill: rgba(15, 23, 42, 0.9);
+  stroke-width: 2;
+}
+.planned-compact-text {
+  fill: #f1f5f9;
+  font-size: 13px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-family: system-ui, sans-serif;
+  pointer-events: none;
+}
+.planned-compact-tap { cursor: pointer; }
+.planned-compact-tap:hover .planned-compact-disc { fill: rgba(30, 41, 59, 0.98); }
+.planned-btn-done .planned-btn-bg { fill: rgba(21, 128, 61, 0.95); stroke: #4ade80; }
+.planned-btn-done:hover .planned-btn-bg { fill: #16a34a; }

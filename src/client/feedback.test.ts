@@ -1,6 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
   buildOrderMarkers,
+  compactArrowLabel,
+  isArrowExpanded,
+  keepExpandedArrow,
   buildRoundReplay,
   latestEventRound,
   shipLaunchDelays,
@@ -379,5 +382,28 @@ describe("auto Generate in the replay (DDR-003 §9)", () => {
     expect(replay.results.map((r) => r.sub)).toEqual(["generated", "auto-generated"]);
     const keys = replay.effects.map((e) => e.key);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("compact planned-order arrows (T95)", () => {
+  it("expands every arrow with E, only the tapped one otherwise, none in the history", () => {
+    expect(isArrowExpanded("a->b", "all", null)).toBe(true);
+    expect(isArrowExpanded("a->b", "single", null)).toBe(false);
+    expect(isArrowExpanded("a->b", "single", "a->b")).toBe(true);
+    expect(isArrowExpanded("a->c", "single", "a->b")).toBe(false);
+    expect(isArrowExpanded("a->b", "readOnly", "a->b")).toBe(false);
+  });
+
+  it("shows the units, with ↩ for a retreat", () => {
+    expect(compactArrowLabel("attack", 5)).toBe("5");
+    expect(compactArrowLabel("reinforce", 12)).toBe("12");
+    expect(compactArrowLabel("retreat", 3)).toBe("↩3");
+  });
+
+  it("keeps the expanded arrow while its route has an order and folds it when the order is gone", () => {
+    const arrows = [{ key: "a->b" }, { key: "retreat:c->a" }];
+    expect(keepExpandedArrow("a->b", arrows)).toBe("a->b");
+    expect(keepExpandedArrow("a->c", arrows)).toBeNull();
+    expect(keepExpandedArrow(null, arrows)).toBeNull();
   });
 });
