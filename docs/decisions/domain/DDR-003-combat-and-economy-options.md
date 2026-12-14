@@ -39,6 +39,7 @@ preset is the default for new games.
 | `productionTiming` | `afterBattles` | `beforeBattles` | When production applies in the round, see 8 |
 | `autoGenerate` | `off` | `farthestFromHome` | Unused actions become GENERATE automatically, see 9 |
 | `siegeBlocksPlanet` | `true` | `true` | A contested planet's owner gets no production, GENERATE or SCAN there, see 4 |
+| `crossingFleets` | `pass` | `skirmish` | Enemy fleets crossing on one route pass or fight in space, see 10 |
 
 The host picks a preset from a dropdown in the lobby. Custom presets are stored in the host's
 browser and can be exported and imported as JSON.
@@ -117,7 +118,7 @@ Added 2026-12-14 (user decision). The New rules preset uses `beforeBattles` (use
   GENERATE apply after the battles. A GENERATE on a planet lost that round is void.
 - `beforeBattles`: production (passive and GENERATE) applies **after retreats and departures, but
   before arrivals and battles**. The order is validate → retreats → departures → production →
-  movement and arrivals → battles. The new units defend in this round's battle, and a GENERATE can
+  space skirmishes (see 10) → movement and arrivals → battles. The new units defend in this round's battle, and a GENERATE can
   no longer become void through a loss in the same round.
 - The same limits apply in both timings: the GENERATE cap, the production delay after a conquest,
   and no production on planets contested at that moment (after retreats).
@@ -149,6 +150,34 @@ Added 2026-12-14 (user decision).
 - The original home planet is stored as `Player.homePlanetId` when the map is created. Games
   created before fall back to the layout's home id. Other players' home ids are not sent to clients.
 
+### 10. Crossing fleets (`crossingFleets`)
+Added 2026-12-14 (user decisions Q45, Q46). New rules: `skirmish`; Classic: `pass`.
+- `pass` (as before): enemy fleets on one route in opposite directions fly past each other.
+- `skirmish`: fleets of **different players** on the **same route** in **opposite directions** meet
+  in space in the movement step: after retreats, departures and (with `beforeBattles`) production,
+  before the fleets advance and before any planet battle. Fleets flying the same way, or to the
+  same planet over different routes, do not meet in space.
+- **When they meet:** a fleet's place on its route counts in route-distance units. Two fleets meet
+  in the round in which they are still apart before the move and have met or passed each other
+  after it, so they meet exactly once. With route distance 1 (the default) every pair of crossing
+  fleets in flight meets in the round they fly.
+- **Groups:** all fleets of one player at the same place flying the same way fight as one group.
+  Losses come off the biggest fleet first.
+- **Combat:** the room's combat model, with no defender. Duel: the parallel 1 vs 1 (at most 2 vs 1)
+  exchange of 3 with `dieSides`; a tie hits both or neither (50/50), as on planets. Risk: each side
+  rolls up to 2 d6, the highest dice are compared in pairs, and a tie hits both or neither (50/50)
+  instead of going to a defender.
+- **Length:** `exchangesPerRound` exchanges (the same setting as sieges); `0` = until one side is
+  gone. There is no siege in space: after the exchanges the survivors of both sides fly on and arrive
+  as usual, possibly weakened.
+- With three or more players, the pairs of meeting groups fight one after another in a fixed order
+  (by route and player id); a group fights the next pair with its survivors.
+- **Visibility and log:** one `SPACE_SKIRMISH` event per pair, visible to both players
+  (`data.visibleTo`), with each side's units, origin, destination and losses. A destroyed fleet
+  simply does not arrive. The replay draws the clash in the middle of the route.
+- Determinism: the skirmishes use the round's seeded rng only when a skirmish happens, so rounds
+  without one keep their dice.
+
 ## Gameplay Implications
 - Sieges turn big battles into multi-round fights where reinforcements, retreats and intel matter.
   Taking a neutral planet usually takes 1–2 rounds with the New rules preset.
@@ -160,6 +189,8 @@ Added 2026-12-14 (user decision).
   across planets (logistics).
 - All of this slows the game: compare the round-limit share in simulations before changing
   `maxRounds` (see SPEC §8).
+- `crossingFleets: skirmish` makes trading attacks on the same route costly: both attacks arrive
+  weakened. Attacking over a different route avoids the skirmish.
 - **Edge cases:**
   - A mutual wipe leaves the defender's planet at 0 units, still owned.
   - A player whose only units are landed on a contested planet is still alive.

@@ -6,6 +6,8 @@ export type CombatModel = "risk" | "duel";
 export type ProductionTiming = "afterBattles" | "beforeBattles";
 /** Where unused actions go as automatic GENERATE (DDR-003 §9) */
 export type AutoGenerateMode = "off" | "random" | "farthestFromHome";
+/** What happens when enemy fleets cross on one route (DDR-003 §10) */
+export type CrossingFleetsMode = "pass" | "skirmish";
 
 export interface GameConfig {
   /** Seeds map generation and combat dice */
@@ -70,6 +72,8 @@ export interface GameConfig {
   autoGenerate: AutoGenerateMode;
   /** NEW (DDR-003 §4): a contested planet's owner gets no production, Generate or Scan there */
   siegeBlocksPlanet: boolean;
+  /** NEW (DDR-003 §10): enemy fleets crossing on one route pass each other or fight in space */
+  crossingFleets: CrossingFleetsMode;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -85,6 +89,7 @@ export type RuleSettings = Pick<
   | "productionTiming"
   | "autoGenerate"
   | "siegeBlocksPlanet"
+  | "crossingFleets"
 >;
 
 /** "Classic" preset: the rules before DDR-003 (Risk dice to the end, no limits). */
@@ -99,6 +104,7 @@ export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
   productionTiming: "afterBattles",
   autoGenerate: "off",
   siegeBlocksPlanet: true,
+  crossingFleets: "pass",
 });
 
 /** "New rules" preset, the default for new games (DDR-003 §1). */
@@ -113,6 +119,7 @@ export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   productionTiming: "beforeBattles",
   autoGenerate: "farthestFromHome",
   siegeBlocksPlanet: true,
+  crossingFleets: "skirmish",
 });
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -366,6 +373,9 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
       field: "productionTiming",
       message: "productionTiming must be 'afterBattles' or 'beforeBattles'",
     });
+  }
+  if (config.crossingFleets !== "pass" && config.crossingFleets !== "skirmish") {
+    errors.push({ field: "crossingFleets", message: "crossingFleets must be 'pass' or 'skirmish'" });
   }
   if (typeof config.siegeBlocksPlanet !== "boolean") {
     errors.push({ field: "siegeBlocksPlanet", message: "siegeBlocksPlanet must be a boolean" });

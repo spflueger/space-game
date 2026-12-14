@@ -72,6 +72,7 @@ const KEY_EVENT_ICONS: Record<string, string> = {
   GAME_OVER: "🏁",
   PLANET_NEUTRALIZED: "⚪",
   RETREAT: "↩",
+  SPACE_SKIRMISH: "💥",
 };
 
 function keyEventText(
@@ -88,7 +89,7 @@ function keyEventText(
 
 /**
  * One row per resolved round, like a chess move list: the round's key events (conquests,
- * planets turned neutral, retreats, eliminations, game over). Rounds without key events get an empty item list.
+ * planets turned neutral, retreats, space skirmishes, eliminations, game over). Rounds without key events get an empty item list.
  */
 export function buildMoveList(
   rounds: readonly RoundRecord[],

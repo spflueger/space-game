@@ -79,7 +79,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 ### 3.6 Battle Log
 - Every round's [events](../glossary.md#event-log) are kept for the whole game and grouped by round. Each event has one **actor** (the player who took the action) or none (game-level events).
 - Logged actions: rejected orders, fleet departures, reinforcements, battles, conquests, `GENERATE`, `SCAN`, production, eliminations, game over. A `GENERATE` or `SCAN` that became void (planet lost that round) is logged as void.
-- With the New rules ([3.8](#38-combat-and-economy-options-new-rules)) also: sieges that continue, retreats with their losses, planets turned neutral and blocked production. Siege events are shown to the planet's owner and the players with landed forces there.
+- With the New rules ([3.8](#38-combat-and-economy-options-new-rules)) also: sieges that continue, retreats with their losses, planets turned neutral and blocked production. Siege events are shown to the planet's owner and the players with landed forces there; a space skirmish to the two players whose fleets met.
 - **Player mode:** a player sees their **own** actions, attacks on their own planets (battles and conquests where they were the defender, with the attacking force and losses), and public events (eliminations and game over, without scores). All other actions of other players are not shown.
 - **DEV view** ([3.7](#37-dev-view-and-game-history)): the log shows **all** actions of all players, grouped by round, then by acting player, colour-coded per player.
 
@@ -88,7 +88,7 @@ For playtest analysis (added after the 2026-12 playtest).
 - **USER / DEV toggle** in the status header, offered only when the server runs with `DEV_MODE`. Any seated player of the game may use it. USER is the game as designed, with fog. DEV is god mode: true owners and forces on the live board, the full battle log, and the game history.
 - **Server/client separation (hard rule):** hidden data is never sent by default and merely hidden in the client. The server sends it only when (1) it runs with `DEV_MODE`, (2) the request carries a valid player token for that game, and (3) the client explicitly asks for it: `GET /api/games/:id/state?revealAll=true` or `GET /api/games/:id/history`. Otherwise responses stay fog-filtered, and the history endpoint answers `401` / `403`. The client calls the history endpoint only while the DEV view is on.
 - **Game history:** the server keeps, in memory, one record per resolved round: the full state at the round's start, every player's orders as handed to the engine (bots and away players included), and all events of the round. It is cleared when the game returns to the lobby. There is no history in the USER view.
-- **History panel** (DEV view): the rounds as a move list with their key events (conquests, eliminations, game over). Selecting a round shows the board at that round's start: true owners and forces, every player's orders and fleets in transit as read-only arrows. ⏮ ◀ ▶ ⏭ step through the rounds (⏭ = back to live), and "Play round" runs that round's replay animation. While a past round is shown, order input is off and a banner leads back to live. The round timer keeps running (use [Pause](#6-round-loop)).
+- **History panel** (DEV view): the rounds as a move list with their key events (conquests, neutralized planets, retreats, space skirmishes, eliminations, game over). Selecting a round shows the board at that round's start: true owners and forces, sieges, every player's orders (retreats included) and fleets in transit as read-only arrows, and plays that round's replay animation (ships, battles, retreats, space skirmishes, result labels) with every player's events. ⏮ ◀ ▶ ⏭ step through the rounds (⏭ = back to live, which stops the replay), and "Play round" runs the replay again. The replay uses only the round record from the history endpoint. While a past round is shown, order input is off and a banner leads back to live. The round timer keeps running (use [Pause](#6-round-loop)).
 - **Download:** `GET /api/games/:id/history?download=1` (same gating) returns the game record (config, seats without tokens, all round records, current state) as a JSON file. There is no import.
 
 ### 3.8 Combat and Economy Options (New rules)
@@ -100,6 +100,7 @@ Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisi
 - **Retreat** (↩ in the planet panel, or drag / click from the besieged planet to a neighbour; a queued retreat shows as a dashed amber ↩ arrow with × to cancel): the whole landed force leaves to a neighbouring planet first in the round, before departures, under fire from every defender there at the start of the round ([DDR-003 §6](../decisions/domain/DDR-003-combat-and-economy-options.md#6-retreat)).
 - **Production timing:** `beforeBattles` moves production and `GENERATE` before arrivals and battles; the units defend at once and belong to the owner at the start of the round ([DDR-003 §8](../decisions/domain/DDR-003-combat-and-economy-options.md#8-production-timing-productiontiming)).
 - **Auto Generate:** with `autoGenerate` on, unused actions become `GENERATE` on eligible own planets at resolve time, farthest from the original home first (or random); the header shows a hint while actions are left ([DDR-003 §9](../decisions/domain/DDR-003-combat-and-economy-options.md#9-auto-generate-from-unused-actions-autogenerate)).
+- **Crossing fleets:** with `crossingFleets: skirmish`, enemy fleets on the same route in opposite directions fight in space before any planet battle, with the room's combat model and `exchangesPerRound` exchanges (`0` = until one side is gone); the survivors fly on. Only the two players see the skirmish (log 💥, a clash in the middle of the route in the replay). `pass` lets them fly past each other ([DDR-003 §10](../decisions/domain/DDR-003-combat-and-economy-options.md#10-crossing-fleets-crossingfleets)).
 - Bots retreat when the known defenders outnumber their landed force 2:1, and reinforce their own contested planets.
 
 ## 4. Map
@@ -149,6 +150,7 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `conquestProductionDelayRounds` | `1` | NEW. Rounds without production after the conquest round. Classic: `0` |
 | `maxGeneratePerPlanet` | `1` | NEW. `GENERATE` per planet per round, `0` = unlimited. Classic: `0` |
 | `autoGenerate` | `farthestFromHome` | NEW. `off`, `random` or `farthestFromHome`: unused actions become `GENERATE` at resolve time. Classic: `off` |
+| `crossingFleets` | `skirmish` | NEW. `pass` or `skirmish`: enemy fleets crossing on one route fight in space first ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `pass` |
 | `siegeBlocksPlanet` | `true` | NEW. A contested planet's owner gets no production, `GENERATE` or `SCAN` there ([3.8](#38-combat-and-economy-options-new-rules)) |
 | `productionTiming` | `beforeBattles` | NEW. `afterBattles` or `beforeBattles`: production before arrivals, so new units defend ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `afterBattles` |
 
@@ -275,11 +277,11 @@ Greedy bots, 200 games each, 6 planets per player, max 30 rounds (`npm run simul
 | Players | Rules | Avg. length | Ended at round limit | Seat win rates |
 |---|---|---|---|---|
 | 2 | Classic | 25.9 | 59.5% | P1 45.5%, P2 54.5% |
-| 2 | New rules | 29.1 | 87.0% | P1 53.0%, P2 47.0% |
+| 2 | New rules | 29.4 | 88.0% | P1 50.0%, P2 50.0% |
 | 3 | Classic | 29.6 | 92.0% | P1 23.0%, P2 40.5%, P3 36.0% |
-| 3 | New rules | 30.0 | 100% | P1 29.0%, P2 33.0%, P3 38.0% |
+| 3 | New rules | 30.0 | 100% | P1 24.0%, P2 34.5%, P3 41.5% |
 
-- New rules as of 2026-12-14: with `productionTiming: beforeBattles` and `autoGenerate: farthestFromHome`. (The first version, with production after the battles and no auto Generate, gave 28.8 rounds / 82.5% for 2 players and 29.9 / 99.0% for 3.) Classic results are unchanged by the new settings.
+- New rules as of 2026-12-14: with `productionTiming: beforeBattles`, `autoGenerate: farthestFromHome` and `crossingFleets: skirmish`. (Without skirmishes: 29.1 rounds / 87.0% for 2 players, P1 53.0%; 3 players 30.0 / 100%, P1 29.0%, P2 33.0%, P3 38.0%. The first version, with production after the battles and no auto Generate, gave 28.8 rounds / 82.5% for 2 players and 29.9 / 99.0% for 3.) Classic results are unchanged by the new settings.
 - The New rules slow the game: more games end at the round limit. With `maxRounds` 50, 2 players: Classic 42.5% (35.9 rounds), New rules 59.5% (44.0 rounds) at the limit. Playtest whether `maxRounds` should rise with the New rules.
 - Seat balance is about the same or slightly better.
 - In 60 three-player games with the New rules, the bots gave no rejected orders, and there were 2653 siege continuations, 439 retreats and 30 neutralized planets.

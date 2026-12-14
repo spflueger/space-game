@@ -692,3 +692,8 @@ Done on branch `feat/combat-options` (not fast-track on `main`), after the 2026-
   - Files: `src/config.ts`, `src/engine/orders.ts`, `src/engine/autoGenerate.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/client/orders.ts`, `src/client/howToPlay.ts`, `src/client/components/AdminPanel.tsx`, `src/bot/greedy-bot.ts`, DDR-003 §4, SPEC §3.8 and §5
   - Build: `siegeBlocksPlanet` (both presets `true`): off, a besieged planet's owner keeps production, `GENERATE` (also auto) and `SCAN`; client hints and How to Play follow it.
   - Tests: `src/engine/economy.test.ts`, `src/client/orders.test.ts`, `src/client/howToPlay.test.ts`, `src/config.test.ts`.
+
+- [x] **T91. Crossing fleets setting**
+  - Files: `src/engine/space.ts`, `src/engine/index.ts`, `src/config.ts`, `src/client/components/AdminPanel.tsx`, `src/client/howToPlay.ts`, `src/client/log.ts`, `src/client/devHistory.ts`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, DDR-003 §10, SPEC §3.8, §5 and §8.3
+  - Build: `crossingFleets` `pass` / `skirmish` (New rules: `skirmish`): enemy fleets on one route in opposite directions fight in space before the planet battles (room's combat model, no defender, `exchangesPerRound` exchanges), survivors fly on; `SPACE_SKIRMISH` event for both players, replay clash in the middle of the route, retreat ships and labels in the replay.
+  - Tests: `src/engine/space.test.ts`, `src/client/feedback.test.ts`, `src/client/howToPlay.test.ts`.
