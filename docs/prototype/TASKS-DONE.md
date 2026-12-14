@@ -702,3 +702,12 @@ Done on branch `feat/combat-options` (not fast-track on `main`), after the 2026-
   - Files: `src/client/App.tsx`, `src/client/components/HistoryPanel.tsx`, `docs/prototype/SPEC.md`
   - Build: selecting or stepping to a past round in the DEV history plays its replay animation from the round record (all players' events); back to live stops it; ↻ Play round replays it.
   - Tests: none new (UI wiring; the replay model is covered in `src/client/feedback.test.ts`).
+
+## Phase 18: Map Interface Feedback
+
+Done on branch `feat/ui-feedback`, after the 2026-12 playtest feedback. Summary in [SPEC §3.9](./SPEC.md#39-map-interface-playtest-feedback).
+
+- [x] **T93. Player options with the map icon size**
+  - Files: `src/client/playerOptions.ts`, `src/client/components/PlayerOptionsDialog.tsx`, `src/client/components/StatusBar.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: ⚙ dialog in the header, saved in `localStorage` only; "Map icon size" 50–200 % multiplies the popup, badge, arrow and replay label scales.
+  - Tests: `src/client/playerOptions.test.ts`.

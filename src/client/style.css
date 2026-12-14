@@ -2468,3 +2468,20 @@ html[data-layout="side"] .lobby-container {
   letter-spacing: 0.04em;
   vertical-align: middle;
 }
+
+/* ------------------------------------------------------------------------- */
+/* Personal options dialog (T93)                                              */
+/* ------------------------------------------------------------------------- */
+.options-card { max-width: 380px; }
+.options-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: #cbd5e1;
+  margin: 6px 0 4px;
+}
+.options-value { font-weight: 700; color: #f1f5f9; font-variant-numeric: tabular-nums; }
+.options-slider-row { display: flex; gap: 8px; align-items: center; }
+.options-slider-row input[type="range"] { flex: 1; }
+.options-hint { font-size: 11px; color: #64748b; margin: 6px 0 0; }
