@@ -97,7 +97,7 @@ Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisi
 - **Duel** combat: units fight in parallel 1 vs 1 (at most 2 vs 1) with a `dieSides` die; ties hit both or neither ([DDR-003 §3](../decisions/domain/DDR-003-combat-and-economy-options.md#3-duel-model-one-attacker)).
 - **Sieges:** a battle runs `exchangesPerRound` exchanges per round. Undecided, the planet stays **contested**: the attackers stay landed, the owner keeps it but it neither produces nor scans. The map shows a dashed amber ring with the landed units to the players involved ([DDR-003 §4](../decisions/domain/DDR-003-combat-and-economy-options.md#4-sieges-exchangesperround-0)).
 - **Several attackers** fight the defender one at a time in a rotating order; if the defender falls while two or more colours remain, the planet turns **neutral** ([DDR-003 §5](../decisions/domain/DDR-003-combat-and-economy-options.md#5-several-attackers-on-one-planet-sieges-or-duel)).
-- **Retreat** (↩ in the planet panel): the whole landed force leaves to a neighbouring planet before the next exchange, under retreat fire ([DDR-003 §6](../decisions/domain/DDR-003-combat-and-economy-options.md#6-retreat)).
+- **Retreat** (↩ in the planet panel): the whole landed force leaves to a neighbouring planet first in the round, before departures, under fire from every defender there at the start of the round ([DDR-003 §6](../decisions/domain/DDR-003-combat-and-economy-options.md#6-retreat)).
 - Bots retreat when the known defenders outnumber their landed force 2:1, and reinforce their own contested planets.
 
 ## 4. Map

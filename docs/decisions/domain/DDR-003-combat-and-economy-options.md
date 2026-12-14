@@ -85,9 +85,13 @@ exactly as before, including several attackers fighting one after another in sea
 ### 6. Retreat
 - A `RETREAT` order moves a player's **whole landed force** from a contested planet to **any
   neighbouring planet**. A planet that is not the player's is attacked, or occupied if empty.
-- Retreats resolve **before** the round's exchanges, at the departure step. Retreat fire comes
-  first: `min(defending units, fleeing units)` shots, each destroying one fleeing unit with
-  `retreatHitChance`. Defenders lose nothing and still fight other attackers.
+- Retreats resolve **first in the round, before departures** (order: validate → retreats →
+  departures → movement → battles → production). Retreat fire comes first:
+  `min(defending units, fleeing units)` shots, each destroying one fleeing unit with
+  `retreatHitChance`. The defending units are those on the planet **at the start of the round**,
+  including units the owner sends away this round. Defenders lose nothing and still fight other
+  attackers. (Corrected by the product owner, 2026-12-14: first drafted at the departure step, after
+  departures.)
 - The surviving units travel as a normal fleet (route distance).
 - A RETREAT uses an action only if `retreatCostsAction` is on. A player with landed forces but no
   planets can still retreat.
