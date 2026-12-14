@@ -10,10 +10,20 @@ export const MIN_PIXI_VIEWPORT_PX = 50;
 /** Side (px) of the very first renderer when no usable measurement exists yet. */
 export const FALLBACK_PIXI_VIEWPORT_PX = 800;
 
-/** Square renderer side for a measured container box, or `null` if the box is not usable. */
-export function measurePixiViewport(width: number, height: number): number | null {
+/** Renderer size (px). The map fills its whole area (T97), so it is a rectangle. */
+export interface ViewportSize {
+  width: number;
+  height: number;
+}
+
+export function sameViewportSize(a: ViewportSize | null, b: ViewportSize | null): boolean {
+  return !!a && !!b && a.width === b.width && a.height === b.height;
+}
+
+/** Renderer size for a measured container box, or `null` if the box is not usable. */
+export function measurePixiViewport(width: number, height: number): ViewportSize | null {
   const side = Math.min(width, height);
-  return Number.isFinite(side) && side > MIN_PIXI_VIEWPORT_PX ? side : null;
+  return Number.isFinite(side) && side > MIN_PIXI_VIEWPORT_PX ? { width, height } : null;
 }
 
 /**
@@ -23,39 +33,39 @@ export function measurePixiViewport(width: number, height: number): number | nul
  */
 export interface ViewportSizer {
   /** Latest usable measurement, or `null` if there was none yet. */
-  readonly latest: number | null;
+  readonly latest: ViewportSize | null;
   /**
-   * Record a container measurement. Returns the side to resize the renderer to right now, or
+   * Record a container measurement. Returns the size to resize the renderer to right now, or
    * `null` if nothing needs to happen (unusable box, renderer not ready, or already that size).
    */
-  measure(width: number, height: number): number | null;
+  measure(width: number, height: number): ViewportSize | null;
   /**
-   * The renderer finished its async init at `size`. Returns the side it still has to be resized
+   * The renderer finished its async init at `size`. Returns the size it still has to be resized
    * to when the container changed in the meantime, otherwise `null`.
    */
-  rendererReady(size: number): number | null;
+  rendererReady(size: ViewportSize): ViewportSize | null;
 }
 
 export function createViewportSizer(): ViewportSizer {
-  let latest: number | null = null;
+  let latest: ViewportSize | null = null;
   // `null` while the renderer is still initialising
-  let rendererSize: number | null = null;
+  let rendererSize: ViewportSize | null = null;
 
   return {
     get latest() {
       return latest;
     },
     measure(width, height) {
-      const side = measurePixiViewport(width, height);
-      if (side === null) return null;
-      latest = side;
-      if (rendererSize === null || rendererSize === side) return null;
-      rendererSize = side;
-      return side;
+      const size = measurePixiViewport(width, height);
+      if (size === null) return null;
+      latest = size;
+      if (rendererSize === null || sameViewportSize(rendererSize, size)) return null;
+      rendererSize = size;
+      return size;
     },
     rendererReady(size) {
       rendererSize = size;
-      if (latest === null || latest === size) return null;
+      if (latest === null || sameViewportSize(latest, size)) return null;
       rendererSize = latest;
       return latest;
     },

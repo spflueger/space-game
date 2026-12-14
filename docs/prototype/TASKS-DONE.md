@@ -726,3 +726,8 @@ Done on branch `feat/ui-feedback`, after the 2026-12 playtest feedback. Summary 
   - Files: `src/client/devHistory.ts`, `src/client/components/HistoryPanel.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.7
   - Build: selecting a round shows its start board with all orders for 1.5 s, then plays the replay with the order markers hidden, then shows the end board; Start / End switch; Play round restarts the sequence; no live replay over a past board. No new server data.
   - Tests: `src/client/devHistory.test.ts`.
+
+- [x] **T97. The map fills its whole area**
+  - Files: `src/client/mapFrame.ts`, `src/client/render.ts`, `src/client/pixiLifecycle.ts`, `src/client/components/PixiMap.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: map area = container minus padding (rectangle); SVG viewBox and Pixi offset keep the 800-unit board centred on the shorter side; pan, wheel and pinch use the frame; the camera is clamped to the board plus 40 % of the visible size; the planet popup is placed inside the visible part of the map.
+  - Tests: `src/client/mapFrame.test.ts`, `src/client/pixiLifecycle.test.ts`.
