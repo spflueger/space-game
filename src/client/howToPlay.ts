@@ -23,6 +23,7 @@ type HowToPlayConfig = Partial<
     | "conquestProductionDelayRounds"
     | "maxGeneratePerPlanet"
     | "productionTiming"
+    | "autoGenerate"
   >
 >;
 
@@ -39,12 +40,12 @@ function plural(n: number, word: string): string {
  * that line is worded generically instead ("a time limit", "a few rounds").
  */
 export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySection[] {
-  const known = (key: Exclude<keyof HowToPlayConfig, "combatModel" | "productionTiming">): number | null => {
+  const known = (key: Exclude<keyof HowToPlayConfig, "combatModel" | "productionTiming" | "autoGenerate">): number | null => {
     const value = config?.[key];
     return typeof value === "number" && Number.isFinite(value) ? value : null;
   };
   /** `n` with its unit (`3 actions`) when known, otherwise the generic wording. */
-  const count = (key: Exclude<keyof HowToPlayConfig, "combatModel" | "productionTiming">, unit: string, generic: string): string => {
+  const count = (key: Exclude<keyof HowToPlayConfig, "combatModel" | "productionTiming" | "autoGenerate">, unit: string, generic: string): string => {
     const n = known(key);
     return n === null ? generic : plural(n, unit);
   };
@@ -63,6 +64,13 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
   const delay = known("conquestProductionDelayRounds");
   const generateCap = known("maxGeneratePerPlanet");
 
+  // Unused actions: lost, or spent as Generate at resolve time (DDR-003 §9)
+  const unusedActions =
+    config?.autoGenerate === "farthestFromHome"
+      ? "Unused actions become Generate, farthest from home first."
+      : config?.autoGenerate === "random"
+        ? "Unused actions become Generate on random planets."
+        : "Unused actions are lost.";
   // The order of the turn resolution lines follows productionTiming (DDR-003 §8)
   const productionFirst = config?.productionTiming === "beforeBattles";
   const attack =
@@ -111,7 +119,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       icon: "⚡",
       title: "Your orders",
       lines: [
-        `You get ${actions} per planet you own (⚡ in the header). Unused actions are lost.`,
+        `You get ${actions} per planet you own (⚡ in the header). ${unusedActions}`,
         "Send: select your planet, then a neighbouring one (or drag to it). Pick how many forces to send.",
         `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
         `Scan: see forces and owners on planets within ${radius}, live for ${duration}.`,

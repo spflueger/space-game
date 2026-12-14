@@ -559,3 +559,18 @@ export function removeSendRoute(
   }
   return next;
 }
+
+/**
+ * Hint next to the action budget while unused actions will be spent automatically as GENERATE at
+ * resolve time (DDR-003 §9), or null when the setting is off or nothing is left.
+ */
+export function autoGenerateHint(
+  mode: PlayerView["autoGenerate"] | undefined,
+  remainingBudget: number,
+  isGameOver = false
+): string | null {
+  if (!mode || mode === "off" || remainingBudget <= 0 || isGameOver) return null;
+  return mode === "farthestFromHome"
+    ? "Unused actions auto-generate, farthest from home first"
+    : "Unused actions auto-generate on random planets";
+}

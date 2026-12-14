@@ -45,7 +45,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 | `GENERATE` | The planet gains `generateBonus` extra forces at the production step. |
 | `SCAN` | Reveals exact forces on every planet within `scanRadius` route-hops of the scanning planet (see [3.4](#34-visibility-light-fog)). |
 
-- Unspent actions are lost. Attempting actions beyond the remaining budget provides immediate, non-blocking UI feedback (HUD pulse, budget counter shake, and temporary banner/toast) rather than disruptive blocking dialogs.
+- Unspent actions are lost, unless `autoGenerate` spends them as `GENERATE` at resolve time ([3.8](#38-combat-and-economy-options-new-rules)). Attempting actions beyond the remaining budget provides immediate, non-blocking UI feedback (HUD pulse, budget counter shake, and temporary banner/toast) rather than disruptive blocking dialogs.
 - **Deviation:** [Domain Overview](../domain/README.md) lists "avoid artificial action limits" as a long-term goal, and `SEND_FORCES` there is unbounded. The prototype deliberately overrides this to create pacing and tension. Confirmed by the product owner during fast-track setup. The domain docs stay unchanged until the prototype graduates.
 
 ### 3.3 Production
@@ -99,6 +99,7 @@ Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisi
 - **Several attackers** fight the defender one at a time in a rotating order; if the defender falls while two or more colours remain, the planet turns **neutral** ([DDR-003 §5](../decisions/domain/DDR-003-combat-and-economy-options.md#5-several-attackers-on-one-planet-sieges-or-duel)).
 - **Retreat** (↩ in the planet panel): the whole landed force leaves to a neighbouring planet first in the round, before departures, under fire from every defender there at the start of the round ([DDR-003 §6](../decisions/domain/DDR-003-combat-and-economy-options.md#6-retreat)).
 - **Production timing:** `beforeBattles` moves production and `GENERATE` before arrivals and battles; the units defend at once and belong to the owner at the start of the round ([DDR-003 §8](../decisions/domain/DDR-003-combat-and-economy-options.md#8-production-timing-productiontiming)).
+- **Auto Generate:** with `autoGenerate` on, unused actions become `GENERATE` on eligible own planets at resolve time, farthest from the original home first (or random); the header shows a hint while actions are left ([DDR-003 §9](../decisions/domain/DDR-003-combat-and-economy-options.md#9-auto-generate-from-unused-actions-autogenerate)).
 - Bots retreat when the known defenders outnumber their landed force 2:1, and reinforce their own contested planets.
 
 ## 4. Map
@@ -147,6 +148,7 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `retreatCostsAction` | `false` | NEW. Whether a retreat uses one action |
 | `conquestProductionDelayRounds` | `1` | NEW. Rounds without production after the conquest round. Classic: `0` |
 | `maxGeneratePerPlanet` | `1` | NEW. `GENERATE` per planet per round, `0` = unlimited. Classic: `0` |
+| `autoGenerate` | `farthestFromHome` | NEW. `off`, `random` or `farthestFromHome`: unused actions become `GENERATE` at resolve time. Classic: `off` |
 | `productionTiming` | `beforeBattles` | NEW. `afterBattles` or `beforeBattles`: production before arrivals, so new units defend ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `afterBattles` |
 
 ## 6. Round Loop

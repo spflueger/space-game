@@ -17,6 +17,7 @@ describe("economy options (DDR-003 §7)", () => {
     conquestProductionDelayRounds: 1,
     maxGeneratePerPlanet: 0,
     productionTiming: "afterBattles",
+    autoGenerate: "off",
   } as GameConfig;
 
   const state = (): GameState => ({
@@ -114,6 +115,7 @@ describe("production timing (DDR-003 §8)", () => {
     conquestProductionDelayRounds: 1,
     maxGeneratePerPlanet: 0,
     productionTiming: "afterBattles",
+    autoGenerate: "off",
   } as GameConfig;
   const before = { ...classic, productionTiming: "beforeBattles" } as GameConfig;
 

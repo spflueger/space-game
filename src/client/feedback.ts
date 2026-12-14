@@ -446,8 +446,15 @@ export function buildRoundReplay(
         pushResult({ planetId, text: `+${num(e.data?.forces)}`, sub: "reinforced", color: playerColor(actor), tone: "info" });
         break;
       case "GENERATE_APPLIED":
-        effects.push({ key: `gen-${planetId}`, planetId, kind: "generate", color: playerColor(actor) });
-        pushResult({ planetId, text: `+${num(e.data?.forces)}`, sub: "generated", color: playerColor(actor), tone: "info" });
+        // A planet can have a manual and an auto Generate event (DDR-003 §9): keys stay unique
+        effects.push({ key: `gen-${planetId}-${effects.length}`, planetId, kind: "generate", color: playerColor(actor) });
+        pushResult({
+          planetId,
+          text: `+${num(e.data?.forces)}`,
+          sub: e.data?.auto === true ? "auto-generated" : "generated",
+          color: playerColor(actor),
+          tone: "info",
+        });
         break;
       case "SCAN_PERFORMED":
         effects.push({ key: `scan-${planetId}-${effects.length}`, planetId, kind: "scan", color: playerColor(actor) });

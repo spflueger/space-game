@@ -126,6 +126,8 @@ describe("GameConfig and validation", () => {
     expect(DEFAULT_CONFIG).toMatchObject(NEW_RULES);
     expect(DEFAULT_CONFIG.productionTiming).toBe("beforeBattles");
     expect(CLASSIC_RULES.productionTiming).toBe("afterBattles");
+    expect(DEFAULT_CONFIG.autoGenerate).toBe("farthestFromHome");
+    expect(CLASSIC_RULES.autoGenerate).toBe("off");
     expect(validateConfig({ ...DEFAULT_CONFIG, ...CLASSIC_RULES })).toEqual([]);
   });
 
@@ -143,5 +145,7 @@ describe("GameConfig and validation", () => {
     expect(fields({ maxGeneratePerPlanet: 0.5 })).toContain("maxGeneratePerPlanet");
     expect(fields({ productionTiming: "never" as never })).toContain("productionTiming");
     expect(fields({ productionTiming: "beforeBattles" })).toEqual([]);
+    expect(fields({ autoGenerate: "nearest" as never })).toContain("autoGenerate");
+    for (const mode of ["off", "random", "farthestFromHome"] as const) expect(fields({ autoGenerate: mode })).toEqual([]);
   });
 });

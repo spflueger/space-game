@@ -4,6 +4,8 @@ export type NeutralDistanceFocus = "center" | "home";
 export type CombatModel = "risk" | "duel";
 /** When production applies in a round (DDR-003 §8) */
 export type ProductionTiming = "afterBattles" | "beforeBattles";
+/** Where unused actions go as automatic GENERATE (DDR-003 §9) */
+export type AutoGenerateMode = "off" | "random" | "farthestFromHome";
 
 export interface GameConfig {
   /** Seeds map generation and combat dice */
@@ -64,6 +66,8 @@ export interface GameConfig {
   retreatCostsAction: boolean;
   /** NEW (DDR-003 §8): production after the battles (as before) or before them, so new units defend */
   productionTiming: ProductionTiming;
+  /** NEW (DDR-003 §9): spend unused actions as GENERATE automatically ("off" = they are lost) */
+  autoGenerate: AutoGenerateMode;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -77,6 +81,7 @@ export type RuleSettings = Pick<
   | "conquestProductionDelayRounds"
   | "maxGeneratePerPlanet"
   | "productionTiming"
+  | "autoGenerate"
 >;
 
 /** "Classic" preset: the rules before DDR-003 (Risk dice to the end, no limits). */
@@ -89,6 +94,7 @@ export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
   conquestProductionDelayRounds: 0,
   maxGeneratePerPlanet: 0,
   productionTiming: "afterBattles",
+  autoGenerate: "off",
 });
 
 /** "New rules" preset, the default for new games (DDR-003 §1). */
@@ -101,6 +107,7 @@ export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   conquestProductionDelayRounds: 1,
   maxGeneratePerPlanet: 1,
   productionTiming: "beforeBattles",
+  autoGenerate: "farthestFromHome",
 });
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -343,6 +350,12 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({ field: "retreatHitChance", message: "retreatHitChance must be a number between 0 and 1" });
   }
 
+  if (!["off", "random", "farthestFromHome"].includes(config.autoGenerate)) {
+    errors.push({
+      field: "autoGenerate",
+      message: "autoGenerate must be 'off', 'random' or 'farthestFromHome'",
+    });
+  }
   if (config.productionTiming !== "afterBattles" && config.productionTiming !== "beforeBattles") {
     errors.push({
       field: "productionTiming",

@@ -67,6 +67,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     conquestProductionDelayRounds: config.conquestProductionDelayRounds ?? NEW_RULES.conquestProductionDelayRounds,
     maxGeneratePerPlanet: config.maxGeneratePerPlanet ?? NEW_RULES.maxGeneratePerPlanet,
     productionTiming: config.productionTiming ?? NEW_RULES.productionTiming,
+    autoGenerate: config.autoGenerate ?? NEW_RULES.autoGenerate,
   };
 }
 
@@ -226,6 +227,10 @@ export function AdminPanel({
       conquestProductionDelayRounds: Number(formData.conquestProductionDelayRounds),
       maxGeneratePerPlanet: Number(formData.maxGeneratePerPlanet),
       productionTiming: formData.productionTiming === "beforeBattles" ? "beforeBattles" : "afterBattles",
+      autoGenerate:
+        formData.autoGenerate === "random" || formData.autoGenerate === "farthestFromHome"
+          ? formData.autoGenerate
+          : "off",
     };
 
     const res = await onRestart(parsedConfig);
@@ -377,6 +382,16 @@ export function AdminPanel({
               <select id="cfg-productionTiming" name="productionTiming" value={formData.productionTiming ?? NEW_RULES.productionTiming} onChange={handleChange}>
                 <option value="afterBattles">after battles</option>
                 <option value="beforeBattles">before battles (new units defend)</option>
+              </select>
+            </div>
+            <div class="admin-form-group" title="Actions a player leaves unused are spent as Generate when the round resolves, on own planets that may still generate (cap, not contested, not blocked). off: they are lost.">
+              <label htmlFor="cfg-autoGenerate">
+                Auto Generate Unused Actions <NewTag />
+              </label>
+              <select id="cfg-autoGenerate" name="autoGenerate" value={formData.autoGenerate ?? NEW_RULES.autoGenerate} onChange={handleChange}>
+                <option value="farthestFromHome">farthest from home first</option>
+                <option value="random">random planets</option>
+                <option value="off">off (unused actions are lost)</option>
               </select>
             </div>
             <hr style={{ border: 0, borderTop: "1px solid #30363d", margin: "6px 0" }} />
