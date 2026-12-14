@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { TurnEvent } from "../../types.js";
-import { buildRoundSoundPlan, MAX_BATTLE_INTENSITY, SOUND_TIMES } from "./plan.js";
+import { buildRoundSoundPlan, MAX_BOOM_SIZE, MAX_LASER_SHOTS, SOUND_TIMES } from "./plan.js";
 import { SOUND_REVERB, SOUND_VARIANTS, SOUNDS, type SoundKind } from "./variants.js";
 import { SoundEngine } from "./engine.js";
 
@@ -41,8 +41,12 @@ describe("round sound plan (T101)", () => {
     const many = buildRoundSoundPlan(Array.from({ length: 9 }, () => battle("me", "x")), 3, "me");
     const lasers = many.filter((c) => c.kind === "laser");
     expect(lasers).toHaveLength(2);
-    expect(lasers[0]!.n).toBe(3 + MAX_BATTLE_INTENSITY);
-    expect(many.filter((c) => c.kind === "boom")).toHaveLength(2);
+    expect(lasers[0]!.n).toBe(MAX_LASER_SHOTS);
+    expect(lasers[1]!.n).toBe(MAX_LASER_SHOTS - 1);
+    const booms = many.filter((c) => c.kind === "boom");
+    expect(booms).toHaveLength(2);
+    for (const b of booms) expect(b.n!).toBeLessThanOrEqual(MAX_BOOM_SIZE);
+    expect(one.find((c) => c.kind === "laser")!.n).toBe(3);
     expect(lasers[0]!.atMs).toBe(SOUND_TIMES.battle);
     // Battles between other players are not the viewer's
     expect(kinds(buildRoundSoundPlan([battle("a", "b")], 3, "me"))).toEqual(["bell"]);

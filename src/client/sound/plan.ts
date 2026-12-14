@@ -25,6 +25,9 @@ export interface SoundCue {
 
 /** Battles above this count sound the same */
 export const MAX_BATTLE_INTENSITY = 5;
+/** Most shots in one laser volley, and the largest explosion size */
+export const MAX_LASER_SHOTS = 6;
+export const MAX_BOOM_SIZE = 1.2;
 
 /** Start times (ms) within the replay */
 export const SOUND_TIMES = {
@@ -121,11 +124,12 @@ export function buildRoundSoundPlan(events: readonly TurnEvent[], round: number,
   if (scan) cues.push({ kind: "scan", atMs: SOUND_TIMES.scan });
   if (battles > 0) {
     const n = Math.min(battles, MAX_BATTLE_INTENSITY);
-    // More battles: more shots, a second volley and bigger explosions
-    cues.push({ kind: "laser", atMs: SOUND_TIMES.battle, n: 3 + n });
-    if (n >= 2) cues.push({ kind: "laser", atMs: SOUND_TIMES.battle + 70, n: 2 + n });
-    cues.push({ kind: "boom", atMs: SOUND_TIMES.battle + 550, n: Math.min(1.3, 0.8 + n * 0.1) });
-    if (n >= 3) cues.push({ kind: "boom", atMs: SOUND_TIMES.battle + 800, n: 0.7 });
+    // More battles: a few more shots, a second volley and a slightly bigger explosion. Capped as
+    // in the sampler's busy round (6 + 5 shots, explosion size 1.2) so even 5 battles stay gentle.
+    cues.push({ kind: "laser", atMs: SOUND_TIMES.battle, n: Math.min(MAX_LASER_SHOTS, 2 + n) });
+    if (n >= 2) cues.push({ kind: "laser", atMs: SOUND_TIMES.battle + 70, n: Math.min(MAX_LASER_SHOTS - 1, 1 + n) });
+    cues.push({ kind: "boom", atMs: SOUND_TIMES.battle + 550, n: Math.min(MAX_BOOM_SIZE, 0.8 + n * 0.08) });
+    if (n >= 3) cues.push({ kind: "boom", atMs: SOUND_TIMES.battle + 800, n: 0.6 });
   }
   if (siege) cues.push({ kind: "siege", atMs: SOUND_TIMES.siege });
   const result: SoundKind | null = captured ? "captured" : defended ? "defended" : lost ? "lost" : null;

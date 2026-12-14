@@ -113,12 +113,12 @@ Added after the 2026-12 playtest feedback; client only, nothing changes in the r
 - **Player options** (⚙ in the status header): personal settings saved in this browser only (`localStorage`), never a lobby setting. **Map icon size** 50–200 % scales the action popups, order badges, planned-move arrows with their numbers and buttons, and the replay labels. The sound settings of [3.10](#310-sound) live in the same dialog.
 
 ### 3.10 Sound
-Client only. Every sound is synthesized in the browser with the Web Audio API (oscillators, noise, filters, a generated reverb); there are no audio files.
+Client only. Every sound is synthesized in the browser with the Web Audio API (oscillators, noise, filters, a generated reverb); there are no audio files. The sounds are a deliberately quiet, gentle set (sine and triangle voices, soft attacks, low peaks) with a soft 4500 Hz lowpass on the whole output, after the owner found the first set too loud and harsh.
 - **One sound per kind and round** (owner decision, so a busy round stays listenable): when a resolved round replays, the viewer hears at most one production sound (any own Generate, manual or auto), one scan, one fleet launch, one retreat, one space skirmish and one "siege continues", one battle sound for all own battles (attacker or defender) that grows with their number up to 5, then **one result** by priority *captured > defended > lost*, then the round bell. On game over the bell is replaced by the viewer's victory or defeat sting; an eliminated player hears the defeat sting.
 - **Timing** follows the replay phases: actions while the ships fly, battles when they arrive, the result when the labels appear.
 - **Variants:** every kind has two variants (A, B) from the sound sampler; one table in `src/client/sound/variants.ts` picks the variant per kind (default A, fleet launch B) and each variant has its own reverb amount (production, lasers and clicks are dry).
 - **When:** live rounds and the ↺ replay button play sounds; page load and rejoin play none (there is no replay then); a DEV history round only sounds when played with "Play round". A quiet interface click sounds when an order is queued or removed and on end turn.
-- **Options** (⚙, this browser only): mute, master, game sounds and interface volumes (defaults 80 / 80 / 50 %), applied live. Audio starts on the first tap or key press, as browsers require; without Web Audio the game is simply silent.
+- **Options** (⚙, this browser only): mute, master, game sounds and interface volumes (defaults 70 / 80 / 50 %), applied live. Audio starts on the first tap or key press, as browsers require; without Web Audio the game is simply silent.
 
 ## 4. Map
 

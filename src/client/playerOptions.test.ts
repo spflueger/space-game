@@ -82,6 +82,6 @@ describe("player options (T93)", () => {
       ...DEFAULT_PLAYER_OPTIONS,
       masterVolume: 100,
     });
-    expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ soundMuted: false, masterVolume: 80, effectsVolume: 80, interfaceVolume: 50 });
+    expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ soundMuted: false, masterVolume: 70, effectsVolume: 80, interfaceVolume: 50 });
   });
 });
