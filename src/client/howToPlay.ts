@@ -156,7 +156,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
         `You get ${fixedActions !== null ? `${plural(fixedActions, "action")} per round` : `${actions} per planet you own`} (⚡ in the header). ${unusedActions}`,
         "Send: select your planet, then a neighbour (or drag to it). Tap a planned move's number to change it.",
         cards
-          ? "Cards: click one in your hand, then its target. Buy offers with ◈ Credits; they join your deck."
+          ? "Cards: drag one onto its planet (or click it, then the target); × takes it back. Buy offers with ◈ Credits."
           : `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
         `Scan: see forces and owners on planets within ${radius}, live for ${duration}.`,
       ],

@@ -62,7 +62,7 @@ describe("howToPlaySections", () => {
 
   it("explains the game modes instead of Generate and elimination (DDR-004, DDR-005)", () => {
     const deck = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Deck + Hill"] });
-    expect(deck).toContain("Cards: click one in your hand");
+    expect(deck).toContain("Cards: drag one onto its planet");
     expect(deck).toContain("Cards cost no action.");
     expect(deck).not.toContain("Generate");
     expect(deck).toContain("10 points win");
