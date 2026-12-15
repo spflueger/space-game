@@ -807,3 +807,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: hover zoom (300 ms, mouse) and "i" zoom (touch) placed inside the viewport; inline SVG art per card with colour fallbacks; `DISCARD_CARD` validated against the hand left, resolved before the refill, own log only; discard drop zone and Discard in the zoom; undo like plays.
   - Tests: `src/client/cardZoom.test.ts`, `src/client/cardArt.test.ts`, `src/client/cardDrag.test.ts`, `src/engine/commandDeck.test.ts`.
 
+- [x] **T112. Card back, piles and card animations**
+  - Files: `src/client/cardArt.ts`, `src/client/cardMotion.ts`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`, `src/client/style.css`, `src/client/playerOptions.ts`, `src/client/components/PlayerOptionsDialog.tsx`, `src/client/sound/variants.ts`, `src/client/sound/engine.ts`, SPEC §3.8.1
+  - Build: card back SVG; draw and discard piles with counts in the hand bar; refill, reshuffle, play (flight and burst), buy and hover animations, skipped under reduced motion; card sounds; "Card zoom delay" player option.
+  - Tests: `src/client/cardMotion.test.ts`, `src/client/playerOptions.test.ts`, `src/client/sound/plan.test.ts`.
+

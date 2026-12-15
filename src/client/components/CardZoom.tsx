@@ -11,6 +11,8 @@ export interface CardZoomHandlers {
   hover(cardId: string, el: Element, source: ZoomSource): void;
   unhover(): void;
   info(cardId: string, el: Element, source: ZoomSource): void;
+  /** Show the "i" button with a mouse too (the hover zoom is off) */
+  infoAlways?: boolean;
 }
 
 /** A card's illustration (cardArt.ts), inline SVG from the static table. */
@@ -24,7 +26,7 @@ export function CardInfoButton({ cardId, source, zoom }: { cardId: string; sourc
   return (
     <button
       type="button"
-      class="card-info-btn"
+      class={`card-info-btn${zoom.infoAlways ? " card-info-btn-always" : ""}`}
       aria-label="Card details"
       title="Card details"
       onPointerDown={(e) => e.stopPropagation()}

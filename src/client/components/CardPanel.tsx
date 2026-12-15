@@ -4,6 +4,8 @@ import { RESOURCE_NAME, cardDef, effectText, type CardColour } from "../../engin
 import { TARGET_PROMPT, creditsLeft, handLeft, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
+import { CARD_BACK_SVG } from "../cardArt.js";
+import { drawStaggerMs } from "../cardMotion.js";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
 const COLOUR: Readonly<Record<CardColour, string>> = {
@@ -30,6 +32,8 @@ interface CardPanelProps {
   locked?: boolean;
   /** Hover / "i" card zoom */
   zoom?: CardZoomHandlers;
+  /** This round's refill animation: the last `drawn` hand cards fly in from the draw pile */
+  motion?: { key: number; drawn: number; reshuffled: boolean } | null;
 }
 
 function CardTile({
@@ -42,7 +46,10 @@ function CardTile({
   onPointerDown,
   zoom,
   source = "hand",
+  drawDelayMs,
 }: {
+  /** Set: the card flies in from the draw pile after this delay (refill animation) */
+  drawDelayMs?: number;
   cardId: string;
   zoom?: CardZoomHandlers;
   source?: ZoomSource;
@@ -56,7 +63,10 @@ function CardTile({
   const def = cardDef(cardId);
   if (!def) return null;
   return (
-    <span class="card-tile-wrap">
+    <span
+      class={`card-tile-wrap${drawDelayMs !== undefined ? " card-anim-draw" : ""}`}
+      style={drawDelayMs !== undefined ? { animationDelay: `${drawDelayMs}ms` } : undefined}
+    >
       <button
         type="button"
         class={`card-tile${active ? " card-active" : ""}`}
@@ -99,6 +109,7 @@ export function CardPanel({
   onUndo,
   locked,
   zoom,
+  motion,
 }: CardPanelProps) {
   const cards = view.cards;
   if (!cards) return null;
@@ -108,6 +119,8 @@ export function CardPanel({
   const need = targeting ? nextCardTarget(targeting) : null;
   const targetingName = targeting ? (cardDef(targeting.cardId)?.name ?? targeting.cardId) : "";
   const queued = queuedCardOrders(view, orders);
+  const queuedDiscards = queued.filter((q) => q.type === "DISCARD_CARD").length;
+  const drawn = motion && orders.length === 0 ? Math.min(motion.drawn, hand.length) : 0;
 
   return (
     <div class="card-panel" id="card-panel">
@@ -123,10 +136,21 @@ export function CardPanel({
         </div>
       )}
       <div class="card-row" id="card-hand">
+        <span
+          key={`draw-${motion?.reshuffled ? motion.key : 0}`}
+          class={`card-pile card-pile-draw${motion?.reshuffled ? " card-pile-reshuffle" : ""}`}
+          id="card-draw-pile"
+          title={`Draw pile: ${cards.drawCount} cards (order secret)`}
+        >
+          <span class="card-pile-layer" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARD_BACK_SVG }} />
+          <span class="card-pile-layer" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARD_BACK_SVG }} />
+          <span class="card-pile-count">{cards.drawCount}</span>
+        </span>
         {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
         {hand.map((id, i) => (
           <CardTile
-            key={`${id}-${i}`}
+            key={i >= hand.length - drawn ? `${id}-${i}-${motion?.key}` : `${id}-${i}`}
+            drawDelayMs={i >= hand.length - drawn ? drawStaggerMs(i - (hand.length - drawn), drawn) : undefined}
             cardId={id}
             active={targeting?.cardId === id && i === hand.indexOf(id)}
             disabled={readOnly}
@@ -135,13 +159,17 @@ export function CardPanel({
             zoom={zoom}
           />
         ))}
-        {!readOnly && onCardPointerDown && (
+        {(
           <span
-            class="card-discard-drop"
+            class="card-discard-drop card-pile card-pile-discard"
             id="card-discard-drop"
-            title="Drag a hand card here to discard it for free: the refill draws a replacement"
+            title={`Discard pile: ${cards.discardCount} cards. Drag a hand card here to discard it for free: the refill draws a replacement`}
           >
             🗑<span class="card-discard-drop-label">Discard</span>
+            <span class="card-pile-count">
+              {cards.discardCount}
+              {queuedDiscards > 0 ? `+${queuedDiscards}` : ""}
+            </span>
           </span>
         )}
       </div>

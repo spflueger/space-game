@@ -218,3 +218,30 @@ export function allCardArt(): Record<string, string> {
 }
 
 export const CARD_ART_FALLBACKS = FALLBACK;
+
+/**
+ * The card back (portrait 60 × 84): a ringed planet in a starfield inside a double frame, the same
+ * light from the top left. Used for the draw pile.
+ */
+export const CARD_BACK_SVG =
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 84" role="img" aria-hidden="true">` +
+  `<rect width="60" height="84" rx="6" fill="#121b3d"/>` +
+  `<rect x="3" y="3" width="54" height="78" rx="4" fill="#0c1330" stroke="#38bdf8" stroke-width="1.2"/>` +
+  `<rect x="6.5" y="6.5" width="47" height="71" rx="3" fill="none" stroke="#38bdf8" stroke-width="0.5" opacity="0.6"/>` +
+  [
+    [12, 14],
+    [46, 12],
+    [16, 66],
+    [44, 70],
+    [50, 40],
+    [10, 44],
+  ]
+    .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="0.9" fill="#e2e8f0" opacity="0.8"/>`)
+    .join("") +
+  `<ellipse cx="30" cy="42" rx="19" ry="5.5" fill="none" stroke="#f2c14e" stroke-width="1.6" transform="rotate(-20 30 42)" opacity="0.9"/>` +
+  `<circle cx="30" cy="42" r="10" fill="#6aa7ff"/>` +
+  `<circle cx="33" cy="45" r="8.5" fill="#0c1330" opacity="0.35"/>` +
+  `<circle cx="26.5" cy="38.5" r="2.5" fill="#ffffff" opacity="0.4"/>` +
+  `<path d="M11 42 A19 5.5 0 0 0 49 42" stroke="#f2c14e" stroke-width="1.6" fill="none" transform="rotate(-20 30 42)"/>` +
+  `<path d="M30 10 l2 4 -2 4 -2 -4 Z M30 66 l2 4 -2 4 -2 -4 Z" fill="#38bdf8" opacity="0.8"/>` +
+  `</svg>`;

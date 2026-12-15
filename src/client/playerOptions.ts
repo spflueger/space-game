@@ -24,7 +24,12 @@ export interface PlayerOptions {
   /** Background music piece, off by default (T102) */
   music: MusicChoice;
   musicVolume: number;
+  /** Hover time before a card's enlarged view opens, in ms; 0 = off (only the "i" button) */
+  cardZoomDelayMs: number;
 }
+
+/** The choices of the card zoom delay (ms); 0 = off. */
+export const CARD_ZOOM_DELAYS: readonly number[] = Object.freeze([0, 150, 300, 600, 1000]);
 
 export const DEFAULT_PLAYER_OPTIONS: PlayerOptions = {
   iconScale: 0.7,
@@ -34,6 +39,7 @@ export const DEFAULT_PLAYER_OPTIONS: PlayerOptions = {
   interfaceVolume: 80,
   music: "off",
   musicVolume: 15,
+  cardZoomDelayMs: 300,
 };
 
 /** Minimal storage interface (localStorage in the browser, a stub in tests). */
@@ -69,6 +75,7 @@ export function normalizePlayerOptions(raw: unknown): PlayerOptions {
     interfaceVolume: clampVolume(obj.interfaceVolume, d.interfaceVolume),
     music: obj.music === "A" || obj.music === "B" || obj.music === "off" ? obj.music : d.music,
     musicVolume: clampVolume(obj.musicVolume, d.musicVolume),
+    cardZoomDelayMs: CARD_ZOOM_DELAYS.includes(obj.cardZoomDelayMs as number) ? (obj.cardZoomDelayMs as number) : d.cardZoomDelayMs,
   };
 }
 

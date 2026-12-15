@@ -31,6 +31,7 @@ import { HowToPlay } from "./components/HowToPlay.js";
 import { CardGallery } from "./components/CardGallery.js";
 import { CardZoom, type CardZoomHandlers, type CardZoomState, type ZoomSource } from "./components/CardZoom.js";
 import { DEFAULT_CARD_ZOOM_DELAY_MS } from "./cardZoom.js";
+import { prefersReducedMotion, roundCardMotion } from "./cardMotion.js";
 import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, cardDef } from "../engine/cards.js";
 import { useLayoutMode } from "./useLayoutMode.js";
@@ -101,6 +102,7 @@ import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTarget
 import {
   addBuyCardOrder,
   addDiscardCardOrder,
+  handLeft,
   addPlayCardOrder,
   cardHandTargetError,
   cardMarkers,
@@ -1052,6 +1054,56 @@ export function App() {
     setExpandedArrowKey(null);
   }, []);
 
+  // Card animations (SPEC §3.8.1): short (≤ 400 ms), skipped under prefers-reduced-motion, never
+  // blocking input (pointer-events: none). A flyer moves a card between two screen points; a burst
+  // marks the planet a card was played on.
+  const [cardFlyers, setCardFlyers] = useState<
+    Array<{ id: number; cardId: string; x: number; y: number; dx: number; dy: number; kind: "play" | "buy" }>
+  >([]);
+  const [cardBursts, setCardBursts] = useState<Array<{ id: number; planetId: string }>>([]);
+  const animIdRef = useRef(0);
+  /** A planet's centre on the screen, or null */
+  const planetClientPoint = useCallback((planetId: string): { x: number; y: number } | null => {
+    const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
+    const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
+    const p = cardDragModelRef.current?.planets.find((pl) => pl.id === planetId);
+    const ctm = worldG?.getScreenCTM();
+    if (!svg || !ctm || !p) return null;
+    const pt = svg.createSVGPoint();
+    pt.x = p.x;
+    pt.y = p.y;
+    const s = pt.matrixTransform(ctm);
+    return { x: s.x, y: s.y };
+  }, []);
+  const centreOf = (selector: string): { x: number; y: number } | null => {
+    const el = document.querySelector(selector);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+  const launchFlyer = useCallback(
+    (cardId: string, from: { x: number; y: number } | null, to: { x: number; y: number } | null, kind: "play" | "buy") => {
+      if (!from || !to || prefersReducedMotion()) return;
+      const id = ++animIdRef.current;
+      setCardFlyers((f) => [...f, { id, cardId, x: from.x, y: from.y, dx: to.x - from.x, dy: to.y - from.y, kind }]);
+      window.setTimeout(() => setCardFlyers((f) => f.filter((x) => x.id !== id)), 380);
+    },
+    []
+  );
+  /** A played card: sound, a flight from `from` (the hand card) to its planet and a small burst */
+  const animateCardPlay = useCallback(
+    (cardId: string, targets: Record<string, string>, from: { x: number; y: number } | null) => {
+      soundEngine.card("cardPlay");
+      const planetId = Object.values(targets).find((t) => cardDragModelRef.current?.planets.some((p) => p.id === t));
+      if (!planetId || prefersReducedMotion()) return;
+      launchFlyer(cardId, from, planetClientPoint(planetId), "play");
+      const id = ++animIdRef.current;
+      window.setTimeout(() => setCardBursts((b) => [...b, { id, planetId }]), from ? 260 : 0);
+      window.setTimeout(() => setCardBursts((b) => b.filter((x) => x.id !== id)), (from ? 260 : 0) + 400);
+    },
+    [launchFlyer, planetClientPoint]
+  );
+
   // Command Deck (DDR-004): a card play waiting for its target(s)
   const [cardTargeting, setCardTargeting] = useState<CardTargeting | null>(null);
   /** Adds the play when every target is picked, else keeps targeting */
@@ -1064,10 +1116,12 @@ export function App() {
       }
       setCardTargeting(null);
       const res = addPlayCardOrder(orderDraft, view, t);
-      if (res.success) handleOrdersChanged(res.nextState);
-      else handleOrderError(res.error || "Card play failed");
+      if (res.success) {
+        handleOrdersChanged(res.nextState);
+        animateCardPlay(t.cardId, t.targets, centreOf(`#card-hand [data-card="${t.cardId}"]`));
+      } else handleOrderError(res.error || "Card play failed");
     },
-    [orderDraft, view, handleOrdersChanged, handleOrderError]
+    [orderDraft, view, handleOrdersChanged, handleOrderError, animateCardPlay]
   );
   const handleHandCard = useCallback(
     (cardId: string) => {
@@ -1089,11 +1143,31 @@ export function App() {
     (cardId: string) => {
       if (!orderDraft || !view || viewingPastRef.current) return;
       const res = addBuyCardOrder(orderDraft, view, cardId);
-      if (res.success) handleOrdersChanged(res.nextState);
-      else handleOrderError(res.error || "Buy failed");
+      if (res.success) {
+        handleOrdersChanged(res.nextState);
+        // The bought card flies from the market to the discard pile
+        launchFlyer(cardId, centreOf(`#card-market [data-card="${cardId}"]`), centreOf("#card-discard-drop"), "buy");
+      } else handleOrderError(res.error || "Buy failed");
     },
-    [orderDraft, view, handleOrdersChanged, handleOrderError]
+    [orderDraft, view, handleOrdersChanged, handleOrderError, launchFlyer]
   );
+  // Refill animation (SPEC §3.8.1): on a new round, the cards the refill drew fly in from the
+  // draw pile (and the piles show a reshuffle); a quiet card sound goes with it
+  const [cardMotion, setCardMotion] = useState<{ key: number; drawn: number; reshuffled: boolean } | null>(null);
+  const motionPrevRef = useRef<{ round: number; cards: NonNullable<PlayerView["cards"]>; kept: number } | null>(null);
+  useEffect(() => {
+    const prev = motionPrevRef.current;
+    if (!view?.cards || !prev || view.round <= prev.round) return;
+    const m = roundCardMotion(prev, view, prev.kept);
+    if (m.drawn > 0) soundEngine.card("cardDraw", m.drawn);
+    if ((m.drawn > 0 || m.reshuffled) && !prefersReducedMotion()) setCardMotion({ key: view.round, ...m });
+    else setCardMotion(null);
+  }, [view?.round]);
+  useEffect(() => {
+    motionPrevRef.current = view?.cards
+      ? { round: view.round, cards: view.cards, kept: orderDraft ? handLeft(view, orderDraft.orders).length : view.cards.hand.length }
+      : null;
+  });
   // A new round (new view) drops a half-targeted play
   useEffect(() => setCardTargeting(null), [view?.round]);
 
@@ -1126,7 +1200,7 @@ export function App() {
   const zoomTimerRef = useRef<number | null>(null);
   const cardDragActiveRef = useRef(false);
   cardDragActiveRef.current = cardDrag !== null;
-  const zoomDelayMs = DEFAULT_CARD_ZOOM_DELAY_MS;
+  const zoomDelayMs = playerOptions.cardZoomDelayMs ?? DEFAULT_CARD_ZOOM_DELAY_MS;
   const zoomHandlers = useMemo<CardZoomHandlers>(() => {
     const box = (el: Element) => {
       const r = el.getBoundingClientRect();
@@ -1155,6 +1229,7 @@ export function App() {
         clearTimer();
         setCardZoom({ cardId, anchor: box(el), pinned: true, source });
       },
+      infoAlways: zoomDelayMs <= 0,
     };
   }, [zoomDelayMs]);
   const closeCardZoom = useCallback(() => setCardZoom(null), []);
@@ -1261,8 +1336,11 @@ export function App() {
           return;
         }
         const res = addPlayCardOrder(draft, v, outcome.targeting);
-        if (res.success) handleOrdersChanged(res.nextState);
-        else handleOrderError(res.error || "Card play failed");
+        if (res.success) {
+          handleOrdersChanged(res.nextState);
+          // Dropped on the planet already: no flight, just the burst there
+          animateCardPlay(key, outcome.targeting.targets, null);
+        } else handleOrderError(res.error || "Card play failed");
       };
       const onUp = (e: PointerEvent) => finish(e, false);
       const onCancel = (e: PointerEvent) => finish(e, true);
@@ -1270,7 +1348,7 @@ export function App() {
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onCancel);
     },
-    [planetAtClientPoint, snapBackCardDrag, handleOrdersChanged, handleOrderError]
+    [planetAtClientPoint, snapBackCardDrag, handleOrdersChanged, handleOrderError, animateCardPlay]
   );
 
   // One-click quit: immediate view transition to lobby, server informed (seat is temporarily away)
@@ -2299,6 +2377,16 @@ export function App() {
       {galleryDialog}
       {zoomDialog}
       {optionsDialog}
+      {cardFlyers.map((f) => (
+        <div
+          key={f.id}
+          class={`card-flyer card-flyer-${f.kind}`}
+          style={{ left: `${f.x}px`, top: `${f.y}px`, "--dx": `${f.dx}px`, "--dy": `${f.dy}px` } as Record<string, string>}
+          aria-hidden="true"
+        >
+          {cardDef(f.cardId)?.name ?? ""}
+        </div>
+      ))}
       {cardDrag && (
         <div
           class={`card-drag-ghost${cardDrag.returning ? " card-drag-returning" : ""}${cardDrag.mode === "undo" ? " card-drag-undo" : ""}`}
@@ -2434,6 +2522,18 @@ export function App() {
                 <SiegeMarkers markers={siegeMarkers(mapView, planetPoints)} scale={feedbackLabelScale} />
                 {mapView?.hill && planetPoints[mapView.hill.planetId] && (
                   <HillMarker point={planetPoints[mapView.hill.planetId]!} scale={feedbackLabelScale} />
+                )}
+                {cardBursts.map((b) =>
+                  planetPoints[b.planetId] ? (
+                    <circle
+                      key={b.id}
+                      class="card-burst"
+                      cx={planetPoints[b.planetId]!.x}
+                      cy={planetPoints[b.planetId]!.y}
+                      r={planetPoints[b.planetId]!.radius + 6}
+                      style={{ pointerEvents: "none", transformOrigin: `${planetPoints[b.planetId]!.x}px ${planetPoints[b.planetId]!.y}px` }}
+                    />
+                  ) : null
                 )}
                 {!pastRound && orderDraft && dropHighlights && (
                   <CardDropHighlights points={planetPoints} valid={dropHighlights} />
@@ -2677,6 +2777,7 @@ export function App() {
                 }}
                 locked={isReady}
                 zoom={zoomHandlers}
+                motion={cardMotion}
               />
             )}
             <PlanetActionPanel

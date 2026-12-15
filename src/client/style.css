@@ -2926,6 +2926,9 @@ html[data-layout="side"] .lobby-container {
   top: 8px;
   right: 8px;
 }
+.card-info-btn-always {
+  display: block;
+}
 @media (hover: none) {
   .card-info-btn {
     display: block;
@@ -2974,4 +2977,140 @@ html[data-layout="side"] .lobby-container {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 6px;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Card piles and card animations (SPEC §3.8.1): ≤ 400 ms, never blocking     */
+/* ------------------------------------------------------------------------- */
+.card-pile {
+  position: relative;
+  flex: none;
+  width: 48px;
+  min-height: 66px;
+}
+.card-pile-draw .card-pile-layer {
+  position: absolute;
+  inset: 0;
+  line-height: 0;
+}
+.card-pile-draw .card-pile-layer svg {
+  width: 100%;
+  height: 100%;
+}
+.card-pile-draw .card-pile-layer:first-child {
+  transform: translate(3px, 3px);
+  opacity: 0.6;
+}
+.card-pile-count {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 20px;
+  padding: 1px 5px;
+  border-radius: 10px;
+  background: #0f172a;
+  border: 1px solid #38bdf8;
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.card-pile-discard {
+  width: 56px;
+}
+.card-tile {
+  transition: transform 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+.card-tile:hover:not(:disabled) {
+  transform: translateY(-4px) rotate(-1.5deg);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+@keyframes card-draw-in {
+  from {
+    opacity: 0;
+    transform: translateX(-70px) scale(0.6) rotate(-10deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.card-anim-draw {
+  animation: card-draw-in 240ms ease-out both;
+}
+@keyframes card-pile-reshuffle {
+  0% {
+    transform: none;
+  }
+  40% {
+    transform: translateY(-6px) rotate(8deg);
+  }
+  70% {
+    transform: translateY(-3px) rotate(-6deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.card-pile-reshuffle .card-pile-layer {
+  animation: card-pile-reshuffle 350ms ease-in-out;
+}
+@keyframes card-fly {
+  from {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.35);
+    opacity: 0.2;
+  }
+}
+.card-flyer {
+  position: fixed;
+  z-index: 390;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  background: linear-gradient(#121b3d, #0c1330);
+  border: 2px solid #38bdf8;
+  border-radius: 8px;
+  pointer-events: none;
+  animation: card-fly 340ms ease-in forwards;
+}
+.card-flyer-buy {
+  border-color: #eab308;
+}
+@keyframes card-burst {
+  from {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+.card-burst {
+  fill: none;
+  stroke: #facc15;
+  stroke-width: 3;
+  animation: card-burst 380ms ease-out forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-anim-draw,
+  .card-pile-reshuffle .card-pile-layer,
+  .card-flyer,
+  .card-burst {
+    animation: none;
+  }
+  .card-flyer,
+  .card-burst {
+    display: none;
+  }
+  .card-tile,
+  .card-tile:hover:not(:disabled) {
+    transition: none;
+    transform: none;
+  }
 }
