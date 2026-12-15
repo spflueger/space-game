@@ -90,6 +90,7 @@ import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
 import { canTogglePause, pausedByLabel } from "./pause.js";
 import { CardPanel } from "./components/CardPanel.js";
+import { SubSectorLabels, subSectorLabels } from "./components/SubSectorLabels.js";
 import { CardMarkers, HillMarker } from "./components/CardMarkers.js";
 import {
   addBuyCardOrder,
@@ -2151,6 +2152,9 @@ export function App() {
                     stroke-dasharray="3,3"
                   />
                 </g>
+
+                {/* Sub-sector names (DDR-006 draft), subtle, under everything else */}
+                <SubSectorLabels labels={subSectorLabels(mapView?.subSectors, planetPoints)} scale={feedbackLabelScale} />
 
                 {/* Interactive hit areas for planets */}
                 {model?.planets.map((p) => {

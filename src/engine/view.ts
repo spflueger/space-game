@@ -79,6 +79,8 @@ export interface PlayerView {
   hill?: { planetId: string; points: Record<string, number>; pointsToWin: number };
   /** Victory condition (DDR-005 §1) */
   victoryCondition?: GameConfig["victoryCondition"];
+  /** Named sub-sectors of the map (DDR-006 draft), public */
+  subSectors?: Array<{ id: string; name: string; planetIds: string[] }>;
 }
 
 /**
@@ -221,6 +223,9 @@ export function getPlayerView(
     victoryCondition: config?.victoryCondition ?? "elimination",
     ...(ownCards
       ? { cards: toCardsView(ownCards, handSize(ownedCount, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9)) }
+      : {}),
+    ...(state.subSectors
+      ? { subSectors: state.subSectors.map((ss) => ({ id: ss.id, name: ss.name, planetIds: [...ss.planetIds] })) }
       : {}),
     ...(state.hill
       ? {

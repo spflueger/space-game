@@ -142,6 +142,7 @@ Client only. Every sound is synthesized in the browser with the Web Audio API (o
   - `ring`: regular concentric rings, planets spread by circumference, alternate rings offset like a hex pattern.
 - **Routes** link natural neighbours only: the **Gabriel graph** of all planets, so routes never cross and have similar lengths, with a connecting backbone so no planet is isolated and every planet can reach every other planet. `extraRoutes` is the share of the remaining short Gabriel edges that are added on top of the backbone. Edges are decided once and rotated to every sector, so the graph is symmetric.
 - The generator must expose a **fairness check** (pure function returning pass or fail) so bad maps are detectable by tests and by the simulation runner.
+- **Sub-sectors** (draft, [DDR-006](../decisions/domain/DDR-006-sub-sectors.md)): each player's sector is split the same way into named groups of 3–5 planets (the Hill is the "Core"); public in every view and written faintly on the map. No rule effect yet.
 
 ## 5. Game Config (tunable knobs)
 
