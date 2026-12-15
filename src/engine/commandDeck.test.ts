@@ -245,6 +245,33 @@ describe("Command Deck (DDR-004)", () => {
     expect(Object.keys(allCardsView(s, config)!)).toEqual(["player-1", "player-2"]);
   });
 
+  it("sends the own draw pile, discard and market deck only to their owner, sorted, never in draw order", () => {
+    const s = state();
+    s.cards!["player-1"] = {
+      ...s.cards!["player-1"]!,
+      draw: ["strike", "megaForge", "supply", "courier", "supply"],
+      discard: ["trade", "assemblyLine"],
+      market: ["bombardFrigate", "battleCruiser", "raider"],
+    };
+    s.cards!["player-2"] = { ...s.cards!["player-2"]!, draw: ["supply"], discard: [], market: ["recycler"] };
+    const v1 = getPlayerView(s, "player-1", config);
+    expect(v1.cards!.drawSorted).toEqual(["courier", "megaForge", "strike", "supply", "supply"]);
+    expect(v1.cards!.discardSorted).toEqual(["assemblyLine", "trade"]);
+    expect(v1.cards!.marketSorted).toEqual(["battleCruiser", "bombardFrigate", "raider"]);
+    // The opponent gets only their own piles, nothing of player-1's
+    const v2 = getPlayerView(s, "player-2", config);
+    expect(v2.cards!.drawSorted).toEqual(["supply"]);
+    expect(v2.cards!.marketSorted).toEqual(["recycler"]);
+    expect(v2.allCards).toBeUndefined();
+    for (const id of ["megaForge", "bombardFrigate", "battleCruiser", "assemblyLine"]) {
+      expect(JSON.stringify(v2)).not.toContain(id);
+    }
+    // Sorting hides the draw order: two shuffles of one pile give the same view
+    const other = structuredClone(s);
+    other.cards!["player-1"]!.draw = ["supply", "supply", "courier", "megaForge", "strike"];
+    expect(getPlayerView(other, "player-1", config).cards).toEqual(v1.cards);
+  });
+
   it("deals starting hands in a new Command Deck game", () => {
     const st = createInitialState({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 4 } as GameConfig);
     expect(Object.keys(st.cards!)).toEqual(["player-1", "player-2"]);

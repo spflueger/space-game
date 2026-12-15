@@ -28,6 +28,9 @@ import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { HowToPlay } from "./components/HowToPlay.js";
+import { CardGallery } from "./components/CardGallery.js";
+import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
+import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK } from "../engine/cards.js";
 import { useLayoutMode } from "./useLayoutMode.js";
 import { nextSeenEventCount, newEventBadge } from "./layout.js";
 import {
@@ -256,6 +259,7 @@ export function App() {
   const layout = useLayoutMode();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [galleryOpen, setGalleryOpen] = useState(false);
   // Personal display options (T93): this browser only, never sent to the server
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [playerOptions, setPlayerOptions] = useState<PlayerOptions>(() => loadPlayerOptions(browserOptionsStorage()));
@@ -1986,6 +1990,18 @@ export function App() {
   const newLogEvents = eventTotal === null ? 0 : newEventBadge(seenEvents, eventTotal);
 
   const closeHelp = useCallback(() => setHelpOpen(false), []);
+  const closeGallery = useCallback(() => setGalleryOpen(false), []);
+  // Card gallery (DDR-004): the room's decks in the lobby, the own piles in a game
+  const galleryDialog = galleryOpen ? (
+    <CardGallery
+      tabs={
+        isLobbyMode || !view?.cards
+          ? lobbyGalleryTabs(currentConfig?.startingDeck ?? DEFAULT_STARTING_DECK, currentConfig?.marketDeck ?? DEFAULT_MARKET_DECK)
+          : gameGalleryTabs(view)
+      }
+      onClose={closeGallery}
+    />
+  ) : null;
   const helpDialog = helpOpen ? <HowToPlay config={currentConfig} onClose={closeHelp} /> : null;
   const optionsDialog = optionsOpen ? (
     <PlayerOptionsDialog options={playerOptions} onChange={updatePlayerOptions} onClose={closeOptions} />
@@ -2017,8 +2033,10 @@ export function App() {
           onLeavePermanently={handleLeavePermanently}
           onShowHelp={() => setHelpOpen(true)}
           onShowOptions={() => setOptionsOpen(true)}
+          onShowCards={() => setGalleryOpen(true)}
         />
         {helpDialog}
+        {galleryDialog}
         {optionsDialog}
       </>
     );
@@ -2050,6 +2068,7 @@ export function App() {
         onResetMatch={handleResetMatchToLobby}
         onShowHelp={() => setHelpOpen(true)}
         onShowOptions={() => setOptionsOpen(true)}
+        onShowCards={view?.cards ? () => setGalleryOpen(true) : undefined}
         onReplayLastRound={handleReplayLastRound}
         canReplay={!!sessionState && latestEventRound(sessionState.eventLog) !== null}
         isReplaying={!!replay}
@@ -2066,6 +2085,7 @@ export function App() {
         hillScore={view?.hill ? `${view.hill.points[playerId] ?? 0}/${view.hill.pointsToWin}` : undefined}
       />
       {helpDialog}
+      {galleryDialog}
       {optionsDialog}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
         <div id="map-container" ref={attachMapContainer}>

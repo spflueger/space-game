@@ -1,3 +1,4 @@
+import { CardsButton } from "./CardGallery.js";
 import { RESOURCE_NAME } from "../../engine/cards.js";
 import { useState, useEffect } from "preact/hooks";
 import { HelpButton } from "./HowToPlay.js";
@@ -23,6 +24,8 @@ interface StatusBarProps {
   onShowHelp?: () => void;
   /** Opens the personal options (the ⚙ button, T93); hidden without it */
   onShowOptions?: () => void;
+  /** Opens the card gallery (Command Deck games only) */
+  onShowCards?: () => void;
   /** Replays the combat, movements, and outcomes of the last round */
   onReplayLastRound?: () => void;
   canReplay?: boolean;
@@ -68,6 +71,7 @@ export function StatusBar({
   onResetMatch,
   onShowHelp,
   onShowOptions,
+  onShowCards,
   devViewers = [],
   onReplayLastRound,
   canReplay = false,
@@ -248,6 +252,7 @@ export function StatusBar({
           {devViewersPill}
         </div>
 
+        {onShowCards && <CardsButton class="help-btn-header" onClick={onShowCards} />}
         {onShowOptions && <OptionsButton class="help-btn-header" onClick={onShowOptions} />}
         {onShowHelp && <HelpButton class="help-btn-header" onClick={onShowHelp} />}
 
@@ -394,6 +399,7 @@ export function StatusBar({
         {devViewersPill}
 
         <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
+          {onShowCards && <CardsButton class="btn-sm help-btn-header" onClick={onShowCards} />}
           {onShowOptions && <OptionsButton class="btn-sm help-btn-header" onClick={onShowOptions} />}
           {onShowHelp && <HelpButton class="btn-sm help-btn-header" onClick={onShowHelp} />}
 
