@@ -8,7 +8,7 @@ import {
   deckCountsErrors,
   parseDeckImport,
   cardDef,
-  drawOffers,
+  renewOffers,
   effectText,
   handSize,
   newPlayerCards,
@@ -83,14 +83,14 @@ describe("deck mechanics (DDR-004 §3)", () => {
   });
 
   it("refills only up to the hand size, keeping kept cards", () => {
-    const c: PlayerCards = { draw: ["a", "b", "c"], hand: ["k", "k"], discard: [], bank: 0, offers: [], extraDraw: 0 };
+    const c: PlayerCards = { draw: ["a", "b", "c"], hand: ["k", "k"], discard: [], bank: 0, offers: [], market: [], extraDraw: 0 };
     refillHand(c, 4, createRng(1));
     expect(c.hand).toEqual(["k", "k", "a", "b"]);
     expect(c.draw).toEqual(["c"]);
   });
 
   it("reshuffles the discard pile when the draw pile runs out, and stops when both are empty", () => {
-    const c: PlayerCards = { draw: ["a"], hand: [], discard: ["x", "y"], bank: 0, offers: [], extraDraw: 0 };
+    const c: PlayerCards = { draw: ["a"], hand: [], discard: ["x", "y"], bank: 0, offers: [], market: [], extraDraw: 0 };
     refillHand(c, 5, createRng(1));
     expect(c.hand[0]).toBe("a");
     expect([...c.hand].sort()).toEqual(["a", "x", "y"]);
@@ -98,12 +98,22 @@ describe("deck mechanics (DDR-004 §3)", () => {
     expect(c.draw).toEqual([]);
   });
 
-  it("draws offers only from the market pool", () => {
-    const offers = drawOffers(createRng(9), 50);
-    expect(offers).toHaveLength(50);
-    for (const id of offers) expect(MARKET_POOL).toContain(id);
-    // A card with count 0 is never offered
-    expect(new Set(drawOffers(createRng(9), 50, { courier: 1, raider: 0 }))).toEqual(new Set(["courier"]));
+  it("draws offers from the own market deck, returns unbought ones and runs out", () => {
+    const c: PlayerCards = { draw: [], hand: [], discard: [], bank: 0, offers: [], market: ["a", "b", "c", "d"], extraDraw: 0 };
+    renewOffers(c, createRng(9));
+    expect(c.offers).toHaveLength(3);
+    expect(c.market).toHaveLength(1);
+    // One offer bought: it leaves the deck, the other two go back
+    c.offers.splice(0, 1);
+    renewOffers(c, createRng(10));
+    expect([...c.offers, ...c.market]).toHaveLength(3);
+    c.offers = [];
+    c.market = ["x"];
+    renewOffers(c, createRng(1));
+    expect(c.offers).toEqual(["x"]);
+    c.offers = [];
+    renewOffers(c, createRng(1));
+    expect(c.offers).toEqual([]);
   });
 });
 
@@ -131,8 +141,9 @@ describe("deck settings (DDR-004 §3, §5)", () => {
   });
 
   it("uses the room's decks for new players", () => {
-    const c = newPlayerCards(createRng(1), 5, { strike: 6 }, { courier: 1 });
+    const c = newPlayerCards(createRng(1), 5, { strike: 6 }, { courier: 2, raider: 0 });
     expect([...c.hand, ...c.draw].every((x) => x === "strike")).toBe(true);
-    expect(c.offers).toEqual(["courier", "courier", "courier"]);
+    expect(c.offers).toEqual(["courier", "courier"]);
+    expect(c.market).toEqual([]);
   });
 });

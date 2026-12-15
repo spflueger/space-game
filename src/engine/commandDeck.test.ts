@@ -27,6 +27,7 @@ describe("Command Deck (DDR-004)", () => {
     discard: [],
     bank: 0,
     offers: ["courier", "foundry", "dreadnought"],
+    market: ["raider", "raider"],
     extraDraw: 0,
     ...extra,
   });
@@ -137,6 +138,26 @@ describe("Command Deck (DDR-004)", () => {
     expect(c.hand).toHaveLength(5);
     expect(c.hand.slice(0, 4)).toEqual(["supply", "supply", "strike", "industrialHub"]);
     expect(c.offers).toHaveLength(3);
+  });
+
+  it("uses up the own market deck: bought cards leave it, other players' decks are unaffected (DDR-004 §5)", () => {
+    const s = state();
+    const p1 = s.cards!["player-1"]!;
+    p1.bank = 10;
+    p1.offers = ["courier"];
+    p1.market = [];
+    const before2 = [...s.cards!["player-2"]!.offers, ...s.cards!["player-2"]!.market].sort();
+    const { nextState } = resolveTurn(s, { "player-1": [buy("courier")] }, config, 5);
+    expect(nextState.cards!["player-1"]!.offers).toEqual([]);
+    expect(nextState.cards!["player-1"]!.market).toEqual([]);
+    const after2 = [...nextState.cards!["player-2"]!.offers, ...nextState.cards!["player-2"]!.market].sort();
+    expect(after2).toEqual(before2);
+    // Unbought offers go back: player-1 keeps 5 market cards when nothing is bought
+    const s2 = state();
+    const r2 = resolveTurn(s2, {}, config, 5);
+    const c = r2.nextState.cards!["player-1"]!;
+    expect([...c.offers, ...c.market].sort()).toEqual(["courier", "dreadnought", "foundry", "raider", "raider"]);
+    expect(resolveTurn(state(), {}, config, 5)).toEqual(r2);
   });
 
   it("Draw adds cards above the hand size at the next refill, Scrap removes a card from the game", () => {

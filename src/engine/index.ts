@@ -26,7 +26,7 @@ import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
 import { resolveCrossingSkirmishes } from "./space.js";
 import type { Siege } from "../types.js";
-import { OFFERS_PER_ROUND, cardDef, clonePlayerCards, drawOffers, handSize, refillHand, removeOne } from "./cards.js";
+import { cardDef, clonePlayerCards, handSize, refillHand, removeOne, renewOffers } from "./cards.js";
 import { KEYWORDS, cardKeywords, keywordHandler, type RoundContext } from "./keywords.js";
 
 export { actionBudget, validateOrders } from "./orders.js";
@@ -1028,7 +1028,7 @@ export function resolveTurn(
       const size = handSize(owned, config.baseHandSize ?? 5, config.maxHandSize ?? 9) + pc.extraDraw;
       pc.extraDraw = 0;
       refillHand(pc, size, cardRng);
-      pc.offers = drawOffers(cardRng, OFFERS_PER_ROUND, config.marketDeck);
+      renewOffers(pc, cardRng);
     }
   }
 
