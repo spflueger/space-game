@@ -59,7 +59,7 @@ export function dropCardOnMap(
 /** A queued card play or buy, as the hand bar lists it (with its index in the draft). */
 export interface QueuedCard {
   index: number;
-  type: "PLAY_CARD" | "BUY_CARD";
+  type: "PLAY_CARD" | "BUY_CARD" | "DISCARD_CARD";
   cardId: string;
   name: string;
   /** "Produce Vega, Assault Rigel", "buy" … */
@@ -69,11 +69,13 @@ export interface QueuedCard {
 export function queuedCardOrders(view: Pick<PlayerView, "planets">, orders: readonly Order[]): QueuedCard[] {
   const result: QueuedCard[] = [];
   orders.forEach((o, index) => {
-    if (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD") return;
+    if (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD" && o.type !== "DISCARD_CARD") return;
     const name = cardDef(o.cardId)?.name ?? o.cardId;
     const detail =
       o.type === "BUY_CARD"
         ? "buy"
+        : o.type === "DISCARD_CARD"
+        ? "discard"
         : Object.entries(o.targets ?? {})
             .map(([k, target]) => `${keywordHandler(k)?.label ?? k} ${view.planets[target]?.name ?? cardDef(target)?.name ?? target}`)
             .join(", ") || "played";
@@ -83,12 +85,12 @@ export function queuedCardOrders(view: Pick<PlayerView, "planets">, orders: read
 }
 
 /**
- * Takes a queued card play or buy back (the card returns to the hand or the offers). Other orders
+ * Takes a queued card play, buy or discard back (the card returns to the hand or the offers). Other orders
  * and bad indexes leave the draft unchanged. Buys a removed Credits card paid for go too.
  */
 export function undoCardOrder(draft: OrderDraftState, index: number): OrderDraftState {
   const o = draft.orders[index];
-  if (!o || (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD")) return draft;
+  if (!o || (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD" && o.type !== "DISCARD_CARD")) return draft;
   return removeDraftOrder(draft, index);
 }
 

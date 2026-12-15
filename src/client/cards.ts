@@ -1,4 +1,4 @@
-import type { BuyCardOrder, Order, PlayCardOrder } from "../types.js";
+import type { BuyCardOrder, DiscardCardOrder, Order, PlayCardOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import type { OrderDraftState } from "./orders.js";
 import { cardDef, countCards } from "../engine/cards.js";
@@ -41,6 +41,7 @@ export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order
     if (i >= 0) left.splice(i, 1);
   };
   for (const o of orders) {
+    if (o.type === "DISCARD_CARD") take(o.cardId);
     if (o.type !== "PLAY_CARD") continue;
     take(o.cardId);
     for (const [k, t] of Object.entries(o.targets ?? {})) {
@@ -161,6 +162,22 @@ export function addBuyCardOrder(
     return { success: false, error: `${def.name} costs ${def.cost}, you have ${credits}`, nextState: state };
   }
   const order: BuyCardOrder = { type: "BUY_CARD", playerId: state.playerId, planetId: "", cardId };
+  return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
+}
+
+/**
+ * Discards a hand card for free (DDR-004 §3): it goes to the discard pile at the end of the round,
+ * before the refill, so a replacement is drawn. No action cost; undoable until Ready.
+ */
+export function addDiscardCardOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  cardId: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  if (!handLeft(view, state.orders).includes(cardId)) {
+    return { success: false, error: "That card is no longer in your hand", nextState: state };
+  }
+  const order: DiscardCardOrder = { type: "DISCARD_CARD", playerId: state.playerId, planetId: "", cardId };
   return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
 }
 

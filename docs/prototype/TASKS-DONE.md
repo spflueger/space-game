@@ -802,3 +802,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: pointer-event drag from the hand bar to a planet with a ghost card, target rings and dimming, snap-back; second targets by click; queued chips with × in the hand bar; map markers dragged back onto the hand bar undo the latest play there; buys cancel the same way; no undo while Ready.
   - Tests: `src/client/cardDrag.test.ts`, `src/client/howToPlay.test.ts`.
 
+- [x] **T111. Card zoom, card art, voluntary discard**
+  - Files: `src/client/cardArt.ts`, `src/client/cardZoom.ts`, `src/client/components/CardZoom.tsx`, `src/client/components/CardPanel.tsx`, `src/client/components/CardGallery.tsx`, `src/client/App.tsx`, `src/client/cards.ts`, `src/client/cardDrag.ts`, `src/client/render.ts`, `src/client/orders.ts`, `src/client/style.css`, `src/types.ts`, `src/engine/orders.ts`, `src/engine/index.ts`, DDR-004 §3, SPEC §3.8.1
+  - Build: hover zoom (300 ms, mouse) and "i" zoom (touch) placed inside the viewport; inline SVG art per card with colour fallbacks; `DISCARD_CARD` validated against the hand left, resolved before the refill, own log only; discard drop zone and Discard in the zoom; undo like plays.
+  - Tests: `src/client/cardZoom.test.ts`, `src/client/cardArt.test.ts`, `src/client/cardDrag.test.ts`, `src/engine/commandDeck.test.ts`.
+

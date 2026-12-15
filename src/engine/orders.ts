@@ -1,5 +1,5 @@
 import type { GameConfig } from "../config.js";
-import type { BuyCardOrder, GameState, Order, PlayCardOrder, RetreatOrder, SendForcesOrder } from "../types.js";
+import type { BuyCardOrder, DiscardCardOrder, GameState, Order, PlayCardOrder, RetreatOrder, SendForcesOrder } from "../types.js";
 import { cardDef, countCards } from "./cards.js";
 import { cardKeywords, keywordHandler, type ValidateContext } from "./keywords.js";
 
@@ -66,7 +66,7 @@ export function validateOrders(
 ): ValidationResult {
   const cardMode = (config.cardMode ?? "off") === "commandDeck";
   /** Card orders cost no action; they are checked after the other orders (DDR-004 §1, §5) */
-  const cardOrders: Array<PlayCardOrder | BuyCardOrder> = [];
+  const cardOrders: Array<PlayCardOrder | BuyCardOrder | DiscardCardOrder> = [];
   const budget = actionBudget(state, playerId, config);
   const acceptedOrders: Order[] = [];
   const rejectedOrders: OrderRejection[] = [];
@@ -91,7 +91,7 @@ export function validateOrders(
   for (let i = 0; i < orders.length; i++) {
     const order = orders[i]!;
 
-    if (order.type === "PLAY_CARD" || order.type === "BUY_CARD") {
+    if (order.type === "PLAY_CARD" || order.type === "BUY_CARD" || order.type === "DISCARD_CARD") {
       if (order.playerId !== playerId) {
         rejectedOrders.push({
           order,
@@ -294,7 +294,7 @@ function retreatRejection(
 function validateCardOrders(
   state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards">>,
   playerId: string,
-  cardOrders: Array<PlayCardOrder | BuyCardOrder>,
+  cardOrders: Array<PlayCardOrder | BuyCardOrder | DiscardCardOrder>,
   config: Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>,
   generateCount: Record<string, number>,
   accepted: Order[],
@@ -363,6 +363,18 @@ function validateCardOrders(
     }
     offers.set(order.cardId, left - 1);
     ctx.credits -= def.cost;
+    accepted.push(order);
+  }
+
+  // Voluntary discards (DDR-004 §3): any card still in the hand after the plays and Scraps
+  for (const order of cardOrders) {
+    if (order.type !== "DISCARD_CARD") continue;
+    const left = ctx.handLeft.get(order.cardId) ?? 0;
+    if (left <= 0) {
+      rejected.push({ order, reason: `'${cardDef(order.cardId)?.name ?? order.cardId}' is not left in the hand to discard` });
+      continue;
+    }
+    ctx.handLeft.set(order.cardId, left - 1);
     accepted.push(order);
   }
 }

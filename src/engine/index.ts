@@ -1,6 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type {
   BuyCardOrder,
+  DiscardCardOrder,
   Fleet,
   GameState,
   GenerateOrder,
@@ -80,6 +81,7 @@ export function resolveTurn(
   const validRetreatOrders: RetreatOrder[] = [];
   const validPlayOrders: PlayCardOrder[] = [];
   const validBuyOrders: BuyCardOrder[] = [];
+  const validDiscardOrders: DiscardCardOrder[] = [];
   const cardMode = (config.cardMode ?? "off") === "commandDeck" && state.cards !== undefined;
 
   // Sort players for deterministic iteration order
@@ -117,6 +119,8 @@ export function resolveTurn(
         validPlayOrders.push(order);
       } else if (order.type === "BUY_CARD") {
         validBuyOrders.push(order);
+      } else if (order.type === "DISCARD_CARD") {
+        validDiscardOrders.push(order);
       }
     }
 
@@ -1070,6 +1074,24 @@ export function resolveTurn(
   // 9. Refill hands and new market offers for the next round (DDR-004 §3, §5), own rng stream so the
   // cards never shift the battle dice
   if (cardMode) {
+    // Voluntary discards first (DDR-004 §3), so the refill draws replacements. Only the owner's
+    // log names the cards.
+    const discarded: Record<string, string[]> = {};
+    for (const order of validDiscardOrders) {
+      const pc = cardsNext[order.playerId];
+      if (!pc || !removeOne(pc.hand, order.cardId)) continue;
+      pc.discard.push(order.cardId);
+      (discarded[order.playerId] ??= []).push(order.cardId);
+    }
+    for (const [pId, ids] of Object.entries(discarded)) {
+      events.push({
+        type: "CARDS_DISCARDED",
+        round,
+        playerId: pId,
+        description: `${playerName(pId)} discarded ${ids.map((id) => cardDef(id)?.name ?? id).join(", ")}`,
+        data: { cardIds: ids },
+      });
+    }
     const cardRng = createRng(seed + 0x7f4a7c15);
     for (const pId of Object.keys(cardsNext).sort()) {
       const pc = cardsNext[pId]!;

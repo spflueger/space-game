@@ -38,7 +38,7 @@ export interface Fleet {
   remainingDistance: number;
 }
 
-export type OrderType = "SEND_FORCES" | "GENERATE" | "SCAN" | "RETREAT" | "PLAY_CARD" | "BUY_CARD";
+export type OrderType = "SEND_FORCES" | "GENERATE" | "SCAN" | "RETREAT" | "PLAY_CARD" | "BUY_CARD" | "DISCARD_CARD";
 
 export interface BaseOrder {
   type: OrderType;
@@ -95,7 +95,16 @@ export interface BuyCardOrder extends BaseOrder {
   cardId: string;
 }
 
-export type Order = SendForcesOrder | GenerateOrder | ScanOrder | RetreatOrder | PlayCardOrder | BuyCardOrder;
+/**
+ * Discards one card of the hand for free (DDR-004 §3): it goes to the discard pile at the end of
+ * the round, before the refill, so the refill draws a replacement. `planetId` is always "".
+ */
+export interface DiscardCardOrder extends BaseOrder {
+  type: "DISCARD_CARD";
+  cardId: string;
+}
+
+export type Order = SendForcesOrder | GenerateOrder | ScanOrder | RetreatOrder | PlayCardOrder | BuyCardOrder | DiscardCardOrder;
 
 export interface TurnEvent {
   type: string;

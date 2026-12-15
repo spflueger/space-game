@@ -29,6 +29,8 @@ import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { HowToPlay } from "./components/HowToPlay.js";
 import { CardGallery } from "./components/CardGallery.js";
+import { CardZoom, type CardZoomHandlers, type CardZoomState, type ZoomSource } from "./components/CardZoom.js";
+import { DEFAULT_CARD_ZOOM_DELAY_MS } from "./cardZoom.js";
 import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, cardDef } from "../engine/cards.js";
 import { useLayoutMode } from "./useLayoutMode.js";
@@ -98,6 +100,7 @@ import { CardDropHighlights, CardMarkers, HillMarker } from "./components/CardMa
 import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTargets } from "./cardDrag.js";
 import {
   addBuyCardOrder,
+  addDiscardCardOrder,
   addPlayCardOrder,
   cardHandTargetError,
   cardMarkers,
@@ -1118,6 +1121,44 @@ export function App() {
   });
   dragLatestRef.current = { view, orderDraft, isReady };
 
+  // Card zoom (hover on mouse, "i" on touch): the enlarged card with all details
+  const [cardZoom, setCardZoom] = useState<CardZoomState | null>(null);
+  const zoomTimerRef = useRef<number | null>(null);
+  const cardDragActiveRef = useRef(false);
+  cardDragActiveRef.current = cardDrag !== null;
+  const zoomDelayMs = DEFAULT_CARD_ZOOM_DELAY_MS;
+  const zoomHandlers = useMemo<CardZoomHandlers>(() => {
+    const box = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    };
+    const clearTimer = () => {
+      if (zoomTimerRef.current !== null) window.clearTimeout(zoomTimerRef.current);
+      zoomTimerRef.current = null;
+    };
+    return {
+      hover(cardId: string, el: Element, source: ZoomSource) {
+        clearTimer();
+        if (zoomDelayMs <= 0) return;
+        zoomTimerRef.current = window.setTimeout(() => {
+          zoomTimerRef.current = null;
+          // Dragging never opens the zoom
+          if (cardDragActiveRef.current || !el.isConnected) return;
+          setCardZoom({ cardId, anchor: box(el), pinned: false, source });
+        }, zoomDelayMs);
+      },
+      unhover() {
+        clearTimer();
+        setCardZoom((z) => (z && !z.pinned ? null : z));
+      },
+      info(cardId: string, el: Element, source: ZoomSource) {
+        clearTimer();
+        setCardZoom({ cardId, anchor: box(el), pinned: true, source });
+      },
+    };
+  }, [zoomDelayMs]);
+  const closeCardZoom = useCallback(() => setCardZoom(null), []);
+
   /** Whether a screen point is on the map, and the planet there */
   const planetAtClientPoint = useCallback(
     (x: number, y: number): { onMap: boolean; planetId: string | null } => {
@@ -1168,6 +1209,7 @@ export function App() {
         if (!dragging && !isDrag(e.clientX - startX, e.clientY - startY)) return;
         if (!dragging) {
           dragging = true;
+          setCardZoom(null);
           if (mode === "play") setCardTargeting(null);
         }
         e.preventDefault();
@@ -1191,6 +1233,19 @@ export function App() {
           if (!panel || !el || !panel.contains(el) || index < 0 || dragLatestRef.current.isReady) return snapBackCardDrag();
           setCardDrag(null);
           handleOrdersChanged(undoCardOrder(draft, index));
+          return;
+        }
+        // On the discard pile of the hand bar: discard it for free (DDR-004 §3)
+        const discardZone = document.getElementById("card-discard-drop");
+        const under = document.elementFromPoint(e.clientX, e.clientY);
+        if (discardZone && under && discardZone.contains(under)) {
+          const res = addDiscardCardOrder(draft, v, key);
+          if (!res.success) {
+            handleOrderError(res.error || "Discard failed");
+            return snapBackCardDrag();
+          }
+          setCardDrag(null);
+          handleOrdersChanged(res.nextState);
           return;
         }
         const hit = planetAtClientPoint(e.clientX, e.clientY);
@@ -2138,6 +2193,23 @@ export function App() {
           : gameGalleryTabs(view)
       }
       onClose={closeGallery}
+      zoom={zoomHandlers}
+    />
+  ) : null;
+  const zoomDialog = cardZoom ? (
+    <CardZoom
+      zoom={cardZoom}
+      onClose={closeCardZoom}
+      onDiscard={
+        !isLobbyMode && view?.cards && orderDraft && !isReady && !pastRound
+          ? (cardId) => {
+              setCardZoom(null);
+              const res = addDiscardCardOrder(orderDraft, view, cardId);
+              if (res.success) handleOrdersChanged(res.nextState);
+              else handleOrderError(res.error || "Discard failed");
+            }
+          : undefined
+      }
     />
   ) : null;
   const helpDialog = helpOpen ? <HowToPlay config={currentConfig} onClose={closeHelp} /> : null;
@@ -2175,6 +2247,7 @@ export function App() {
         />
         {helpDialog}
         {galleryDialog}
+        {zoomDialog}
         {optionsDialog}
       </>
     );
@@ -2224,6 +2297,7 @@ export function App() {
       />
       {helpDialog}
       {galleryDialog}
+      {zoomDialog}
       {optionsDialog}
       {cardDrag && (
         <div
@@ -2602,6 +2676,7 @@ export function App() {
                   if (orderDraft && !isReady) handleOrdersChanged(undoCardOrder(orderDraft, index));
                 }}
                 locked={isReady}
+                zoom={zoomHandlers}
               />
             )}
             <PlanetActionPanel

@@ -140,6 +140,27 @@ describe("Command Deck (DDR-004)", () => {
     expect(c.offers).toHaveLength(3);
   });
 
+  it("discards hand cards for free before the refill, so replacements are drawn (DDR-004 §3)", () => {
+    const s = state();
+    const discard = (cardId: string): Order => ({ type: "DISCARD_CARD", playerId: "player-1", planetId: "", cardId });
+    // Validated against the hand left after plays and Scraps; no action cost
+    const v = validateOrders(s, "player-1", [play("trade"), discard("trade"), discard("strike"), discard("strike")], config);
+    expect(v.acceptedOrders.map((o) => o.type)).toEqual(["PLAY_CARD", "DISCARD_CARD"]);
+    expect(v.rejectedOrders.map((r) => (r.order as { cardId: string }).cardId)).toEqual(["trade", "strike"]);
+    expect(validateOrders(s, "player-1", [discard("supply")], { ...config, cardMode: "off" }).rejectedOrders).toHaveLength(1);
+
+    const { nextState, events } = resolveTurn(s, { "player-1": [discard("strike"), discard("industrialHub")] }, config, 5);
+    const c = nextState.cards!["player-1"]!;
+    expect(c.hand).toHaveLength(5);
+    expect(c.hand.slice(0, 3)).toEqual(["supply", "supply", "trade"]);
+    expect(c.discard).toEqual(["strike", "industrialHub"]);
+    // Only the owner's log names the cards
+    expect(filterEventsForPlayer(events, "player-1").find((e) => e.type === "CARDS_DISCARDED")?.description).toContain("Strike");
+    const log2 = JSON.stringify(filterEventsForPlayer(events, "player-2"));
+    expect(log2).not.toContain("DISCARD");
+    expect(log2).not.toContain("industrialHub");
+  });
+
   it("uses up the own market deck: bought cards leave it, other players' decks are unaffected (DDR-004 §5)", () => {
     const s = state();
     const p1 = s.cards!["player-1"]!;

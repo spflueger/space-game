@@ -2882,3 +2882,96 @@ html[data-layout="side"] .lobby-container {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------------------- */
+/* Card art, zoom and voluntary discard (DDR-004)                             */
+/* ------------------------------------------------------------------------- */
+.card-art {
+  display: block;
+  line-height: 0;
+}
+.card-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+.card-tile-art {
+  width: 100%;
+  margin-bottom: 2px;
+}
+.gallery-card-art svg {
+  border-radius: 8px;
+}
+.card-tile-wrap {
+  position: relative;
+  display: inline-flex;
+}
+.card-info-btn {
+  display: none;
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #38bdf8;
+  background: rgba(12, 19, 48, 0.9);
+  color: #38bdf8;
+  font: italic 700 14px Georgia, serif;
+  cursor: pointer;
+}
+.gallery-card .card-info-btn {
+  top: 8px;
+  right: 8px;
+}
+@media (hover: none) {
+  .card-info-btn {
+    display: block;
+  }
+}
+.card-discard-drop {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  min-height: 58px;
+  border: 2px dashed #475569;
+  border-radius: 8px;
+  color: #94a3b8;
+  font-size: 20px;
+}
+.card-discard-drop-label {
+  font-size: 10px;
+}
+.card-queued-discard {
+  border-color: #94a3b8;
+  background: rgba(148, 163, 184, 0.08);
+}
+.card-zoom-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 440;
+  background: rgba(2, 6, 14, 0.5);
+}
+.card-zoom {
+  position: fixed;
+  z-index: 450;
+  width: 240px;
+  pointer-events: none;
+  filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.7));
+}
+.card-zoom-pinned {
+  pointer-events: auto;
+}
+.gallery-card-large .gallery-card-name {
+  font-size: 16px;
+}
+.card-zoom-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
