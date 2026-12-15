@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { CLASSIC_RULES, DEFAULT_CONFIG, NEW_RULES } from "../config.js";
+import { CLASSIC_RULES, DEFAULT_CONFIG, MODE_PRESETS, NEW_RULES } from "../config.js";
 import { howToPlaySections } from "./howToPlay.js";
 
 const text = (config?: Parameters<typeof howToPlaySections>[0]) =>
@@ -33,6 +33,7 @@ describe("howToPlaySections", () => {
       { ...TUNED, ...NEW_RULES, productionTiming: "afterBattles" as const },
       { ...TUNED, ...CLASSIC_RULES, productionTiming: "beforeBattles" as const },
       { ...TUNED, actionsPerPlanet: 10, autoGenerate: "farthestFromHome" as const },
+      ...Object.values(MODE_PRESETS).map((p) => ({ ...DEFAULT_CONFIG, ...TUNED, ...p })),
     ];
     for (const config of variants) {
       const sections = howToPlaySections(config);
@@ -52,6 +53,16 @@ describe("howToPlaySections", () => {
     expect(out).toContain("3 actions per planet");
     expect(out).toContain("+4 extra forces");
     expect(out).toContain("within 2 jumps, live for 5 rounds");
+  });
+
+  it("explains the game modes instead of Generate and elimination (DDR-004, DDR-005)", () => {
+    const deck = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Deck + Hill"] });
+    expect(deck).toContain("Cards: click one in your hand");
+    expect(deck).toContain("Cards cost no action.");
+    expect(deck).not.toContain("Generate");
+    expect(deck).toContain("10 points win");
+    const limited = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Limited Moves"] });
+    expect(limited).toContain("You get 3 actions per round");
   });
 
   it("uses singular wording for 1", () => {

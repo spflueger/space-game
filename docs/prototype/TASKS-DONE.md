@@ -757,3 +757,27 @@ Done on branch `feat/ui-feedback`, after the 2026-12 playtest feedback. Summary 
   - Files: `src/client/sound/music.ts`, `src/client/sound/engine.ts`, `src/client/playerOptions.ts`, `src/client/components/PlayerOptionsDialog.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.10
   - Build: `MUSIC` pieces A "Deep space drift" and B "Star chart" and `pad()` ported from the sampler; `MusicScheduler` (look-ahead, 120 ms timer, 0.6 s ahead, one timer at most); the engine gives the music its own output (gain × 2.5 into the compressor), a reverb send of 0.6 with the generated impulse response and a 0.25 s fade-out on stop; options `music` (off / A / B, default off) and `musicVolume` (50); mute or Off stops it; only in a game or its lobby, after the first gesture.
   - Tests: `src/client/sound/music.test.ts` (fake clock), `src/client/playerOptions.test.ts`, `src/client/sound/plan.test.ts`.
+
+## Phase 19: Command Deck and Game Modes (DDR-004, DDR-005)
+
+Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-004](../decisions/domain/DDR-004-command-deck-cards.md), [DDR-005](../decisions/domain/DDR-005-game-modes.md), summary in [SPEC §3.8.1](./SPEC.md#381-command-deck-and-game-modes).
+
+- [x] **T103. Command Deck and game modes in the engine**
+  - Files: `src/config.ts`, `src/types.ts`, `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/engine/orders.ts`, `src/engine/index.ts`, `src/engine/production.ts`, `src/engine/view.ts`, `src/engine/log.ts`, `src/map/index.ts`
+  - Build: card table and count tables (`startingDeck`, `marketDeck` as lobby settings, validated); keyword handler registry with timing hooks; `PLAY_CARD` / `BUY_CARD` without action cost, `GENERATE` rejected and `autoGenerate` ignored in the card mode; refill up to the hand size; each player's market deck used up; Hill planet, public points, Hill victory and ranking; fixed action budget; mode presets.
+  - Tests: `src/engine/cards.test.ts`, `src/engine/commandDeck.test.ts`, `src/engine/modes.test.ts`.
+
+- [x] **T104. Cards only to their owner**
+  - Files: `src/server/http.ts`, `src/client/devHistory.ts`
+  - Build: the normal state carries only the viewer's cards; `revealAll` and the DEV history add `allCards`; card orders and deck settings go through the server validation.
+  - Tests: `src/server/http.test.ts`, `src/engine/commandDeck.test.ts` (opponent's view and log).
+
+- [x] **T105. Bots and simulator for the modes**
+  - Files: `src/bot/greedy-bot.ts`, `scripts/simulate.ts`, SPEC §8.4
+  - Build: bots play and buy cards per DDR-004 §8, go for the Hill, use the fixed budget; `--rules deck|hill|limited|deckhill`.
+  - Tests: `src/bot/modes.test.ts`.
+
+- [x] **T106. Card and mode interface**
+  - Files: `src/client/cards.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/CardMarkers.tsx`, `src/client/components/DeckEditor.tsx`, `src/client/components/AdminPanel.tsx`, `src/client/components/StatusBar.tsx`, `src/client/orders.ts`, `src/client/render.ts`, `src/client/presets.ts`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: hand bar and market, card targeting on the map, pending orders and markers, Credits and Hill points in the header, crown on the Hill; NEW-tagged mode settings, Deck setup with JSON import, mode presets, decks saved with presets.
+  - Tests: `src/client/cards.test.ts`, `src/client/presets.test.ts`, `src/client/components/AdminPanel.test.ts`.

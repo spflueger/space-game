@@ -38,6 +38,12 @@ are wanted later and are out of scope here (see "Later").
 ### 3. Deck, hand and draw
 - **Starting deck, 20 cards:** 10× *Supply* (Produce 1), 6× *Trade* (Credits 1), 4× *Strike*
   (Assault 1). Shuffled with the game's seeded rng.
+- **Deck composition is a lobby setting** (owner, 2026-12-15): `startingDeck` and `marketDeck` are
+  count tables (card id → copies), the same for every player in the room. The host edits them in
+  the lobby's *Deck setup* (−/+ per card, totals, *Reset to default*, *Import deck* for JSON
+  `{"startingDeck":{…},"marketDeck":{…}}` from the card review; unknown card ids are ignored with
+  a warning) and they are saved with custom presets. The server accepts known card ids only,
+  whole counts 0–20, and a starting deck of at least 5 cards. The default is the deck above.
 - **Hand size** grows with the number of owned planets, with a minimum of 5 and growing gaps:
 
   | Planets owned | 1–6 | 7–9 | 10–13 | 14–18 | 19–24 | 25+ |
@@ -66,12 +72,24 @@ A card has a name, a cost, a colour (for the look only in this version) and one 
 
 A card with two keywords gets a target for each keyword that needs one.
 
+**Keyword handlers (owner, 2026-12-15).** Each keyword is a handler in one registry
+(`src/engine/keywords.ts`) with explicit timing hooks: `check`/`book` during order validation,
+`onPlay` at the start of resolution, `production` before the production step, `preBattle` before
+the first exchange of each planet battle, `endOfRound` after production and buys. The round code
+only calls the hooks, so later keywords (planet passives such as a shield or a production boost, a
+delayed bomb, colour combos) are new handlers without changes to the round code. A PLAY_CARD order
+carries its targets keyed by keyword id (`targets: { produce, assault, scrap }`).
+
 ### 5. Market
-- Every player sees **3 personal offers** each round, drawn with the seeded rng from the market
-  pool (unlimited copies). Offers are renewed every round.
+- **Each player's market deck is used up (owner decision Q71, 2026-12-15).** At game start every
+  player gets an own copy of the room's `marketDeck` counts, shuffled with the seeded rng. Each
+  round **3 personal offers** are drawn from it. Bought cards leave it; unbought offers go back and
+  the copy is reshuffled every round. When it is empty there are no offers. Other players' copies
+  are not affected by a player's buys.
 - **BUY_CARD** order: pay the cost from the bank (credits gained from cards played in the same
   round count). Several buys per round are allowed while credits last. Buying costs no action.
-- **Market pool, first version (12 cards):**
+- **Market deck, first version (12 cards).** Default copies (`marketDeck`): 3 of each card costing
+  2–3, 2 of each costing 4–5, 1 of each costing 6 (30 cards).
 
   | Cost | Card | Effects |
   |---|---|---|
@@ -122,6 +140,16 @@ most expensive affordable card (Produce cards first while the bot owns few plane
 - **O3 (open):** the card list, the starting deck 10 / 6 / 4 and the market prices are first
   guesses. The playtest group reviews the cards in a card sampler; the cards are data in one table,
   so the list can change without touching the rules.
+- **O4 (assumption, implementation 2026-12-15):** Assault counts once per player and planet per
+  round, even if the player's units arrive in several fleets (classic combat fights each fleet
+  separately). Several Assault cards on one planet add up.
+- **O5 (assumption):** an Assault may target any planet the player does not own, or an own planet
+  where the player has landed units; whether the player really fights there is only known when the
+  round resolves (else the Assault is wasted, and the player alone sees an `ASSAULT_WASTED` event).
+- **O6 (assumption):** the hand size for the refill uses the planets owned at the end of the round;
+  Draw adds on top for one refill only.
+- **O7 (assumption):** an Assault larger than the defenders leaves 0 defenders; the attacker then
+  occupies the planet without dice (as an attack on an empty planet).
 
 ## Later (out of scope)
 Unit types, defence towers, city development, technology ages; colour synergies (bonus for two

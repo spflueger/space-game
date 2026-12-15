@@ -104,6 +104,16 @@ Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisi
 - **Crossing fleets:** with `crossingFleets: skirmish`, enemy fleets on the same route in opposite directions fight in space before any planet battle, with the room's combat model and `exchangesPerRound` exchanges (`0` = until one side is gone); the survivors fly on. Only the two players see the skirmish (log 💥, a clash in the middle of the route in the replay). `pass` lets them fly past each other ([DDR-003 §10](../decisions/domain/DDR-003-combat-and-economy-options.md#10-crossing-fleets-crossingfleets)).
 - Bots retreat when the known defenders outnumber their landed force 2:1, and reinforce their own contested planets.
 
+### 3.8.1 Command Deck and Game Modes
+Added on 2026-12-15; the rules are canonical in [DDR-004](../decisions/domain/DDR-004-command-deck-cards.md) (cards) and [DDR-005](../decisions/domain/DDR-005-game-modes.md) (modes).
+- **Command Deck** (`cardMode: commandDeck`): no `GENERATE`; every player has an own deck, draws a hand each round, plays cards (`PLAY_CARD`, no action cost) for Produce, Assault, Credits, Draw and Scrap, and buys cards (`BUY_CARD`, no action cost) from 3 personal offers with banked **Credits**. Each player's market deck is used up. The sidebar shows the hand and the market; click a card, then its target planet(s) (or a hand card for Scrap). Queued plays appear in the pending orders and as small `+N` / `✦N` markers next to the planets; Credits are in the header.
+- **Cards are data:** one table (`src/engine/cards.ts`) and two count tables in the config, `startingDeck` and `marketDeck`, the same for every player of a room. The host edits them in the lobby's **Deck setup** (only with the Command Deck on: −/+ per card, totals, Reset to default, Import deck from JSON); they are saved with custom presets and validated on the server ([DDR-004 §3](../decisions/domain/DDR-004-command-deck-cards.md#3-deck-hand-and-draw)). Keyword effects run through a handler registry with timing hooks ([DDR-004 §4](../decisions/domain/DDR-004-command-deck-cards.md#4-card-effects-keywords)).
+- **Hidden:** hand, draw and discard pile sizes, offers, market deck and bank go only to their owner ([3.7](#37-dev-view-and-game-history): the DEV view adds `allCards`). Opponents see an Assault only as a battle event on their own planet.
+- **King of the Hill** (`victoryCondition: hill`): a neutral Hill planet in the centre (crown ♛), linked to one planet of every sector; its owner scores 1 public point per round while it is not contested; first to `hillPointsToWin` wins, at the round limit the most points. The header shows the own points.
+- **Limited Moves** (`actionBudgetMode: fixed`): every player with a planet has `fixedActions` actions per round.
+- **Presets:** Command Deck, King of the Hill, Limited Moves, Deck + Hill, each on top of the New rules.
+- **Bots** play Produce on the own planet nearest an enemy, Assault where they attack, buy the dearest affordable offer (Produce first with few planets), and weight the Hill high.
+
 ### 3.9 Map Interface (playtest feedback)
 Added after the 2026-12 playtest feedback; client only, nothing changes in the rules or the server.
 - **Map area:** the map fills the whole space next to the sidebar, not a centred square. At zoom 1 the board's shorter side fits the screen and the longer side shows more space around it, so a click anywhere on empty space clears the selection and closes popups. Panning may move the view centre past the board edge by 40 % of the visible size, enough to centre an edge planet, but the board never leaves the screen completely.
@@ -171,6 +181,16 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `crossingFleets` | `skirmish` | NEW. `pass` or `skirmish`: enemy fleets crossing on one route fight in space first ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `pass` |
 | `siegeBlocksPlanet` | `true` | NEW. A contested planet's owner gets no production, `GENERATE` or `SCAN` there ([3.8](#38-combat-and-economy-options-new-rules)) |
 | `productionTiming` | `beforeBattles` | NEW. `afterBattles` or `beforeBattles`: production before arrivals, so new units defend ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `afterBattles` |
+| `cardMode` | `off` | NEW. `off` or `commandDeck` ([3.8.1](#381-command-deck-and-game-modes)) |
+| `baseHandSize` | `5` | NEW. Smallest hand; it grows at 7, 10, 14, 19, 25 planets (1–20) |
+| `maxHandSize` | `9` | NEW. Largest hand from planets (≥ `baseHandSize`, ≤ 30) |
+| `startingDeck` | 10 Supply, 6 Trade, 4 Strike | NEW. Card id → copies in every player's starting deck (0–20 each, at least 5 cards) |
+| `marketDeck` | 3 / 2 / 1 of each card costing 2–3 / 4–5 / 6 | NEW. Card id → copies in every player's own market deck (0–20 each) |
+| `victoryCondition` | `elimination` | NEW. `elimination` or `hill` (King of the Hill) |
+| `hillStartForces` | `10` | NEW. Neutral defenders on the Hill (0–1000) |
+| `hillPointsToWin` | `10` | NEW. Hill points to win (1–1000) |
+| `actionBudgetMode` | `perPlanet` | NEW. `perPlanet` or `fixed` (Limited Moves) |
+| `fixedActions` | `3` | NEW. Actions per round with `fixed` (1–50) |
 
 ## 6. Round Loop
 
@@ -309,6 +329,23 @@ Greedy bots, 200 games each, 6 planets per player, max 30 rounds (`npm run simul
 - Seat balance is about the same or slightly better.
 - In 60 three-player games with the New rules, the bots gave no rejected orders, and there were 2653 siege continuations, 439 retreats and 30 neutralized planets.
 - Not checked: whether human games end sooner than bot games (the greedy bots rarely finish an opponent).
+
+### 8.4 Simulation: Game modes (DDR-004, DDR-005)
+
+Greedy bots, 100 games each, 2 players, 6 planets per player, max 30 rounds, seeds 1–100 (`--rules new|deck|hill|limited|deckhill`; run from source on 2026-12-15 with the finite market deck):
+
+| Preset | Avg. length | No elimination | Won on the Hill | Seat win rates |
+|---|---|---|---|---|
+| New rules | 28.9 | 85% | — | P1 49%, P2 51% |
+| Command Deck | 29.4 | 87% | — | P1 52%, P2 48% |
+| King of the Hill | 26.2 | 94% | 60% | P1 52%, P2 48% |
+| Limited Moves | 29.8 | 98% | — | P1 45%, P2 54% (1 draw) |
+| Deck + Hill | 27.4 | 94% | 41% | P1 58%, P2 42% |
+
+- "No elimination" counts games that ended with both players alive (round limit or Hill win).
+- King of the Hill ends games sooner; most Hill games are decided on the Hill. Limited Moves makes the greedy bots even slower.
+- The Command Deck plays about like the New rules for the greedy bots; they play every card they can and buy greedily, so this says little about the card balance.
+- Not checked: human games, 3–4 players, other deck setups.
 
 ## 9. Backlog (explicitly out of scope)
 
