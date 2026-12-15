@@ -1,0 +1,230 @@
+import type { BuyCardOrder, Order, PlayCardOrder } from "../types.js";
+import type { PlayerView } from "../engine/view.js";
+import type { OrderDraftState } from "./orders.js";
+import { cardDef, countCards } from "../engine/cards.js";
+import { cardKeywords, keywordHandler, type KeywordHandler, type TargetKind } from "../engine/keywords.js";
+
+/**
+ * Client side of the Command Deck (DDR-004): which cards are still in the hand while orders are
+ * drafted, the credits left for buys, card targeting and the map markers of queued card plays.
+ * Playing and buying cost no action. The server validates everything again.
+ */
+
+/** The keywords of a card that need a target, in the order the player picks them. */
+export function cardTargets(cardId: string): KeywordHandler[] {
+  const def = cardDef(cardId);
+  return def ? cardKeywords(def.effects).map((k) => k.handler).filter((h) => !!h.target) : [];
+}
+
+/** A card play being targeted: the card and the targets picked so far, keyed by keyword id. */
+export interface CardTargeting {
+  cardId: string;
+  targets: Record<string, string>;
+}
+
+/** The next keyword the player has to pick a target for, or null when the play is complete. */
+export function nextCardTarget(t: CardTargeting): KeywordHandler | null {
+  return cardTargets(t.cardId).find((h) => !t.targets[h.id]) ?? null;
+}
+
+export const TARGET_PROMPT: Readonly<Record<TargetKind, string>> = {
+  ownPlanet: "click one of your planets",
+  attackPlanet: "click the planet you attack",
+  handCard: "click another card in your hand",
+};
+
+/** The hand minus the cards already played or named for Scrap in the draft. */
+export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): string[] {
+  const left = [...(view.cards?.hand ?? [])];
+  const take = (id: string) => {
+    const i = left.indexOf(id);
+    if (i >= 0) left.splice(i, 1);
+  };
+  for (const o of orders) {
+    if (o.type !== "PLAY_CARD") continue;
+    take(o.cardId);
+    for (const [k, t] of Object.entries(o.targets ?? {})) {
+      if (keywordHandler(k)?.target === "handCard") take(t);
+    }
+  }
+  return left;
+}
+
+/** Bank + Credits of the drafted plays − prices of the drafted buys. */
+export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): number {
+  let credits = view.cards?.bank ?? 0;
+  for (const o of orders) {
+    if (o.type === "PLAY_CARD") credits += cardDef(o.cardId)?.effects.credits ?? 0;
+    if (o.type === "BUY_CARD") credits -= cardDef(o.cardId)?.cost ?? 0;
+  }
+  return credits;
+}
+
+/** This round's offers minus the ones already bought in the draft. */
+export function offersLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): string[] {
+  const left = [...(view.cards?.offers ?? [])];
+  for (const o of orders) {
+    if (o.type !== "BUY_CARD") continue;
+    const i = left.indexOf(o.cardId);
+    if (i >= 0) left.splice(i, 1);
+  }
+  return left;
+}
+
+/** Produce uses per planet in the draft (they count toward the per-planet cap). */
+function produceCount(orders: readonly Order[], planetId: string): number {
+  return orders.filter((o) => o.type === "PLAY_CARD" && o.targets?.produce === planetId).length;
+}
+
+/** Why `planetId` cannot be the next target of the card play, or null. */
+export function cardTargetError(
+  view: PlayerView,
+  orders: readonly Order[],
+  t: CardTargeting,
+  planetId: string
+): string | null {
+  const need = nextCardTarget(t);
+  const planet = view.planets[planetId];
+  if (!need || need.target === "handCard") return "Pick a card from your hand, not a planet";
+  if (!planet) return "Unknown planet";
+  if (need.target === "ownPlanet") {
+    if (planet.ownerId !== view.playerId) return `${need.label} needs one of your planets`;
+    if (need.id === "produce") {
+      if (planet.productionBlocked) return "Recently conquered: this planet cannot produce yet";
+      if (planet.contested && view.siegeBlocksPlanet !== false) return "Contested: this planet cannot produce during the siege";
+      const max = view.maxGeneratePerPlanet ?? 0;
+      if (max > 0 && produceCount(orders, planetId) >= max) return `At most ${max} production per planet per round`;
+    }
+    return null;
+  }
+  if (planet.ownerId === view.playerId && (planet.landed?.[view.playerId] ?? 0) <= 0) {
+    return `${need.label} needs a planet you attack`;
+  }
+  return null;
+}
+
+/** Why `cardId` from the hand cannot be the next (card) target, or null. */
+export function cardHandTargetError(
+  view: PlayerView,
+  orders: readonly Order[],
+  t: CardTargeting,
+  cardId: string
+): string | null {
+  const need = nextCardTarget(t);
+  if (!need || need.target !== "handCard") return "Pick a planet on the map";
+  const left = handLeft(view, orders);
+  left.splice(left.indexOf(t.cardId), 1);
+  for (const [k, c] of Object.entries(t.targets)) if (keywordHandler(k)?.target === "handCard") left.splice(left.indexOf(c), 1);
+  return left.includes(cardId) ? null : "Pick another card of your hand (not the one you play)";
+}
+
+/** Adds a finished card play to the draft (no action cost). */
+export function addPlayCardOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  t: CardTargeting
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const left = handLeft(view, state.orders);
+  if (!left.includes(t.cardId)) {
+    return { success: false, error: "That card is no longer in your hand", nextState: state };
+  }
+  if (nextCardTarget(t) !== null) return { success: false, error: "Pick all targets first", nextState: state };
+  left.splice(left.indexOf(t.cardId), 1);
+  for (const [k, c] of Object.entries(t.targets)) {
+    if (keywordHandler(k)?.target !== "handCard") continue;
+    if (!left.includes(c)) return { success: false, error: "The card to scrap is not in your hand", nextState: state };
+    left.splice(left.indexOf(c), 1);
+  }
+  const firstPlanet = Object.values(t.targets).find((x) => view.planets[x]) ?? "";
+  const order: PlayCardOrder = {
+    type: "PLAY_CARD",
+    playerId: state.playerId,
+    planetId: firstPlanet,
+    cardId: t.cardId,
+    targets: { ...t.targets },
+  };
+  return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
+}
+
+/** Adds a buy of one of this round's offers (no action cost). */
+export function addBuyCardOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  cardId: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const def = cardDef(cardId);
+  if (!def || !offersLeft(view, state.orders).includes(cardId)) {
+    return { success: false, error: "That card is not on offer", nextState: state };
+  }
+  const credits = creditsLeft(view, state.orders);
+  if (def.cost > credits) {
+    return { success: false, error: `${def.name} costs ${def.cost}, you have ${credits}`, nextState: state };
+  }
+  const order: BuyCardOrder = { type: "BUY_CARD", playerId: state.playerId, planetId: "", cardId };
+  return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
+}
+
+/**
+ * After an order was removed: drops the latest buys while the credits are below 0 (a removed
+ * Credits card can leave buys unpaid; the server would refuse the whole set).
+ */
+export function dropUnpaidBuys(orders: Order[], bank: number): Order[] {
+  const result = [...orders];
+  const credits = () => creditsLeft({ cards: { bank } as PlayerView["cards"] }, result);
+  while (credits() < 0) {
+    let i = result.length - 1;
+    while (i >= 0 && result[i]!.type !== "BUY_CARD") i--;
+    if (i < 0) break;
+    result.splice(i, 1);
+  }
+  return result;
+}
+
+/** A small map marker of a queued card play (DDR-004: produce in green, assault in red). */
+export interface CardMarker {
+  planetId: string;
+  x: number;
+  y: number;
+  radius: number;
+  produce: number;
+  assault: number;
+}
+
+export function cardMarkers(
+  orders: readonly Order[],
+  points: Readonly<Record<string, { x: number; y: number; radius: number }>>
+): CardMarker[] {
+  const byPlanet = new Map<string, CardMarker>();
+  const at = (planetId: string) => {
+    let m = byPlanet.get(planetId);
+    if (!m) {
+      const p = points[planetId];
+      if (!p) return null;
+      m = { planetId, x: p.x, y: p.y, radius: p.radius, produce: 0, assault: 0 };
+      byPlanet.set(planetId, m);
+    }
+    return m;
+  };
+  for (const o of orders) {
+    if (o.type !== "PLAY_CARD") continue;
+    const e = cardDef(o.cardId)?.effects ?? {};
+    const produce = o.targets?.produce;
+    const assault = o.targets?.assault;
+    if (produce && (e.produce ?? 0) > 0) {
+      const m = at(produce);
+      if (m) m.produce += e.produce!;
+    }
+    if (assault && (e.assault ?? 0) > 0) {
+      const m = at(assault);
+      if (m) m.assault += e.assault!;
+    }
+  }
+  return [...byPlanet.values()];
+}
+
+/** Counts of a card list as "2× Supply, Trade" for compact display. */
+export function summarizeCards(ids: readonly string[]): string {
+  return [...countCards(ids).entries()]
+    .map(([id, n]) => `${n > 1 ? `${n}× ` : ""}${cardDef(id)?.name ?? id}`)
+    .join(", ");
+}

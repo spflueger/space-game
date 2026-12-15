@@ -22,9 +22,36 @@ function memoryStorage(): PresetStorage & { data: Record<string, string> } {
   };
 }
 
+describe("game mode presets and deck settings (DDR-004, DDR-005)", () => {
+  it("matches each mode preset only with its own modes", () => {
+    for (const p of BUILT_IN_PRESETS) {
+      expect(matchingPreset({ ...p.values, seed: 3 }, BUILT_IN_PRESETS)).toBe(p.name);
+    }
+    expect(matchingPreset({ ...NEW_RULES, cardMode: "commandDeck" }, BUILT_IN_PRESETS)).toBe("Command Deck");
+  });
+
+  it("saves the deck count tables with a custom preset and compares them by content", () => {
+    const storage = memoryStorage();
+    const values = { ...NEW_RULES, startingDeck: { supply: 8, trade: 4 }, marketDeck: { courier: 2 }, junk: { a: "x" } };
+    saveCustomPreset(storage, "My deck", values);
+    const [p] = loadCustomPresets(storage);
+    expect(p!.values.startingDeck).toEqual({ supply: 8, trade: 4 });
+    expect((p!.values as Record<string, unknown>).junk).toBeUndefined();
+    expect(matchingPreset({ ...values, startingDeck: { trade: 4, supply: 8 } }, [p!])).toBe("My deck");
+    expect(matchingPreset({ ...values, startingDeck: { supply: 9, trade: 4 } }, [p!])).toBeNull();
+  });
+});
+
 describe("settings presets (DDR-003 §1)", () => {
   it("has the built-in New rules and Classic presets", () => {
-    expect(BUILT_IN_PRESETS.map((p) => p.name)).toEqual(["New rules", "Classic"]);
+    expect(BUILT_IN_PRESETS.map((p) => p.name)).toEqual([
+      "New rules",
+      "Classic",
+      "Command Deck",
+      "King of the Hill",
+      "Limited Moves",
+      "Deck + Hill",
+    ]);
     expect(matchingPreset({ ...NEW_RULES, seed: 4 }, BUILT_IN_PRESETS)).toBe("New rules");
     expect(matchingPreset({ ...CLASSIC_RULES }, BUILT_IN_PRESETS)).toBe("Classic");
     expect(matchingPreset({ ...CLASSIC_RULES, dieSides: 2 }, BUILT_IN_PRESETS)).toBeNull();

@@ -1,4 +1,6 @@
 import type { PlayerView, PlanetView } from "../engine/view.js";
+import { cardDef } from "../engine/cards.js";
+import { keywordHandler } from "../engine/keywords.js";
 
 export interface RenderPlanet {
   id: string;
@@ -60,7 +62,20 @@ export function formatOrderDisplay(view: PlayerView | null, order: {
   planetId: string;
   toPlanetId?: string;
   forces?: number;
+  cardId?: string;
+  targets?: Record<string, string>;
 }): string {
+  // Command Deck orders (DDR-004)
+  if (order.type === "PLAY_CARD" || order.type === "BUY_CARD") {
+    const def = order.cardId ? cardDef(order.cardId) : undefined;
+    const name = def?.name ?? order.cardId ?? "?";
+    if (order.type === "BUY_CARD") return `BUY ${name} (${def?.cost ?? "?"})`;
+    const parts = Object.entries(order.targets ?? {}).map(([k, t]) => {
+      const label = (keywordHandler(k)?.label ?? k).toLowerCase();
+      return `${label} ${view?.planets[t] ? getPlanetDisplayName(view, t) : (cardDef(t)?.name ?? t)}`;
+    });
+    return `PLAY ${name}${parts.length > 0 ? `: ${parts.join(", ")}` : ""}`;
+  }
   const originName = getPlanetDisplayName(view, order.planetId);
 
   if (order.type === "SEND_FORCES") {

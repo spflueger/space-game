@@ -89,6 +89,18 @@ import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
 import { canTogglePause, pausedByLabel } from "./pause.js";
+import { CardPanel } from "./components/CardPanel.js";
+import { CardMarkers, HillMarker } from "./components/CardMarkers.js";
+import {
+  addBuyCardOrder,
+  addPlayCardOrder,
+  cardHandTargetError,
+  cardMarkers,
+  cardTargetError,
+  creditsLeft,
+  nextCardTarget,
+  type CardTargeting,
+} from "./cards.js";
 import {
   buildMoveList,
   devRequestUrls,
@@ -1031,6 +1043,50 @@ export function App() {
     setExpandedArrowKey(null);
   }, []);
 
+  // Command Deck (DDR-004): a card play waiting for its target(s)
+  const [cardTargeting, setCardTargeting] = useState<CardTargeting | null>(null);
+  /** Adds the play when every target is picked, else keeps targeting */
+  const advanceCardPlay = useCallback(
+    (t: CardTargeting) => {
+      if (!orderDraft || !view) return;
+      if (nextCardTarget(t) !== null) {
+        setCardTargeting(t);
+        return;
+      }
+      setCardTargeting(null);
+      const res = addPlayCardOrder(orderDraft, view, t);
+      if (res.success) handleOrdersChanged(res.nextState);
+      else handleOrderError(res.error || "Card play failed");
+    },
+    [orderDraft, view, handleOrdersChanged, handleOrderError]
+  );
+  const handleHandCard = useCallback(
+    (cardId: string) => {
+      if (!orderDraft || !view || viewingPastRef.current) return;
+      const need = cardTargeting ? nextCardTarget(cardTargeting) : null;
+      if (cardTargeting && need?.target === "handCard") {
+        const err = cardHandTargetError(view, orderDraft.orders, cardTargeting, cardId);
+        if (err) return handleOrderError(err);
+        advanceCardPlay({ ...cardTargeting, targets: { ...cardTargeting.targets, [need.id]: cardId } });
+        return;
+      }
+      clearSelection();
+      advanceCardPlay({ cardId, targets: {} });
+    },
+    [orderDraft, view, cardTargeting, advanceCardPlay, handleOrderError, clearSelection]
+  );
+  const handleBuyCard = useCallback(
+    (cardId: string) => {
+      if (!orderDraft || !view || viewingPastRef.current) return;
+      const res = addBuyCardOrder(orderDraft, view, cardId);
+      if (res.success) handleOrdersChanged(res.nextState);
+      else handleOrderError(res.error || "Buy failed");
+    },
+    [orderDraft, view, handleOrdersChanged, handleOrderError]
+  );
+  // A new round (new view) drops a half-targeted play
+  useEffect(() => setCardTargeting(null), [view?.round]);
+
   // One-click quit: immediate view transition to lobby, server informed (seat is temporarily away)
   const handleQuitGame = useCallback(async () => {
     if (confirm("Step out to the lobby? Your fleet will be temporarily managed by a CPU bot until you rejoin.")) {
@@ -1297,6 +1353,17 @@ export function App() {
         }
       }
 
+      // A card play waiting for a planet target takes the click (DDR-004)
+      if (cardTargeting && view && orderDraft) {
+        const need = nextCardTarget(cardTargeting);
+        if (need && need.target !== "handCard") {
+          const err = cardTargetError(view, orderDraft.orders, cardTargeting, resolvedPlanetId);
+          if (err) handleOrderError(err);
+          else advanceCardPlay({ ...cardTargeting, targets: { ...cardTargeting.targets, [need.id]: resolvedPlanetId } });
+          return;
+        }
+      }
+
       // A click on a planet also folds an expanded order arrow (T95)
       setExpandedArrowKey(null);
       if (selectedPlanetId === resolvedPlanetId) {
@@ -1320,7 +1387,20 @@ export function App() {
       setActiveHud(null);
       setSelectedPlanetId(resolvedPlanetId);
     },
-    [selectedPlanetId, view, playerId, dispatchMove, clearSelection, model, mapViewportSize, camera.zoom]
+    [
+      selectedPlanetId,
+      view,
+      playerId,
+      dispatchMove,
+      clearSelection,
+      model,
+      mapViewportSize,
+      camera.zoom,
+      cardTargeting,
+      orderDraft,
+      advanceCardPlay,
+      handleOrderError,
+    ]
   );
 
   const handlePlanetPointerDown = useCallback(
@@ -1981,6 +2061,8 @@ export function App() {
         devView={devView}
         onToggleDevView={devAvailable ? () => setDevView((on) => !on) : undefined}
         devViewers={devViewerLabels(lobbyData?.seats, sessionState?.seat.id ?? currentSeatId)}
+        credits={view?.cards ? creditsLeft(view, orderDraft?.orders ?? []) : undefined}
+        hillScore={view?.hill ? `${view.hill.points[playerId] ?? 0}/${view.hill.pointsToWin}` : undefined}
       />
       {helpDialog}
       {optionsDialog}
@@ -2101,6 +2183,12 @@ export function App() {
                 {/* Queued orders of this round (above the planet hit areas, so −/+/× are clickable),
                     then the replay of the last round on top */}
                 <SiegeMarkers markers={siegeMarkers(mapView, planetPoints)} scale={feedbackLabelScale} />
+                {mapView?.hill && planetPoints[mapView.hill.planetId] && (
+                  <HillMarker point={planetPoints[mapView.hill.planetId]!} scale={feedbackLabelScale} />
+                )}
+                {!pastRound && orderDraft && (
+                  <CardMarkers markers={cardMarkers(orderDraft.orders, planetPoints)} scale={feedbackLabelScale} />
+                )}
                 <PlannedOrderMarkers
                   markers={plannedMarkers}
                   scale={feedbackLabelScale}
@@ -2318,6 +2406,17 @@ export function App() {
           />
 
           <div class="sheet-body" id="sheet-body">
+            {view?.cards && orderDraft && (
+              <CardPanel
+                view={view}
+                orders={orderDraft.orders}
+                targeting={cardTargeting}
+                onHandCard={handleHandCard}
+                onBuy={handleBuyCard}
+                onCancelTargeting={() => setCardTargeting(null)}
+                readOnly={!!pastRound || (sessionState?.roundInfo.isGameOver ?? false)}
+              />
+            )}
             <PlanetActionPanel
               selectedPlanetId={selectedPlanetId}
               view={view}

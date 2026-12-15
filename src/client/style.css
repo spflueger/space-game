@@ -2541,3 +2541,142 @@ html[data-layout="side"] .lobby-container {
   color: #e9d5ff;
   max-width: 220px;
 }
+
+/* Command Deck hand bar and market (DDR-004) */
+.card-panel {
+  margin-bottom: 12px;
+}
+.card-panel-title {
+  font-size: 13px;
+  margin: 6px 0 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.card-panel-meta {
+  font-size: 11px;
+  font-weight: 400;
+  color: #94a3b8;
+}
+.card-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.card-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 92px;
+  min-height: 58px;
+  padding: 5px 6px;
+  background: #0f172a;
+  color: #f1f5f9;
+  border: 1px solid #334155;
+  border-left-width: 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.card-tile:hover:not(:disabled) {
+  background: #1e293b;
+}
+.card-tile:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.card-tile.card-active {
+  outline: 2px solid #facc15;
+}
+.card-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+.card-effects {
+  font-size: 10px;
+  color: #cbd5e1;
+}
+.card-cost {
+  font-size: 10px;
+  color: #facc15;
+  margin-top: auto;
+}
+.card-empty {
+  font-size: 11px;
+  color: #64748b;
+  font-style: italic;
+}
+.card-targeting {
+  font-size: 12px;
+  color: #facc15;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-cancel {
+  padding: 1px 8px;
+  font-size: 11px;
+}
+.pill-credits .pill-value,
+.pill-hill .pill-value {
+  color: #facc15;
+}
+
+/* Lobby deck setup (DDR-004 §3, §5) */
+.deck-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.deck-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.deck-table th,
+.deck-table td {
+  padding: 2px 4px;
+  text-align: left;
+}
+.deck-cost {
+  color: #facc15;
+  font-size: 10px;
+}
+.deck-count {
+  white-space: nowrap;
+}
+.deck-count span {
+  display: inline-block;
+  min-width: 20px;
+  text-align: center;
+}
+.deck-count button {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: #1e293b;
+  color: #f1f5f9;
+  border: 1px solid #334155;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.deck-total td {
+  font-weight: 700;
+  border-top: 1px solid #334155;
+}
+.deck-too-small {
+  color: #f87171;
+}
+.deck-message {
+  color: #fbbf24;
+}
+.deck-editor textarea {
+  width: 100%;
+  font-family: monospace;
+  font-size: 11px;
+}
