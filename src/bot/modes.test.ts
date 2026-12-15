@@ -1,0 +1,65 @@
+import { describe, it, expect } from "vitest";
+import { botOrders, botCardOrders } from "./greedy-bot.js";
+import { resolveTurn } from "../engine/index.js";
+import { validateOrders } from "../engine/orders.js";
+import { getPlayerView } from "../engine/view.js";
+import { createInitialState, HILL_PLANET_ID } from "../map/index.js";
+import { DEFAULT_CONFIG, MODE_PRESETS, type GameConfig } from "../config.js";
+import { createRng } from "../utils/prng.js";
+import type { Order } from "../types.js";
+
+describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
+  for (const [name, preset] of Object.entries(MODE_PRESETS)) {
+    it(`${name}: every bot order passes the server validation for 20 rounds`, () => {
+      const config = { ...DEFAULT_CONFIG, ...preset, seed: 7, planetCount: 12 } as GameConfig;
+      let state = createInitialState(config);
+      const rng = createRng(1);
+      let cardPlays = 0;
+      for (let r = 0; r < 20 && !state.isGameOver; r++) {
+        const orders: Record<string, Order[]> = {};
+        for (const p of Object.values(state.players)) {
+          if (!p.isAlive) continue;
+          const o = botOrders(getPlayerView(state, p.id, config), p.id, config, rng);
+          const v = validateOrders(state, p.id, o, config);
+          expect(v.rejectedOrders, `${name} round ${state.round}`).toEqual([]);
+          if (config.cardMode === "commandDeck") {
+            expect(o.some((x) => x.type === "GENERATE")).toBe(false);
+            cardPlays += o.filter((x) => x.type === "PLAY_CARD").length;
+          }
+          orders[p.id] = o;
+        }
+        state = resolveTurn(state, orders, config).nextState;
+      }
+      if (config.cardMode === "commandDeck") expect(cardPlays).toBeGreaterThan(20);
+    });
+  }
+
+  it("goes for the Hill when it is next door", () => {
+    const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["King of the Hill"], seed: 3, hillStartForces: 2 } as GameConfig;
+    const state = createInitialState(config);
+    const neighbour = state.routes.find((r) => r.from === HILL_PLANET_ID && r.to.startsWith("p-0-"))!.to;
+    state.planets[neighbour]!.ownerId = "player-1";
+    state.planets[neighbour]!.forces = 20;
+    const orders = botOrders(getPlayerView(state, "player-1", config), "player-1", config, createRng(1));
+    expect(orders.some((o) => o.type === "SEND_FORCES" && o.toPlanetId === HILL_PLANET_ID)).toBe(true);
+  });
+
+  it("buys the most expensive affordable offer and keeps cards it cannot use", () => {
+    const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 3 } as GameConfig;
+    const state = createInitialState(config);
+    state.cards!["player-1"] = {
+      draw: [],
+      hand: ["strike", "trade", "courier"],
+      discard: [],
+      bank: 2,
+      offers: ["courier", "bombardFrigate", "megaForge"],
+      extraDraw: 0,
+    };
+    const orders = botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, []);
+    // No attack this round: the Strike stays in the hand
+    expect(orders.filter((o) => o.type === "PLAY_CARD").map((o) => (o as { cardId: string }).cardId).sort()).toEqual(["courier", "trade"]);
+    // 2 + 1 + 2 = 5 credits: Produce first while few planets is Mega Forge (6, too dear), so the 4-cost frigate after it
+    const buys = orders.filter((o) => o.type === "BUY_CARD").map((o) => (o as { cardId: string }).cardId);
+    expect(buys).toEqual(["bombardFrigate"]);
+  });
+});
