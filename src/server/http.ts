@@ -209,6 +209,15 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendError(404, `Game '${gameId}' not found`);
       }
 
+      // Presence and host handover (SPEC §6): every request from a seated human marks it online;
+      // a host who has been gone for a while hands the host role to an online human.
+      {
+        const presenceToken = getToken();
+        const presenceSeat = presenceToken ? session.getSeatByToken(presenceToken) : undefined;
+        if (presenceSeat && !presenceSeat.isBot) session.markSeen(presenceSeat.id);
+        session.refreshHost();
+      }
+
       // 2a. Public Lobby / Session endpoints (no token required)
       if (method === "GET" && subpath === "lobby") {
         const rawState = session.getState();
@@ -219,6 +228,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           seats: publicSeats(session.getSeats(), session.getDevViewers()),
           roundInfo: session.getRoundInfo(),
           creatorSeatId: session.getCreatorSeatId(),
+          onlineSeatIds: session.getOnlineSeatIds(),
           devMode,
           mapPreview: {
             seed: session.getConfig().seed,
