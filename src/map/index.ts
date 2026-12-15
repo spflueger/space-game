@@ -1,5 +1,7 @@
 import type { GameConfig } from "../config.js";
-import type { GameState, Player } from "../types.js";
+import type { GameState, HillState, Planet, Player, PlayerCards, Route } from "../types.js";
+import { createRng } from "../utils/prng.js";
+import { handSize, newPlayerCards } from "../engine/cards.js";
 import { generateLayout } from "./layout.js";
 import { generateRoutes, isMapFair } from "./routes.js";
 
@@ -17,6 +19,7 @@ export { generateRoutes, isMapFair } from "./routes.js";
 export function createInitialState(config: GameConfig): GameState {
   const { planets } = generateLayout(config);
   const routes = generateRoutes(planets, config);
+  const hill = (config.victoryCondition ?? "elimination") === "hill" ? addHill(planets, routes, config) : undefined;
 
   if (!isMapFair({ planets, routes })) {
     throw new Error(`Generated map is unfair for seed ${config.seed}`);
@@ -34,6 +37,15 @@ export function createInitialState(config: GameConfig): GameState {
     };
   }
 
+  // Command Deck (DDR-004 §3): shuffled starting deck, first hand and offers, own seeded stream
+  let cards: Record<string, PlayerCards> | undefined;
+  if ((config.cardMode ?? "off") === "commandDeck") {
+    const rng = createRng((config.seed ^ 0x5bd1e995) >>> 0);
+    const size = handSize(1, config.baseHandSize ?? 5, config.maxHandSize ?? 9);
+    cards = {};
+    for (const id of Object.keys(players).sort()) cards[id] = newPlayerCards(rng, size);
+  }
+
   return {
     round: 1,
     turn: 1,
@@ -44,7 +56,46 @@ export function createInitialState(config: GameConfig): GameState {
     scanIntel: {},
     isGameOver: false,
     winnerId: null,
+    ...(cards ? { cards } : {}),
+    ...(hill ? { hill: { ...hill, points: Object.fromEntries(Object.keys(players).map((id) => [id, 0])) } } : {}),
   };
+}
+
+/** Id of the King of the Hill planet (DDR-005 §2). */
+export const HILL_PLANET_ID = "hill";
+
+/**
+ * Places the Hill in the centre of the map (DDR-005 §2), linked both ways to the same planet of
+ * every sector: the one closest to the centre (never a home). The sectors are rotations of each
+ * other, so the map stays fair. Mutates `planets` and `routes`.
+ */
+function addHill(planets: Record<string, Planet>, routes: Route[], config: GameConfig): Omit<HillState, "points"> {
+  const dist = (p: Planet) => Math.hypot((p.position?.x ?? 0.5) - 0.5, (p.position?.y ?? 0.5) - 0.5);
+  const sector0 = Object.values(planets).filter((p) => p.sector === 0 && p.ownerId === null);
+  const distance = config.routeDistance ?? 1;
+  if (sector0.length > 0) {
+    const nearest = sector0.reduce((a, b) => (dist(b) < dist(a) ? b : a));
+    const index = nearest.id.split("-")[2];
+    for (let s = 0; s < config.playerCount; s++) {
+      const id = `p-${s}-${index}`;
+      if (!planets[id]) continue;
+      routes.push({ from: HILL_PLANET_ID, to: id, distance }, { from: id, to: HILL_PLANET_ID, distance });
+    }
+  } else {
+    // Only home planets: link the Hill to every home
+    for (const p of Object.values(planets)) {
+      routes.push({ from: HILL_PLANET_ID, to: p.id, distance }, { from: p.id, to: HILL_PLANET_ID, distance });
+    }
+  }
+  planets[HILL_PLANET_ID] = {
+    id: HILL_PLANET_ID,
+    name: "The Hill",
+    ownerId: null,
+    forces: config.hillStartForces ?? 10,
+    productionRate: config.passiveProduction,
+    position: { x: 0.5, y: 0.5 },
+  };
+  return { planetId: HILL_PLANET_ID };
 }
 
 export const generateMap = createInitialState;

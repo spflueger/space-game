@@ -8,6 +8,12 @@ export type ProductionTiming = "afterBattles" | "beforeBattles";
 export type AutoGenerateMode = "off" | "random" | "farthestFromHome";
 /** What happens when enemy fleets cross on one route (DDR-003 §10) */
 export type CrossingFleetsMode = "pass" | "skirmish";
+/** Deck-building card mode (DDR-004): off, or Command Deck (cards replace GENERATE) */
+export type CardMode = "off" | "commandDeck";
+/** How a game is won (DDR-005 §1) */
+export type VictoryCondition = "elimination" | "hill";
+/** Action budget per round (DDR-005 §3): per owned planet, or a fixed number */
+export type ActionBudgetMode = "perPlanet" | "fixed";
 
 export interface GameConfig {
   /** Seeds map generation and combat dice */
@@ -74,6 +80,22 @@ export interface GameConfig {
   siegeBlocksPlanet: boolean;
   /** NEW (DDR-003 §10): enemy fleets crossing on one route pass each other or fight in space */
   crossingFleets: CrossingFleetsMode;
+  /** NEW (DDR-004 §1): Command Deck card mode; GENERATE does not exist while it is on */
+  cardMode: CardMode;
+  /** NEW (DDR-004 §3): minimum hand size, also the planet count where the hand starts to grow */
+  baseHandSize: number;
+  /** NEW (DDR-004 §3): largest hand size from planets */
+  maxHandSize: number;
+  /** NEW (DDR-005 §1): last player standing, or King of the Hill points */
+  victoryCondition: VictoryCondition;
+  /** NEW (DDR-005 §2): neutral defenders on the Hill at the start */
+  hillStartForces: number;
+  /** NEW (DDR-005 §2): Hill points that win the game */
+  hillPointsToWin: number;
+  /** NEW (DDR-005 §3): actions per owned planet, or a fixed number per round */
+  actionBudgetMode: ActionBudgetMode;
+  /** NEW (DDR-005 §3): actions per round with actionBudgetMode "fixed" */
+  fixedActions: number;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -90,7 +112,17 @@ export type RuleSettings = Pick<
   | "autoGenerate"
   | "siegeBlocksPlanet"
   | "crossingFleets"
+  | "cardMode"
+  | "victoryCondition"
+  | "actionBudgetMode"
 >;
+
+/** Mode settings of DDR-004/DDR-005 that every built-in preset sets, so switching presets is complete. */
+export const NO_MODES = Object.freeze({
+  cardMode: "off",
+  victoryCondition: "elimination",
+  actionBudgetMode: "perPlanet",
+} as const);
 
 /** "Classic" preset: the rules before DDR-003 (Risk dice to the end, no limits). */
 export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
@@ -105,6 +137,7 @@ export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
   autoGenerate: "off",
   siegeBlocksPlanet: true,
   crossingFleets: "pass",
+  ...NO_MODES,
 });
 
 /** "New rules" preset, the default for new games (DDR-003 §1). */
@@ -120,7 +153,16 @@ export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   autoGenerate: "farthestFromHome",
   siegeBlocksPlanet: true,
   crossingFleets: "skirmish",
+  ...NO_MODES,
 });
+
+/** Game mode presets (DDR-005 §4), each on top of the New rules. */
+export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>>> = Object.freeze({
+  "Command Deck": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck" }),
+  "King of the Hill": Object.freeze({ ...NEW_RULES, victoryCondition: "hill" }),
+  "Limited Moves": Object.freeze({ ...NEW_RULES, actionBudgetMode: "fixed", fixedActions: 3 }),
+  "Deck + Hill": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", victoryCondition: "hill" }),
+} as Record<string, Partial<GameConfig>>);
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   seed: 1,
@@ -144,6 +186,11 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   scanRadius: 1,
   scanDuration: 2,
   fogHidesOwnership: true,
+  baseHandSize: 5,
+  maxHandSize: 9,
+  hillStartForces: 10,
+  hillPointsToWin: 10,
+  fixedActions: 3,
   ...NEW_RULES,
 });
 
@@ -383,6 +430,35 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   if (typeof config.retreatCostsAction !== "boolean") {
     errors.push({ field: "retreatCostsAction", message: "retreatCostsAction must be a boolean" });
   }
+
+  if (config.cardMode !== undefined && config.cardMode !== "off" && config.cardMode !== "commandDeck") {
+    errors.push({ field: "cardMode", message: "cardMode must be 'off' or 'commandDeck'" });
+  }
+  const intIn = (field: keyof GameConfig, min: number, max: number) => {
+    const v = config[field] as unknown;
+    if (v === undefined) return;
+    if (!Number.isInteger(v) || (v as number) < min || (v as number) > max) {
+      errors.push({ field, message: `${field} must be an integer between ${min} and ${max}` });
+    }
+  };
+  intIn("baseHandSize", 1, 20);
+  intIn("maxHandSize", 1, 30);
+  if (
+    Number.isInteger(config.baseHandSize) &&
+    Number.isInteger(config.maxHandSize) &&
+    config.maxHandSize < config.baseHandSize
+  ) {
+    errors.push({ field: "maxHandSize", message: "maxHandSize must be >= baseHandSize" });
+  }
+  if (config.victoryCondition !== undefined && config.victoryCondition !== "elimination" && config.victoryCondition !== "hill") {
+    errors.push({ field: "victoryCondition", message: "victoryCondition must be 'elimination' or 'hill'" });
+  }
+  intIn("hillStartForces", 0, 1000);
+  intIn("hillPointsToWin", 1, 1000);
+  if (config.actionBudgetMode !== undefined && config.actionBudgetMode !== "perPlanet" && config.actionBudgetMode !== "fixed") {
+    errors.push({ field: "actionBudgetMode", message: "actionBudgetMode must be 'perPlanet' or 'fixed'" });
+  }
+  intIn("fixedActions", 1, 50);
 
   if (typeof config.fogHidesOwnership !== "boolean") {
     errors.push({

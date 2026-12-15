@@ -1,6 +1,33 @@
-import type { Fleet, GameState, Player, Route } from "../types.js";
+import type { Fleet, GameState, Player, PlayerCards, Route } from "../types.js";
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
+import { handSize } from "./cards.js";
+
+/** A player's own cards as the client sees them (DDR-004 §7): never another player's. */
+export interface CardsView {
+  hand: string[];
+  drawCount: number;
+  discardCount: number;
+  bank: number;
+  offers: string[];
+  /** Hand size the next refill fills up to, from the planets owned now */
+  handSize: number;
+  /** Extra cards at the next refill (Draw effect) */
+  extraDraw: number;
+}
+
+/** A PlayerCards record as a CardsView (also used by the DEV views). */
+export function toCardsView(cards: PlayerCards, size: number): CardsView {
+  return {
+    hand: [...cards.hand],
+    drawCount: cards.draw.length,
+    discardCount: cards.discard.length,
+    bank: cards.bank,
+    offers: [...cards.offers],
+    handSize: size,
+    extraDraw: cards.extraDraw,
+  };
+}
 
 export interface PlanetView {
   id: string;
@@ -39,6 +66,16 @@ export interface PlayerView {
   autoGenerate?: GameConfig["autoGenerate"];
   /** Whether a contested planet's owner gets no production, Generate or Scan there (DDR-003 §4) */
   siegeBlocksPlanet?: boolean;
+  /** Command Deck mode on (DDR-004); GENERATE does not exist then */
+  cardMode?: GameConfig["cardMode"];
+  /** The viewer's own cards in the Command Deck mode. Never another player's (DDR-004 §7). */
+  cards?: CardsView;
+  /** DEV views only (godView, revealAll): every player's cards */
+  allCards?: Record<string, CardsView>;
+  /** King of the Hill (DDR-005 §2), public */
+  hill?: { planetId: string; points: Record<string, number>; pointsToWin: number };
+  /** Victory condition (DDR-005 §1) */
+  victoryCondition?: GameConfig["victoryCondition"];
 }
 
 /**
@@ -68,6 +105,13 @@ export function getPlayerView(
       | "retreatCostsAction"
       | "autoGenerate"
       | "siegeBlocksPlanet"
+      | "cardMode"
+      | "baseHandSize"
+      | "maxHandSize"
+      | "actionBudgetMode"
+      | "fixedActions"
+      | "hillPointsToWin"
+      | "victoryCondition"
     >
   >
 ): PlayerView {
@@ -142,7 +186,11 @@ export function getPlayerView(
   // Action budget: actionsPerPlanet (default 1) per planet owned at round start, as the engine validates it
   const actionBudget = computeActionBudget(state, playerId, {
     actionsPerPlanet: config?.actionsPerPlanet ?? 1,
+    actionBudgetMode: config?.actionBudgetMode,
+    fixedActions: config?.fixedActions,
   });
+  const ownCards = state.cards?.[playerId];
+  const ownedCount = Object.values(state.planets).filter((p) => p.ownerId === playerId).length;
 
   return {
     round: state.round,
@@ -165,5 +213,33 @@ export function getPlayerView(
     retreatCostsAction: config?.retreatCostsAction ?? false,
     autoGenerate: config?.autoGenerate ?? "off",
     siegeBlocksPlanet: config?.siegeBlocksPlanet ?? true,
+    cardMode: config?.cardMode ?? "off",
+    victoryCondition: config?.victoryCondition ?? "elimination",
+    ...(ownCards
+      ? { cards: toCardsView(ownCards, handSize(ownedCount, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9)) }
+      : {}),
+    ...(state.hill
+      ? {
+          hill: {
+            planetId: state.hill.planetId,
+            points: { ...state.hill.points },
+            pointsToWin: config?.hillPointsToWin ?? 10,
+          },
+        }
+      : {}),
   };
+}
+
+/** Every player's cards for the gated DEV views (SPEC §3.7). Never part of a normal view. */
+export function allCardsView(
+  state: GameState,
+  config?: Partial<Pick<GameConfig, "baseHandSize" | "maxHandSize">>
+): Record<string, CardsView> | undefined {
+  if (!state.cards) return undefined;
+  const result: Record<string, CardsView> = {};
+  for (const [pId, c] of Object.entries(state.cards)) {
+    const owned = Object.values(state.planets).filter((p) => p.ownerId === pId).length;
+    result[pId] = toCardsView(c, handSize(owned, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9));
+  }
+  return result;
 }

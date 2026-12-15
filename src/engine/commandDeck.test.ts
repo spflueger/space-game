@@ -1,0 +1,228 @@
+import { describe, it, expect } from "vitest";
+import { resolveTurn } from "./index.js";
+import { validateOrders } from "./orders.js";
+import { getPlayerView, allCardsView } from "./view.js";
+import { filterEventsForPlayer } from "./log.js";
+import { DEFAULT_CONFIG, MODE_PRESETS, type GameConfig } from "../config.js";
+import { createInitialState } from "../map/index.js";
+import type { GameState, Order, PlayerCards } from "../types.js";
+
+/** Command Deck rules in the engine (DDR-004). */
+describe("Command Deck (DDR-004)", () => {
+  const config: GameConfig = {
+    ...DEFAULT_CONFIG,
+    cardMode: "commandDeck",
+    combatModel: "risk",
+    exchangesPerRound: 0,
+    conquestProductionDelayRounds: 0,
+    maxGeneratePerPlanet: 0,
+    productionTiming: "afterBattles",
+    autoGenerate: "farthestFromHome",
+    crossingFleets: "pass",
+  } as GameConfig;
+
+  const cards = (hand: string[], extra: Partial<PlayerCards> = {}): PlayerCards => ({
+    draw: Array<string>(10).fill("supply"),
+    hand,
+    discard: [],
+    bank: 0,
+    offers: ["courier", "foundry", "dreadnought"],
+    extraDraw: 0,
+    ...extra,
+  });
+
+  const state = (): GameState => ({
+    round: 3,
+    turn: 3,
+    planets: {
+      a: { id: "a", name: "A", ownerId: "player-1", forces: 10, productionRate: 1 },
+      b: { id: "b", name: "B", ownerId: "player-1", forces: 2, productionRate: 1 },
+      e: { id: "e", name: "E", ownerId: "player-2", forces: 3, productionRate: 1 },
+    },
+    routes: [
+      { from: "a", to: "b", distance: 1 },
+      { from: "b", to: "a", distance: 1 },
+      { from: "a", to: "e", distance: 1 },
+      { from: "e", to: "a", distance: 1 },
+    ],
+    players: {
+      "player-1": { id: "player-1", name: "P1", isAlive: true },
+      "player-2": { id: "player-2", name: "P2", isAlive: true },
+    },
+    fleets: [],
+    scanIntel: {},
+    isGameOver: false,
+    winnerId: null,
+    cards: {
+      "player-1": cards(["supply", "supply", "trade", "strike", "industrialHub"]),
+      "player-2": cards(["trade", "trade", "supply", "supply", "supply"]),
+    },
+  });
+
+  const play = (cardId: string, extra: Partial<Extract<Order, { type: "PLAY_CARD" }>> = {}): Order => ({
+    type: "PLAY_CARD",
+    playerId: "player-1",
+    planetId: extra.produceTarget ?? extra.assaultTarget ?? "",
+    cardId,
+    ...extra,
+  });
+  const buy = (cardId: string): Order => ({ type: "BUY_CARD", playerId: "player-1", planetId: "", cardId });
+
+  it("rejects GENERATE, accepts cards without spending actions", () => {
+    const s = state();
+    const orders: Order[] = [
+      { type: "GENERATE", playerId: "player-1", planetId: "a" },
+      play("supply", { produceTarget: "a" }),
+      play("supply", { produceTarget: "b" }),
+      play("trade"),
+      { type: "SCAN", playerId: "player-1", planetId: "a" },
+      { type: "SCAN", playerId: "player-1", planetId: "b" },
+    ];
+    const v = validateOrders(s, "player-1", orders, config);
+    expect(v.rejectedOrders.map((r) => r.order.type)).toEqual(["GENERATE"]);
+    expect(v.acceptedOrders).toHaveLength(5);
+  });
+
+  it("checks the hand, the targets and the offers", () => {
+    const s = state();
+    const v = validateOrders(
+      s,
+      "player-1",
+      [
+        play("megaForge", { produceTarget: "a" }), // not in hand
+        play("supply", { produceTarget: "e" }), // enemy planet
+        play("strike", { assaultTarget: "a" }), // own planet
+        play("supply", { produceTarget: "a" }),
+        play("supply", { produceTarget: "a" }),
+        play("supply", { produceTarget: "a" }), // only two in hand
+        buy("dreadnought"), // costs 6
+        buy("trade"), // not offered
+      ],
+      config
+    );
+    expect(v.acceptedOrders).toHaveLength(2);
+    expect(v.rejectedOrders).toHaveLength(6);
+  });
+
+  it("Produce adds its amount, Credits pay for a buy in the same round, the buy goes to the discard pile", () => {
+    const s = state();
+    s.cards!["player-1"]!.bank = 1;
+    const { nextState, events } = resolveTurn(
+      s,
+      { "player-1": [play("industrialHub", { produceTarget: "b" }), play("trade"), buy("courier")] },
+      config,
+      5
+    );
+    // b: 2 + 1 production + 3 from the card
+    expect(nextState.planets.b!.forces).toBe(6);
+    const c = nextState.cards!["player-1"]!;
+    expect(c.bank).toBe(0); // 1 + 1 - 2
+    expect(c.discard).toEqual(expect.arrayContaining(["industrialHub", "trade", "courier"]));
+    expect(events.some((e) => e.type === "CARD_BOUGHT" && e.data?.cardId === "courier")).toBe(true);
+    expect(events.some((e) => e.type === "GENERATE_APPLIED" && e.data?.card === "industrialHub" && e.data?.forces === 3)).toBe(true);
+  });
+
+  it("refills up to the hand size, keeping unplayed cards, and renews the offers", () => {
+    const s = state();
+    const { nextState } = resolveTurn(s, { "player-1": [play("trade")] }, config, 5);
+    const c = nextState.cards!["player-1"]!;
+    expect(c.hand).toHaveLength(5);
+    expect(c.hand.slice(0, 4)).toEqual(["supply", "supply", "strike", "industrialHub"]);
+    expect(c.offers).toHaveLength(3);
+  });
+
+  it("Draw adds cards above the hand size at the next refill, Scrap removes a card from the game", () => {
+    const s = state();
+    s.cards!["player-1"]!.hand = ["surveyDrone", "recycler", "strike", "supply", "supply"];
+    const { nextState } = resolveTurn(
+      s,
+      { "player-1": [play("surveyDrone"), play("recycler", { scrapCardId: "strike" })] },
+      config,
+      5
+    );
+    const c = nextState.cards!["player-1"]!;
+    // 2 kept + refill to 5 + 2 extra
+    expect(c.hand).toHaveLength(7);
+    const all = [...c.hand, ...c.draw, ...c.discard];
+    expect(all.filter((x) => x === "strike")).toHaveLength(0);
+    expect(c.extraDraw).toBe(0);
+  });
+
+  it("Assault destroys defenders before the battle", () => {
+    const s = state();
+    s.planets.e!.forces = 2;
+    const attack: Order = { type: "SEND_FORCES", playerId: "player-1", planetId: "a", toPlanetId: "e", forces: 1 };
+    const { nextState, events } = resolveTurn(
+      s,
+      { "player-1": [attack, play("strike", { assaultTarget: "e" }), play("industrialHub", { produceTarget: "a" })] },
+      config,
+      5
+    );
+    const assault = events.find((e) => e.type === "ASSAULT");
+    expect(assault?.data?.destroyed).toBe(1);
+    // 1 attacker against 1 defender left: whoever wins, the assault came first
+    expect(events.findIndex((e) => e.type === "ASSAULT")).toBeLessThan(events.findIndex((e) => e.type === "BATTLE_RESOLVED"));
+    expect(nextState.planets.e).toBeDefined();
+  });
+
+  it("Assault that clears the planet lets the attacker occupy it, and in the Duel/siege model too", () => {
+    const duel = { ...config, combatModel: "duel", exchangesPerRound: 2 } as GameConfig;
+    for (const cfg of [config, duel]) {
+      const s = state();
+      s.planets.e!.forces = 1;
+      const attack: Order = { type: "SEND_FORCES", playerId: "player-1", planetId: "a", toPlanetId: "e", forces: 2 };
+      const { nextState } = resolveTurn(s, { "player-1": [attack, play("strike", { assaultTarget: "e" })] }, cfg, 5);
+      expect(nextState.planets.e!.ownerId).toBe("player-1");
+    }
+  });
+
+  it("an Assault without a battle there is wasted", () => {
+    const { events } = resolveTurn(state(), { "player-1": [play("strike", { assaultTarget: "e" })] }, config, 5);
+    expect(events.some((e) => e.type === "ASSAULT_WASTED" && e.planetId === "e")).toBe(true);
+    expect(events.some((e) => e.type === "ASSAULT")).toBe(false);
+  });
+
+  it("ignores autoGenerate in the card mode", () => {
+    const { events } = resolveTurn(state(), {}, config, 5);
+    expect(events.some((e) => e.type === "GENERATE_APPLIED")).toBe(false);
+  });
+
+  it("is deterministic", () => {
+    const orders = { "player-1": [play("trade"), play("supply", { produceTarget: "a" })] };
+    expect(resolveTurn(state(), orders, config, 9)).toEqual(resolveTurn(state(), orders, config, 9));
+  });
+
+  it("does not shift the battle dice compared with the same battle without cards", () => {
+    const attack: Order = { type: "SEND_FORCES", playerId: "player-1", planetId: "a", toPlanetId: "e", forces: 6 };
+    const off = { ...config, cardMode: "off" } as GameConfig;
+    const withCards = resolveTurn(state(), { "player-1": [attack] }, config, 11);
+    const plainState = state();
+    delete plainState.cards;
+    const without = resolveTurn(plainState, { "player-1": [attack] }, { ...off, autoGenerate: "off" }, 11);
+    expect(withCards.nextState.planets.e).toEqual(without.nextState.planets.e);
+  });
+
+  it("keeps cards private: views and the log show a player only their own cards", () => {
+    const s = state();
+    const v2 = getPlayerView(s, "player-2", config);
+    expect(v2.cards?.hand).toEqual(["trade", "trade", "supply", "supply", "supply"]);
+    expect(JSON.stringify(v2)).not.toContain("industrialHub");
+    expect(v2.allCards).toBeUndefined();
+    const { events } = resolveTurn(s, { "player-1": [play("industrialHub", { produceTarget: "b" }), buy("courier")] }, config, 5);
+    const log2 = filterEventsForPlayer(events, "player-2");
+    expect(JSON.stringify(log2)).not.toContain("industrialHub");
+    expect(JSON.stringify(log2)).not.toContain("courier");
+    // The DEV helper shows everyone's
+    expect(Object.keys(allCardsView(s, config)!)).toEqual(["player-1", "player-2"]);
+  });
+
+  it("deals starting hands in a new Command Deck game", () => {
+    const st = createInitialState({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 4 } as GameConfig);
+    expect(Object.keys(st.cards!)).toEqual(["player-1", "player-2"]);
+    for (const c of Object.values(st.cards!)) {
+      expect(c.hand).toHaveLength(5);
+      expect(c.draw).toHaveLength(15);
+    }
+    expect(createInitialState({ ...DEFAULT_CONFIG, seed: 4 }).cards).toBeUndefined();
+  });
+});

@@ -7,6 +7,8 @@ import type { TurnEvent } from "../types.js";
 const PUBLIC_EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   PLAYER_ELIMINATED: [],
   GAME_OVER: ["reason", "winnerId"],
+  // King of the Hill points are public (DDR-005 §2)
+  HILL_POINT: ["ownerId", "points"],
 };
 
 function copyEvent(event: TurnEvent): TurnEvent {

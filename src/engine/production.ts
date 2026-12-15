@@ -52,9 +52,10 @@ export function applyProduction(
 
     const planet = updatedPlanets[order.planetId];
     if (planet && planet.ownerId === order.playerId) {
-      planet.forces += config.generateBonus;
-      productionGainedByPlanet[order.planetId] =
-        (productionGainedByPlanet[order.planetId] || 0) + config.generateBonus;
+      // A card's Produce carries its own amount (DDR-004 §4)
+      const amount = order.amount ?? config.generateBonus;
+      planet.forces += amount;
+      productionGainedByPlanet[order.planetId] = (productionGainedByPlanet[order.planetId] || 0) + amount;
     }
   }
 
