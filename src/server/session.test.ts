@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { GameSession, DEV_VIEW_WINDOW_MS, type Clock } from "./session.js";
+import { GameSession, DEV_VIEW_WINDOW_MS, HOST_HANDOVER_MS, ONLINE_WINDOW_MS, type Clock } from "./session.js";
 import { DEFAULT_CONFIG, type GameConfig } from "../config.js";
 import type { Order } from "../types.js";
 
@@ -387,6 +387,69 @@ describe("GameSession", () => {
     expect(history.slice(0, afterRound1).every((e) => e.round === 1)).toBe(true);
     expect(history.slice(afterRound1).every((e) => e.round === 2)).toBe(true);
     expect(session.getLastEvents().every((e) => e.round === 2)).toBe(true);
+  });
+
+  describe("presence and host handover (SPEC §6)", () => {
+    const lobby = () => {
+      const clock = new FakeClock();
+      const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
+      expect(session.claimSeat("player-2", "Friend").success).toBe(true);
+      return { clock, session };
+    };
+
+    it("counts the creator online at creation and a seat online after a request", () => {
+      const { clock, session } = lobby();
+      expect(session.getOnlineSeatIds()).toEqual(["player-1"]);
+      session.markSeen("player-2");
+      expect(session.getOnlineSeatIds()).toEqual(["player-1", "player-2"]);
+      clock.advanceTime(ONLINE_WINDOW_MS + 1);
+      expect(session.getOnlineSeatIds()).toEqual([]);
+    });
+
+    it("keeps the host while the host keeps polling", () => {
+      const { clock, session } = lobby();
+      for (let t = 0; t < 10; t++) {
+        clock.advanceTime(5_000);
+        session.markSeen("player-1");
+        session.markSeen("player-2");
+        expect(session.refreshHost()).toBeNull();
+      }
+      expect(session.getCreatorSeatId()).toBe("player-1");
+    });
+
+    it("hands the host role to an online human when the host's tab is gone", () => {
+      const { clock, session } = lobby();
+      clock.advanceTime(HOST_HANDOVER_MS - 1);
+      session.markSeen("player-2");
+      expect(session.refreshHost()).toBeNull();
+      clock.advanceTime(2);
+      session.markSeen("player-2");
+      expect(session.refreshHost()).toBe("player-2");
+      expect(session.getCreatorSeatId()).toBe("player-2");
+      // The old host is a normal player now and can be kicked by the new host
+      expect(session.kickPlayer("player-1")).toBe(true);
+    });
+
+    it("keeps the host when nobody else is online", () => {
+      const { clock, session } = lobby();
+      clock.advanceTime(HOST_HANDOVER_MS * 10);
+      expect(session.refreshHost()).toBeNull();
+      expect(session.getCreatorSeatId()).toBe("player-1");
+    });
+
+    it("hands over when the host's seat became a bot", () => {
+      const { session } = lobby();
+      session.markSeen("player-2");
+      session.quitGame("player-1", { permanent: true });
+      expect(session.refreshHost()).toBe("player-2");
+    });
+
+    it("ignores bots for presence", () => {
+      const { session } = lobby();
+      session.markSeen("player-2");
+      session.setSeatType("player-2", true);
+      expect(session.isOnline("player-2")).toBe(false);
+    });
   });
 
   describe("lobby state machine and slot management", () => {

@@ -235,6 +235,11 @@ Players who submit nothing simply do nothing that round (planets still produce).
 - Every client shows that the game is paused, the frozen timer and who paused it.
 - If the last present human steps away while the game is paused, it resumes by itself so the bots play on.
 
+**Presence, host handover and seat memory** (added after a 2026-12 playtest: a host who closed their tab kept the host role, and nobody could change the lobby until the host found the old tab again):
+- **Online:** a human seat counts as online while its client has made an authenticated request in the last 10 s (clients poll every 1.5 s). The lobby shows an **Offline** badge on human seats that are not online. Bots are never online.
+- **Host handover:** when the host's seat has not been seen for 30 s, or has become a bot (resigned, kicked), the host role moves to the online human with the lowest seat number, in the lobby and during a game. Without an online human the host stays. The former host is a normal player afterwards; the new host can kick them, and nothing hands the role back automatically.
+- **Seat memory:** a tab keeps its login in `sessionStorage`, so testing with several tabs stays possible. In addition each browser remembers its seat per game in `localStorage` (key `space_game_my_seats`, newest 10 games). A tab without its own login that opens a game in which this browser held a human seat shows **Welcome back · Continue as <name> / Not me** instead of locking the player out. "Not me" forgets the seat. A token the server rejects (kicked, game recreated) logs the tab out and forgets the seat.
+
 ## 7. Technical Constraints
 
 - **Pure, deterministic engine** per [ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md). No `Math.random()`, no clock, no I/O inside `src/engine`, `src/map`, or `src/utils`.

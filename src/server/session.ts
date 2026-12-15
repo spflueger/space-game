@@ -25,6 +25,13 @@ export type SessionStatus = "lobby" | "in_progress" | "game_over";
 
 /** A seat counts as using the DEV view this long after its last request for hidden data (ms). */
 export const DEV_VIEW_WINDOW_MS = 15_000;
+/**
+ * Presence (SPEC §6): a human seat counts as online while its client has made an authenticated
+ * request within this time. The client polls every 1.5 s, so a closed tab drops out quickly.
+ */
+export const ONLINE_WINDOW_MS = 10_000;
+/** The host role moves to an online human once the host has not been seen for this long. */
+export const HOST_HANDOVER_MS = 30_000;
 
 export interface PlayerSeat {
   id: string;
@@ -76,6 +83,8 @@ export class GameSession {
   private pausedRemainingMs = 0;
   /** When each seat last fetched hidden data (revealAll state or the history), DEV_MODE only */
   private readonly devViewAt = new Map<string, number>();
+  /** Last authenticated request per human seat (presence, host handover) */
+  private readonly lastSeenAt: Record<string, number> = {};
 
   constructor(
     config: GameConfig,
@@ -93,6 +102,8 @@ export class GameSession {
     this.state = createInitialState(config);
     this.creatorSeatId = options?.creatorSeatId ?? "player-1";
     this.lastActivityAt = this.clock.now();
+    // The creator has just made the request that created the game
+    this.lastSeenAt[this.creatorSeatId] = this.lastActivityAt;
 
     this.tokenGen = options?.sessionTokenGenerator ?? (() => crypto.randomUUID());
     const humanCount = options?.humanPlayerCount ?? 1;
@@ -301,6 +312,10 @@ export class GameSession {
     if (this.creatorSeatId === fromSeatId) {
       this.creatorSeatId = toSeatId;
     }
+    if (this.lastSeenAt[fromSeatId] !== undefined) {
+      this.lastSeenAt[toSeatId] = this.lastSeenAt[fromSeatId]!;
+      delete this.lastSeenAt[fromSeatId];
+    }
 
     this.syncPlayerNames();
     this.touchActivity();
@@ -342,6 +357,41 @@ export class GameSession {
 
   public getCreatorSeatId(): string {
     return this.creatorSeatId;
+  }
+
+  /** Records an authenticated request from a human seat (presence). */
+  public markSeen(seatId: string): void {
+    const seat = this.seats[seatId];
+    if (seat && !seat.isBot) this.lastSeenAt[seatId] = this.clock.now();
+  }
+
+  /** A human seat whose client made a request within ONLINE_WINDOW_MS. */
+  public isOnline(seatId: string): boolean {
+    const seat = this.seats[seatId];
+    const seen = this.lastSeenAt[seatId];
+    return Boolean(seat && !seat.isBot && seen !== undefined && this.clock.now() - seen <= ONLINE_WINDOW_MS);
+  }
+
+  public getOnlineSeatIds(): string[] {
+    return Object.keys(this.seats).filter((id) => this.isOnline(id));
+  }
+
+  /**
+   * Host handover (SPEC §6): when the host's seat is a bot now or the host has not been seen for
+   * HOST_HANDOVER_MS (tab closed, connection lost), the host role moves to the online human with
+   * the lowest seat number. Without an online human nothing changes. Returns the new host, if any.
+   */
+  public refreshHost(): string | null {
+    const host = this.seats[this.creatorSeatId];
+    const seen = this.lastSeenAt[this.creatorSeatId];
+    const hostGone = !host || host.isBot || seen === undefined || this.clock.now() - seen > HOST_HANDOVER_MS;
+    if (!hostGone) return null;
+    const next = Object.keys(this.seats)
+      .filter((id) => id !== this.creatorSeatId && this.isOnline(id))
+      .sort((a, b) => Number(a.replace("player-", "")) - Number(b.replace("player-", "")))[0];
+    if (!next) return null;
+    this.creatorSeatId = next;
+    return next;
   }
 
   public setCreatorSeatId(seatId: string): void {
