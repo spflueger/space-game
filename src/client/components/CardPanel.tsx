@@ -3,6 +3,7 @@ import type { Order } from "../../types.js";
 import { RESOURCE_NAME, cardDef, effectText, type CardColour } from "../../engine/cards.js";
 import { TARGET_PROMPT, creditsLeft, handLeft, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
+import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
 const COLOUR: Readonly<Record<CardColour, string>> = {
@@ -27,6 +28,8 @@ interface CardPanelProps {
   onUndo?: (index: number) => void;
   /** Orders are locked (Ready): no undo */
   locked?: boolean;
+  /** Hover / "i" card zoom */
+  zoom?: CardZoomHandlers;
 }
 
 function CardTile({
@@ -37,8 +40,12 @@ function CardTile({
   title,
   showCost,
   onPointerDown,
+  zoom,
+  source = "hand",
 }: {
   cardId: string;
+  zoom?: CardZoomHandlers;
+  source?: ZoomSource;
   onPointerDown?: (evt: PointerEvent) => void;
   onClick?: () => void;
   active?: boolean;
@@ -49,20 +56,30 @@ function CardTile({
   const def = cardDef(cardId);
   if (!def) return null;
   return (
-    <button
-      type="button"
-      class={`card-tile${active ? " card-active" : ""}`}
-      data-card={cardId}
-      disabled={disabled}
-      onClick={onClick}
-      onPointerDown={onPointerDown}
-      title={title ?? `${def.name}: ${effectText(def.effects)}`}
-      style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
-    >
-      <span class="card-name">{def.name}</span>
-      <span class="card-effects">{effectText(def.effects)}</span>
-      {showCost && <span class="card-cost">◈ {def.cost}</span>}
-    </button>
+    <span class="card-tile-wrap">
+      <button
+        type="button"
+        class={`card-tile${active ? " card-active" : ""}`}
+        data-card={cardId}
+        disabled={disabled}
+        onClick={onClick}
+        onPointerDown={(e) => {
+          zoom?.unhover();
+          onPointerDown?.(e);
+        }}
+        onPointerEnter={zoom ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, source) : undefined}
+        onPointerLeave={zoom ? () => zoom.unhover() : undefined}
+        title={zoom ? undefined : (title ?? `${def.name}: ${effectText(def.effects)}`)}
+        aria-label={title ?? `${def.name}: ${effectText(def.effects)}`}
+        style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
+      >
+        <CardArt cardId={cardId} class="card-tile-art" />
+        <span class="card-name">{def.name}</span>
+        <span class="card-effects">{effectText(def.effects)}</span>
+        {showCost && <span class="card-cost">◈ {def.cost}</span>}
+      </button>
+      <CardInfoButton cardId={cardId} source={source} zoom={zoom} />
+    </span>
   );
 }
 
@@ -81,6 +98,7 @@ export function CardPanel({
   onCardPointerDown,
   onUndo,
   locked,
+  zoom,
 }: CardPanelProps) {
   const cards = view.cards;
   if (!cards) return null;
@@ -114,13 +132,27 @@ export function CardPanel({
             disabled={readOnly}
             onClick={() => onHandCard(id)}
             onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
+            zoom={zoom}
           />
         ))}
+        {!readOnly && onCardPointerDown && (
+          <span
+            class="card-discard-drop"
+            id="card-discard-drop"
+            title="Drag a hand card here to discard it for free: the refill draws a replacement"
+          >
+            🗑<span class="card-discard-drop-label">Discard</span>
+          </span>
+        )}
       </div>
       {queued.length > 0 && (
         <div class="card-queued-row" id="card-queued">
           {queued.map((q) => (
-            <span key={q.index} class={`card-queued card-queued-${q.type === "BUY_CARD" ? "buy" : "play"}`} data-card={q.cardId}>
+            <span
+              key={q.index}
+              class={`card-queued card-queued-${q.type === "BUY_CARD" ? "buy" : q.type === "DISCARD_CARD" ? "discard" : "play"}`}
+              data-card={q.cardId}
+            >
               <span class="card-queued-name">{q.name}</span>
               <span class="card-queued-detail">{q.detail}</span>
               {onUndo && (
@@ -158,6 +190,8 @@ export function CardPanel({
               disabled={readOnly || cost > credits}
               title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${effectText(cardDef(id)?.effects ?? {})}. Goes to your discard pile.`}
               onClick={() => onBuy(id)}
+              zoom={zoom}
+              source="market"
             />
           );
         })}

@@ -58,6 +58,11 @@ are wanted later and are out of scope here (see "Later").
   shuffled into a new draw pile.
 - Played cards go to the discard pile. Bought cards go to the discard pile (they appear after the
   next reshuffle).
+- **Voluntary discard** (owner, rule change of 2026-12-15): before Ready a player may discard any
+  number of hand cards for free (order `DISCARD_CARD`, no action, no Credits). It is validated
+  against the hand left after the plays and Scraps and resolved at the end of the round, **before
+  the refill**, so the refill draws replacements. Undoable until Ready like card plays. Only the
+  owner learns which cards were discarded (own log event); opponents see nothing of it.
 
 ### 4. Card effects (keywords)
 A card has a name, a cost, a colour (for the look only in this version) and one or more effects:

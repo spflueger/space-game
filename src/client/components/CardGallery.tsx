@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { cardDef } from "../../engine/cards.js";
 import { CARD_COLOURS, cardEffectLines, type GalleryTab } from "../cardGallery.js";
+import { CardArt, CardInfoButton, type CardZoomHandlers } from "./CardZoom.js";
 
 /** Keyword icons of the card tiles. */
 const KEYWORD_ICON: Readonly<Record<string, string>> = {
@@ -27,12 +28,32 @@ export function CardsButton({ onClick, class: extra = "" }: { onClick: () => voi
 }
 
 /** One card as a full tile: cost coin, name, colour band, effects with how they work. */
-export function GalleryCard({ cardId, count }: { cardId: string; count?: number }) {
+export function GalleryCard({
+  cardId,
+  count,
+  large,
+  zoom,
+}: {
+  cardId: string;
+  count?: number;
+  /** The enlarged card of the zoom */
+  large?: boolean;
+  /** Hover / "i" zoom (gallery thumbnails) */
+  zoom?: CardZoomHandlers;
+}) {
   const def = cardDef(cardId);
   if (!def) return null;
   const colour = CARD_COLOURS[def.colour];
   return (
-    <div class="gallery-card" data-card={cardId} style={{ "--c": colour.colour } as Record<string, string>}>
+    <div
+      class={`gallery-card${large ? " gallery-card-large" : ""}`}
+      data-card={cardId}
+      style={{ "--c": colour.colour } as Record<string, string>}
+      onPointerEnter={zoom ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, "gallery") : undefined}
+      onPointerLeave={zoom ? () => zoom.unhover() : undefined}
+    >
+      <CardArt cardId={cardId} class="gallery-card-art" />
+      <CardInfoButton cardId={cardId} source="gallery" zoom={zoom} />
       <div class="gallery-card-top">
         <span class="gallery-card-cost" title={`Costs ${def.cost} Credits`}>
           {def.cost}
@@ -59,7 +80,7 @@ export function GalleryCard({ cardId, count }: { cardId: string; count?: number 
  * Scrollable card gallery dialog (DDR-004), with tabs. Rendered at the app root like How to play;
  * closes on ✕, a tap outside or Esc.
  */
-export function CardGallery({ tabs, onClose }: { tabs: GalleryTab[]; onClose: () => void }) {
+export function CardGallery({ tabs, onClose, zoom }: { tabs: GalleryTab[]; onClose: () => void; zoom?: CardZoomHandlers }) {
   const [active, setActive] = useState(tabs[0]?.id ?? "");
   const closeRef = useRef<HTMLButtonElement>(null);
   const tab = tabs.find((t) => t.id === active) ?? tabs[0];
@@ -117,7 +138,7 @@ export function CardGallery({ tabs, onClose }: { tabs: GalleryTab[]; onClose: ()
               ) : (
                 <div class="gallery-grid">
                   {s.entries.map((e) => (
-                    <GalleryCard key={e.cardId} cardId={e.cardId} count={e.count} />
+                    <GalleryCard key={e.cardId} cardId={e.cardId} count={e.count} zoom={zoom} />
                   ))}
                 </div>
               )}

@@ -38,7 +38,7 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
  * and buys never (DDR-004 §1).
  */
 function costsAction(state: OrderDraftState, order: Order): boolean {
-  if (order.type === "PLAY_CARD" || order.type === "BUY_CARD") return false;
+  if (order.type === "PLAY_CARD" || order.type === "BUY_CARD" || order.type === "DISCARD_CARD") return false;
   return order.type !== "RETREAT" || (state.retreatCostsAction ?? false);
 }
 
