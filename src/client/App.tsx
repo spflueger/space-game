@@ -30,7 +30,7 @@ import { SheetDock } from "./components/SheetDock.js";
 import { HowToPlay } from "./components/HowToPlay.js";
 import { CardGallery } from "./components/CardGallery.js";
 import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
-import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK } from "../engine/cards.js";
+import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, cardDef } from "../engine/cards.js";
 import { useLayoutMode } from "./useLayoutMode.js";
 import { nextSeenEventCount, newEventBadge } from "./layout.js";
 import {
@@ -94,7 +94,8 @@ import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalTo
 import { canTogglePause, pausedByLabel } from "./pause.js";
 import { CardPanel } from "./components/CardPanel.js";
 import { SubSectorLabels, subSectorLabels } from "./components/SubSectorLabels.js";
-import { CardMarkers, HillMarker } from "./components/CardMarkers.js";
+import { CardDropHighlights, CardMarkers, HillMarker } from "./components/CardMarkers.js";
+import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTargets } from "./cardDrag.js";
 import {
   addBuyCardOrder,
   addPlayCardOrder,
@@ -1067,6 +1068,7 @@ export function App() {
   );
   const handleHandCard = useCallback(
     (cardId: string) => {
+      if (suppressCardClickRef.current) return;
       if (!orderDraft || !view || viewingPastRef.current) return;
       const need = cardTargeting ? nextCardTarget(cardTargeting) : null;
       if (cardTargeting && need?.target === "handCard") {
@@ -1091,6 +1093,130 @@ export function App() {
   );
   // A new round (new view) drops a half-targeted play
   useEffect(() => setCardTargeting(null), [view?.round]);
+
+  // Drag and drop of cards (SPEC §3.8.1): a hand card onto a planet plays it; a map marker onto
+  // the hand bar takes the play back. Window pointer listeners, so mouse and touch both work.
+  const [cardDrag, setCardDrag] = useState<{
+    mode: "play" | "undo";
+    cardId: string;
+    label: string;
+    x: number;
+    y: number;
+    originX: number;
+    originY: number;
+    returning?: boolean;
+  } | null>(null);
+  /** The map's planets for the drop hit test (the model is built further down) */
+  const cardDragModelRef = useRef<ReturnType<typeof toRenderModel> | null>(null);
+  /** The click that ends a drag must not also play the card */
+  const suppressCardClickRef = useRef(false);
+  /** The latest values the window listeners need (they outlive a render) */
+  const dragLatestRef = useRef<{ view: PlayerView | null; orderDraft: OrderDraftState | null; isReady: boolean }>({
+    view: null,
+    orderDraft: null,
+    isReady: false,
+  });
+  dragLatestRef.current = { view, orderDraft, isReady };
+
+  /** Whether a screen point is on the map, and the planet there */
+  const planetAtClientPoint = useCallback(
+    (x: number, y: number): { onMap: boolean; planetId: string | null } => {
+      const container = document.getElementById("map-container");
+      const el = document.elementFromPoint(x, y);
+      if (!container || !el || !container.contains(el)) return { onMap: false, planetId: null };
+      const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
+      const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
+      const ctm = worldG?.getScreenCTM();
+      const model = cardDragModelRef.current;
+      if (!svg || !ctm || !model) return { onMap: true, planetId: null };
+      const pt = svg.createSVGPoint();
+      pt.x = x;
+      pt.y = y;
+      const worldPt = pt.matrixTransform(ctm.inverse());
+      const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+      const hit = findClosestPlanetAtPoint(model.planets, worldPt.x, worldPt.y, mapViewportSize, camera.zoom, coarse);
+      return { onMap: true, planetId: hit?.id ?? null };
+    },
+    [mapViewportSize, camera.zoom]
+  );
+
+  const snapBackCardDrag = useCallback(() => {
+    setCardDrag((d) => (d ? { ...d, returning: true, x: d.originX, y: d.originY } : d));
+    window.setTimeout(() => setCardDrag((d) => (d?.returning ? null : d)), 220);
+  }, []);
+
+  const startCardDrag = useCallback(
+    (mode: "play" | "undo", key: string, evt: PointerEvent) => {
+      if (viewingPastRef.current || evt.button > 0) return;
+      if (mode === "undo" && dragLatestRef.current.isReady) return;
+      const target = evt.currentTarget as Element | null;
+      const rect = target?.getBoundingClientRect();
+      const originX = rect ? rect.left + rect.width / 2 : evt.clientX;
+      const originY = rect ? rect.top + rect.height / 2 : evt.clientY;
+      const startX = evt.clientX;
+      const startY = evt.clientY;
+      const pointerId = evt.pointerId;
+      let dragging = false;
+      const label =
+        mode === "play"
+          ? (cardDef(key)?.name ?? key)
+          : `↩ ${dragLatestRef.current.view?.planets[key]?.name ?? key}`;
+      const cardId = mode === "play" ? key : "";
+
+      const onMove = (e: PointerEvent) => {
+        if (e.pointerId !== pointerId) return;
+        if (!dragging && !isDrag(e.clientX - startX, e.clientY - startY)) return;
+        if (!dragging) {
+          dragging = true;
+          if (mode === "play") setCardTargeting(null);
+        }
+        e.preventDefault();
+        setCardDrag({ mode, cardId, label, x: e.clientX, y: e.clientY, originX, originY });
+      };
+      const finish = (e: PointerEvent, cancelled: boolean) => {
+        if (e.pointerId !== pointerId) return;
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onCancel);
+        if (!dragging) return;
+        // The click that follows this pointerup belongs to the drag
+        suppressCardClickRef.current = true;
+        window.setTimeout(() => (suppressCardClickRef.current = false), 0);
+        const { view: v, orderDraft: draft } = dragLatestRef.current;
+        if (cancelled || !v || !draft) return snapBackCardDrag();
+        if (mode === "undo") {
+          const panel = document.getElementById("card-panel");
+          const el = document.elementFromPoint(e.clientX, e.clientY);
+          const index = lastPlayOnPlanet(draft.orders, key);
+          if (!panel || !el || !panel.contains(el) || index < 0 || dragLatestRef.current.isReady) return snapBackCardDrag();
+          setCardDrag(null);
+          handleOrdersChanged(undoCardOrder(draft, index));
+          return;
+        }
+        const hit = planetAtClientPoint(e.clientX, e.clientY);
+        if (!hit.onMap) return snapBackCardDrag();
+        const outcome = dropCardOnMap(v, draft.orders, { cardId: key, targets: {} }, hit.planetId);
+        if (!outcome.ok) {
+          handleOrderError(outcome.error);
+          return snapBackCardDrag();
+        }
+        setCardDrag(null);
+        if (!outcome.complete) {
+          setCardTargeting(outcome.targeting);
+          return;
+        }
+        const res = addPlayCardOrder(draft, v, outcome.targeting);
+        if (res.success) handleOrdersChanged(res.nextState);
+        else handleOrderError(res.error || "Card play failed");
+      };
+      const onUp = (e: PointerEvent) => finish(e, false);
+      const onCancel = (e: PointerEvent) => finish(e, true);
+      window.addEventListener("pointermove", onMove, { passive: false });
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onCancel);
+    },
+    [planetAtClientPoint, snapBackCardDrag, handleOrdersChanged, handleOrderError]
+  );
 
   // One-click quit: immediate view transition to lobby, server informed (seat is temporarily away)
   const handleQuitGame = useCallback(async () => {
@@ -1323,6 +1449,7 @@ export function App() {
   // Stable between renders while the view is unchanged, so the map does not rebuild its scene
   // on every pointer move or poll
   const model = useMemo(() => (mapView ? toRenderModel(mapView, 800, 800) : null), [mapView]);
+  cardDragModelRef.current = model;
 
   // Planet interactions
   const handlePlanetClick = useCallback(
@@ -1922,6 +2049,17 @@ export function App() {
   const feedbackLabelScale = mapLabelScale(mapViewportSize, camera.zoom) * iconScale;
   const planetPoints: Record<string, PlanetPoint> = {};
   for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
+  // Valid drop / target planets while a card is dragged or waits for a planet (SPEC §3.8.1)
+  const highlightTargeting =
+    cardDrag?.mode === "play" && !cardDrag.returning
+      ? { cardId: cardDrag.cardId, targets: {} }
+      : cardTargeting && nextCardTarget(cardTargeting)?.target !== "handCard"
+        ? cardTargeting
+        : null;
+  const dropHighlights =
+    highlightTargeting && view && orderDraft && nextCardTarget(highlightTargeting)
+      ? validCardTargets(view, orderDraft.orders, highlightTargeting)
+      : null;
   const plannedMarkers =
     pastRound && pastView
       ? pastBoard?.showOrders
@@ -2087,6 +2225,15 @@ export function App() {
       {helpDialog}
       {galleryDialog}
       {optionsDialog}
+      {cardDrag && (
+        <div
+          class={`card-drag-ghost${cardDrag.returning ? " card-drag-returning" : ""}${cardDrag.mode === "undo" ? " card-drag-undo" : ""}`}
+          style={{ left: `${cardDrag.x}px`, top: `${cardDrag.y}px` }}
+          aria-hidden="true"
+        >
+          {cardDrag.label}
+        </div>
+      )}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
         <div id="map-container" ref={attachMapContainer}>
           <div
@@ -2214,8 +2361,15 @@ export function App() {
                 {mapView?.hill && planetPoints[mapView.hill.planetId] && (
                   <HillMarker point={planetPoints[mapView.hill.planetId]!} scale={feedbackLabelScale} />
                 )}
+                {!pastRound && orderDraft && dropHighlights && (
+                  <CardDropHighlights points={planetPoints} valid={dropHighlights} />
+                )}
                 {!pastRound && orderDraft && (
-                  <CardMarkers markers={cardMarkers(orderDraft.orders, planetPoints)} scale={feedbackLabelScale} />
+                  <CardMarkers
+                    markers={cardMarkers(orderDraft.orders, planetPoints)}
+                    scale={feedbackLabelScale}
+                    onMarkerPointerDown={isReady ? undefined : (planetId, evt) => startCardDrag("undo", planetId, evt)}
+                  />
                 )}
                 <PlannedOrderMarkers
                   markers={plannedMarkers}
@@ -2443,6 +2597,11 @@ export function App() {
                 onBuy={handleBuyCard}
                 onCancelTargeting={() => setCardTargeting(null)}
                 readOnly={!!pastRound || (sessionState?.roundInfo.isGameOver ?? false)}
+                onCardPointerDown={(cardId, evt) => startCardDrag("play", cardId, evt)}
+                onUndo={(index) => {
+                  if (orderDraft && !isReady) handleOrdersChanged(undoCardOrder(orderDraft, index));
+                }}
+                locked={isReady}
               />
             )}
             <PlanetActionPanel

@@ -2,6 +2,7 @@ import type { PlayerView } from "../../engine/view.js";
 import type { Order } from "../../types.js";
 import { RESOURCE_NAME, cardDef, effectText, type CardColour } from "../../engine/cards.js";
 import { TARGET_PROMPT, creditsLeft, handLeft, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
+import { queuedCardOrders } from "../cardDrag.js";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
 const COLOUR: Readonly<Record<CardColour, string>> = {
@@ -20,6 +21,12 @@ interface CardPanelProps {
   onBuy: (cardId: string) => void;
   onCancelTargeting: () => void;
   readOnly?: boolean;
+  /** A press on a hand card: may become a drag to the map (SPEC §3.8.1) */
+  onCardPointerDown?: (cardId: string, evt: PointerEvent) => void;
+  /** Takes a queued play or buy back (index in the draft) */
+  onUndo?: (index: number) => void;
+  /** Orders are locked (Ready): no undo */
+  locked?: boolean;
 }
 
 function CardTile({
@@ -29,8 +36,10 @@ function CardTile({
   disabled,
   title,
   showCost,
+  onPointerDown,
 }: {
   cardId: string;
+  onPointerDown?: (evt: PointerEvent) => void;
   onClick?: () => void;
   active?: boolean;
   disabled?: boolean;
@@ -46,8 +55,9 @@ function CardTile({
       data-card={cardId}
       disabled={disabled}
       onClick={onClick}
+      onPointerDown={onPointerDown}
       title={title ?? `${def.name}: ${effectText(def.effects)}`}
-      style={{ borderColor: COLOUR[def.colour] }}
+      style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
     >
       <span class="card-name">{def.name}</span>
       <span class="card-effects">{effectText(def.effects)}</span>
@@ -60,7 +70,18 @@ function CardTile({
  * Command Deck hand bar and market (DDR-004): click a card, then its target(s) on the map; buy
  * offers with the credits left. Plays and buys cost no action and show in the pending orders.
  */
-export function CardPanel({ view, orders, targeting, onHandCard, onBuy, onCancelTargeting, readOnly }: CardPanelProps) {
+export function CardPanel({
+  view,
+  orders,
+  targeting,
+  onHandCard,
+  onBuy,
+  onCancelTargeting,
+  readOnly,
+  onCardPointerDown,
+  onUndo,
+  locked,
+}: CardPanelProps) {
   const cards = view.cards;
   if (!cards) return null;
   const hand = handLeft(view, orders);
@@ -68,6 +89,7 @@ export function CardPanel({ view, orders, targeting, onHandCard, onBuy, onCancel
   const credits = creditsLeft(view, orders);
   const need = targeting ? nextCardTarget(targeting) : null;
   const targetingName = targeting ? (cardDef(targeting.cardId)?.name ?? targeting.cardId) : "";
+  const queued = queuedCardOrders(view, orders);
 
   return (
     <div class="card-panel" id="card-panel">
@@ -91,9 +113,32 @@ export function CardPanel({ view, orders, targeting, onHandCard, onBuy, onCancel
             active={targeting?.cardId === id && i === hand.indexOf(id)}
             disabled={readOnly}
             onClick={() => onHandCard(id)}
+            onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
           />
         ))}
       </div>
+      {queued.length > 0 && (
+        <div class="card-queued-row" id="card-queued">
+          {queued.map((q) => (
+            <span key={q.index} class={`card-queued card-queued-${q.type === "BUY_CARD" ? "buy" : "play"}`} data-card={q.cardId}>
+              <span class="card-queued-name">{q.name}</span>
+              <span class="card-queued-detail">{q.detail}</span>
+              {onUndo && (
+                <button
+                  type="button"
+                  class="card-queued-undo"
+                  disabled={readOnly || locked}
+                  title={locked ? "Orders are locked (Ready)" : q.type === "BUY_CARD" ? "Cancel the buy" : "Take the card back into the hand"}
+                  aria-label={`Undo ${q.name}`}
+                  onClick={() => onUndo(q.index)}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
       <h3 class="card-panel-title">
         Market{" "}
         <span class="card-panel-meta">

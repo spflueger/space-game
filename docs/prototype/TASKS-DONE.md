@@ -797,3 +797,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: 🂠 Cards button in the lobby (Command Deck on) and in the game header (card mode); modal gallery with card tiles and tabs; `CardsView` gains `drawSorted`, `discardSorted`, `marketSorted` (own cards only, sorted by name); keyword `how` texts.
   - Tests: `src/client/cardGallery.test.ts`, `src/engine/commandDeck.test.ts` (opponents never get them, order hidden).
 
+- [x] **T110. Card drag and drop, undo of card plays and buys**
+  - Files: `src/client/cardDrag.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/CardMarkers.tsx`, `src/client/App.tsx`, `src/client/style.css`, `src/client/howToPlay.ts`, SPEC §3.8.1
+  - Build: pointer-event drag from the hand bar to a planet with a ghost card, target rings and dimming, snap-back; second targets by click; queued chips with × in the hand bar; map markers dragged back onto the hand bar undo the latest play there; buys cancel the same way; no undo while Ready.
+  - Tests: `src/client/cardDrag.test.ts`, `src/client/howToPlay.test.ts`.
+
