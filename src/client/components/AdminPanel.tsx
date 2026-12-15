@@ -86,6 +86,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     scanRadius: config.scanRadius ?? 1,
     scanDuration: config.scanDuration ?? 2,
     fogHidesOwnership: config.fogHidesOwnership ?? true,
+    spectatorView: config.spectatorView ?? DEFAULT_CONFIG.spectatorView,
     combatModel: config.combatModel ?? NEW_RULES.combatModel,
     dieSides: config.dieSides ?? NEW_RULES.dieSides,
     exchangesPerRound: config.exchangesPerRound ?? NEW_RULES.exchangesPerRound,
@@ -306,6 +307,7 @@ export function AdminPanel({
       scanRadius: Number(formData.scanRadius) ?? 1,
       scanDuration: Number(formData.scanDuration) ?? 2,
       fogHidesOwnership: formData.fogHidesOwnership !== false,
+      spectatorView: formData.spectatorView === "off" ? "off" : "full",
       combatModel: formData.combatModel === "risk" ? "risk" : "duel",
       dieSides: Number(formData.dieSides),
       exchangesPerRound: Number(formData.exchangesPerRound),
@@ -641,6 +643,15 @@ export function AdminPanel({
                   >
                     <option value="true">true (fog hides owners)</option>
                     <option value="false">false (public owners)</option>
+                  </select>
+                </div>
+                <div class="admin-form-group" title="full: a player who is out can switch on a spectator view and watch the rest of the game with the whole board and every player's moves (no cards). off: they keep their own fogged view.">
+                  <label htmlFor="cfg-spectatorView">
+                    Spectators After Defeat <NewTag />
+                  </label>
+                  <select id="cfg-spectatorView" name="spectatorView" value={formData.spectatorView ?? "full"} onChange={handleChange}>
+                    <option value="full">full (watch the whole board)</option>
+                    <option value="off">off (keep the fog)</option>
                   </select>
                 </div>
               </SettingsSection>

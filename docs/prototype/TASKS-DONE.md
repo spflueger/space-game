@@ -851,3 +851,18 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/public/odds.html`, `src/client/oddsLink.ts`, `src/client/components/AdminPanel.tsx`, `src/client/style.css`, SPEC §3.8.1
   - Build: the battle odds lab (exact win chances by dynamic programming, no simulation) as a static page served at `/odds.html`, without external fonts; it reads the combat settings from the query string. The lobby's Combat section has a "🎲 Battle odds table" link under Die Sides that opens it in a new tab with the form's current values (also unsaved ones), Risk using Risk Die Sides.
   - Tests: `src/client/oddsLink.test.ts`.
+
+- [x] **T121. Battle odds over several rounds**
+  - Files: `src/client/public/odds.html`, SPEC §3.8.1
+  - Build: "Table: taken within" 1 / 2 / 3 / 5 rounds / eventually (exchanges per round × rounds, no reinforcements); a round-by-round list for the selected battle with stacked bars (taken by then, still contested, held) and the gain per round.
+  - Tests: checked in a headless browser ("eventually" equals the battle to the end).
+
+- [x] **T122. Ready button on top and ready list on the map**
+  - Files: `src/client/readiness.ts`, `src/client/components/ReadyBar.tsx`, `src/client/components/ReadyRosterPanel.tsx`, `src/client/components/PendingOrders.tsx`, `src/client/components/SheetDock.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.9
+  - Build: sticky Ready bar at the top of the sidebar, purple while planning and green when ready (dock too); a ready list in the top right of the map from the public seat list.
+  - Tests: `src/client/readiness.test.ts`.
+
+- [x] **T123. Spectator view after defeat**
+  - Files: `src/config.ts`, `src/server/http.ts`, `src/client/App.tsx`, `src/client/components/ReadyBar.tsx`, `src/client/components/SheetDock.tsx`, `src/client/components/StatusBar.tsx`, `src/client/components/BattleLog.tsx`, `src/client/components/AdminPanel.tsx`, SPEC §3.7.1
+  - Build: `spectatorView` lobby setting (`full` default / `off`); `?spectate=true` on the state request gives an eliminated player the board and battle log of the DEV view, without cards and without DEV_MODE; switch in place of the Ready button, 👁 SPECTATING in the header.
+  - Tests: `src/server/http.test.ts` (spectatorAllowed, living players stay fogged).

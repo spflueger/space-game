@@ -2,6 +2,9 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "preact/hooks"
 import { StatusBar } from "./components/StatusBar.js";
 import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
+import { ReadyBar } from "./components/ReadyBar.js";
+import { ReadyRosterPanel } from "./components/ReadyRosterPanel.js";
+import { readyRoster } from "./readiness.js";
 import { BattleLog } from "./components/BattleLog.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
@@ -133,6 +136,8 @@ import type { TurnEvent } from "../types.js";
 
 interface GameSessionState {
   seat: { id: string; name: string; ready: boolean };
+  /** The server sent the spectator view (SPEC §3.7.1) */
+  spectating?: boolean;
   roundInfo: {
     round: number;
     status?: string;
@@ -255,6 +260,8 @@ export function App() {
 
   const [isViewingLobby, setIsViewingLobby] = useState(false);
   const [lobbyData, setLobbyData] = useState<LobbyData | null>(null);
+  // Spectator view after elimination (SPEC §3.7.1), switched on by the player
+  const [spectate, setSpectate] = useState(false);
   const [sessionState, setSessionState] = useState<GameSessionState | null>(null);
   const [orderDraft, setOrderDraft] = useState<OrderDraftState | null>(null);
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(null);
@@ -467,6 +474,10 @@ export function App() {
 
   const view = sessionState?.view ?? null;
   const playerId = currentSeatId || sessionState?.seat.id || "player-1";
+  const isEliminated = view?.players[playerId]?.isAlive === false;
+  const canSpectate = isEliminated && currentConfig?.spectatorView !== "off";
+  const readyList = readyRoster(lobbyData?.seats, view?.players, sessionState?.seat.id ?? currentSeatId);
+  useEffect(() => setSpectate(false), [currentGameId]);
 
   // DEV history: the selected past round, shown on the map instead of the live view
   const devAvailable = sessionState?.devMode === true;
@@ -781,7 +792,9 @@ export function App() {
     }
 
     try {
-      const url = devRequestUrls(currentGameId, devView).stateUrl;
+      const devUrl = devRequestUrls(currentGameId, devView).stateUrl;
+      // Spectator view (SPEC §3.7.1): the server grants it only to eliminated players
+      const url = spectate && !devView ? `${devUrl}?spectate=true` : devUrl;
       const res = await fetch(url, {
         headers: { "x-player-token": playerToken },
       });
@@ -828,7 +841,7 @@ export function App() {
       console.error("Failed to fetch state:", err);
       await fetchLobby();
     }
-  }, [currentGameId, devView, playerToken, fetchLobby]);
+  }, [currentGameId, devView, spectate, playerToken, fetchLobby]);
 
   const loadGameConfig = useCallback(async () => {
     if (!currentGameId) return;
@@ -2284,7 +2297,7 @@ export function App() {
   const logRounds: LogRound[] = view
     ? buildEventLog(sessionState?.eventLog ?? [], {
         players: view.players,
-        dev: devView,
+        dev: devView || sessionState?.spectating === true,
       })
     : [];
 
@@ -2412,7 +2425,8 @@ export function App() {
         isReplaying={!!replay}
         lastReplayRound={sessionState ? latestEventRound(sessionState.eventLog) : null}
         budgetAlertTrigger={budgetAlertTrigger}
-        isEliminated={sessionState?.view?.players[playerId]?.isAlive === false}
+        isEliminated={isEliminated}
+        spectating={sessionState?.spectating === true}
         paused={sessionState?.roundInfo.paused === true}
         pausedBy={pausedByLabel(sessionState?.roundInfo, sessionState?.view?.players, playerId)}
         onTogglePause={canTogglePause(sessionState?.roundInfo) ? handleTogglePause : undefined}
@@ -2738,6 +2752,7 @@ export function App() {
             </button>
           </div>
 
+          {!(sessionState?.roundInfo.isGameOver ?? false) && <ReadyRosterPanel roster={readyList} />}
           {perfOpen && <PerfMeter fpsCap={fpsCap} onFpsCapChange={changeFpsCap} onClose={togglePerf} />}
 
           {/* DEV history: a past round is on the map, order input is off */}
@@ -2809,9 +2824,21 @@ export function App() {
             isGameOver={sessionState?.roundInfo.isGameOver ?? false}
             onToggleOpen={() => setSheetOpen((o) => !o)}
             onToggleReady={handleToggleReady}
+            isEliminated={isEliminated}
+            spectating={sessionState?.spectating === true}
+            onToggleSpectate={canSpectate ? () => setSpectate((on) => !on) : undefined}
           />
 
           <div class="sheet-body" id="sheet-body">
+            <ReadyBar
+              isReady={isReady}
+              isGameOver={sessionState?.roundInfo.isGameOver ?? false}
+              isEliminated={isEliminated}
+              canSpectate={canSpectate}
+              spectating={sessionState?.spectating === true}
+              onToggleReady={handleToggleReady}
+              onToggleSpectate={() => setSpectate((on) => !on)}
+            />
             {view?.cards && orderDraft && (
               <CardPanel
                 view={view}
@@ -2875,15 +2902,12 @@ export function App() {
             <PendingOrders
               orders={orderDraft?.orders ?? []}
               view={view}
-              isReady={isReady}
-              isGameOver={sessionState?.roundInfo.isGameOver ?? false}
               onRemoveOrder={(idx) => {
                 if (orderDraft) {
                   const updated = removeDraftOrder(orderDraft, idx);
                   handleOrdersChanged(updated);
                 }
               }}
-              onToggleReady={handleToggleReady}
             />
 
             {devView && (
@@ -2905,7 +2929,8 @@ export function App() {
 
             <BattleLog
               rounds={logRounds}
-              revealAll={devView}
+              revealAll={devView || sessionState?.spectating === true}
+              spectator={!devView && sessionState?.spectating === true}
               openState={logOpenState}
               onToggleSection={(key, open) => {
                 logOpenState.set(key, open);

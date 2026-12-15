@@ -3,7 +3,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { createHttpServer } from "./http.js";
+import { createHttpServer, spectatorAllowed } from "./http.js";
 
 function makeRequest(
   port: number,
@@ -286,6 +286,30 @@ describe("HTTP API", () => {
       );
       expect(download.body.rounds).toEqual([]);
       expect(download.body.currentState.round).toBe(1);
+    });
+  });
+
+  describe("spectator view (SPEC §3.7.1)", () => {
+    it("allows it only for an eliminated player in a room that has it on", () => {
+      const state = { players: { "player-1": { isAlive: true }, "player-2": { isAlive: false } } };
+      expect(spectatorAllowed({ spectatorView: "full" }, state, "player-2")).toBe(true);
+      expect(spectatorAllowed({ spectatorView: "full" }, state, "player-1")).toBe(false);
+      expect(spectatorAllowed({ spectatorView: "off" }, state, "player-2")).toBe(false);
+      expect(spectatorAllowed({ spectatorView: "full" }, state, "player-9")).toBe(false);
+    });
+
+    it("gives a living player who asks for it only the normal fogged view", async () => {
+      const { body } = await makeRequest(port, "/api/games", {
+        method: "POST",
+        body: { startInLobby: false, humanPlayerCount: 2 },
+      });
+      const { gameId, token } = body;
+      const normal = await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-token": token } });
+      const asked = await makeRequest(port, `/api/games/${gameId}/state?spectate=true`, { headers: { "x-player-token": token } });
+      expect(asked.status).toBe(200);
+      expect(asked.body.spectating).toBe(false);
+      expect(asked.body.view.planets).toEqual(normal.body.view.planets);
+      expect(asked.body.eventLog).toEqual(normal.body.eventLog);
     });
   });
 

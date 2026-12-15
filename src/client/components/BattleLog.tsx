@@ -3,15 +3,17 @@ import type { LogRound, LogGroup, LogEntry } from "../log.js";
 interface BattleLogProps {
   rounds: LogRound[];
   revealAll: boolean;
+  /** All players' actions because of the spectator view (SPEC §3.7.1), not the DEV view */
+  spectator?: boolean;
   openState: Map<string, boolean>;
   onToggleSection: (key: string, open: boolean) => void;
 }
 
-export function BattleLog({ rounds, revealAll, openState, onToggleSection }: BattleLogProps) {
+export function BattleLog({ rounds, revealAll, spectator = false, openState, onToggleSection }: BattleLogProps) {
   return (
     <div class="panel" id="event-log-panel">
       <h3>
-        Battle Log <span id="event-log-mode">{revealAll ? "all players (dev)" : "your actions"}</span>
+        Battle Log <span id="event-log-mode">{revealAll ? (spectator ? "all players (spectator)" : "all players (dev)") : "your actions"}</span>
       </h3>
       <div id="event-log">
         {rounds.length === 0 ? (

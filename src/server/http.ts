@@ -30,6 +30,18 @@ export function publicSeats(
   return result;
 }
 
+/**
+ * Whether a seat may receive the spectator view (SPEC §3.7.1): only an eliminated player, and only
+ * when the room allows it. Living players never get hidden data this way.
+ */
+export function spectatorAllowed(
+  config: Readonly<Pick<GameConfig, "spectatorView">>,
+  state: Readonly<{ players: Readonly<Record<string, { isAlive: boolean }>> }>,
+  seatId: string
+): boolean {
+  return config.spectatorView !== "off" && state.players[seatId]?.isAlive === false;
+}
+
 export interface HttpServerOptions {
   staticDir?: string;
   defaultGameConfig?: GameConfig;
@@ -543,37 +555,47 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         const view = session.getPlayerView(seat.id);
         const revealAllRequested = parsedUrl.searchParams.get("revealAll") === "true";
         const revealAll = devMode && revealAllRequested;
-        if (revealAll) {
-          // Everyone sees who looks at hidden data (T99)
-          session.markDevView(seat.id);
+        // Spectator view (SPEC §3.7.1): an eliminated player may watch the whole board, if the room allows it
+        const spectating =
+          !revealAll &&
+          parsedUrl.searchParams.get("spectate") === "true" &&
+          spectatorAllowed(session.getConfig(), session.getState(), seat.id);
+        if (revealAll || spectating) {
           const rawState = session.getState();
+          if (revealAll) {
+            // Everyone sees who looks at hidden data (T99)
+            session.markDevView(seat.id);
+          }
           for (const [pId, p] of Object.entries(rawState.planets)) {
             if (view.planets[pId]) {
               view.planets[pId]!.forces = p.forces;
               view.planets[pId]!.ownerId = p.ownerId;
             }
           }
-          // Sieges of all players (DDR-003 §4), only in this gated DEV view
+          // Sieges of all players (DDR-003 §4)
           for (const [pId, siege] of Object.entries(rawState.sieges ?? {})) {
             if (view.planets[pId]) {
               view.planets[pId]!.contested = true;
               view.planets[pId]!.landed = { ...siege.landed };
             }
           }
-          // Equipment on every planet (DDR-007 §5), only in this gated DEV view
+          // Equipment on every planet (DDR-007 §5)
           for (const eq of equipmentViews(rawState)) {
             if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
           }
-          // Every player's cards (DDR-004 §7), only in this gated DEV view
-          const allCards = allCardsView(rawState, session.getConfig());
+        }
+        if (revealAll) {
+          // Every player's cards (DDR-004 §7), only in the gated DEV view, never for spectators
+          const allCards = allCardsView(session.getState(), session.getConfig());
           if (allCards) view.allCards = allCards;
         }
         const roundInfo = session.getRoundInfo();
         // Battle log (SPEC §3.6): dev mode (revealAll) sees every action, players only their own.
         const history = session.getEventHistory();
-        const eventLog = revealAll ? [...history] : filterEventsForPlayer(history, seat.id);
+        const eventLog = revealAll || spectating ? [...history] : filterEventsForPlayer(history, seat.id);
         return sendJson(200, {
           seat: { id: seat.id, name: seat.name, ready: seat.ready },
+          spectating,
           roundInfo,
           view,
           eventLog,

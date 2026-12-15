@@ -1,3 +1,5 @@
+import { readyButtonState } from "../readiness.js";
+
 interface SheetDockProps {
   orderCount: number;
   remainingBudget: number;
@@ -9,6 +11,11 @@ interface SheetDockProps {
   isGameOver: boolean;
   onToggleOpen: () => void;
   onToggleReady: () => void;
+  /** The own player is out (SPEC §3.7.1) */
+  isEliminated?: boolean;
+  spectating?: boolean;
+  /** Set when the room allows the spectator view */
+  onToggleSpectate?: () => void;
 }
 
 /**
@@ -26,15 +33,12 @@ export function SheetDock({
   isGameOver,
   onToggleOpen,
   onToggleReady,
+  isEliminated = false,
+  spectating = false,
+  onToggleSpectate,
 }: SheetDockProps) {
-  let readyText = "Ready";
-  let readyClass = "btn dock-ready";
-  if (isGameOver) {
-    readyText = "Game Over";
-  } else if (isReady) {
-    readyText = "Ready ✓ Undo";
-    readyClass = "btn dock-ready btn-ready-active";
-  }
+  const ready = readyButtonState(isReady, isGameOver);
+  const spectateSlot = isEliminated && !isGameOver && onToggleSpectate !== undefined;
 
   return (
     <div class="sheet-dock">
@@ -63,15 +67,29 @@ export function SheetDock({
           )}
         </span>
       </button>
-      <button
-        type="button"
-        class={readyClass}
-        id="btn-dock-ready"
-        disabled={isGameOver}
-        onClick={onToggleReady}
-      >
-        {readyText}
-      </button>
+      {spectateSlot ? (
+        <button
+          type="button"
+          class={`btn dock-ready ${spectating ? "btn-spectate-on" : "btn-spectate-off"}`}
+          id="btn-dock-spectate"
+          aria-pressed={spectating}
+          onClick={onToggleSpectate}
+          title="You are out. Watch the rest of the game with the whole board visible."
+        >
+          {spectating ? "👁 Watching" : "👁 Watch"}
+        </button>
+      ) : (
+        <button
+          type="button"
+          class={`${ready.className} dock-ready`}
+          id="btn-dock-ready"
+          disabled={ready.disabled || isEliminated}
+          aria-pressed={isReady}
+          onClick={onToggleReady}
+        >
+          {ready.short}
+        </button>
+      )}
     </div>
   );
 }

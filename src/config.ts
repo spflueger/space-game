@@ -24,6 +24,8 @@ export const SECTOR_BONUS_IDS: readonly SectorBonusId[] = Object.freeze(["credit
 export type DuelTieRuleSetting = "coin" | "defender" | "attacker" | "both" | "none";
 /** Risk tie rule (DDR-008 §2): who wins equal dice */
 export type RiskTieRuleSetting = "defender" | "attacker";
+/** What an eliminated player may watch (SPEC §3.7.1): the whole board, or only their own (fogged) view */
+export type SpectatorView = "full" | "off";
 /** How the sector bonuses change during a game (DDR-006 §9) */
 export type SectorBonusRotation = "announce" | "surprise" | "constant";
 
@@ -70,6 +72,8 @@ export interface GameConfig {
   scanDuration: number;
   /** Whether planets outside own control or active intel hide their true owner */
   fogHidesOwnership: boolean;
+  /** NEW (SPEC §3.7.1): eliminated players may switch on a spectator view of the whole board */
+  spectatorView: SpectatorView;
   /** NEW (DDR-003): rounds without production after a conquest, beyond the conquest round (0 = produce at once) */
   conquestProductionDelayRounds: number;
   /** NEW (DDR-003): GENERATE orders per planet per round (0 = unlimited) */
@@ -256,6 +260,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   scanRadius: 1,
   scanDuration: 2,
   fogHidesOwnership: true,
+  spectatorView: "full",
   baseHandSize: 5,
   maxHandSize: 9,
   startingDeck: DEFAULT_STARTING_DECK,
@@ -594,6 +599,10 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     }
   }
   intIn("marketOffers", 1, 6);
+
+  if (config.spectatorView !== undefined && config.spectatorView !== "full" && config.spectatorView !== "off") {
+    errors.push({ field: "spectatorView", message: "spectatorView must be 'full' or 'off'" });
+  }
 
   if (typeof config.fogHidesOwnership !== "boolean") {
     errors.push({

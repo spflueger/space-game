@@ -5,29 +5,15 @@ import { formatOrderDisplay } from "../render.js";
 interface PendingOrdersProps {
   orders: Order[];
   view: PlayerView | null;
-  isReady: boolean;
-  isGameOver: boolean;
   onRemoveOrder: (index: number) => void;
-  onToggleReady: () => void;
 }
 
 export function PendingOrders({
   orders,
   view,
-  isReady,
-  isGameOver,
   onRemoveOrder,
-  onToggleReady,
 }: PendingOrdersProps) {
-  let readyBtnText = "End Turn Early (Mark Ready)";
-  let readyBtnClass = "btn";
-
-  if (isGameOver) {
-    readyBtnText = "Game Over";
-  } else if (isReady) {
-    readyBtnText = "Ready ✓ (Click to Undo)";
-    readyBtnClass = "btn btn-ready-active";
-  }
+  // The Ready button sits at the top of the sidebar (ReadyBar, SPEC §3.9)
 
   return (
     <div class="panel">
@@ -95,16 +81,6 @@ export function PendingOrders({
           })
         )}
       </ul>
-      <button
-        type="button"
-        class={readyBtnClass}
-        id="btn-submit-ready"
-        style={{ width: "100%", padding: "10px" }}
-        disabled={isGameOver}
-        onClick={onToggleReady}
-      >
-        {readyBtnText}
-      </button>
       <div
         id="orders-auto-saved-hint"
         style={{ fontSize: "11px", color: "#64748b", textAlign: "center", marginTop: "6px" }}

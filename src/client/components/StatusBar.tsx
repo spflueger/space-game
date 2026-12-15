@@ -35,6 +35,8 @@ interface StatusBarProps {
   budgetAlertTrigger?: number;
   /** Whether this commander has been defeated / eliminated */
   isEliminated?: boolean;
+  /** The eliminated commander watches the whole board (SPEC §3.7.1) */
+  spectating?: boolean;
   /** Whether the round timer is paused (the timer pill then shows the frozen time) */
   paused?: boolean;
   /** Who paused ("you" or a name), shown with the paused indicator */
@@ -79,6 +81,7 @@ export function StatusBar({
   lastReplayRound = null,
   budgetAlertTrigger = 0,
   isEliminated = false,
+  spectating = false,
   paused = false,
   pausedBy = null,
   onTogglePause,
@@ -199,6 +202,7 @@ export function StatusBar({
             <span class={`status-dot ${isEliminated ? "dot-eliminated" : "dot-active"}`} />
             <span class="pill-value pill-ellipsis">{seatName || "Unassigned"}</span>
             {isEliminated && <span class="pill-eliminated-badge">💀 DEFEATED</span>}
+            {spectating && <span class="pill-spectating-badge" title="Spectator view: you see the whole board">👁 SPECTATING</span>}
           </div>
 
           <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info">
@@ -329,6 +333,7 @@ export function StatusBar({
           <span class="pill-value">{seatName ? `${seatName}` : "Unassigned"}</span>
           <span class="pill-sub">({seatId || "-"})</span>
           {isEliminated && <span class="pill-eliminated-badge">💀 DEFEATED</span>}
+            {spectating && <span class="pill-spectating-badge" title="Spectator view: you see the whole board">👁 SPECTATING</span>}
         </div>
 
         {/* Round Counter */}
