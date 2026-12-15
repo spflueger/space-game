@@ -36,8 +36,8 @@ interface AdminPanelProps {
   readOnly?: boolean;
   onToggleFog: () => void;
   onRestart: (newConfig: Record<string, any>) => Promise<{ ok: boolean; details?: any[]; error?: string }>;
-  /** "panel": folded "Dev / Admin Panel" box; "page": full-screen settings with a section nav */
-  layout?: "panel" | "page";
+  /** "panel": folded "Dev / Admin Panel" box; "dashboard": the lobby's settings area, sections as cards with a jump bar */
+  layout?: "panel" | "dashboard";
   /** Opens the card gallery (Command Deck section) */
   onShowCards?: () => void;
 }
@@ -316,7 +316,7 @@ export function AdminPanel({
   const sections = settingsSections(devMode);
   const content = (
         <div class={`settings-layout settings-layout-${layout}`}>
-          {layout === "page" && (
+          {layout === "dashboard" && (
             <nav class="settings-nav" aria-label="Settings sections">
               {sections.map((sec) => (
                 <a
@@ -898,6 +898,7 @@ export function AdminPanel({
               )}
             </fieldset>
 
+            <div class="settings-actions">
             {errorMessage && (
               <div
                 id="admin-error"
@@ -945,13 +946,14 @@ export function AdminPanel({
                 )}
               </>
             )}
+            </div>
           </form>
         </div>
   );
 
   return (
-    <div class={`panel${layout === "page" ? " admin-panel-page" : ""}`} id="admin-panel">
-      {layout === "page" ? (
+    <div class={`panel${layout === "dashboard" ? " admin-panel-dashboard" : ""}`} id="admin-panel">
+      {layout === "dashboard" ? (
         content
       ) : (
         <details>
@@ -981,7 +983,7 @@ export function settingsSections(devMode: boolean): Array<{ id: string; title: s
 
 /**
  * One settings section: a collapsible block (open by default). On a phone the sections stack and
- * fold; in the full-screen page the left nav jumps to them.
+ * fold; in the lobby dashboard they are cards side by side and the jump bar scrolls to them.
  */
 function SettingsSection({
   id,
@@ -990,7 +992,7 @@ function SettingsSection({
 }: {
   id: string;
   title: string;
-  layout: "panel" | "page";
+  layout: "panel" | "dashboard";
   children: preact.ComponentChildren;
 }) {
   return (

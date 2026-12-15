@@ -817,3 +817,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: settings grouped into Presets, Game, Combat, Economy & production, Command Deck, Modes, Dev / advanced; full-screen view with a left nav on wide screens and folding sections on phones; summary and open button in the lobby card; same field ids, NEW tags and read-only view for non-hosts.
   - Tests: `src/client/settingsSummary.test.ts`, `src/client/components/AdminPanel.test.ts`.
 
+- [x] **T114. Lobby settings spread over the lobby page instead of a full-screen view**
+  - Files: `src/client/components/AdminPanel.tsx`, `src/client/components/Lobby.tsx`, `src/client/style.css`, SPEC §3.8.1
+  - Build: owner feedback on T113: the settings sit in the lobby page as section cards with a jump bar; three columns (seats | settings | map preview) on wide screens, map preview stays visible; sticky Apply bar; wider fields. Checked in a headless browser at 1700, 1200 and 420 px.
+  - Tests: existing suite (layout only).
+
