@@ -65,7 +65,7 @@ are wanted later and are out of scope here (see "Later").
   owner learns which cards were discarded (own log event); opponents see nothing of it.
 
 ### 4. Card effects (keywords)
-A card has a name, a cost, a colour (for the look only in this version) and one or more effects:
+A card has a name, a cost, a colour (its look, and its colour combo since [DDR-007 §4](./DDR-007-equip-cards-and-colour-combos.md#4-colour-combos)) and one or more effects:
 
 | Keyword | Target | Effect |
 |---|---|---|
@@ -84,6 +84,8 @@ the first exchange of each planet battle, `endOfRound` after production and buys
 only calls the hooks, so later keywords (planet passives such as a shield or a production boost, a
 delayed bomb, colour combos) are new handlers without changes to the round code. A PLAY_CARD order
 carries its targets keyed by keyword id (`targets: { produce, assault, scrap }`).
+Equip cards (planet passives) and colour combos are such handlers:
+[DDR-007](./DDR-007-equip-cards-and-colour-combos.md).
 
 ### 5. Market
 - **Each player's market deck is used up (owner decision Q71, 2026-12-15).** At game start every

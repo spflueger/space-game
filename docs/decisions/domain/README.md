@@ -35,3 +35,4 @@ Details of the chosen formula, table, or algorithm.
 - [DDR-004: Command Deck (Deck-Building Card Mode)](./DDR-004-command-deck-cards.md)
 - [DDR-005: Game Modes (King of the Hill, Limited Moves, Mode Presets)](./DDR-005-game-modes.md)
 - [DDR-006: Named Sub-Sectors and Sector Bonuses](./DDR-006-sub-sectors.md)
+- [DDR-007: Equip Cards and Colour Combos](./DDR-007-equip-cards-and-colour-combos.md)
