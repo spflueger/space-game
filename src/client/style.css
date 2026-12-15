@@ -3114,3 +3114,120 @@ html[data-layout="side"] .lobby-container {
     transform: none;
   }
 }
+
+/* ------------------------------------------------------------------------- */
+/* Lobby settings: full-screen view with sections                            */
+/* ------------------------------------------------------------------------- */
+.settings-summary {
+  margin: 0 0 10px;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+.settings-view {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  flex-direction: column;
+  background: #070b16;
+}
+.settings-view-open {
+  display: flex;
+}
+.settings-view-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #1e293b;
+}
+.settings-view-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #f8fafc;
+}
+.settings-view .admin-panel-page {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.settings-layout-page {
+  display: flex;
+  height: 100%;
+}
+.settings-nav {
+  flex: none;
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border-right: 1px solid #1e293b;
+  overflow-y: auto;
+}
+.settings-nav-link {
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: #cbd5e1;
+  text-decoration: none;
+  font-size: 14px;
+}
+.settings-nav-link:hover,
+.settings-nav-link:focus-visible {
+  background: #111827;
+  color: #f8fafc;
+}
+.settings-layout-page .settings-form {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 12px 20px 24px;
+}
+.settings-section {
+  margin-bottom: 10px;
+  border: 1px solid #1e293b;
+  border-radius: 10px;
+  background: #0d1322;
+}
+.settings-section-title {
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #38bdf8;
+  cursor: pointer;
+}
+.settings-section-body {
+  padding: 0 14px 12px;
+}
+.settings-layout-page .settings-section-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 4px 18px;
+  align-items: start;
+}
+.settings-layout-page .settings-section-body > details,
+.settings-layout-page .settings-section-body > fieldset {
+  grid-column: 1 / -1;
+}
+.settings-reroll {
+  margin-bottom: 6px;
+}
+@media (max-width: 720px) {
+  .settings-nav {
+    display: none;
+  }
+  .settings-layout-page .settings-form {
+    padding: 10px 10px 24px;
+  }
+}

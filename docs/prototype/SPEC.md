@@ -119,6 +119,8 @@ Added on 2026-12-15; the rules are canonical in [DDR-004](../decisions/domain/DD
 - **Presets:** Command Deck, King of the Hill, Limited Moves, Deck + Hill, Sectors (sector bonus on), each on top of the New rules.
 - **Bots** play Produce on the own planet nearest an enemy, Assault where they attack, buy the dearest affordable offer (Produce first with few planets), and weight the Hill high and planets of sub-sectors with a bonus (the last missing one most).
 
+- **Lobby settings:** the lobby card shows a short summary (rule preset, players, planets, rounds, timer, modes) and opens the settings as a full-screen view, kept mounted so unsaved edits survive closing it (✕ or Esc). Sections in this order: Presets, Game (seed, players, map, rounds, timer, neutrals, fog), Combat, Economy & production, Command Deck (with Deck setup and a button to the card gallery), Modes (Hill, Limited Moves, Sectors), and on DEV servers Dev / advanced. Wide screens get a left section nav; on phones the sections stack and fold. Every field keeps its id, its NEW tag and its behaviour; other players see the same view read-only.
+
 ### 3.9 Map Interface (playtest feedback)
 Added after the 2026-12 playtest feedback; client only, nothing changes in the rules or the server.
 - **Map area:** the map fills the whole space next to the sidebar, not a centred square. At zoom 1 the board's shorter side fits the screen and the longer side shows more space around it, so a click anywhere on empty space clears the selection and closes popups. Panning may move the view centre past the board edge by 40 % of the visible size, enough to centre an edge planet, but the board never leaves the screen completely.

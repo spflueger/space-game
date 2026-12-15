@@ -812,3 +812,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: card back SVG; draw and discard piles with counts in the hand bar; refill, reshuffle, play (flight and burst), buy and hover animations, skipped under reduced motion; card sounds; "Card zoom delay" player option.
   - Tests: `src/client/cardMotion.test.ts`, `src/client/playerOptions.test.ts`, `src/client/sound/plan.test.ts`.
 
+- [x] **T113. Lobby settings as a full-screen sectioned view**
+  - Files: `src/client/components/AdminPanel.tsx`, `src/client/components/Lobby.tsx`, `src/client/settingsSummary.ts`, `src/client/style.css`, SPEC §3.8.1
+  - Build: settings grouped into Presets, Game, Combat, Economy & production, Command Deck, Modes, Dev / advanced; full-screen view with a left nav on wide screens and folding sections on phones; summary and open button in the lobby card; same field ids, NEW tags and read-only view for non-hosts.
+  - Tests: `src/client/settingsSummary.test.ts`, `src/client/components/AdminPanel.test.ts`.
+
