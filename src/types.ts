@@ -161,8 +161,13 @@ export interface PlayerCards {
   discard: string[];
   /** Banked credits */
   bank: number;
-  /** This round's personal market offers (card ids) */
+  /** This round's personal market offers (card ids), drawn from `market` */
   offers: string[];
+  /**
+   * The player's own copy of the room's market deck (DDR-004 §5), shuffled; it is used up:
+   * bought cards leave it, unbought offers go back each round
+   */
+  market: string[];
   /** Extra cards for the next refill (Draw effect) */
   extraDraw: number;
 }

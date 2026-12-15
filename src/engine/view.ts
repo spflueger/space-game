@@ -10,6 +10,8 @@ export interface CardsView {
   discardCount: number;
   bank: number;
   offers: string[];
+  /** Cards left in the own market deck besides the offers (DDR-004 §5) */
+  marketCount: number;
   /** Hand size the next refill fills up to, from the planets owned now */
   handSize: number;
   /** Extra cards at the next refill (Draw effect) */
@@ -24,6 +26,7 @@ export function toCardsView(cards: PlayerCards, size: number): CardsView {
     discardCount: cards.discard.length,
     bank: cards.bank,
     offers: [...cards.offers],
+    marketCount: cards.market?.length ?? 0,
     handSize: size,
     extraDraw: cards.extraDraw,
   };

@@ -53,6 +53,7 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
       discard: [],
       bank: 2,
       offers: ["courier", "bombardFrigate", "megaForge"],
+      market: [],
       extraDraw: 0,
     };
     const orders = botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, []);

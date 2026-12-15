@@ -373,7 +373,7 @@ describe("HTTP API", () => {
       method: "POST",
       body: {
         startInLobby: false,
-        config: { cardMode: "commandDeck", startingDeck: { strike: 7 }, marketDeck: { courier: 1, raider: 0 } },
+        config: { cardMode: "commandDeck", startingDeck: { strike: 7 }, marketDeck: { courier: 3, raider: 0 } },
       },
     });
     expect(ok.status).toBe(201);

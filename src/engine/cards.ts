@@ -59,9 +59,7 @@ export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({ supply: 10, tra
 
 /**
  * Default market deck (DDR-004 §5), the lobby setting `marketDeck`: 3 copies of each card costing
- * 2–3, 2 of each costing 4–5, 1 of each costing 6. For now the market is unlimited and the counts
- * only say whether a card is in the market (count above 0): every such card is equally likely.
- * They are stored so the market can later become a finite deck.
+ * 2–3, 2 of each costing 4–5, 1 of each costing 6. Every player gets an own copy that is used up.
  */
 export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   assemblyLine: 3,
@@ -140,19 +138,14 @@ export function shuffle<T>(items: readonly T[], rng: Pick<Rng, "int">): T[] {
 }
 
 /**
- * Draws `count` offers from the market deck, with replacement (unlimited copies, DDR-004 §5):
- * every card with a count above 0 is equally likely.
+ * New offers from the player's own market deck (DDR-004 §5): this round's unbought offers go back,
+ * the market deck is reshuffled and up to `count` offers are drawn from it. An empty market deck
+ * gives no offers. Mutates and returns `cards`.
  */
-export function drawOffers(
-  rng: Pick<Rng, "int">,
-  count = OFFERS_PER_ROUND,
-  market: DeckCounts = DEFAULT_MARKET_DECK
-): string[] {
-  const pool = marketCardIds(market);
-  const offers: string[] = [];
-  if (pool.length === 0) return offers;
-  for (let i = 0; i < count; i++) offers.push(pool[rng.int(0, pool.length - 1)]!);
-  return offers;
+export function renewOffers(cards: PlayerCards, rng: Pick<Rng, "int">, count = OFFERS_PER_ROUND): PlayerCards {
+  cards.market = shuffle([...cards.market, ...cards.offers], rng);
+  cards.offers = cards.market.splice(0, count);
+  return cards;
 }
 
 /**
@@ -184,10 +177,11 @@ export function newPlayerCards(
     discard: [],
     bank: 0,
     offers: [],
+    market: deckList(market),
     extraDraw: 0,
   };
   refillHand(cards, size, rng);
-  cards.offers = drawOffers(rng, OFFERS_PER_ROUND, market);
+  renewOffers(cards, rng);
   return cards;
 }
 
@@ -198,6 +192,7 @@ export function clonePlayerCards(c: PlayerCards): PlayerCards {
     discard: [...c.discard],
     bank: c.bank,
     offers: [...c.offers],
+    market: [...(c.market ?? [])],
     extraDraw: c.extraDraw,
   };
 }
