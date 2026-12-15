@@ -1045,6 +1045,7 @@ export function resolveTurn(
     ...(Object.keys(sieges).length > 0 ? { sieges } : {}),
     ...(state.cards ? { cards: cardsNext } : {}),
     ...(hillNext ? { hill: hillNext } : {}),
+    ...(state.subSectors ? { subSectors: state.subSectors } : {}),
   };
 
   return { nextState, events };

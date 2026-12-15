@@ -1,5 +1,5 @@
 import type { GameConfig } from "../config.js";
-import type { GameState, HillState, Planet, Player, PlayerCards, Route } from "../types.js";
+import type { GameState, HillState, Planet, Player, PlayerCards, Route, SubSector } from "../types.js";
 import { createRng } from "../utils/prng.js";
 import { handSize, newPlayerCards } from "../engine/cards.js";
 import { generateLayout } from "./layout.js";
@@ -60,7 +60,79 @@ export function createInitialState(config: GameConfig): GameState {
     winnerId: null,
     ...(cards ? { cards } : {}),
     ...(hill ? { hill: { ...hill, points: Object.fromEntries(Object.keys(players).map((id) => [id, 0])) } } : {}),
+    subSectors: splitSubSectors(planets, config),
   };
+}
+
+/** Names of the sub-sectors (DDR-006 draft), handed out in order. */
+export const SUB_SECTOR_NAMES: readonly string[] = Object.freeze([
+  "Orion Belt",
+  "Vega Reach",
+  "Lyra Drift",
+  "Draco Span",
+  "Cygnus Gate",
+  "Altair Shoals",
+  "Perseus Arm",
+  "Rigel Expanse",
+  "Sirius Verge",
+  "Carina Deep",
+  "Aquila Fringe",
+  "Hydra Marches",
+  "Auriga Rim",
+  "Corvus Hollow",
+  "Pavo Cluster",
+  "Lupus Narrows",
+]);
+
+/** Group sizes for n planets: as few groups as possible of at most 5, as even as possible (3–5 for n ≥ 3). */
+export function subSectorSizes(n: number): number[] {
+  if (n <= 0) return [];
+  const k = Math.ceil(n / 5);
+  const base = Math.floor(n / k);
+  const extra = n % k;
+  return Array.from({ length: k }, (_, g) => base + (g < extra ? 1 : 0));
+}
+
+/**
+ * Splits every player's sector into named sub-sectors of 3–5 planets (DDR-006 draft). Planets are
+ * grouped by their angle around the map centre, so a sub-sector is a wedge of neighbouring
+ * planets. Every sector uses the same grouping of planet indices, so the split is rotationally
+ * symmetric like the map. The Hill is its own "Core" sub-sector.
+ */
+function splitSubSectors(planets: Record<string, Planet>, config: GameConfig): SubSector[] {
+  const perSector = config.planetCount / config.playerCount;
+  const angle = (i: number) => {
+    const p = planets[`p-0-${i}`]?.position ?? { x: 0.5, y: 0.5 };
+    return Math.atan2(p.y - 0.5, p.x - 0.5);
+  };
+  // Sector 0 spans angles from 0 up to one sector; atan2 gives -π..π, so wrap negatives
+  const wrapped = (i: number) => {
+    const a = angle(i);
+    return a < 0 ? a + 2 * Math.PI : a;
+  };
+  const order = Array.from({ length: perSector }, (_, i) => i).sort((a, b) => wrapped(a) - wrapped(b) || a - b);
+  const groups: number[][] = [];
+  let at = 0;
+  for (const size of subSectorSizes(perSector)) {
+    groups.push(order.slice(at, at + size));
+    at += size;
+  }
+  const result: SubSector[] = [];
+  let nameIndex = 0;
+  for (let s = 0; s < config.playerCount; s++) {
+    groups.forEach((g, gi) => {
+      const name = SUB_SECTOR_NAMES[nameIndex % SUB_SECTOR_NAMES.length]!;
+      const round = Math.floor(nameIndex / SUB_SECTOR_NAMES.length);
+      nameIndex++;
+      result.push({
+        id: `ss-${s}-${gi}`,
+        name: round > 0 ? `${name} ${round + 1}` : name,
+        planetIds: g.map((i) => `p-${s}-${i}`).filter((id) => planets[id]),
+      });
+    });
+  }
+  if (planets[HILL_PLANET_ID]) result.push({ id: "core", name: "Core", planetIds: [HILL_PLANET_ID] });
+  return result;
 }
 
 /** Id of the King of the Hill planet (DDR-005 §2). */

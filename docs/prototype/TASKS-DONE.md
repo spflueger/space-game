@@ -781,3 +781,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/cards.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/CardMarkers.tsx`, `src/client/components/DeckEditor.tsx`, `src/client/components/AdminPanel.tsx`, `src/client/components/StatusBar.tsx`, `src/client/orders.ts`, `src/client/render.ts`, `src/client/presets.ts`, `src/client/App.tsx`, `src/client/style.css`
   - Build: hand bar and market, card targeting on the map, pending orders and markers, Credits and Hill points in the header, crown on the Hill; NEW-tagged mode settings, Deck setup with JSON import, mode presets, decks saved with presets.
   - Tests: `src/client/cards.test.ts`, `src/client/presets.test.ts`, `src/client/components/AdminPanel.test.ts`.
+
+- [x] **T107. Named sub-sectors (DDR-006 draft)**
+  - Files: `src/types.ts`, `src/map/index.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/client/components/SubSectorLabels.tsx`, `src/client/App.tsx`, SPEC §4
+  - Build: each sector split into 3–5-planet wedges with the same index grouping in every sector, names from a fixed list, the Hill as "Core"; `subSectors` in the state and every view; faint names on the map. No bonus yet.
+  - Tests: `src/map/subSectors.test.ts`, `src/client/components/SubSectorLabels.test.ts`.

@@ -172,6 +172,13 @@ export interface PlayerCards {
   extraDraw: number;
 }
 
+/** A named group of 3–5 neighbouring planets of one player's sector, or the Core (DDR-006). */
+export interface SubSector {
+  id: string;
+  name: string;
+  planetIds: string[];
+}
+
 /** King of the Hill (DDR-005 §2). Public. */
 export interface HillState {
   planetId: string;
@@ -197,6 +204,8 @@ export interface GameState {
   cards?: Record<string, PlayerCards>;
   /** King of the Hill (DDR-005 §2) */
   hill?: HillState;
+  /** Named sub-sectors of the map (DDR-006 draft), public map structure */
+  subSectors?: SubSector[];
 }
 
 /**
