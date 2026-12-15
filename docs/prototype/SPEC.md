@@ -111,8 +111,9 @@ Added on 2026-12-15; the rules are canonical in [DDR-004](../decisions/domain/DD
 - **Hidden:** hand, draw and discard pile sizes, offers, market deck and bank go only to their owner ([3.7](#37-dev-view-and-game-history): the DEV view adds `allCards`). Opponents see an Assault only as a battle event on their own planet.
 - **King of the Hill** (`victoryCondition: hill`): a neutral Hill planet in the centre (crown ♛), linked to one planet of every sector; its owner scores 1 public point per round while it is not contested; first to `hillPointsToWin` wins, at the round limit the most points. The header shows the own points.
 - **Limited Moves** (`actionBudgetMode: fixed`): every player with a planet has `fixedActions` actions per round.
-- **Presets:** Command Deck, King of the Hill, Limited Moves, Deck + Hill, each on top of the New rules.
-- **Bots** play Produce on the own planet nearest an enemy, Assault where they attack, buy the dearest affordable offer (Produce first with few planets), and weight the Hill high.
+- **Sector bonus** (`sectorBonus`, [DDR-006 §7–§11](../decisions/domain/DDR-006-sub-sectors.md#sector-bonuses-owner-q75q77)): every sub-sector (the Core too) carries a bonus from `sectorBonusPool`; whoever owns all its planets, none contested, at the end of a round has the bonus in the next round. The bonuses rotate every `sectorBonusEveryRounds` rounds (`announce`: next one shown a round ahead, `surprise`: shown when it starts, `constant`: never). The map writes bonus and holder under the sub-sector name; gaining and losing a sub-sector is in everyone's log.
+- **Presets:** Command Deck, King of the Hill, Limited Moves, Deck + Hill, Sectors (sector bonus on), each on top of the New rules.
+- **Bots** play Produce on the own planet nearest an enemy, Assault where they attack, buy the dearest affordable offer (Produce first with few planets), and weight the Hill high and planets of sub-sectors with a bonus (the last missing one most).
 
 ### 3.9 Map Interface (playtest feedback)
 Added after the 2026-12 playtest feedback; client only, nothing changes in the rules or the server.
@@ -142,7 +143,7 @@ Client only. Every sound is synthesized in the browser with the Web Audio API (o
   - `ring`: regular concentric rings, planets spread by circumference, alternate rings offset like a hex pattern.
 - **Routes** link natural neighbours only: the **Gabriel graph** of all planets, so routes never cross and have similar lengths, with a connecting backbone so no planet is isolated and every planet can reach every other planet. `extraRoutes` is the share of the remaining short Gabriel edges that are added on top of the backbone. Edges are decided once and rotated to every sector, so the graph is symmetric.
 - The generator must expose a **fairness check** (pure function returning pass or fail) so bad maps are detectable by tests and by the simulation runner.
-- **Sub-sectors** (draft, [DDR-006](../decisions/domain/DDR-006-sub-sectors.md)): each player's sector is split the same way into named groups of 3–5 planets (the Hill is the "Core"); public in every view and written faintly on the map. No rule effect yet.
+- **Sub-sectors** ([DDR-006](../decisions/domain/DDR-006-sub-sectors.md)): each player's sector is split the same way into named groups of 3–5 planets (the Hill is the "Core"); public in every view and written faintly on the map. With the sector bonus on ([3.8.1](#381-command-deck-and-game-modes)) holding one gives a bonus.
 
 ## 5. Game Config (tunable knobs)
 
@@ -192,6 +193,10 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `hillPointsToWin` | `10` | NEW. Hill points to win (1–1000) |
 | `actionBudgetMode` | `perPlanet` | NEW. `perPlanet` or `fixed` (Limited Moves) |
 | `fixedActions` | `3` | NEW. Actions per round with `fixed` (1–50) |
+| `sectorBonus` | `false` | NEW. Sector bonuses ([DDR-006](../decisions/domain/DDR-006-sub-sectors.md)) |
+| `sectorBonusPool` | all five | NEW. Any of `credit`, `card` (both Command Deck only), `defence`, `production`, `scan` |
+| `sectorBonusRotation` | `announce` | NEW. `announce`, `surprise` or `constant` |
+| `sectorBonusEveryRounds` | `2` | NEW. Rounds between reshuffles (1–3), not used with `constant` |
 
 ## 6. Round Loop
 

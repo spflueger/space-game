@@ -786,3 +786,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/types.ts`, `src/map/index.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/client/components/SubSectorLabels.tsx`, `src/client/App.tsx`, SPEC §4
   - Build: each sector split into 3–5-planet wedges with the same index grouping in every sector, names from a fixed list, the Hill as "Core"; `subSectors` in the state and every view; faint names on the map. No bonus yet.
   - Tests: `src/map/subSectors.test.ts`, `src/client/components/SubSectorLabels.test.ts`.
+
+- [x] **T108. Sector bonuses (DDR-006 §7–§11)**
+  - Files: `src/config.ts`, `src/types.ts`, `src/engine/sectorBonus.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/engine/log.ts`, `src/map/index.ts`, `src/bot/greedy-bot.ts`, `src/client/components/AdminPanel.tsx`, `src/client/components/SubSectorLabels.tsx`, `src/client/presets.ts`, `src/client/howToPlay.ts`, `src/client/App.tsx`, SPEC §3.8.1, §4, §5
+  - Build: NEW lobby settings `sectorBonus`, `sectorBonusPool`, `sectorBonusRotation`, `sectorBonusEveryRounds` and the preset "Sectors"; five bonuses as handlers with production, preBattle and grant hooks; seeded even start assignment and reshuffles; holders decided at round end, bonus in the next round; public view (surprise never sends the next assignment); public gained/lost log events; bonus and holder on the map; bots go for sub-sectors with a bonus.
+  - Tests: `src/engine/sectorBonus.test.ts`, `src/client/components/SubSectorLabels.test.ts`, `src/client/howToPlay.test.ts`, `src/client/presets.test.ts`.

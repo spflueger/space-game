@@ -89,6 +89,7 @@ export function botOrders(
   }
 
   const attackCandidates: AttackCandidate[] = [];
+  const sectorBonus = sectorBonusPriority(view, playerId);
 
   for (const origin of ownedPlanets) {
     const neighbors = adj[origin.id] || [];
@@ -116,7 +117,10 @@ export function botOrders(
         const forcesToSend = Math.min(maxAvailableToSend, minNeededToSend + 2);
         // Priority: attack enemy > neutral; then lower target forces
         const priority =
-          (neighbor.ownerId !== null ? 100 : 50) - estimatedDefenderForces + (neighborId === hillId ? 150 : 0);
+          (neighbor.ownerId !== null ? 100 : 50) -
+          estimatedDefenderForces +
+          (neighborId === hillId ? 150 : 0) +
+          (sectorBonus[neighborId] ?? 0);
         attackCandidates.push({
           fromId: origin.id,
           toId: neighborId,
@@ -183,6 +187,26 @@ export function botOrders(
   }
 
   return [...retreats, ...orders];
+}
+
+/**
+ * Extra attack priority per planet for sector bonuses (DDR-006 §7): planets of a sub-sector with a
+ * bonus that the bot does not hold yet, the more the closer it is to holding it (the last missing
+ * planet most).
+ */
+export function sectorBonusPriority(view: PlayerView, playerId: string): Record<string, number> {
+  const result: Record<string, number> = {};
+  const bonus = view.sectorBonus;
+  if (!bonus) return result;
+  for (const ss of view.subSectors ?? []) {
+    if (!bonus.current[ss.id] || bonus.holders[ss.id] === playerId) continue;
+    const missing = ss.planetIds.filter((id) => view.planets[id]?.ownerId !== playerId);
+    if (missing.length === 0) continue;
+    const share = (ss.planetIds.length - missing.length) / ss.planetIds.length;
+    const boost = missing.length === 1 ? 80 : Math.round(40 * share);
+    for (const id of missing) result[id] = boost;
+  }
+  return result;
 }
 
 /**

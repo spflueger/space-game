@@ -45,6 +45,11 @@ describe("howToPlaySections", () => {
     }
   });
 
+  it("explains the sector bonus only when it is on (DDR-006)", () => {
+    expect(text({ ...DEFAULT_CONFIG, ...MODE_PRESETS.Sectors })).toContain("Own all planets of a named sector");
+    expect(text({ ...DEFAULT_CONFIG })).not.toContain("named sector");
+  });
+
   it("reflects the room's game config", () => {
     const out = text(TUNED);
     expect(out).toContain("after round 12");

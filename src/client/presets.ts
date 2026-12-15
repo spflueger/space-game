@@ -32,8 +32,14 @@ function isCountTable(value: unknown): value is Record<string, number> {
   );
 }
 
-/** Equal setting values; count tables compare by content. */
+/** Settings that are lists of ids (DDR-006 sector bonus pool) */
+const LIST_FIELDS = new Set(["sectorBonusPool"]);
+
+/** Equal setting values; count tables and id lists compare by content. */
 function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && [...a].sort().every((x, i) => x === [...b].sort()[i]);
+  }
   if (isCountTable(a) && isCountTable(b)) {
     const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
     return [...keys].every((k) => (a[k] ?? 0) === (b[k] ?? 0));
@@ -59,6 +65,8 @@ export function presetValues(values: Record<string, unknown>): Partial<GameConfi
       result[key] = value;
     } else if (DECK_FIELDS.has(key) && isCountTable(value)) {
       result[key] = { ...value };
+    } else if (LIST_FIELDS.has(key) && Array.isArray(value) && value.every((v) => typeof v === "string")) {
+      result[key] = [...value];
     }
   }
   return result as Partial<GameConfig>;

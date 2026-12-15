@@ -60,6 +60,8 @@ export interface GenerateOrder extends BaseOrder {
   amount?: number;
   /** The card whose Produce effect this is (engine only, DDR-004) */
   cardId?: string;
+  /** The sub-sector whose production bonus this is (engine only, DDR-006 §7) */
+  sectorBonus?: string;
 }
 
 export interface ScanOrder extends BaseOrder {
@@ -179,6 +181,21 @@ export interface SubSector {
   planetIds: string[];
 }
 
+/**
+ * Sector bonuses (DDR-006 §7–§10). Public, except `next` in the "surprise" rotation, which stays on
+ * the server until it is current.
+ */
+export interface SectorBonusState {
+  /** Bonus id (sectorBonus.ts) per sub-sector id for the current round */
+  current: Record<string, string>;
+  /** The assignment from `nextChangeRound` on (rotations "announce" and "surprise" only) */
+  next?: Record<string, string>;
+  /** First round of the next assignment */
+  nextChangeRound?: number;
+  /** Player holding each held sub-sector, decided at the end of the previous round */
+  holders: Record<string, string>;
+}
+
 /** King of the Hill (DDR-005 §2). Public. */
 export interface HillState {
   planetId: string;
@@ -204,8 +221,10 @@ export interface GameState {
   cards?: Record<string, PlayerCards>;
   /** King of the Hill (DDR-005 §2) */
   hill?: HillState;
-  /** Named sub-sectors of the map (DDR-006 draft), public map structure */
+  /** Named sub-sectors of the map (DDR-006), public map structure */
   subSectors?: SubSector[];
+  /** Sector bonuses (DDR-006 §7), when the lobby setting is on */
+  sectorBonus?: SectorBonusState;
 }
 
 /**

@@ -9,6 +9,10 @@ const PUBLIC_EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   GAME_OVER: ["reason", "winnerId"],
   // King of the Hill points are public (DDR-005 §2)
   HILL_POINT: ["ownerId", "points"],
+  // Who holds which sub-sector, and when the bonuses change, are public (DDR-006 §10)
+  SECTOR_GAINED: ["subSectorId", "ownerId", "bonus"],
+  SECTOR_LOST: ["subSectorId", "previousOwnerId"],
+  SECTOR_BONUSES_CHANGED: [],
 };
 
 function copyEvent(event: TurnEvent): TurnEvent {

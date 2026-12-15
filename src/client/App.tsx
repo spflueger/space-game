@@ -2153,8 +2153,12 @@ export function App() {
                   />
                 </g>
 
-                {/* Sub-sector names (DDR-006 draft), subtle, under everything else */}
-                <SubSectorLabels labels={subSectorLabels(mapView?.subSectors, planetPoints)} scale={feedbackLabelScale} />
+                {/* Sub-sector names and sector bonuses (DDR-006), subtle, under everything else */}
+                <SubSectorLabels
+                  labels={subSectorLabels(mapView?.subSectors, planetPoints, mapView?.sectorBonus)}
+                  scale={feedbackLabelScale}
+                  playerName={(id) => mapView?.players[id]?.name ?? id}
+                />
 
                 {/* Interactive hit areas for planets */}
                 {model?.planets.map((p) => {
