@@ -1,5 +1,6 @@
 import { BUILT_IN_PRESETS, matchingPreset } from "./presets.js";
 import { configToFormData } from "./components/AdminPanel.js";
+import { experimentalRulesOn } from "../config.js";
 
 /**
  * A few lines about the room's settings for the lobby card; the full settings open in their own
@@ -18,5 +19,7 @@ export function settingsSummary(config: Record<string, any> | null): string[] {
     `Rules: ${preset ?? "custom settings"}`,
     `${config.playerCount ?? 2} players · ${config.planetCount ?? 12} planets · ${config.maxRounds ?? 30} rounds · ${config.roundDurationSeconds ?? 60} s per round`,
     `Modes: ${modes.length > 0 ? modes.join(", ") : "none"}`,
+    // DDR-008: only when an experimental setting differs from the current rules
+    ...(experimentalRulesOn(config) ? ["Experimental rules: on"] : []),
   ];
 }

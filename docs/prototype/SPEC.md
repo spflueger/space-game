@@ -121,7 +121,7 @@ Added on 2026-12-15; the rules are canonical in [DDR-004](../decisions/domain/DD
 - **Presets:** Command Deck, King of the Hill, Limited Moves, Deck + Hill, Sectors (sector bonus on), each on top of the New rules.
 - **Bots** play Produce on the own planet nearest an enemy, Assault where they attack, equip cards on their most threatened border planet, buy the dearest affordable offer (Produce first with few planets), and weight the Hill high and planets of sub-sectors with a bonus (the last missing one most).
 
-- **Lobby settings:** the settings sit in the lobby page itself (owner feedback: use the space, keep the galaxy map preview in view). Wide screens (≥ 1400 px) show three columns: seats and start, the settings, the map preview with an "At a glance" summary (rule preset, players, planets, rounds, timer, modes) that stays in view while scrolling; medium screens put the map under the seats next to the settings; phones stack everything. The settings are section cards side by side with a jump bar on top: Presets (full width), Game (seed, players, map, rounds, timer, neutrals, fog), Combat, Economy & production, Command Deck (with Deck setup and a button to the card gallery), Modes (Hill, Limited Moves, Sectors), and on DEV servers Dev / advanced; each section folds. Apply / Discard stay at the bottom of the screen. Every field keeps its id, its NEW tag and its behaviour; other players see the same settings read-only.
+- **Lobby settings:** the settings sit in the lobby page itself (owner feedback: use the space, keep the galaxy map preview in view). Wide screens (≥ 1400 px) show three columns: seats and start, the settings, the map preview with an "At a glance" summary (rule preset, players, planets, rounds, timer, modes) that stays in view while scrolling; medium screens put the map under the seats next to the settings; phones stack everything. The settings are section cards side by side with a jump bar on top: Presets (full width), Game (seed, players, map, rounds, timer, neutrals, fog), Combat, Economy & production, Command Deck (with Deck setup and a button to the card gallery), Modes (Hill, Limited Moves, Sectors), and on DEV servers Dev / advanced; each section folds. Apply / Discard stay at the bottom of the screen. The last card, **Advanced (experimental)**, starts folded: rule variants for trying out ([DDR-008](../decisions/domain/DDR-008-experimental-combat-and-deck-parameters.md); duel ratio and ties, Risk dice, die and ties, hand size steps, market offers), each with a tooltip and a "Reset to current rules" button; the "At a glance" summary adds "Experimental rules: on" when one differs from its default. Every field keeps its id, its NEW tag and its behaviour; other players see the same settings read-only.
 
 ### 3.9 Map Interface (playtest feedback)
 Added after the 2026-12 playtest feedback; client only, nothing changes in the rules or the server.
@@ -192,7 +192,7 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `siegeBlocksPlanet` | `true` | NEW. A contested planet's owner gets no production, `GENERATE` or `SCAN` there ([3.8](#38-combat-and-economy-options-new-rules)) |
 | `productionTiming` | `beforeBattles` | NEW. `afterBattles` or `beforeBattles`: production before arrivals, so new units defend ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `afterBattles` |
 | `cardMode` | `off` | NEW. `off` or `commandDeck` ([3.8.1](#381-command-deck-and-game-modes)) |
-| `baseHandSize` | `5` | NEW. Smallest hand; it grows at 7, 10, 14, 19, 25 planets (1–20) |
+| `baseHandSize` | `5` | NEW. Smallest hand; it grows at the `handSizeSteps` planet counts (1–20) |
 | `maxHandSize` | `9` | NEW. Largest hand from planets (≥ `baseHandSize`, ≤ 30) |
 | `startingDeck` | 10 Supply, 6 Trade, 4 Strike | NEW. Card id → copies in every player's starting deck (0–20 each, at least 5 cards) |
 | `marketDeck` | 3 / 2 / 1 of each card costing 2–3 / 4–5 / 6 | NEW. Card id → copies in every player's own market deck (0–20 each) |
@@ -205,6 +205,14 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `sectorBonusPool` | all five | NEW. Any of `credit`, `card` (both Command Deck only), `defence`, `production`, `scan` |
 | `sectorBonusRotation` | `announce` | NEW. `announce`, `surprise` or `constant` |
 | `sectorBonusEveryRounds` | `2` | NEW. Rounds between reshuffles (1–3), not used with `constant` |
+| `duelMaxRatio` | `2` | NEW, experimental ([DDR-008](../decisions/domain/DDR-008-experimental-combat-and-deck-parameters.md)). Duel: most enemy units one unit faces (1–5) |
+| `duelTieRule` | `coin` | NEW, experimental. Duel ties in planet battles: `coin`, `defender`, `attacker`, `both`, `none` |
+| `riskAttackerDice` | `3` | NEW, experimental. Risk: most attacker dice per roll (1–4) |
+| `riskDefenderDice` | `2` | NEW, experimental. Risk: most defender dice per roll (1–3) |
+| `riskDieSides` | `6` | NEW, experimental. Risk: die sides (2–20) |
+| `riskTieRule` | `defender` | NEW, experimental. Risk: `defender` or `attacker` wins equal dice |
+| `handSizeSteps` | `7, 10, 14, 19, 25` | NEW, experimental. Planet counts where the hand grows by one card (increasing) |
+| `marketOffers` | `3` | NEW, experimental. Personal market offers per round (1–6) |
 
 ## 6. Round Loop
 
