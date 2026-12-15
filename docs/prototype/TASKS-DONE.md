@@ -826,3 +826,13 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/PlanetActionPanel.tsx`
   - Build: browser-test finding: the ⚡ Generate button showed in the Command Deck mode, where the server rejects GENERATE; hidden there.
   - Tests: `src/client/components/PlanetActionPanel.test.ts`.
+
+- [x] **T116. Equip cards**
+  - Files: `src/types.ts`, `src/config.ts`, `src/engine/cards.ts`, `src/engine/equip.ts`, `src/engine/keywords.ts`, `src/engine/combat.ts`, `src/engine/siege.ts`, `src/engine/production.ts`, `src/engine/orders.ts`, `src/engine/index.ts`, `src/engine/view.ts`, `src/server/http.ts`, `src/bot/greedy-bot.ts`, `src/client/cards.ts`, `src/client/cardArt.ts`, `src/client/cardGallery.ts`, `src/client/devHistory.ts`, `src/client/components/*`, `src/client/App.tsx`, `src/client/style.css`, DDR-007, SPEC §3.8.1
+  - Build: `equip` keyword and `EQUIP_EFFECTS` registry (Long-range Scanner, Auto Factory, Laser Tower); `GameState.equipment`; battle hooks (hits on the defender go to the lives first, defender's edge) in Risk, Duel and sieges; scan radius and production hooks; leaves to the discard pile on 0 lives, owner change or after its rounds; fog-filtered `PlanetView.equipment`, own `CardsView.equipped`, DEV views; map badge, planet panel line, gallery Equipped tab, queued marker; bots equip their most threatened border planet; art for the three cards; market counts 0, Command Deck preset 1 each.
+  - Tests: `src/engine/equip.test.ts`, `src/client/cards.test.ts`, `src/client/cardGallery.test.ts`, `src/bot/modes.test.ts`, `src/engine/cards.test.ts`, `src/client/presets.test.ts`.
+
+- [x] **T117. Colour combos**
+  - Files: `src/engine/cards.ts`, `src/engine/combos.ts`, `src/engine/orders.ts`, `src/engine/index.ts`, `src/bot/greedy-bot.ts`, `src/client/cards.ts`, `src/client/cardGallery.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/CardGallery.tsx`, `src/client/howToPlay.ts`, `src/client/style.css`, DDR-007 §4, SPEC §3.8.1
+  - Build: optional `combo` per card with colour defaults; 2+ plays of a colour apply each card's combo through the keyword hooks (booked at validation, applied after the plays); `CARD_COMBO` event for the owner; combo line on cards, hand bar hint and ✚ marks; client credits and bots count combo Credits.
+  - Tests: `src/engine/combos.test.ts`, `src/client/cards.test.ts`, `src/client/howToPlay.test.ts`, `src/bot/modes.test.ts`.

@@ -1,6 +1,8 @@
 import type { CardsView, PlayerView } from "../engine/view.js";
 import { CARDS, cardDef, countCards, type CardColour, type DeckCounts } from "../engine/cards.js";
 import { cardKeywords } from "../engine/keywords.js";
+import { comboText } from "../engine/combos.js";
+import { equipEffect } from "../engine/equip.js";
 
 /**
  * The card gallery (DDR-004): a scrollable dialog that shows cards as full tiles. Pure data here,
@@ -12,6 +14,8 @@ import { cardKeywords } from "../engine/keywords.js";
 export interface GalleryEntry {
   cardId: string;
   count?: number;
+  /** A line under the tile, e.g. "equipped on Vega · 3 lives · 2 rounds left" */
+  note?: string;
 }
 
 export interface GallerySection {
@@ -85,9 +89,12 @@ function pileSections(cards: CardsView): GallerySection[] {
  * Game tabs from the player's own view: hand, draw pile (sorted, order secret), discard, own market
  * deck (besides the offers), every card, and in the DEV view every player's piles.
  */
-export function gameGalleryTabs(view: Pick<PlayerView, "cards" | "allCards" | "players">): GalleryTab[] {
+export function gameGalleryTabs(
+  view: Pick<PlayerView, "cards" | "allCards" | "players"> & Partial<Pick<PlayerView, "planets">>
+): GalleryTab[] {
   const cards = view.cards;
   const tabs: GalleryTab[] = [];
+  const planetName = (id: string) => view.planets?.[id]?.name ?? id;
   if (cards) {
     const [hand, draw, discard] = pileSections(cards);
     tabs.push(
@@ -98,6 +105,11 @@ export function gameGalleryTabs(view: Pick<PlayerView, "cards" | "allCards" | "p
         sections: [{ ...draw!, title: "Sorted by name: the order stays secret", empty: "Empty: the discard pile is shuffled in at the next refill" }],
       },
       { id: "discard", label: `Discard (${cards.discardSorted.length})`, sections: [{ ...discard!, title: undefined }] },
+      {
+        id: "equipped",
+        label: `Equipped (${cards.equipped?.length ?? 0})`,
+        sections: [{ ...equippedSection(cards, planetName), title: "On your planets: out of hand, draw and discard pile" }],
+      },
       {
         id: "market",
         label: `My market deck (${cards.marketSorted.length})`,
@@ -117,21 +129,60 @@ export function gameGalleryTabs(view: Pick<PlayerView, "cards" | "allCards" | "p
         .sort()
         .flatMap((pId) => {
           const name = view.players[pId]?.name ?? pId;
-          return pileSections(view.allCards![pId]!).map((s) => ({ ...s, title: `${name}: ${s.title}` }));
+          return [...pileSections(view.allCards![pId]!), equippedSection(view.allCards![pId]!, planetName)].map((s) => ({
+            ...s,
+            title: `${name}: ${s.title}`,
+          }));
         }),
     });
   }
   return tabs;
 }
 
-/** The lines of a card tile: one per keyword, with its explanation. */
-export function cardEffectLines(cardId: string): Array<{ keyword: string; label: string; amount: number; how: string }> {
+/**
+ * The lines of a card tile: one per keyword with its explanation (an equip card: its effect, lives
+ * and rounds), then the colour combo line (DDR-007 §4) if the card has one.
+ */
+export function cardEffectLines(
+  cardId: string
+): Array<{ keyword: string; label: string; amount: number; title: string; how: string }> {
   const def = cardDef(cardId);
   if (!def) return [];
-  return cardKeywords(def.effects).map(({ handler, amount }) => ({
-    keyword: handler.id,
-    label: handler.label,
-    amount,
-    how: handler.how(amount),
-  }));
+  const lines = cardKeywords(def.effects).map(({ handler, amount }) => {
+    const spec = handler.id === "equip" ? def.equip : undefined;
+    return {
+      keyword: handler.id,
+      label: handler.label,
+      amount,
+      title: spec ? `Equip · ${spec.lives} lives · ${spec.rounds} rounds` : `${handler.label} ${amount}`,
+      how: spec ? `${equipEffect(cardId)?.how ?? ""} ${handler.how(amount)}`.trim() : handler.how(amount),
+    };
+  });
+  const combo = comboText(cardId);
+  if (combo) {
+    const colour = CARD_COLOURS[def.colour].name;
+    lines.push({
+      keyword: "combo",
+      label: "Combo",
+      amount: 0,
+      title: combo,
+      how: `When you play 2 or more ${colour} cards in one round, each of them adds this once.`,
+    });
+  }
+  return lines;
+}
+
+/** Own equip cards lying on planets, as a gallery section ("equipped on X", DDR-007 §1). */
+export function equippedSection(
+  cards: Pick<CardsView, "equipped">,
+  planetName: (id: string) => string
+): GallerySection {
+  return {
+    title: "Equipped on planets (out of hand, draw and discard pile)",
+    entries: (cards.equipped ?? []).map((e) => ({
+      cardId: e.cardId,
+      note: `equipped on ${planetName(e.planetId)} · ${e.lives} lives · ${e.roundsLeft} rounds left`,
+    })),
+    empty: "No equip cards on planets",
+  };
 }

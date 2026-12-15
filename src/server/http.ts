@@ -5,7 +5,7 @@ import { type GameConfig, DEFAULT_CONFIG, validateConfig } from "../config.js";
 import { GameSession, type PlayerSeat } from "./session.js";
 import { validateOrders } from "../engine/orders.js";
 import { filterEventsForPlayer } from "../engine/log.js";
-import { allCardsView } from "../engine/view.js";
+import { allCardsView, equipmentViews } from "../engine/view.js";
 import type { Order } from "../types.js";
 
 /**
@@ -549,6 +549,10 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
               view.planets[pId]!.contested = true;
               view.planets[pId]!.landed = { ...siege.landed };
             }
+          }
+          // Equipment on every planet (DDR-007 §5), only in this gated DEV view
+          for (const eq of equipmentViews(rawState)) {
+            if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
           }
           // Every player's cards (DDR-004 §7), only in this gated DEV view
           const allCards = allCardsView(rawState, session.getConfig());

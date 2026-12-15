@@ -6,7 +6,7 @@ import {
   MAX_DECK_COUNT,
   MIN_STARTING_DECK,
   deckSize,
-  effectText,
+  cardText,
   parseDeckImport,
   type DeckCounts,
 } from "../../engine/cards.js";
@@ -59,7 +59,7 @@ export function DeckEditor({ startingDeck, marketDeck, onChange, disabled }: Dec
         </thead>
         <tbody>
           {Object.values(CARDS).map((c) => (
-            <tr key={c.id} title={`${c.name} (cost ${c.cost}): ${effectText(c.effects)}`}>
+            <tr key={c.id} title={`${c.name} (cost ${c.cost}): ${cardText(c.id)}`}>
               <td>
                 {c.name} <span class="deck-cost">{c.cost}</span>
               </td>

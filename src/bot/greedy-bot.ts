@@ -2,6 +2,7 @@ import type { GameConfig } from "../config.js";
 import type { PlayerView } from "../engine/view.js";
 import type { Order, PlayCardOrder } from "../types.js";
 import { cardDef } from "../engine/cards.js";
+import { comboBonuses } from "../engine/combos.js";
 import { cardKeywords } from "../engine/keywords.js";
 import type { Rng } from "../utils/prng.js";
 
@@ -216,6 +217,9 @@ export function sectorBonusPriority(view: PlayerView, playerId: string): Record<
  * - Assault on the planet the bot attacks with the most units this round, else on a planet where
  *   it has landed units.
  * - Credits and Draw cards are always played; Scrap removes the cheapest other card in the hand.
+ * - Equip cards (DDR-007 §6) go on the most threatened own border planet without equipment: the
+ *   most visible enemy units next door (unknown counts as 1) and landed attackers, fewest own units.
+ * - Colour combos (DDR-007 §4) happen as they come; the bot does not plan for them.
  * - Buys the most expensive affordable offers, Produce cards first while it owns few planets.
  * Cards that cannot be used now stay in the hand.
  */
@@ -262,6 +266,23 @@ export function botCardOrders(
     return null;
   };
 
+  // Equip target (DDR-007 §6): the own border planet under the most threat, without equipment
+  const equipped = new Set<string>();
+  const threat = (id: string): number => {
+    const p = view.planets[id]!;
+    let t = Object.entries(p.landed ?? {}).reduce((n, [c, k]) => n + (c === playerId ? 0 : k), 0);
+    for (const n of adj[id] ?? []) {
+      const q = view.planets[n];
+      if (q && q.ownerId !== null && q.ownerId !== playerId) t += q.forces ?? 1;
+    }
+    return t;
+  };
+  const equipTarget = (): string | null =>
+    Object.values(view.planets)
+      .filter((p) => p.ownerId === playerId && !p.equipment && !equipped.has(p.id) && (hops[p.id] ?? 99) <= 1)
+      .map((p) => ({ id: p.id, threat: threat(p.id), forces: p.forces ?? 0 }))
+      .sort((a, b) => b.threat - a.threat || a.forces - b.forces || a.id.localeCompare(b.id))[0]?.id ?? null;
+
   const sieges = Object.values(view.planets).filter((p) => p.ownerId !== playerId && (p.landed?.[playerId] ?? 0) > 0);
   const assaultTarget =
     [...attackTargets].sort((a, b) => b.forces - a.forces || a.id.localeCompare(b.id))[0]?.id ?? sieges[0]?.id ?? null;
@@ -280,7 +301,8 @@ export function botCardOrders(
     for (const { handler } of cardKeywords(e)) {
       if (!handler.target) continue;
       let target: string | null = null;
-      if (handler.target === "ownPlanet") target = nextProducer();
+      if (handler.id === "equip") target = equipTarget();
+      else if (handler.target === "ownPlanet") target = nextProducer();
       else if (handler.target === "attackPlanet") target = assaultTarget;
       else if (handler.target === "handCard") {
         target =
@@ -300,11 +322,15 @@ export function botCardOrders(
     if (!usable) continue;
     if (scrapped) left.splice(left.indexOf(scrapped), 1);
     if (targets.produce) produced[targets.produce] = (produced[targets.produce] ?? 0) + 1;
+    if (targets.equip) equipped.add(targets.equip);
     const firstPlanet = Object.values(targets).find((t) => view.planets[t]) ?? "";
     const order: PlayCardOrder = { type: "PLAY_CARD", playerId, planetId: firstPlanet, cardId: id, targets };
     credits += e.credits ?? 0;
     result.push(order);
   }
+
+  // Combo Credits pay for buys too (DDR-007 §4)
+  for (const b of comboBonuses(result as PlayCardOrder[])) if (b.handler.id === "credits") credits += b.amount;
 
   const fewPlanets = producers.length < 5;
   const offers = [...cards.offers].sort((a, b) => {

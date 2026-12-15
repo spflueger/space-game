@@ -1,7 +1,8 @@
 import type { BuyCardOrder, DiscardCardOrder, Order, PlayCardOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import type { OrderDraftState } from "./orders.js";
-import { cardDef, countCards } from "../engine/cards.js";
+import { cardDef, countCards, type CardColour } from "../engine/cards.js";
+import { comboBonuses, comboColours } from "../engine/combos.js";
 import { cardKeywords, keywordHandler, type KeywordHandler, type TargetKind } from "../engine/keywords.js";
 
 /**
@@ -51,14 +52,30 @@ export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order
   return left;
 }
 
-/** Bank + Credits of the drafted plays − prices of the drafted buys. */
+/** Bank + Credits of the drafted plays and their colour combos (DDR-007 §4) − prices of the drafted buys. */
 export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): number {
   let credits = view.cards?.bank ?? 0;
   for (const o of orders) {
     if (o.type === "PLAY_CARD") credits += cardDef(o.cardId)?.effects.credits ?? 0;
     if (o.type === "BUY_CARD") credits -= cardDef(o.cardId)?.cost ?? 0;
   }
+  for (const b of comboBonuses(draftedPlays(orders))) if (b.handler.id === "credits") credits += b.amount;
   return credits;
+}
+
+function draftedPlays(orders: readonly Order[]): PlayCardOrder[] {
+  return orders.filter((o): o is PlayCardOrder => o.type === "PLAY_CARD");
+}
+
+/**
+ * The colour combo state of the draft (DDR-007 §4), for the hand bar: the colours that already
+ * trigger (2+ plays) and those one more play would trigger (1 play), with the combo text.
+ */
+export function comboHint(orders: readonly Order[]): { active: CardColour[]; oneMore: CardColour[] } {
+  const plays = draftedPlays(orders);
+  const active = comboColours(plays);
+  const played = new Set(plays.map((p) => cardDef(p.cardId)?.colour).filter((c): c is CardColour => !!c));
+  return { active, oneMore: [...played].filter((c) => !active.includes(c)) };
 }
 
 /** This round's offers minus the ones already bought in the draft. */
@@ -90,6 +107,11 @@ export function cardTargetError(
   if (!planet) return "Unknown planet";
   if (need.target === "ownPlanet") {
     if (planet.ownerId !== view.playerId) return `${need.label} needs one of your planets`;
+    if (need.id === "equip") {
+      // At most one equip card per planet (DDR-007 §1), also counting this draft's plays
+      if (planet.equipment) return `${planet.name} already has equipment`;
+      if (orders.some((o) => o.type === "PLAY_CARD" && o.targets?.equip === planetId)) return `An equip card is already queued for ${planet.name}`;
+    }
     if (need.id === "produce") {
       if (planet.productionBlocked) return "Recently conquered: this planet cannot produce yet";
       if (planet.contested && view.siegeBlocksPlanet !== false) return "Contested: this planet cannot produce during the siege";
@@ -205,6 +227,8 @@ export interface CardMarker {
   radius: number;
   produce: number;
   assault: number;
+  /** A queued equip card for this planet (DDR-007) */
+  equip?: string;
 }
 
 export function cardMarkers(
@@ -235,8 +259,39 @@ export function cardMarkers(
       const m = at(assault);
       if (m) m.assault += e.assault!;
     }
+    const equip = o.targets?.equip;
+    if (equip && (e.equip ?? 0) > 0) {
+      const m = at(equip);
+      if (m) m.equip = o.cardId;
+    }
   }
   return [...byPlanet.values()];
+}
+
+/** A map badge of an equip card lying on a planet (DDR-007 §5): only where the view shows it. */
+export interface EquipmentBadge {
+  planetId: string;
+  x: number;
+  y: number;
+  radius: number;
+  cardId: string;
+  lives: number;
+  roundsLeft: number;
+  own: boolean;
+}
+
+export function equipmentBadges(
+  view: Pick<PlayerView, "planets" | "playerId">,
+  points: Readonly<Record<string, { x: number; y: number; radius: number }>>
+): EquipmentBadge[] {
+  const badges: EquipmentBadge[] = [];
+  for (const [id, p] of Object.entries(view.planets).sort(([a], [b]) => a.localeCompare(b))) {
+    const pt = points[id];
+    if (!p.equipment || !pt) continue;
+    const eq = p.equipment;
+    badges.push({ planetId: id, x: pt.x, y: pt.y, radius: pt.radius, cardId: eq.cardId, lives: eq.lives, roundsLeft: eq.roundsLeft, own: eq.ownerId === view.playerId });
+  }
+  return badges;
 }
 
 /** Counts of a card list as "2× Supply, Trade" for compact display. */

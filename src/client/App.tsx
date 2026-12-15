@@ -97,7 +97,7 @@ import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalTo
 import { canTogglePause, pausedByLabel } from "./pause.js";
 import { CardPanel } from "./components/CardPanel.js";
 import { SubSectorLabels, subSectorLabels } from "./components/SubSectorLabels.js";
-import { CardDropHighlights, CardMarkers, HillMarker } from "./components/CardMarkers.js";
+import { CardDropHighlights, CardMarkers, EquipmentBadges, HillMarker } from "./components/CardMarkers.js";
 import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTargets } from "./cardDrag.js";
 import {
   addBuyCardOrder,
@@ -107,6 +107,7 @@ import {
   cardHandTargetError,
   cardMarkers,
   cardTargetError,
+  equipmentBadges,
   creditsLeft,
   nextCardTarget,
   type CardTargeting,
@@ -2523,6 +2524,7 @@ export function App() {
                 {mapView?.hill && planetPoints[mapView.hill.planetId] && (
                   <HillMarker point={planetPoints[mapView.hill.planetId]!} scale={feedbackLabelScale} />
                 )}
+                {mapView && <EquipmentBadges badges={equipmentBadges(mapView, planetPoints)} scale={feedbackLabelScale} />}
                 {cardBursts.map((b) =>
                   planetPoints[b.planetId] ? (
                     <circle

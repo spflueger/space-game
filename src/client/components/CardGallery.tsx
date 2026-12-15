@@ -10,6 +10,8 @@ const KEYWORD_ICON: Readonly<Record<string, string>> = {
   credits: "◈",
   draw: "🂠",
   scrap: "♻",
+  equip: "🛡",
+  combo: "✚",
 };
 
 /** Small button that opens the card gallery. */
@@ -31,11 +33,14 @@ export function CardsButton({ onClick, class: extra = "" }: { onClick: () => voi
 export function GalleryCard({
   cardId,
   count,
+  note,
   large,
   zoom,
 }: {
   cardId: string;
   count?: number;
+  /** A line under the card, e.g. where an equip card lies */
+  note?: string;
   /** The enlarged card of the zoom */
   large?: boolean;
   /** Hover / "i" zoom (gallery thumbnails) */
@@ -65,13 +70,14 @@ export function GalleryCard({
         {cardEffectLines(cardId).map((l) => (
           <li key={l.keyword}>
             <b>
-              {KEYWORD_ICON[l.keyword] ?? "•"} {l.label} {l.amount}
+              {KEYWORD_ICON[l.keyword] ?? "•"} {l.title}
             </b>
             <span class="gallery-card-how">{l.how}</span>
           </li>
         ))}
       </ul>
       <div class="gallery-card-kind">{colour.name}</div>
+      {note && <div class="gallery-card-note">{note}</div>}
     </div>
   );
 }
@@ -137,8 +143,8 @@ export function CardGallery({ tabs, onClose, zoom }: { tabs: GalleryTab[]; onClo
                 <p class="card-empty">{s.empty ?? "No cards"}</p>
               ) : (
                 <div class="gallery-grid">
-                  {s.entries.map((e) => (
-                    <GalleryCard key={e.cardId} cardId={e.cardId} count={e.count} zoom={zoom} />
+                  {s.entries.map((e, i) => (
+                    <GalleryCard key={`${e.cardId}-${i}`} cardId={e.cardId} count={e.count} note={e.note} zoom={zoom} />
                   ))}
                 </div>
               )}

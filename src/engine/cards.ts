@@ -1,5 +1,6 @@
 import type { GameState, PlayerCards } from "../types.js";
 import type { Rng } from "../utils/prng.js";
+import { equipText } from "./equip.js";
 import { KEYWORDS } from "./keywords.js";
 
 /**
@@ -13,11 +14,28 @@ export const RESOURCE_NAME = "Credits";
 
 export type CardColour = "industry" | "military" | "commerce" | "intel";
 
+/** Display names of the card colours (log texts; the client adds its own display colours). */
+export const CARD_COLOUR_NAMES: Readonly<Record<CardColour, string>> = Object.freeze({
+  industry: "Industry",
+  military: "Military",
+  commerce: "Commerce",
+  intel: "Intel",
+});
+
 /**
  * The keyword amounts of a card (DDR-004 §4), keyed by keyword id of a handler in keywords.ts:
  * produce, assault, credits, draw, scrap. Missing keywords are 0.
  */
 export type CardEffects = Readonly<Record<string, number | undefined>>;
+
+/** The equip data of an equip card (DDR-007 §1): effect handler id (equip.ts), lives and rounds. */
+export interface EquipSpec {
+  effect: string;
+  /** Hits on the defender it takes first, 2–6 */
+  lives: number;
+  /** Rounds it acts, the round it is played in included */
+  rounds: number;
+}
 
 export interface CardDef {
   id: string;
@@ -26,6 +44,13 @@ export interface CardDef {
   cost: number;
   colour: CardColour;
   effects: CardEffects;
+  /** Equip cards only (keyword `equip`): what lies on the planet (DDR-007 §1) */
+  equip?: EquipSpec;
+  /**
+   * Colour combo effect (DDR-007 §4), applied once when 2+ cards of this colour are played in one
+   * round. Missing: the colour's default (comboEffects in combos.ts); `{}` = no combo.
+   */
+  combo?: CardEffects;
 }
 
 export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
@@ -46,6 +71,31 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   battleCruiser: { id: "battleCruiser", name: "Battle Cruiser", cost: 5, colour: "military", effects: { assault: 2, produce: 2 } },
   dreadnought: { id: "dreadnought", name: "Dreadnought", cost: 6, colour: "military", effects: { assault: 4 } },
   megaForge: { id: "megaForge", name: "Mega Forge", cost: 6, colour: "industry", effects: { produce: 4 } },
+  // Equip cards (DDR-007 §3): market only, 0 copies in the default market deck
+  longRangeScanner: {
+    id: "longRangeScanner",
+    name: "Long-range Scanner",
+    cost: 4,
+    colour: "intel",
+    effects: { equip: 1 },
+    equip: { effect: "scanner", lives: 4, rounds: 3 },
+  },
+  autoFactory: {
+    id: "autoFactory",
+    name: "Auto Factory",
+    cost: 3,
+    colour: "industry",
+    effects: { equip: 1 },
+    equip: { effect: "autoFactory", lives: 3, rounds: 3 },
+  },
+  laserTower: {
+    id: "laserTower",
+    name: "Laser Tower",
+    cost: 5,
+    colour: "military",
+    effects: { equip: 1 },
+    equip: { effect: "laserTower", lives: 5, rounds: 4 },
+  },
 } satisfies Record<string, CardDef>);
 
 /** A deck composition: card id → number of copies. */
@@ -60,6 +110,7 @@ export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({ supply: 10, tra
 /**
  * Default market deck (DDR-004 §5), the lobby setting `marketDeck`: 3 copies of each card costing
  * 2–3, 2 of each costing 4–5, 1 of each costing 6. Every player gets an own copy that is used up.
+ * The equip cards (DDR-007 §3) are listed with 0 copies: the host adds them in the deck setup.
  */
 export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   assemblyLine: 3,
@@ -74,6 +125,17 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   battleCruiser: 2,
   dreadnought: 1,
   megaForge: 1,
+  longRangeScanner: 0,
+  autoFactory: 0,
+  laserTower: 0,
+});
+
+/** Market deck of the "Command Deck" preset (DDR-007 §3): the default plus 1 copy of each equip card. */
+export const COMMAND_DECK_MARKET: DeckCounts = Object.freeze({
+  ...DEFAULT_MARKET_DECK,
+  longRangeScanner: 1,
+  autoFactory: 1,
+  laserTower: 1,
 });
 
 /** Most copies of one card in a deck setting (validated on the server). */
@@ -100,14 +162,21 @@ export function cardDef(cardId: string): CardDef | undefined {
   return Object.prototype.hasOwnProperty.call(CARDS, cardId) ? CARDS[cardId] : undefined;
 }
 
-/** Short effect text, e.g. "Produce 2 · Credits 1". */
+/** Short effect text, e.g. "Produce 2 · Credits 1". The `equip` keyword is told by cardText. */
 export function effectText(effects: CardEffects): string {
   const parts: string[] = [];
   for (const k of KEYWORDS) {
     const n = effects[k.id] ?? 0;
-    if (n > 0) parts.push(`${k.id === "credits" ? RESOURCE_NAME : k.label} ${n}`);
+    if (n > 0 && k.id !== "equip") parts.push(`${k.id === "credits" ? RESOURCE_NAME : k.label} ${n}`);
   }
   return parts.join(" · ");
+}
+
+/** A card's text: its keywords, or for an equip card its effect, lives and rounds. */
+export function cardText(cardId: string): string {
+  const def = cardDef(cardId);
+  if (!def) return "";
+  return [effectText(def.effects), equipText(cardId)].filter((t) => t !== "").join(" · ");
 }
 
 /**

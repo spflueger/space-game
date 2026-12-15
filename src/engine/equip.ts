@@ -1,0 +1,221 @@
+import type { Equipment, GenerateOrder, Planet, PlayCardOrder } from "../types.js";
+import { createRng } from "../utils/prng.js";
+import type { BattleHooks } from "./combat.js";
+import { cardDef, type EquipSpec } from "./cards.js";
+import type { RoundContext, ValidateContext } from "./keywords.js";
+
+/**
+ * Equip cards (DDR-007 §1–§3). An equip card is played onto an own planet and lies there for a
+ * number of rounds; its lives take hits on the defender first. What it does besides is an effect
+ * handler in EQUIP_EFFECTS with hooks. The round code knows no single effect: the `equip` keyword
+ * (keywords.ts) calls the functions of this module from its timing hooks.
+ *
+ * Every function here works on `ctx.equipment`, the next state's equipment (mutable), and never on
+ * the equipment of the state handed to resolveTurn.
+ */
+
+export interface EquipEffect {
+  /** Effect id, used by `CardDef.equip.effect` */
+  id: string;
+  /** Short text for the card face, e.g. "Scan +1 step" */
+  short: string;
+  /** How it works, one sentence for the card gallery */
+  how: string;
+  /** Route steps added to the own Scan from this planet (DDR-007 §3) */
+  scanRadius?: number;
+  /** Units it adds in the production step, rolled with the seeded equipment stream; blocked like production */
+  production?(rng: { next(): number }): number;
+  /** Defender's edge in battles on this planet (BattleHooks.defenderEdge) */
+  defenderEdge?: boolean;
+}
+
+/** Long-range Scanner: the own Scan from this planet reaches 1 route step further. */
+const scanner: EquipEffect = {
+  id: "scanner",
+  short: "Scan +1 step",
+  how: "Your Scan from this planet reaches 1 route step further.",
+  scanRadius: 1,
+};
+
+/** Auto Factory: 50% chance of +1 unit in the production step. */
+const autoFactory: EquipEffect = {
+  id: "autoFactory",
+  short: "50%: +1 unit",
+  how: "50% chance of +1 unit on this planet in the production step; not while the planet cannot produce.",
+  production: (rng) => (rng.next() < 0.5 ? 1 : 0),
+};
+
+/** Laser Tower: ties go to the defender (Duel); the defender rolls one extra die (Risk). */
+const laserTower: EquipEffect = {
+  id: "laserTower",
+  short: "Defender's edge",
+  how: "In battles on this planet a tied duel is a defender win (Duel); the defender rolls 1 extra die and drops the lowest (Risk).",
+  defenderEdge: true,
+};
+
+export const EQUIP_EFFECTS: Readonly<Record<string, EquipEffect>> = Object.freeze({ scanner, autoFactory, laserTower });
+
+/** The equip data of a card, or undefined for other cards. */
+export function equipSpec(cardId: string): EquipSpec | undefined {
+  return cardDef(cardId)?.equip;
+}
+
+/** The effect handler of an equip card. */
+export function equipEffect(cardId: string): EquipEffect | undefined {
+  const spec = equipSpec(cardId);
+  return spec && Object.prototype.hasOwnProperty.call(EQUIP_EFFECTS, spec.effect) ? EQUIP_EFFECTS[spec.effect] : undefined;
+}
+
+/** Short card text, e.g. "Equip: Scan +1 step · 4 lives · 3 rounds". */
+export function equipText(cardId: string): string {
+  const spec = equipSpec(cardId);
+  if (!spec) return "";
+  return `Equip: ${equipEffect(cardId)?.short ?? spec.effect} · ${spec.lives} lives · ${spec.rounds} rounds`;
+}
+
+/** Why `target` cannot take this equip card now (validation), or null. */
+export function equipCheck(ctx: ValidateContext, target: string | undefined): string | null {
+  const t = target ? ctx.state.planets[target] : undefined;
+  if (!t || t.ownerId !== ctx.playerId) return "Equip needs one of your planets";
+  if (ctx.state.equipment?.[t.id] || ctx.equipped.has(t.id)) return `${t.name} already has equipment (at most 1 per planet)`;
+  return null;
+}
+
+/** Equipment in this round that still acts for the planet's current owner. */
+function activeOn(ctx: RoundContext, planet: Pick<Planet, "id" | "ownerId">): Equipment | undefined {
+  const eq = ctx.equipment[planet.id];
+  return eq && eq.ownerId === planet.ownerId && eq.lives > 0 ? eq : undefined;
+}
+
+interface EquipScratch {
+  /** planet id → hits taken this round and the attackers that dealt them */
+  hits: Record<string, { cardId: string; ownerId: string; absorbed: number; attackers: Set<string>; destroyed: boolean }>;
+}
+
+function scratch(ctx: RoundContext): EquipScratch {
+  return (ctx.scratch.equip ??= { hits: {} }) as EquipScratch;
+}
+
+/** The card leaves the planet for its owner's discard pile (DDR-007 §1). */
+function removeEquipment(ctx: RoundContext, planetId: string): Equipment | undefined {
+  const eq = ctx.equipment[planetId];
+  if (!eq) return undefined;
+  delete ctx.equipment[planetId];
+  ctx.cards[eq.ownerId]?.discard.push(eq.cardId);
+  return eq;
+}
+
+/** Play: the card lies on the planet from now on, with its full lives and rounds. */
+export function placeEquipment(ctx: RoundContext, play: PlayCardOrder, planetId: string): void {
+  const spec = equipSpec(play.cardId);
+  if (!spec) return;
+  ctx.equipment[planetId] = { cardId: play.cardId, ownerId: play.playerId, lives: spec.lives, roundsLeft: spec.rounds };
+}
+
+/** Production orders of the equipment (Auto Factory), seeded, in planet id order. */
+export function equipmentProduction(ctx: RoundContext): GenerateOrder[] {
+  const rng = createRng((ctx.seed + 0x2545f491) >>> 0);
+  const orders: GenerateOrder[] = [];
+  for (const planetId of Object.keys(ctx.equipment).sort()) {
+    const eq = ctx.equipment[planetId]!;
+    const effect = equipEffect(eq.cardId);
+    if (!effect?.production) continue;
+    const units = effect.production(rng);
+    if (units > 0) orders.push({ type: "GENERATE", playerId: eq.ownerId, planetId, amount: units, cardId: eq.cardId });
+  }
+  return orders;
+}
+
+/** Extra Scan route steps of the equipment on `planetId` for its owner `playerId`. */
+export function equipmentScanBonus(ctx: RoundContext, planetId: string, playerId: string): number {
+  const eq = ctx.equipment[planetId];
+  return eq && eq.ownerId === playerId ? (equipEffect(eq.cardId)?.scanRadius ?? 0) : 0;
+}
+
+/**
+ * Battle hooks of the equipment on `planet` (DDR-007 §2): its lives take the hits on the defender
+ * first, one life per hit; at 0 lives it leaves for the discard pile at once. Only while the
+ * planet's current owner is the player who played it.
+ */
+export function equipmentBattleHooks(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks | undefined {
+  const eq = activeOn(ctx, planet);
+  if (!eq) return undefined;
+  const effect = equipEffect(eq.cardId);
+  const planetId = planet.id;
+  let live = eq;
+  return {
+    ...(effect?.defenderEdge ? { defenderEdge: true } : {}),
+    absorbDefenderHits(hits: number): number {
+      if (ctx.equipment[planetId] !== live || hits <= 0) return hits;
+      const taken = Math.min(hits, live.lives);
+      // A fresh object: the equipment of the round-start state is never changed
+      const next = { ...live, lives: live.lives - taken };
+      live = next;
+      const log = (scratch(ctx).hits[planetId] ??= {
+        cardId: eq.cardId,
+        ownerId: eq.ownerId,
+        absorbed: 0,
+        attackers: new Set<string>(),
+        destroyed: false,
+      });
+      log.absorbed += taken;
+      for (const c of colours) log.attackers.add(c);
+      ctx.equipment[planetId] = next;
+      if (next.lives <= 0) {
+        log.destroyed = true;
+        removeEquipment(ctx, planetId);
+      }
+      return hits - taken;
+    },
+  };
+}
+
+/**
+ * End of round (DDR-007 §1): the hit reports of this round, then equipment whose planet changed
+ * owner leaves, then every other piece loses a round and leaves at 0. Leaving = to the owner's
+ * discard pile. Planets in id order, so the events are deterministic.
+ */
+export function settleEquipment(ctx: RoundContext, planets: Readonly<Record<string, Planet>>): void {
+  const name = (cardId: string) => cardDef(cardId)?.name ?? cardId;
+  for (const [planetId, h] of Object.entries(scratch(ctx).hits).sort(([a], [b]) => a.localeCompare(b))) {
+    const left = ctx.equipment[planetId]?.lives ?? 0;
+    ctx.events.push({
+      type: h.destroyed ? "EQUIP_DESTROYED" : "EQUIP_HIT",
+      round: ctx.round,
+      playerId: h.ownerId,
+      planetId,
+      description: h.destroyed
+        ? `${ctx.playerName(h.ownerId)}'s ${name(h.cardId)} on ${ctx.planetName(planetId)} took ${h.absorbed} hit${h.absorbed === 1 ? "" : "s"} and was destroyed (to the discard pile)`
+        : `${ctx.playerName(h.ownerId)}'s ${name(h.cardId)} on ${ctx.planetName(planetId)} took ${h.absorbed} hit${h.absorbed === 1 ? "" : "s"} (${left} ${left === 1 ? "life" : "lives"} left)`,
+      data: { cardId: h.cardId, absorbed: h.absorbed, livesLeft: left, visibleTo: [h.ownerId, ...[...h.attackers].sort()] },
+    });
+  }
+  for (const planetId of Object.keys(ctx.equipment).sort()) {
+    const eq = ctx.equipment[planetId]!;
+    if (planets[planetId]?.ownerId !== eq.ownerId) {
+      removeEquipment(ctx, planetId);
+      ctx.events.push({
+        type: "EQUIP_REMOVED",
+        round: ctx.round,
+        playerId: eq.ownerId,
+        planetId,
+        description: `${ctx.playerName(eq.ownerId)}'s ${name(eq.cardId)} left ${ctx.planetName(planetId)}: the planet changed owner (to the discard pile)`,
+        data: { cardId: eq.cardId, reason: "owner" },
+      });
+      continue;
+    }
+    const next = { ...eq, roundsLeft: eq.roundsLeft - 1 };
+    ctx.equipment[planetId] = next;
+    if (next.roundsLeft <= 0) {
+      removeEquipment(ctx, planetId);
+      ctx.events.push({
+        type: "EQUIP_REMOVED",
+        round: ctx.round,
+        playerId: eq.ownerId,
+        planetId,
+        description: `${ctx.playerName(eq.ownerId)}'s ${name(eq.cardId)} on ${ctx.planetName(planetId)} ran out (to the discard pile)`,
+        data: { cardId: eq.cardId, reason: "rounds" },
+      });
+    }
+  }
+}

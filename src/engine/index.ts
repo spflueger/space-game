@@ -27,8 +27,10 @@ import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
 import { resolveCrossingSkirmishes } from "./space.js";
 import type { Siege } from "../types.js";
-import { cardDef, clonePlayerCards, handSize, refillHand, removeOne, renewOffers } from "./cards.js";
-import { KEYWORDS, cardKeywords, keywordHandler, type RoundContext } from "./keywords.js";
+import { CARD_COLOUR_NAMES, cardDef, clonePlayerCards, handSize, refillHand, removeOne, renewOffers } from "./cards.js";
+import { KEYWORDS, cardKeywords, keywordBattleHooks, keywordHandler, type RoundContext } from "./keywords.js";
+import { comboBonuses } from "./combos.js";
+import type { BattleHooks } from "./combat.js";
 import { sectorPreBattle, sectorProductionOrders, settleSectors, type SectorBattleContext } from "./sectorBonus.js";
 
 export { actionBudget, validateOrders } from "./orders.js";
@@ -135,12 +137,27 @@ export function resolveTurn(
   // before the production step, preBattle before each battle, endOfRound after the buys.
   const cardsNext: Record<string, PlayerCards> = {};
   for (const [pId, c] of Object.entries(state.cards ?? {})) cardsNext[pId] = clonePlayerCards(c);
-  const cardCtx: RoundContext = { round, config, cards: cardsNext, events, playerName, planetName, scratch: {} };
+  // Equip cards on planets (DDR-007): the record is copied, the pieces are replaced, never changed
+  const cardCtx: RoundContext = {
+    round,
+    config,
+    cards: cardsNext,
+    events,
+    playerName,
+    planetName,
+    scratch: {},
+    seed,
+    equipment: { ...(state.equipment ?? {}) },
+  };
+  /** Each player's resolved plays in order, for the colour combos */
+  const playsByPlayer: Record<string, PlayCardOrder[]> = {};
   for (const order of validPlayOrders) {
     const def = cardDef(order.cardId);
     const pc = cardsNext[order.playerId];
     if (!def || !pc || !removeOne(pc.hand, order.cardId)) continue;
-    pc.discard.push(order.cardId);
+    (playsByPlayer[order.playerId] ??= []).push(order);
+    // An equip card stays on its planet instead (keepsCard, DDR-007 §1)
+    if (!cardKeywords(def.effects).some((k) => k.handler.keepsCard)) pc.discard.push(order.cardId);
     const targets = order.targets ?? {};
     events.push({
       type: "CARD_PLAYED",
@@ -158,6 +175,30 @@ export function resolveTurn(
       handler.onPlay?.(cardCtx, amount, order, targets[handler.id]);
     }
   }
+  // Colour combos (DDR-007 §4): 2+ plays of one colour, each such card's combo through the same hooks
+  for (const pId of Object.keys(playsByPlayer).sort()) {
+    const plays = playsByPlayer[pId]!;
+    const bonuses = comboBonuses(plays);
+    for (const b of bonuses) b.handler.onPlay?.(cardCtx, b.amount, plays[b.index]!, b.target);
+    for (const colour of [...new Set(bonuses.map((b) => b.colour))]) {
+      const mine = bonuses.filter((b) => b.colour === colour);
+      const cardIds = [...new Set(mine.map((b) => b.index))].map((i) => plays[i]!.cardId);
+      const total: Record<string, number> = {};
+      for (const b of mine) total[b.handler.id] = (total[b.handler.id] ?? 0) + b.amount;
+      events.push({
+        type: "CARD_COMBO",
+        round,
+        playerId: pId,
+        description:
+          `${playerName(pId)}'s ${CARD_COLOUR_NAMES[colour]} combo: ` +
+          Object.entries(total)
+            .map(([k, n]) => `+${n} ${keywordHandler(k)?.label ?? k}`)
+            .join(", ") +
+          ` (${cardIds.map((id) => cardDef(id)?.name ?? id).join(", ")})`,
+        data: { colour, cardIds, effects: total },
+      });
+    }
+  }
   for (const handler of KEYWORDS) validGenerateOrders.push(...(handler.production?.(cardCtx) ?? []));
   // Sector bonuses (DDR-006 §7): the sub-sectors held since the end of last round
   validGenerateOrders.push(...sectorProductionOrders(state.sectorBonus, state.subSectors));
@@ -166,9 +207,11 @@ export function resolveTurn(
    * Before the first exchange of a planet battle: the keywords' preBattle hooks (e.g. Assault), then
    * the sector bonus of the planet's sub-sector (Defence), which may remove `attackers` units
    */
-  const applyPreBattle = (planet: Planet, colours: readonly string[], attackers: Record<string, number>): void => {
+  const applyPreBattle = (planet: Planet, colours: readonly string[], attackers: Record<string, number>): BattleHooks => {
     for (const handler of KEYWORDS) handler.preBattle?.(cardCtx, planet, colours);
     sectorPreBattle(sectorCtx, state.sectorBonus, state.subSectors, planet, attackers);
+    // The battle's hooks (DDR-007 §2–§3: equipment takes hits first, defender's edge)
+    return keywordBattleHooks(cardCtx, planet, colours);
   };
 
   /** Planets still under siege after this round's battles (DDR-003 §4) */
@@ -476,7 +519,7 @@ export function resolveTurn(
 
         const previousOwnerId = planet.ownerId;
         const attackerUnits = { [attackerId]: attackingForces };
-        applyPreBattle(planet, [attackerId], attackerUnits);
+        const hooks = applyPreBattle(planet, [attackerId], attackerUnits);
         attackingForces = attackerUnits[attackerId]!;
         if (attackingForces <= 0) continue;
         const defenderSide: CombatSide = {
@@ -504,7 +547,7 @@ export function resolveTurn(
           continue;
         }
 
-        const battle = resolveBattle(attackerSide, defenderSide, rng);
+        const battle = resolveBattle(attackerSide, defenderSide, rng, hooks);
 
         // The actor is the attacker. The text omits survivors, which would reveal
         // the defender's remaining forces when the defense holds.
@@ -588,7 +631,7 @@ export function resolveTurn(
       for (const c of colours) attackers.add(c);
 
       const ownerBefore = planet.ownerId;
-      applyPreBattle(planet, colours, siege.landed);
+      const hooks = applyPreBattle(planet, colours, siege.landed);
       if (colours.every((c) => (siege.landed[c] ?? 0) <= 0)) {
         // Every attacker was destroyed before the battle (sector Defence): no siege left
         delete sieges[pId];
@@ -600,6 +643,7 @@ export function resolveTurn(
           combatModel: config.combatModel ?? "risk",
           dieSides: config.dieSides ?? 6,
           exchangesPerRound: config.exchangesPerRound ?? 0,
+          hooks,
         },
         rng
       );
@@ -735,6 +779,9 @@ export function resolveTurn(
     }
   }
 
+  /** Scan route steps from a planet: the setting plus keyword extras (DDR-007 §3, Long-range Scanner) */
+  const scanRadiusOf = (planetId: string, playerId: string): number =>
+    config.scanRadius + KEYWORDS.reduce((n, h) => n + (h.scanRadius?.(cardCtx, planetId, playerId) ?? 0), 0);
   // SCAN actions: one event per order. Void if the scanning planet was lost this round.
   for (const order of validScanOrders) {
     const isVoid =
@@ -748,8 +795,8 @@ export function resolveTurn(
       planetId: order.planetId,
       description: isVoid
         ? `${playerName(order.playerId)}'s scan from ${planetName(order.planetId)} was void: the planet was lost or is contested`
-        : `${playerName(order.playerId)} scanned from ${planetName(order.planetId)} (radius ${config.scanRadius})`,
-      data: { radius: config.scanRadius },
+        : `${playerName(order.playerId)} scanned from ${planetName(order.planetId)} (radius ${scanRadiusOf(order.planetId, order.playerId)})`,
+      data: { radius: isVoid ? config.scanRadius : scanRadiusOf(order.planetId, order.playerId) },
     });
   }
 
@@ -785,7 +832,8 @@ export function resolveTurn(
     validScanOrders,
     new Set([...conqueredPlanetIds, ...(siegeBlocks ? contestedPlanetIds : [])]),
     round,
-    config
+    config,
+    (order) => scanRadiusOf(order.planetId, order.playerId)
   );
 
   const updatedScanIntel: Record<string, ScanIntel> = {};
@@ -928,7 +976,7 @@ export function resolveTurn(
       data: { cardId: def.id, cost: def.cost },
     });
   }
-  for (const handler of KEYWORDS) handler.endOfRound?.(cardCtx);
+  for (const handler of KEYWORDS) handler.endOfRound?.(cardCtx, planetsAfterProduction);
 
   // 7c. King of the Hill (DDR-005 §2): the owner of an uncontested Hill scores 1 point
   let hillNext = state.hill ? { planetId: state.hill.planetId, points: { ...state.hill.points } } : undefined;
@@ -1116,6 +1164,7 @@ export function resolveTurn(
     winnerId,
     ...(Object.keys(sieges).length > 0 ? { sieges } : {}),
     ...(state.cards ? { cards: cardsNext } : {}),
+    ...(Object.keys(cardCtx.equipment).length > 0 ? { equipment: cardCtx.equipment } : {}),
     ...(hillNext ? { hill: hillNext } : {}),
     ...(state.subSectors ? { subSectors: state.subSectors } : {}),
     ...(sectorBonusNext ? { sectorBonus: sectorBonusNext } : {}),

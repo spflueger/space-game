@@ -22,6 +22,25 @@ export interface CardsView {
   discardSorted: string[];
   /** The own market deck besides the offers, sorted by card name (its order stays secret) */
   marketSorted: string[];
+  /** The own equip cards lying on planets (DDR-007 §1), by planet id; out of hand, draw and discard */
+  equipped?: EquipmentView[];
+}
+
+/** An equip card on a planet as a view shows it (DDR-007 §5). */
+export interface EquipmentView {
+  planetId: string;
+  cardId: string;
+  ownerId: string;
+  lives: number;
+  roundsLeft: number;
+}
+
+/** The equipment of the state as views, optionally of one player only, by planet id. */
+export function equipmentViews(state: Pick<GameState, "equipment">, ownerId?: string): EquipmentView[] {
+  return Object.entries(state.equipment ?? {})
+    .filter(([, eq]) => ownerId === undefined || eq.ownerId === ownerId)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([planetId, eq]) => ({ planetId, cardId: eq.cardId, ownerId: eq.ownerId, lives: eq.lives, roundsLeft: eq.roundsLeft }));
 }
 
 /** Card ids sorted by card name, then id: hides the order of a pile. */
@@ -31,8 +50,9 @@ export function sortedByName(ids: readonly string[]): string[] {
 }
 
 /** A PlayerCards record as a CardsView (also used by the DEV views). */
-export function toCardsView(cards: PlayerCards, size: number): CardsView {
+export function toCardsView(cards: PlayerCards, size: number, equipped: EquipmentView[] = []): CardsView {
   return {
+    equipped,
     drawSorted: sortedByName(cards.draw),
     discardSorted: sortedByName(cards.discard),
     marketSorted: sortedByName(cards.market ?? []),
@@ -62,6 +82,11 @@ export interface PlanetView {
   contested?: boolean;
   /** Landed attacker units per player on a contested planet, shown only to the players involved */
   landed?: Record<string, number>;
+  /**
+   * The equip card on the planet (DDR-007 §5), only where the viewer sees the forces live: own
+   * planet, active scan, own landed units. Never from a combat-intel snapshot.
+   */
+  equipment?: EquipmentView;
 }
 
 export interface PlayerView {
@@ -237,6 +262,12 @@ export function getPlayerView(
         pv.ownerId = planet.ownerId;
       }
     }
+
+    // Equipment (DDR-007 §5): fog rules as for live forces
+    const eq = state.equipment?.[id];
+    if (eq && (isOwn || isLiveScan || isLanded)) {
+      planetsView[id]!.equipment = { planetId: id, cardId: eq.cardId, ownerId: eq.ownerId, lives: eq.lives, roundsLeft: eq.roundsLeft };
+    }
   }
 
   // Fleets: only own fleets
@@ -276,7 +307,13 @@ export function getPlayerView(
     cardMode: config?.cardMode ?? "off",
     victoryCondition: config?.victoryCondition ?? "elimination",
     ...(ownCards
-      ? { cards: toCardsView(ownCards, handSize(ownedCount, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9)) }
+      ? {
+          cards: toCardsView(
+            ownCards,
+            handSize(ownedCount, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9),
+            equipmentViews(state, playerId)
+          ),
+        }
       : {}),
     ...(state.subSectors
       ? { subSectors: state.subSectors.map((ss) => ({ id: ss.id, name: ss.name, planetIds: [...ss.planetIds] })) }
@@ -303,7 +340,7 @@ export function allCardsView(
   const result: Record<string, CardsView> = {};
   for (const [pId, c] of Object.entries(state.cards)) {
     const owned = Object.values(state.planets).filter((p) => p.ownerId === pId).length;
-    result[pId] = toCardsView(c, handSize(owned, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9));
+    result[pId] = toCardsView(c, handSize(owned, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9), equipmentViews(state, pId));
   }
   return result;
 }

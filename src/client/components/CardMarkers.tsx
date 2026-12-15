@@ -1,4 +1,5 @@
-import type { CardMarker } from "../cards.js";
+import type { CardMarker, EquipmentBadge } from "../cards.js";
+import { cardDef } from "../../engine/cards.js";
 
 /**
  * Small map markers of this round's queued card plays (DDR-004): "+N" in green where a Produce
@@ -52,6 +53,41 @@ export function CardMarkers({
               </text>
             </g>
           )}
+          {m.equip && (
+            <g transform={`translate(0, ${(m.produce > 0 ? 9 : 0) + (m.assault > 0 ? 18 : 0)})`}>
+              <rect x={-14} y={-8} width={28} height={16} rx={8} fill="rgba(15, 23, 42, 0.85)" stroke="#38bdf8" />
+              <text x={0} y={4} text-anchor="middle" font-size="10" font-weight="700" fill="#7dd3fc">
+                🛡
+              </text>
+              <title>{`${cardDef(m.equip)?.name ?? m.equip}: queued equip card`}</title>
+            </g>
+          )}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+/**
+ * Equip cards lying on planets (DDR-007 §5): a small shield with the lives below-left of the
+ * planet, blue for the own, grey for an opponent's. Only where the view carries the equipment.
+ */
+export function EquipmentBadges({ badges, scale }: { badges: EquipmentBadge[]; scale: number }) {
+  if (badges.length === 0) return null;
+  return (
+    <g class="equipment-badges" style={{ pointerEvents: "none" }}>
+      {badges.map((b) => (
+        <g
+          key={b.planetId}
+          class="equipment-badge"
+          data-planet={b.planetId}
+          transform={`translate(${b.x - b.radius - 12}, ${b.y + b.radius * 0.6}) scale(${scale})`}
+        >
+          <title>{`${cardDef(b.cardId)?.name ?? b.cardId}: ${b.lives} lives, ${b.roundsLeft} rounds left`}</title>
+          <path d="M0 -10 L9 -6 L8 4 Q5 10 0 12 Q-5 10 -8 4 L-9 -6 Z" fill="rgba(15, 23, 42, 0.9)" stroke={b.own ? "#38bdf8" : "#94a3b8"} stroke-width="1.5" />
+          <text x={0} y={4} text-anchor="middle" font-size="10" font-weight="800" fill={b.own ? "#7dd3fc" : "#e2e8f0"}>
+            {b.lives}
+          </text>
         </g>
       ))}
     </g>

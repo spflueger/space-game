@@ -1,5 +1,14 @@
 import type { GameConfig } from "../config.js";
-import type { GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, TurnEvent } from "../types.js";
+import type { Equipment, GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, TurnEvent } from "../types.js";
+import type { BattleHooks } from "./combat.js";
+import {
+  equipCheck,
+  equipmentBattleHooks,
+  equipmentProduction,
+  equipmentScanBonus,
+  placeEquipment,
+  settleEquipment,
+} from "./equip.js";
 
 /**
  * Card keyword handlers (DDR-004 §4). A card is data: a list of keyword amounts. Each keyword is a
@@ -13,8 +22,11 @@ import type { GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, Turn
  * 2. `onPlay` at the start of resolution, after validation: immediate effects (Credits, Draw, Scrap)
  *    and anything a later hook needs, kept in `ctx.scratch`.
  * 3. `production` before the production step (DDR-003 §8 timing): GENERATE-like orders to apply.
- * 4. `preBattle` before the first exchange of each planet battle, after crossing skirmishes.
- * 5. `endOfRound` after production and card buys, before the victory check and the refill.
+ * 4. `preBattle` before the first exchange of each planet battle, after crossing skirmishes; then
+ *    `battle` hands the battle code its hooks for this battle (DDR-007 §2).
+ * 5. `scanRadius` when the Scan orders are resolved: extra route steps from one planet.
+ * 6. `endOfRound` after production and card buys, before the victory check and the refill.
+ * Colour combos (DDR-007 §4, combos.ts) run `book` and `onPlay` once more with the combo amount.
  */
 
 /** What a keyword targets; the client and bots pick targets by kind. */
@@ -22,7 +34,7 @@ export type TargetKind = "ownPlanet" | "attackPlanet" | "handCard";
 
 /** Validation state of one player's card plays in one round. */
 export interface ValidateContext {
-  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards">>;
+  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment">>;
   playerId: string;
   config: Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>;
   /** GENERATE and production uses per planet so far (shared with GENERATE, DDR-004 §4) */
@@ -31,6 +43,8 @@ export interface ValidateContext {
   handLeft: Map<string, number>;
   /** Credits for this round's buys: bank plus the Credits of the plays so far */
   credits: number;
+  /** Planets that got an equip card in this round's plays so far (DDR-007 §1) */
+  equipped: Set<string>;
 }
 
 /** Shared round state the resolution hooks work on. */
@@ -44,6 +58,10 @@ export interface RoundContext {
   planetName(id: string): string;
   /** Per-keyword storage for this round, keyed by keyword id */
   scratch: Record<string, unknown>;
+  /** The round's rng seed; a hook that rolls derives its own stream from it */
+  seed: number;
+  /** Next round's equipment by planet id (mutable, DDR-007) */
+  equipment: Record<string, Equipment>;
 }
 
 export interface KeywordHandler {
@@ -58,14 +76,20 @@ export interface KeywordHandler {
   check?(ctx: ValidateContext, amount: number, target: string | undefined): string | null;
   /** Books an accepted play in the validation state */
   book?(ctx: ValidateContext, amount: number, target: string | undefined): void;
+  /** The played card does not go to the discard pile (an equip card stays on its planet) */
+  keepsCard?: boolean;
   /** At the start of resolution, once per accepted play */
   onPlay?(ctx: RoundContext, amount: number, play: PlayCardOrder, target: string | undefined): void;
   /** Orders the production step applies (amount = units) */
   production?(ctx: RoundContext): GenerateOrder[];
   /** Before the first exchange of a battle on `planet` with these attacking colours; may change forces */
   preBattle?(ctx: RoundContext, planet: Planet, colours: readonly string[]): void;
-  /** After production and buys */
-  endOfRound?(ctx: RoundContext): void;
+  /** Hooks for the exchanges of the battle on `planet` (after preBattle), if any */
+  battle?(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks | undefined;
+  /** Extra route steps of a Scan from `planetId` by `playerId` */
+  scanRadius?(ctx: RoundContext, planetId: string, playerId: string): number;
+  /** After production and buys; `planets` = the planets after this round's battles and production */
+  endOfRound?(ctx: RoundContext, planets: Readonly<Record<string, Planet>>): void;
 }
 
 /** Produce N (DDR-004 §4): +N units on an own planet, blocked like production. */
@@ -215,10 +239,50 @@ const scrap: KeywordHandler = {
 };
 
 /**
+ * Equip (DDR-007 §1): the card lies on an own planet (at most one per planet) instead of going to
+ * the discard pile. Its effect, lives and rounds live in equip.ts; this handler only forwards the
+ * timing hooks to it.
+ */
+const equip: KeywordHandler = {
+  id: "equip",
+  label: "Equip",
+  how: () => "Lies on one of your planets (at most 1 per planet); its lives take hits on the defender first. Back to your discard pile when its rounds or lives run out or the planet is lost.",
+  target: "ownPlanet",
+  keepsCard: true,
+  check: (ctx, _n, target) => equipCheck(ctx, target),
+  book(ctx, _n, target) {
+    ctx.equipped.add(target!);
+  },
+  onPlay(ctx, _n, play, target) {
+    placeEquipment(ctx, play, target!);
+  },
+  production: (ctx) => equipmentProduction(ctx),
+  battle: (ctx, planet, colours) => equipmentBattleHooks(ctx, planet, colours),
+  scanRadius: (ctx, planetId, playerId) => equipmentScanBonus(ctx, planetId, playerId),
+  endOfRound: (ctx, planets) => settleEquipment(ctx, planets),
+};
+
+/**
  * Every keyword, in the order a card's targets are picked and its hooks run. The display name of
  * the Credits keyword comes from RESOURCE_NAME (cards.ts).
  */
-export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([produce, assault, credits, draw, scrap]);
+export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([produce, assault, credits, draw, scrap, equip]);
+
+/** The battle hooks of all keywords for one planet battle (only one keyword gives any today). */
+export function keywordBattleHooks(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks {
+  const hooks: BattleHooks = {};
+  for (const h of KEYWORDS) {
+    const b = h.battle?.(ctx, planet, colours);
+    if (!b) continue;
+    if (b.defenderEdge) hooks.defenderEdge = true;
+    if (b.absorbDefenderHits) {
+      const before = hooks.absorbDefenderHits;
+      const own = b.absorbDefenderHits;
+      hooks.absorbDefenderHits = before ? (n) => own(before(n)) : own;
+    }
+  }
+  return hooks;
+}
 
 export function keywordHandler(id: string): KeywordHandler | undefined {
   return KEYWORDS.find((k) => k.id === id);

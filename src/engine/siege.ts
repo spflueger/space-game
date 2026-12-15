@@ -3,7 +3,7 @@ import type { Siege } from "../types.js";
 
 export type { Siege } from "../types.js";
 import type { Rng } from "../utils/prng.js";
-import { riskRoll } from "./combat.js";
+import { riskRoll, type BattleHooks } from "./combat.js";
 
 /**
  * Planet battles with the DDR-003 options: the Duel model, sieges (a limited number of exchanges
@@ -16,6 +16,8 @@ export interface BattleOptions {
   dieSides: number;
   /** 0 = fight to the end */
   exchangesPerRound: number;
+  /** Equipment of the planet (DDR-007 §2–§3): hits it takes first, the defender's edge */
+  hooks?: BattleHooks;
 }
 
 type BattleRng = Pick<Rng, "next" | "int" | "rollDie">;
@@ -67,14 +69,22 @@ function bestRoll(n: number, sides: number, rng: BattleRng): number {
 
 /**
  * One duel (DDR-003 §3): `bigDice` rolls on one side (1 or 2) against a single roll. The higher
- * roll destroys one enemy unit; a tie is 50/50 both die or neither.
+ * roll destroys one enemy unit; a tie is 50/50 both die or neither. With `tieLoser` (the
+ * attacker's side under a defender's edge, DDR-007 §3) a tie destroys that side's unit only.
  * Returns the losses of the big side and the single side.
  */
-export function duel(bigDice: number, sides: number, rng: BattleRng): { bigLoss: number; singleLoss: number } {
+export function duel(
+  bigDice: number,
+  sides: number,
+  rng: BattleRng,
+  tieLoser?: "big" | "single"
+): { bigLoss: number; singleLoss: number } {
   const big = bestRoll(bigDice, sides, rng);
   const single = rng.int(1, sides);
   if (big > single) return { bigLoss: 0, singleLoss: 1 };
   if (single > big) return { bigLoss: 1, singleLoss: 0 };
+  if (tieLoser === "big") return { bigLoss: 1, singleLoss: 0 };
+  if (tieLoser === "single") return { bigLoss: 0, singleLoss: 1 };
   return rng.next() < 0.5 ? { bigLoss: 1, singleLoss: 1 } : { bigLoss: 0, singleLoss: 0 };
 }
 
@@ -87,16 +97,18 @@ export function duelExchange(
   attackers: number,
   defenders: number,
   sides: number,
-  rng: BattleRng
+  rng: BattleRng,
+  defenderEdge = false
 ): { attackerLosses: number; defenderLosses: number } {
   const attackerIsSmall = attackers <= defenders;
+  const tieLoser = defenderEdge ? (attackerIsSmall ? "single" : "big") : undefined;
   const small = Math.min(attackers, defenders);
   const big = Math.max(attackers, defenders);
   const doubles = Math.min(small, big - small);
   let smallLosses = 0;
   let bigLosses = 0;
   for (let k = 0; k < small; k++) {
-    const { bigLoss, singleLoss } = duel(k < doubles ? 2 : 1, sides, rng);
+    const { bigLoss, singleLoss } = duel(k < doubles ? 2 : 1, sides, rng, tieLoser);
     bigLosses += bigLoss;
     smallLosses += singleLoss;
   }
@@ -174,6 +186,9 @@ export function resolvePlanetBattle(
   let defenders = input.defenders;
   const startDefenders = defenders;
   const limit = options.exchangesPerRound > 0 ? options.exchangesPerRound : Infinity;
+  const edge = options.hooks?.defenderEdge ?? false;
+  /** Equipment takes the hits on the defender first (DDR-007 §2) */
+  const absorb = (hits: number): number => (options.hooks?.absorbDefenderHits ? options.hooks.absorbDefenderHits(hits) : hits);
 
   const byColour: Record<string, ColourResult> = {};
   for (const [c, n] of Object.entries(siege.landed)) {
@@ -221,12 +236,13 @@ export function resolvePlanetBattle(
       const attackers = siege.landed[colour]!;
       const res =
         options.combatModel === "duel"
-          ? duelExchange(attackers, defenders, options.dieSides, rng)
-          : riskRoll(attackers, defenders, rng);
+          ? duelExchange(attackers, defenders, options.dieSides, rng, edge)
+          : riskRoll(attackers, defenders, rng, edge);
+      const defenderLosses = absorb(res.defenderLosses);
       loseUnits(colour, res.attackerLosses);
-      byColour[colour]!.defenderKills += res.defenderLosses;
+      byColour[colour]!.defenderKills += defenderLosses;
       byColour[colour]!.fought = true;
-      defenders -= res.defenderLosses;
+      defenders -= defenderLosses;
     } else if (options.combatModel === "duel") {
       // Several attackers: each defending unit fights one 1v1 duel, colours in turn (DDR-003 §5)
       const units = interleave(order, siege.landed);
@@ -235,8 +251,9 @@ export function resolvePlanetBattle(
       let defenderLosses = 0;
       for (let i = 0; i < duels; i++) {
         const colour = units[i]!;
-        const { bigLoss, singleLoss } = duel(1, options.dieSides, rng);
-        // bigLoss = attacker unit, singleLoss = defending unit (1v1)
+        const { bigLoss, singleLoss: hit } = duel(1, options.dieSides, rng, edge ? "big" : undefined);
+        // bigLoss = attacker unit, singleLoss = defending unit (1v1); equipment takes the hit first
+        const singleLoss = hit > 0 ? absorb(hit) : 0;
         losses[colour] = (losses[colour] ?? 0) + bigLoss;
         defenderLosses += singleLoss;
         byColour[colour]!.defenderKills += singleLoss;
@@ -249,11 +266,12 @@ export function resolvePlanetBattle(
       for (const colour of order) {
         const attackers = siege.landed[colour] ?? 0;
         if (defenders <= 0 || attackers <= 0) continue;
-        const res = riskRoll(attackers, defenders, rng);
+        const res = riskRoll(attackers, defenders, rng, edge);
+        const defenderLosses = absorb(res.defenderLosses);
         loseUnits(colour, res.attackerLosses);
-        byColour[colour]!.defenderKills += res.defenderLosses;
+        byColour[colour]!.defenderKills += defenderLosses;
         byColour[colour]!.fought = true;
-        defenders -= res.defenderLosses;
+        defenders -= defenderLosses;
       }
     }
     advanceStart(siege, order[0]!);

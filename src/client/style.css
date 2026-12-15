@@ -2604,6 +2604,56 @@ html[data-layout="side"] .lobby-container {
   color: #facc15;
   margin-top: auto;
 }
+/* Colour combos (DDR-007 §4): the combo line, the "triggers now" mark and the hand bar hint */
+.card-combo {
+  font-size: 9px;
+  color: #a5b4fc;
+}
+.card-tile {
+  position: relative;
+}
+.card-combo-ready {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #a5b4fc;
+  text-shadow: 0 0 6px rgba(165, 180, 252, 0.8);
+}
+.card-combo-hint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0;
+  font-size: 11px;
+}
+.card-combo-on {
+  color: #a5b4fc;
+  font-weight: 700;
+}
+.card-combo-next {
+  color: #94a3b8;
+}
+/* Equip cards (DDR-007 §5): planet panel line and gallery note */
+.equipment-line {
+  font-size: 12px;
+  color: #cbd5e1;
+  margin: 6px 0;
+  padding: 4px 8px;
+  border: 1px solid #1e3a5f;
+  border-radius: 6px;
+  background: #0b1424;
+}
+.equipment-how {
+  display: block;
+  font-size: 11px;
+  color: #7dd3fc;
+}
+.gallery-card-note {
+  font-size: 11px;
+  color: #7dd3fc;
+}
 .card-empty {
   font-size: 11px;
   color: #64748b;

@@ -185,6 +185,38 @@ const ART: Readonly<Record<string, string>> = {
       `<circle cx="88" cy="20" r="2" fill="#ffe08a"/><circle cx="94" cy="28" r="1.5" fill="#ff9f3b"/><circle cx="30" cy="18" r="1.8" fill="#ffe08a"/><circle cx="24" cy="28" r="1.4" fill="#ff9f3b"/>`,
     "industry"
   ),
+  // Equip cards (DDR-007): an installation standing on a planet's surface
+  longRangeScanner: frame(
+    // A radar dish on the planet's rim, its waves reaching far across the map
+    planet(26, 84, 34, "#3a4a6b") +
+      `<rect x="25" y="40" width="5" height="12" fill="${HULL.dark}"/>` +
+      `<path d="M14 40 Q28 22 44 32 Z" fill="${HULL.base}"/><path d="M14 40 Q22 28 34 26 L30 32 Z" fill="${HULL.lit}"/>` +
+      `<circle cx="34" cy="30" r="2.5" fill="#6aa7ff"/>` +
+      `<path d="M50 26 A12 12 0 0 1 50 42 M62 18 A22 22 0 0 1 62 48 M76 10 A34 34 0 0 1 76 56 M92 4 A48 48 0 0 1 92 62" stroke="#6aa7ff" stroke-width="2.2" fill="none" stroke-linecap="round" opacity="0.9"/>` +
+      `<circle cx="104" cy="30" r="2.2" fill="#ff6b5e"/>`,
+    "intel"
+  ),
+  autoFactory: frame(
+    // A factory with a robot arm on the planet's surface, a fresh unit coming off the line
+    planet(60, 92, 44, "#3a4a6b") +
+      factory(30, 30, 40, 22, "#46c38a") +
+      `<path d="M78 52 L84 34 L96 28" stroke="${HULL.base}" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<circle cx="84" cy="34" r="3" fill="${HULL.lit}"/><circle cx="78" cy="52" r="3.5" fill="${HULL.dark}"/>` +
+      `<path d="M96 24 L102 28 L96 32" stroke="#46c38a" stroke-width="2" fill="none"/>` +
+      fighter(100, 16, 6),
+    "industry"
+  ),
+  laserTower: frame(
+    // A tower on the planet's surface firing a beam at an incoming fighter
+    planet(40, 92, 44, "#3a4a6b") +
+      `<path d="M30 52 L34 26 H42 L46 52 Z" fill="${HULL.base}"/><path d="M34 26 H38 L36 52 H30 Z" fill="${HULL.lit}"/>` +
+      `<rect x="31" y="20" width="14" height="7" rx="2" fill="${HULL.dark}"/><circle cx="41" cy="23" r="2.5" fill="#ff6b5e"/>` +
+      `<path d="M43 22 L92 10" stroke="#ff6b5e" stroke-width="2.5" stroke-linecap="round"/>` +
+      `<path d="M43 22 L92 10" stroke="#ffd2a1" stroke-width="0.8" stroke-linecap="round"/>` +
+      `<circle cx="94" cy="10" r="5" fill="#ffd2a1" opacity="0.8"/>` +
+      fighter(100, 14, 7),
+    "military"
+  ),
 };
 
 /** Fallback art per colour group, for cards without an own illustration. */
