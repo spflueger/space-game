@@ -77,17 +77,14 @@ export interface RetreatOrder extends BaseOrder {
 
 /**
  * Plays one card from the hand (DDR-004 §4). `planetId` repeats the first planet target (or "")
- * so order lists stay keyed by a planet. Each keyword that needs a target gets its own field.
+ * so order lists stay keyed by a planet. Each keyword of the card that needs a target gets one in
+ * `targets`, keyed by keyword id: `produce` (own planet), `assault` (planet the player fights on),
+ * `scrap` (card id in the hand).
  */
 export interface PlayCardOrder extends BaseOrder {
   type: "PLAY_CARD";
   cardId: string;
-  /** Own planet for the card's Produce effect */
-  produceTarget?: string;
-  /** Planet where the player fights this round, for the card's Assault effect */
-  assaultTarget?: string;
-  /** A card in the hand to remove from the game, for the card's Scrap effect */
-  scrapCardId?: string;
+  targets?: Record<string, string>;
 }
 
 /** Buys one of the player's market offers (DDR-004 §5). `planetId` is always "". */

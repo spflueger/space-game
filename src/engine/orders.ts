@@ -1,6 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type { BuyCardOrder, GameState, Order, PlayCardOrder, RetreatOrder, SendForcesOrder } from "../types.js";
 import { cardDef, countCards } from "./cards.js";
+import { cardKeywords, keywordHandler, type ValidateContext } from "./keywords.js";
 
 export interface OrderRejection {
   order: Order;
@@ -286,8 +287,9 @@ function retreatRejection(
 
 /**
  * Card orders of one player (DDR-004 §4, §5): plays first, then buys, so credits played this round
- * pay for this round's buys. Each played card, and each card named by a Scrap, must be a separate
- * copy in the hand at round start. Appends to `accepted` / `rejected`.
+ * pay for this round's buys. The keyword handlers (keywords.ts) check and book each play; a play
+ * is accepted only if the card is in the hand and every keyword's check passes.
+ * Appends to `accepted` / `rejected`.
  */
 function validateCardOrders(
   state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards">>,
@@ -303,17 +305,14 @@ function validateCardOrders(
     for (const order of cardOrders) rejected.push({ order, reason: "This player has no cards" });
     return;
   }
-  const inHand = countCards(cards.hand);
-  const take = (cardId: string): boolean => {
-    const n = inHand.get(cardId) ?? 0;
-    if (n <= 0) return false;
-    inHand.set(cardId, n - 1);
-    return true;
+  const ctx: ValidateContext = {
+    state,
+    playerId,
+    config,
+    generateCount,
+    handLeft: countCards(cards.hand),
+    credits: cards.bank,
   };
-  const round = state.round ?? 0;
-  const maxGenerate = config.maxGeneratePerPlanet ?? 0;
-  const siegeBlocks = config.siegeBlocksPlanet ?? true;
-  let credits = cards.bank;
 
   for (const order of cardOrders) {
     if (order.type !== "PLAY_CARD") continue;
@@ -322,38 +321,30 @@ function validateCardOrders(
       rejected.push({ order, reason: `Unknown card '${order.cardId}'` });
       continue;
     }
-    const e = def.effects;
+    if ((ctx.handLeft.get(def.id) ?? 0) <= 0) {
+      rejected.push({ order, reason: `Card '${def.name}' is not in the hand` });
+      continue;
+    }
+    // The played card leaves the hand first, so Scrap cannot name the card itself
+    ctx.handLeft.set(def.id, ctx.handLeft.get(def.id)! - 1);
+    const keywords = cardKeywords(def.effects);
     let reason: string | null = null;
-    if ((e.produce ?? 0) > 0) {
-      const t = order.produceTarget ? state.planets[order.produceTarget] : undefined;
-      if (!t || t.ownerId !== playerId) reason = `${def.name}: Produce needs an own planet as target`;
-      else if (siegeBlocks && isContested(state, t.id)) reason = `${def.name}: ${t.name} is contested and cannot produce`;
-      else if (t.productionBlockedUntilRound !== undefined && round <= t.productionBlockedUntilRound) {
-        reason = `${def.name}: ${t.name} cannot produce until round ${t.productionBlockedUntilRound + 1} (recently conquered)`;
-      } else if (maxGenerate > 0 && (generateCount[t.id] ?? 0) >= maxGenerate) {
-        reason = `${def.name}: at most ${maxGenerate} production per planet per round`;
-      }
+    for (const key of Object.keys(def.effects)) {
+      if ((def.effects[key] ?? 0) > 0 && !keywordHandler(key)) reason = `${def.name}: unknown keyword '${key}'`;
     }
-    if (!reason && (e.assault ?? 0) > 0) {
-      const t = order.assaultTarget ? state.planets[order.assaultTarget] : undefined;
-      const landed = t ? (state.sieges?.[t.id]?.landed[playerId] ?? 0) : 0;
-      if (!t) reason = `${def.name}: Assault needs a target planet`;
-      else if (t.ownerId === playerId && landed <= 0) reason = `${def.name}: Assault cannot target an own planet`;
-    }
-    if (!reason && (e.scrap ?? 0) > 0) {
-      if (!order.scrapCardId || !cardDef(order.scrapCardId)) reason = `${def.name}: Scrap needs a card from the hand`;
-    }
-    if (!reason && !take(order.cardId)) reason = `Card '${def.name}' is not in the hand`;
-    if (!reason && (e.scrap ?? 0) > 0 && !take(order.scrapCardId!)) {
-      inHand.set(order.cardId, (inHand.get(order.cardId) ?? 0) + 1);
-      reason = `${def.name}: the card to scrap is not in the hand`;
+    for (const { handler, amount } of keywords) {
+      if (reason) break;
+      const target = order.targets?.[handler.id];
+      if (handler.target && !target) reason = `${def.name}: ${handler.label} needs a target`;
+      else reason = handler.check?.(ctx, amount, target) ?? null;
+      if (reason && !reason.startsWith(def.name)) reason = `${def.name}: ${reason}`;
     }
     if (reason) {
+      ctx.handLeft.set(def.id, ctx.handLeft.get(def.id)! + 1);
       rejected.push({ order, reason });
       continue;
     }
-    if ((e.produce ?? 0) > 0) generateCount[order.produceTarget!] = (generateCount[order.produceTarget!] ?? 0) + 1;
-    credits += e.credits ?? 0;
+    for (const { handler, amount } of keywords) handler.book?.(ctx, amount, order.targets?.[handler.id]);
     accepted.push(order);
   }
 
@@ -366,12 +357,12 @@ function validateCardOrders(
       rejected.push({ order, reason: `'${order.cardId}' is not one of this round's offers` });
       continue;
     }
-    if (def.cost > credits) {
-      rejected.push({ order, reason: `${def.name} costs ${def.cost}, only ${credits} left` });
+    if (def.cost > ctx.credits) {
+      rejected.push({ order, reason: `${def.name} costs ${def.cost}, only ${ctx.credits} left` });
       continue;
     }
     offers.set(order.cardId, left - 1);
-    credits -= def.cost;
+    ctx.credits -= def.cost;
     accepted.push(order);
   }
 }

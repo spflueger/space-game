@@ -1,3 +1,5 @@
+import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, MIN_STARTING_DECK, deckCountsErrors, deckSize } from "./engine/cards.js";
+
 export type MapDistribution = "scatter" | "ring";
 export type NeutralDistributionStrategy = "uniform" | "random" | "distance";
 export type NeutralDistanceFocus = "center" | "home";
@@ -86,6 +88,10 @@ export interface GameConfig {
   baseHandSize: number;
   /** NEW (DDR-004 §3): largest hand size from planets */
   maxHandSize: number;
+  /** NEW (DDR-004 §3): the room's starting deck, card id → copies (same for every player) */
+  startingDeck: Readonly<Record<string, number>>;
+  /** NEW (DDR-004 §5): the room's market deck, card id → copies (unlimited for now: count > 0 = offered) */
+  marketDeck: Readonly<Record<string, number>>;
   /** NEW (DDR-005 §1): last player standing, or King of the Hill points */
   victoryCondition: VictoryCondition;
   /** NEW (DDR-005 §2): neutral defenders on the Hill at the start */
@@ -188,6 +194,8 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   fogHidesOwnership: true,
   baseHandSize: 5,
   maxHandSize: 9,
+  startingDeck: DEFAULT_STARTING_DECK,
+  marketDeck: DEFAULT_MARKET_DECK,
   hillStartForces: 10,
   hillPointsToWin: 10,
   fixedActions: 3,
@@ -449,6 +457,17 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     config.maxHandSize < config.baseHandSize
   ) {
     errors.push({ field: "maxHandSize", message: "maxHandSize must be >= baseHandSize" });
+  }
+  // Deck settings (DDR-004 §3, §5): known card ids, counts 0–20, a starting deck of at least 5
+  if (config.startingDeck !== undefined) {
+    const deckErrors = deckCountsErrors(config.startingDeck, "startingDeck");
+    for (const message of deckErrors) errors.push({ field: "startingDeck", message });
+    if (deckErrors.length === 0 && deckSize(config.startingDeck) < MIN_STARTING_DECK) {
+      errors.push({ field: "startingDeck", message: `startingDeck needs at least ${MIN_STARTING_DECK} cards` });
+    }
+  }
+  if (config.marketDeck !== undefined) {
+    for (const message of deckCountsErrors(config.marketDeck, "marketDeck")) errors.push({ field: "marketDeck", message });
   }
   if (config.victoryCondition !== undefined && config.victoryCondition !== "elimination" && config.victoryCondition !== "hill") {
     errors.push({ field: "victoryCondition", message: "victoryCondition must be 'elimination' or 'hill'" });

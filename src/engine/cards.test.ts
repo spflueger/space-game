@@ -1,8 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
   CARDS,
-  MARKET_POOL,
-  STARTING_DECK,
+  deckList,
+  marketCardIds,
+  DEFAULT_MARKET_DECK as marketDeck,
+  DEFAULT_STARTING_DECK as startingDeck,
+  deckCountsErrors,
+  parseDeckImport,
   cardDef,
   drawOffers,
   effectText,
@@ -12,6 +16,10 @@ import {
   shuffle,
 } from "./cards.js";
 import { createRng } from "../utils/prng.js";
+import { KEYWORDS, keywordHandler } from "./keywords.js";
+
+const STARTING_DECK = deckList(startingDeck);
+const MARKET_POOL = marketCardIds();
 import type { PlayerCards } from "../types.js";
 
 describe("Command Deck card data (DDR-004)", () => {
@@ -23,6 +31,16 @@ describe("Command Deck card data (DDR-004)", () => {
     expect(MARKET_POOL).toHaveLength(12);
     for (const id of [...STARTING_DECK, ...MARKET_POOL]) expect(cardDef(id)?.id).toBe(id);
     for (const id of MARKET_POOL) expect(CARDS[id]!.cost).toBeGreaterThanOrEqual(2);
+  });
+
+  it("uses only keywords that have a handler, and count tables for both decks", () => {
+    for (const def of Object.values(CARDS)) {
+      for (const key of Object.keys(def.effects)) expect(keywordHandler(key), `${def.id}.${key}`).toBeDefined();
+    }
+    expect(KEYWORDS.map((k) => k.id)).toEqual(["produce", "assault", "credits", "draw", "scrap"]);
+    for (const id of Object.keys(marketDeck)) expect(cardDef(id)).toBeDefined();
+    expect(deckList({ a: 2, b: 0, c: 1 })).toEqual(["a", "a", "c"]);
+    expect(marketCardIds({ a: 2, b: 0 })).toEqual(["a"]);
   });
 
   it("does not treat object keys as cards", () => {
@@ -84,5 +102,37 @@ describe("deck mechanics (DDR-004 §3)", () => {
     const offers = drawOffers(createRng(9), 50);
     expect(offers).toHaveLength(50);
     for (const id of offers) expect(MARKET_POOL).toContain(id);
+    // A card with count 0 is never offered
+    expect(new Set(drawOffers(createRng(9), 50, { courier: 1, raider: 0 }))).toEqual(new Set(["courier"]));
+  });
+});
+
+describe("deck settings (DDR-004 §3, §5)", () => {
+  it("defaults: market counts by cost 3 / 2 / 1", () => {
+    for (const [id, n] of Object.entries(marketDeck)) {
+      const cost = CARDS[id]!.cost;
+      expect(n, id).toBe(cost <= 3 ? 3 : cost <= 5 ? 2 : 1);
+    }
+  });
+
+  it("validates card ids and counts", () => {
+    expect(deckCountsErrors({ supply: 3 }, "startingDeck")).toEqual([]);
+    expect(deckCountsErrors({ nope: 1, supply: 21, trade: 1.5, __proto__x: 1 }, "d")).toHaveLength(4);
+    expect(deckCountsErrors([], "d")).toHaveLength(1);
+  });
+
+  it("imports pasted JSON, ignoring unknown cards with a warning", () => {
+    const r = parseDeckImport('{"startingDeck":{"supply":8,"laser":2},"marketDeck":{"courier":30,"raider":-1}}');
+    expect(r.startingDeck).toEqual({ supply: 8 });
+    expect(r.marketDeck).toEqual({ courier: 20, raider: 0 });
+    expect(r.warnings).toEqual(["startingDeck: unknown card 'laser' ignored"]);
+    expect(parseDeckImport("{").error).toBeDefined();
+    expect(parseDeckImport("{}").error).toBeDefined();
+  });
+
+  it("uses the room's decks for new players", () => {
+    const c = newPlayerCards(createRng(1), 5, { strike: 6 }, { courier: 1 });
+    expect([...c.hand, ...c.draw].every((x) => x === "strike")).toBe(true);
+    expect(c.offers).toEqual(["courier", "courier", "courier"]);
   });
 });

@@ -2,6 +2,7 @@ import type { GameConfig } from "../config.js";
 import type { PlayerView } from "../engine/view.js";
 import type { Order, PlayCardOrder } from "../types.js";
 import { cardDef } from "../engine/cards.js";
+import { cardKeywords } from "../engine/keywords.js";
 import type { Rng } from "../utils/prng.js";
 
 /**
@@ -248,28 +249,35 @@ export function botCardOrders(
     const id = left.shift()!;
     const e = cardDef(id)?.effects;
     if (!e) continue;
-    const order: PlayCardOrder = { type: "PLAY_CARD", playerId, planetId: "", cardId: id };
-    if ((e.produce ?? 0) > 0) {
-      const target = nextProducer();
-      if (!target) continue;
-      order.produceTarget = target;
+    // Pick a target per keyword by its kind (keywords.ts); a card without a usable target stays
+    const targets: Record<string, string> = {};
+    let usable = true;
+    let scrapped: string | null = null;
+    for (const { handler } of cardKeywords(e)) {
+      if (!handler.target) continue;
+      let target: string | null = null;
+      if (handler.target === "ownPlanet") target = nextProducer();
+      else if (handler.target === "attackPlanet") target = assaultTarget;
+      else if (handler.target === "handCard") {
+        target =
+          [...left].sort(
+            (a, b) =>
+              (cardDef(a)?.cost ?? 0) - (cardDef(b)?.cost ?? 0) ||
+              (scrapOrder.indexOf(a) + 1 || 99) - (scrapOrder.indexOf(b) + 1 || 99)
+          )[0] ?? null;
+        scrapped = target;
+      }
+      if (!target) {
+        usable = false;
+        break;
+      }
+      targets[handler.id] = target;
     }
-    if ((e.assault ?? 0) > 0) {
-      if (!assaultTarget) continue;
-      order.assaultTarget = assaultTarget;
-    }
-    if ((e.scrap ?? 0) > 0) {
-      const victim = [...left].sort(
-        (a, b) =>
-          (cardDef(a)?.cost ?? 0) - (cardDef(b)?.cost ?? 0) ||
-          (scrapOrder.indexOf(a) + 1 || 99) - (scrapOrder.indexOf(b) + 1 || 99)
-      )[0];
-      if (!victim) continue;
-      left.splice(left.indexOf(victim), 1);
-      order.scrapCardId = victim;
-    }
-    if (order.produceTarget) produced[order.produceTarget] = (produced[order.produceTarget] ?? 0) + 1;
-    order.planetId = order.produceTarget ?? order.assaultTarget ?? "";
+    if (!usable) continue;
+    if (scrapped) left.splice(left.indexOf(scrapped), 1);
+    if (targets.produce) produced[targets.produce] = (produced[targets.produce] ?? 0) + 1;
+    const firstPlanet = Object.values(targets).find((t) => view.planets[t]) ?? "";
+    const order: PlayCardOrder = { type: "PLAY_CARD", playerId, planetId: firstPlanet, cardId: id, targets };
     credits += e.credits ?? 0;
     result.push(order);
   }

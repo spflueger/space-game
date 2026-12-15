@@ -211,7 +211,8 @@ export function getPlayerView(
     actionBudget,
     maxGeneratePerPlanet: config?.maxGeneratePerPlanet ?? 0,
     retreatCostsAction: config?.retreatCostsAction ?? false,
-    autoGenerate: config?.autoGenerate ?? "off",
+    // The Command Deck mode ignores autoGenerate (DDR-004 §1)
+    autoGenerate: config?.cardMode === "commandDeck" ? "off" : (config?.autoGenerate ?? "off"),
     siegeBlocksPlanet: config?.siegeBlocksPlanet ?? true,
     cardMode: config?.cardMode ?? "off",
     victoryCondition: config?.victoryCondition ?? "elimination",

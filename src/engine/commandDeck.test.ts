@@ -59,12 +59,20 @@ describe("Command Deck (DDR-004)", () => {
     },
   });
 
-  const play = (cardId: string, extra: Partial<Extract<Order, { type: "PLAY_CARD" }>> = {}): Order => ({
+  /** A PLAY_CARD order; targets keyed by keyword id (DDR-004 §4) */
+  const play = (
+    cardId: string,
+    t: { produceTarget?: string; assaultTarget?: string; scrapCardId?: string } = {}
+  ): Order => ({
     type: "PLAY_CARD",
     playerId: "player-1",
-    planetId: extra.produceTarget ?? extra.assaultTarget ?? "",
+    planetId: t.produceTarget ?? t.assaultTarget ?? "",
     cardId,
-    ...extra,
+    targets: {
+      ...(t.produceTarget ? { produce: t.produceTarget } : {}),
+      ...(t.assaultTarget ? { assault: t.assaultTarget } : {}),
+      ...(t.scrapCardId ? { scrap: t.scrapCardId } : {}),
+    },
   });
   const buy = (cardId: string): Order => ({ type: "BUY_CARD", playerId: "player-1", planetId: "", cardId });
 

@@ -339,7 +339,7 @@ describe("HTTP API", () => {
       const trade = hand.includes("trade");
       const orders = trade
         ? [{ type: "PLAY_CARD", playerId: "player-1", planetId: "", cardId: "trade" }]
-        : [{ type: "PLAY_CARD", playerId: "player-1", planetId: "p-0-0", cardId: hand[0], produceTarget: "p-0-0", assaultTarget: "p-1-0" }];
+        : [{ type: "PLAY_CARD", playerId: "player-1", planetId: "p-0-0", cardId: hand[0], targets: { produce: "p-0-0", assault: "p-1-0" } }];
       const res = await makeRequest(port, `/api/games/${gameId}/orders`, {
         method: "POST",
         headers: { "x-player-token": token },
@@ -354,6 +354,32 @@ describe("HTTP API", () => {
       });
       expect(gen.status).toBe(400);
     });
+  });
+
+  it("validates the room's deck settings and deals from them (DDR-004 §3)", async () => {
+    const bad = await makeRequest(port, "/api/games", {
+      method: "POST",
+      body: { startInLobby: false, config: { cardMode: "commandDeck", startingDeck: { supply: 2, laser: 1 } } },
+    });
+    expect(bad.status).toBe(400);
+    expect(bad.body.details.map((d: { field: string }) => d.field)).toContain("startingDeck");
+    const small = await makeRequest(port, "/api/games", {
+      method: "POST",
+      body: { startInLobby: false, config: { cardMode: "commandDeck", startingDeck: { supply: 4 } } },
+    });
+    expect(small.status).toBe(400);
+
+    const ok = await makeRequest(port, "/api/games", {
+      method: "POST",
+      body: {
+        startInLobby: false,
+        config: { cardMode: "commandDeck", startingDeck: { strike: 7 }, marketDeck: { courier: 1, raider: 0 } },
+      },
+    });
+    expect(ok.status).toBe(201);
+    const st = await makeRequest(port, `/api/games/${ok.body.gameId}/state`, { headers: { "x-player-token": ok.body.token } });
+    expect(new Set(st.body.view.cards.hand)).toEqual(new Set(["strike"]));
+    expect(st.body.view.cards.offers).toEqual(["courier", "courier", "courier"]);
   });
 
   it("supports dev mode revealAll and game restart with config update", async () => {

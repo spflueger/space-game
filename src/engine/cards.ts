@@ -1,10 +1,11 @@
 import type { GameState, PlayerCards } from "../types.js";
 import type { Rng } from "../utils/prng.js";
+import { KEYWORDS } from "./keywords.js";
 
 /**
- * Command Deck cards (DDR-004). Cards are DATA: one table of card definitions, the starting deck
- * and the market pool reference card ids. The rules only know the keyword effects (Produce,
- * Assault, Credits, Draw, Scrap), never a single card, so the list can change freely.
+ * Command Deck cards (DDR-004). Cards are DATA: one table of card definitions, and two count
+ * tables (the same for every player) for the starting deck and the market deck. The rules only
+ * know the keyword handlers (keywords.ts), never a single card, so the list can change freely.
  */
 
 /** Display name of the card resource (DDR-004 §2). The one place to rename it. */
@@ -12,19 +13,11 @@ export const RESOURCE_NAME = "Credits";
 
 export type CardColour = "industry" | "military" | "commerce" | "intel";
 
-/** The keyword effects of a card (DDR-004 §4). Missing keywords are 0. */
-export interface CardEffects {
-  /** +N units on an own planet at the production step */
-  produce?: number;
-  /** N defenders destroyed before the first exchange of a battle the player fights in */
-  assault?: number;
-  /** +N credits to the bank */
-  credits?: number;
-  /** N extra cards at the next refill */
-  draw?: number;
-  /** Remove N cards of the hand from the game (only 1 is supported) */
-  scrap?: number;
-}
+/**
+ * The keyword amounts of a card (DDR-004 §4), keyed by keyword id of a handler in keywords.ts:
+ * produce, assault, credits, draw, scrap. Missing keywords are 0.
+ */
+export type CardEffects = Readonly<Record<string, number | undefined>>;
 
 export interface CardDef {
   id: string;
@@ -55,28 +48,52 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   megaForge: { id: "megaForge", name: "Mega Forge", cost: 6, colour: "industry", effects: { produce: 4 } },
 } satisfies Record<string, CardDef>);
 
-/** Starting deck, 20 cards (DDR-004 §3). */
-export const STARTING_DECK: readonly string[] = Object.freeze([
-  ...Array<string>(10).fill("supply"),
-  ...Array<string>(6).fill("trade"),
-  ...Array<string>(4).fill("strike"),
-]);
+/** A deck composition: card id → number of copies. */
+export type DeckCounts = Readonly<Record<string, number>>;
 
-/** Cards the market offers (unlimited copies, DDR-004 §5). */
-export const MARKET_POOL: readonly string[] = Object.freeze([
-  "assemblyLine",
-  "courier",
-  "raider",
-  "foundry",
-  "strikeWing",
-  "recycler",
-  "industrialHub",
-  "bombardFrigate",
-  "surveyDrone",
-  "battleCruiser",
-  "dreadnought",
-  "megaForge",
-]);
+/**
+ * Default starting deck of every player, 20 cards (DDR-004 §3). The room's deck is the lobby
+ * setting `startingDeck` (GameConfig); this is its default.
+ */
+export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({ supply: 10, trade: 6, strike: 4 });
+
+/**
+ * Default market deck (DDR-004 §5), the lobby setting `marketDeck`: 3 copies of each card costing
+ * 2–3, 2 of each costing 4–5, 1 of each costing 6. For now the market is unlimited and the counts
+ * only say whether a card is in the market (count above 0): every such card is equally likely.
+ * They are stored so the market can later become a finite deck.
+ */
+export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
+  assemblyLine: 3,
+  courier: 3,
+  raider: 3,
+  foundry: 3,
+  strikeWing: 3,
+  recycler: 3,
+  industrialHub: 2,
+  bombardFrigate: 2,
+  surveyDrone: 2,
+  battleCruiser: 2,
+  dreadnought: 1,
+  megaForge: 1,
+});
+
+/** Most copies of one card in a deck setting (validated on the server). */
+export const MAX_DECK_COUNT = 20;
+/** Smallest starting deck: one full first hand at the default base hand size. */
+export const MIN_STARTING_DECK = 5;
+
+/** A count table as a list of card ids, in table order. */
+export function deckList(counts: DeckCounts): string[] {
+  const list: string[] = [];
+  for (const [id, n] of Object.entries(counts)) for (let i = 0; i < n; i++) list.push(id);
+  return list;
+}
+
+/** The cards the market can offer (count above 0). */
+export function marketCardIds(counts: DeckCounts = DEFAULT_MARKET_DECK): string[] {
+  return Object.keys(counts).filter((id) => (counts[id] ?? 0) > 0);
+}
 
 /** Personal market offers per round (DDR-004 §5). */
 export const OFFERS_PER_ROUND = 3;
@@ -88,11 +105,10 @@ export function cardDef(cardId: string): CardDef | undefined {
 /** Short effect text, e.g. "Produce 2 · Credits 1". */
 export function effectText(effects: CardEffects): string {
   const parts: string[] = [];
-  if (effects.produce) parts.push(`Produce ${effects.produce}`);
-  if (effects.assault) parts.push(`Assault ${effects.assault}`);
-  if (effects.credits) parts.push(`${RESOURCE_NAME} ${effects.credits}`);
-  if (effects.draw) parts.push(`Draw ${effects.draw}`);
-  if (effects.scrap) parts.push(`Scrap ${effects.scrap}`);
+  for (const k of KEYWORDS) {
+    const n = effects[k.id] ?? 0;
+    if (n > 0) parts.push(`${k.id === "credits" ? RESOURCE_NAME : k.label} ${n}`);
+  }
   return parts.join(" · ");
 }
 
@@ -123,10 +139,19 @@ export function shuffle<T>(items: readonly T[], rng: Pick<Rng, "int">): T[] {
   return a;
 }
 
-/** Draws `count` offers from the market pool (repeats allowed, unlimited copies). */
-export function drawOffers(rng: Pick<Rng, "int">, count = OFFERS_PER_ROUND): string[] {
+/**
+ * Draws `count` offers from the market deck, with replacement (unlimited copies, DDR-004 §5):
+ * every card with a count above 0 is equally likely.
+ */
+export function drawOffers(
+  rng: Pick<Rng, "int">,
+  count = OFFERS_PER_ROUND,
+  market: DeckCounts = DEFAULT_MARKET_DECK
+): string[] {
+  const pool = marketCardIds(market);
   const offers: string[] = [];
-  for (let i = 0; i < count; i++) offers.push(MARKET_POOL[rng.int(0, MARKET_POOL.length - 1)]!);
+  if (pool.length === 0) return offers;
+  for (let i = 0; i < count; i++) offers.push(pool[rng.int(0, pool.length - 1)]!);
   return offers;
 }
 
@@ -147,9 +172,14 @@ export function refillHand(cards: PlayerCards, size: number, rng: Pick<Rng, "int
 }
 
 /** A new player's cards: shuffled starting deck, first hand, first offers. */
-export function newPlayerCards(rng: Pick<Rng, "int">, size: number): PlayerCards {
+export function newPlayerCards(
+  rng: Pick<Rng, "int">,
+  size: number,
+  starting: DeckCounts = DEFAULT_STARTING_DECK,
+  market: DeckCounts = DEFAULT_MARKET_DECK
+): PlayerCards {
   const cards: PlayerCards = {
-    draw: shuffle(STARTING_DECK, rng),
+    draw: shuffle(deckList(starting), rng),
     hand: [],
     discard: [],
     bank: 0,
@@ -157,7 +187,7 @@ export function newPlayerCards(rng: Pick<Rng, "int">, size: number): PlayerCards
     extraDraw: 0,
   };
   refillHand(cards, size, rng);
-  cards.offers = drawOffers(rng);
+  cards.offers = drawOffers(rng, OFFERS_PER_ROUND, market);
   return cards;
 }
 
@@ -190,4 +220,72 @@ export function removeOne(list: string[], cardId: string): boolean {
   if (i < 0) return false;
   list.splice(i, 1);
   return true;
+}
+
+/**
+ * Problems of a deck setting (lobby, validated on the server): known card ids only, integer
+ * counts 0–MAX_DECK_COUNT. Returns messages, empty when fine.
+ */
+export function deckCountsErrors(counts: unknown, label: string): string[] {
+  if (!counts || typeof counts !== "object" || Array.isArray(counts)) return [`${label} must be an object of card id → count`];
+  const errors: string[] = [];
+  for (const [id, n] of Object.entries(counts as Record<string, unknown>)) {
+    if (!cardDef(id)) errors.push(`${label}: unknown card '${id}'`);
+    else if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > MAX_DECK_COUNT) {
+      errors.push(`${label}: count of '${id}' must be an integer 0–${MAX_DECK_COUNT}`);
+    }
+  }
+  return errors;
+}
+
+/** Number of cards in a deck setting. */
+export function deckSize(counts: DeckCounts): number {
+  return Object.values(counts).reduce((a, n) => a + (n > 0 ? n : 0), 0);
+}
+
+/**
+ * Reads pasted deck JSON of the shape {"startingDeck":{...},"marketDeck":{...}} (from the card
+ * review page). Unknown card ids are dropped with a warning; counts are clamped to whole numbers
+ * 0–MAX_DECK_COUNT. Either part may be missing.
+ */
+export function parseDeckImport(text: string): {
+  startingDeck?: Record<string, number>;
+  marketDeck?: Record<string, number>;
+  warnings: string[];
+  error?: string;
+} {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { warnings: [], error: "Not valid JSON" };
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { warnings: [], error: "Expected an object" };
+  const warnings: string[] = [];
+  const read = (key: "startingDeck" | "marketDeck"): Record<string, number> | undefined => {
+    const part = (raw as Record<string, unknown>)[key];
+    if (part === undefined) return undefined;
+    if (!part || typeof part !== "object" || Array.isArray(part)) {
+      warnings.push(`${key} is not an object and was ignored`);
+      return undefined;
+    }
+    const out: Record<string, number> = {};
+    for (const [id, n] of Object.entries(part as Record<string, unknown>)) {
+      if (!cardDef(id)) {
+        warnings.push(`${key}: unknown card '${id}' ignored`);
+        continue;
+      }
+      const v = typeof n === "number" && Number.isFinite(n) ? Math.round(n) : NaN;
+      if (Number.isNaN(v)) {
+        warnings.push(`${key}: count of '${id}' is not a number, ignored`);
+        continue;
+      }
+      out[id] = Math.max(0, Math.min(MAX_DECK_COUNT, v));
+    }
+    return out;
+  };
+  const startingDeck = read("startingDeck");
+  const marketDeck = read("marketDeck");
+  if (!startingDeck && !marketDeck) return { warnings, error: "Neither startingDeck nor marketDeck found" };
+  return { ...(startingDeck ? { startingDeck } : {}), ...(marketDeck ? { marketDeck } : {}), warnings };
 }
