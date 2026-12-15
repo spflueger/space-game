@@ -32,3 +32,5 @@ Details of the chosen formula, table, or algorithm.
 - [DDR-001: Turn Structure and Phase Order](./DDR-001-turn-structure-and-phases.md)
 - [DDR-002: Dice-Based Combat Resolution](./DDR-002-dice-combat-resolution.md)
 - [DDR-003: Combat and Economy Options (Duel, Sieges, Retreat, Production Limits)](./DDR-003-combat-and-economy-options.md)
+- [DDR-004: Command Deck (Deck-Building Card Mode)](./DDR-004-command-deck-cards.md)
+- [DDR-005: Game Modes (King of the Hill, Limited Moves, Mode Presets)](./DDR-005-game-modes.md)
