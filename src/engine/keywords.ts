@@ -50,6 +50,8 @@ export interface KeywordHandler {
   id: string;
   /** Display name, e.g. "Produce" */
   label: string;
+  /** How the keyword works with amount `n`, one sentence for the card gallery */
+  how(n: number): string;
   /** The target the keyword needs, if any; stored in `PlayCardOrder.targets[id]` */
   target?: TargetKind;
   /** Why this play cannot be accepted, or null. Pure. */
@@ -70,6 +72,7 @@ export interface KeywordHandler {
 const produce: KeywordHandler = {
   id: "produce",
   label: "Produce",
+  how: (n) => `+${n} units on one of your planets, in the production step; not on a contested or just conquered planet.`,
   target: "ownPlanet",
   check(ctx, _n, target) {
     const t = target ? ctx.state.planets[target] : undefined;
@@ -107,6 +110,7 @@ interface AssaultScratch {
 const assault: KeywordHandler = {
   id: "assault",
   label: "Assault",
+  how: (n) => `${n} defenders of a planet you attack this round are destroyed before the first exchange; wasted without a battle there.`,
   target: "attackPlanet",
   check(ctx, _n, target) {
     const t = target ? ctx.state.planets[target] : undefined;
@@ -169,6 +173,7 @@ const assault: KeywordHandler = {
 const credits: KeywordHandler = {
   id: "credits",
   label: "Credits",
+  how: (n) => `+${n} Credits to your bank; they pay for buys this round already.`,
   book(ctx, n) {
     ctx.credits += n;
   },
@@ -182,6 +187,7 @@ const credits: KeywordHandler = {
 const draw: KeywordHandler = {
   id: "draw",
   label: "Draw",
+  how: (n) => `${n} extra card${n === 1 ? "" : "s"} at the next refill.`,
   onPlay(ctx, n, play) {
     const pc = ctx.cards[play.playerId];
     if (pc) pc.extraDraw += n;
@@ -192,6 +198,7 @@ const draw: KeywordHandler = {
 const scrap: KeywordHandler = {
   id: "scrap",
   label: "Scrap",
+  how: () => "Another card of your hand leaves the game for good (thin your deck).",
   target: "handCard",
   check(ctx, _n, target) {
     if (!target || (ctx.handLeft.get(target) ?? 0) <= 0) return "Scrap needs another card from the hand";

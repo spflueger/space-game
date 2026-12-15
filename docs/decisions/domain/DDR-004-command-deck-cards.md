@@ -119,6 +119,8 @@ hand at round start. In the round ([DDR-001](./DDR-001-turn-structure-and-phases
 Hand, deck, discard pile, offers and bank are private and leave the server only for their owner
 (same rule as the DEV view, SPEC §3.7). Opponents see played cards only where the log already shows
 the effect (an Assault in the battle event of the defender's planet). The DEV view shows all.
+The owner's view lists the draw pile and the own market deck sorted by card name, never in draw
+order, so the card gallery can show what is left without revealing what comes next.
 
 ### 8. Bots
 Simple rules: Produce on the own planet nearest to an enemy, Assault where the bot attacks, buy the

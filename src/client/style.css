@@ -2680,3 +2680,121 @@ html[data-layout="side"] .lobby-container {
   font-family: monospace;
   font-size: 11px;
 }
+
+/* ------------------------------------------------------------------------- */
+/* Card gallery (DDR-004): scrollable dialog with full card tiles             */
+/* ------------------------------------------------------------------------- */
+.gallery-dialog {
+  max-width: 960px;
+  height: 100%;
+}
+
+.gallery-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.gallery-tab {
+  padding: 6px 10px;
+  min-height: 34px;
+  font-size: 13px;
+  border-radius: 8px;
+  border: 1px solid #1e293b;
+  background: #111827;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.gallery-tab-active {
+  border-color: #38bdf8;
+  color: #f8fafc;
+  background: #0c2a3d;
+}
+
+.gallery-body {
+  flex: 1;
+}
+
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.gallery-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: linear-gradient(#121b3d, #0c1330);
+  border: 1px solid #24304f;
+  border-top: 6px solid var(--c);
+  border-radius: 12px;
+}
+
+.gallery-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gallery-card-cost {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffe69a, #c8901a);
+  color: #2a1a00;
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.gallery-card-name {
+  flex: 1;
+  font-weight: 700;
+  font-size: 14px;
+  color: #f8fafc;
+}
+
+.gallery-card-count {
+  font-weight: 800;
+  color: var(--c);
+}
+
+.gallery-card-fx {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: #e2e8f0;
+}
+
+.gallery-card-fx b {
+  display: block;
+  color: var(--c);
+}
+
+.gallery-card-how {
+  color: #94a3b8;
+  line-height: 1.35;
+}
+
+.gallery-card-kind {
+  font-size: 12px;
+  font-style: italic;
+  color: #94a3b8;
+}
+
+.cards-btn {
+  white-space: nowrap;
+}

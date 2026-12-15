@@ -1,3 +1,4 @@
+import { CardsButton } from "./CardGallery.js";
 import { useState } from "preact/hooks";
 import { AdminPanel } from "./AdminPanel.js";
 import { LobbyMapPreview, type LobbyMapData } from "./LobbyMapPreview.js";
@@ -39,6 +40,8 @@ export interface LobbyProps {
   onShowHelp?: () => void;
   /** Opens the personal options (⚙: icon size, sound, music) */
   onShowOptions?: () => void;
+  /** Opens the card gallery; shown while the room uses the Command Deck */
+  onShowCards?: () => void;
 }
 
 export function Lobby({
@@ -64,6 +67,7 @@ export function Lobby({
   onLeavePermanently,
   onShowHelp,
   onShowOptions,
+  onShowCards,
 }: LobbyProps) {
   const [nameInput, setNameInput] = useState(currentName || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -173,6 +177,7 @@ export function Lobby({
           </div>
         </div>
         <div style={{ display: "flex", gap: "6px" }}>
+          {onShowCards && config?.cardMode === "commandDeck" && <CardsButton onClick={onShowCards} />}
           {onShowOptions && <OptionsButton onClick={onShowOptions} />}
           {onShowHelp && <HelpButton onClick={onShowHelp} />}
         </div>

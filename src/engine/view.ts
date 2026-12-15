@@ -1,7 +1,7 @@
 import type { Fleet, GameState, Player, PlayerCards, Route } from "../types.js";
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
-import { handSize } from "./cards.js";
+import { cardDef, handSize } from "./cards.js";
 
 /** A player's own cards as the client sees them (DDR-004 §7): never another player's. */
 export interface CardsView {
@@ -16,11 +16,26 @@ export interface CardsView {
   handSize: number;
   /** Extra cards at the next refill (Draw effect) */
   extraDraw: number;
+  /** The own draw pile sorted by card name, never in draw order (the order stays secret) */
+  drawSorted: string[];
+  /** The own discard pile sorted by card name */
+  discardSorted: string[];
+  /** The own market deck besides the offers, sorted by card name (its order stays secret) */
+  marketSorted: string[];
+}
+
+/** Card ids sorted by card name, then id: hides the order of a pile. */
+export function sortedByName(ids: readonly string[]): string[] {
+  const name = (id: string) => cardDef(id)?.name ?? id;
+  return [...ids].sort((a, b) => name(a).localeCompare(name(b)) || (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** A PlayerCards record as a CardsView (also used by the DEV views). */
 export function toCardsView(cards: PlayerCards, size: number): CardsView {
   return {
+    drawSorted: sortedByName(cards.draw),
+    discardSorted: sortedByName(cards.discard),
+    marketSorted: sortedByName(cards.market ?? []),
     hand: [...cards.hand],
     drawCount: cards.draw.length,
     discardCount: cards.discard.length,
