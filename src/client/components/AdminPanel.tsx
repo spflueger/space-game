@@ -3,6 +3,7 @@ import { NEW_RULES, SECTOR_BONUS_IDS, DEFAULT_CONFIG, EXPERIMENTAL_DEFAULTS } fr
 import { SECTOR_BONUSES } from "../../engine/sectorBonus.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK } from "../../engine/cards.js";
 import { DeckEditor } from "./DeckEditor.js";
+import { battleOddsUrl } from "../oddsLink.js";
 import {
   BUILT_IN_PRESETS,
   deleteCustomPreset,
@@ -658,6 +659,18 @@ export function AdminPanel({
                     Die Sides <NewTag />
                   </label>
                   <input type="number" id="cfg-dieSides" name="dieSides" min="2" max="100" value={formData.dieSides ?? 6} onInput={handleChange} required />
+                </div>
+                <div class="admin-form-group battle-odds-row">
+                  <a
+                    id="battle-odds-link"
+                    class="battle-odds-link"
+                    href={battleOddsUrl(formData)}
+                    target="_blank"
+                    rel="noopener"
+                    title="Exact win chances of attackers against defenders for the combat settings shown here (also the unsaved ones). Opens in a new tab."
+                  >
+                    🎲 Battle odds table
+                  </a>
                 </div>
                 <div class="admin-form-group" title="Sieges: exchanges per planet battle per round. 0 = fight to the end in one round. Otherwise the planet stays contested until one side is gone.">
                   <label htmlFor="cfg-exchangesPerRound">

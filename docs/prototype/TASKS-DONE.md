@@ -846,3 +846,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/seatMemory.ts`, `src/client/App.tsx`, `src/client/components/Lobby.tsx`, SPEC §6
   - Build: per-seat last-seen time from authenticated requests; `onlineSeatIds` in the lobby response and an Offline badge; the host role moves to the online human with the lowest seat number after 30 s without the host; seats remembered per game in localStorage with a Welcome back / Continue as banner; a rejected token logs the tab out. ID T119 (not T93) so it does not collide with the open feature branches, which use T93–T118. Checked in a headless browser: host tab closed, handover after ~30 s, reopened tab continues as the old seat.
   - Tests: `src/server/session.test.ts` (presence and host handover), `src/server/http.test.ts` (handover over HTTP), `src/client/seatMemory.test.ts`.
+
+- [x] **T120. Battle odds page linked from the lobby**
+  - Files: `src/client/public/odds.html`, `src/client/oddsLink.ts`, `src/client/components/AdminPanel.tsx`, `src/client/style.css`, SPEC §3.8.1
+  - Build: the battle odds lab (exact win chances by dynamic programming, no simulation) as a static page served at `/odds.html`, without external fonts; it reads the combat settings from the query string. The lobby's Combat section has a "🎲 Battle odds table" link under Die Sides that opens it in a new tab with the form's current values (also unsaved ones), Risk using Risk Die Sides.
+  - Tests: `src/client/oddsLink.test.ts`.
