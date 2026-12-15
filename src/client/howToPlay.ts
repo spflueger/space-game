@@ -26,10 +26,23 @@ type HowToPlayConfig = Partial<
     | "autoGenerate"
     | "siegeBlocksPlanet"
     | "crossingFleets"
+    | "cardMode"
+    | "victoryCondition"
+    | "hillPointsToWin"
+    | "actionBudgetMode"
+    | "fixedActions"
   >
 >;
 
-type NonNumericKey = "combatModel" | "productionTiming" | "autoGenerate" | "siegeBlocksPlanet" | "crossingFleets";
+type NonNumericKey =
+  | "combatModel"
+  | "productionTiming"
+  | "autoGenerate"
+  | "siegeBlocksPlanet"
+  | "crossingFleets"
+  | "cardMode"
+  | "victoryCondition"
+  | "actionBudgetMode";
 
 function plural(n: number, word: string): string {
   return n === 1 ? `${n} ${word}` : `${n} ${word}s`;
@@ -67,12 +80,20 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
   const exchanges = known("exchangesPerRound");
   const delay = known("conquestProductionDelayRounds");
   const generateCap = known("maxGeneratePerPlanet");
+  // Game modes (DDR-004, DDR-005): they replace lines, so the text stays as short
+  const cards = config?.cardMode === "commandDeck";
+  const hill = config?.victoryCondition === "hill";
+  const hillPoints = known("hillPointsToWin");
+  const fixedActions = config?.actionBudgetMode === "fixed" ? known("fixedActions") : null;
+  /** "Generate" in the texts below, or the cards that replace it */
+  const gen = (text: string) => (cards ? text.replace("production and Generate", "production and cards").replace("your Generate order", "your Produce card") : text);
 
   // DDR-003 §4: only with sieges (exchanges > 0) and while the room blocks besieged planets
   const siegeBlocks = exchanges !== null && exchanges > 0 && config?.siegeBlocksPlanet !== false;
   // Unused actions: lost, or spent as Generate at resolve time (DDR-003 §9)
-  const unusedActions =
-    config?.autoGenerate === "farthestFromHome"
+  const unusedActions = cards
+    ? "Cards cost no action."
+    : config?.autoGenerate === "farthestFromHome"
       ? "Unused actions become Generate, farthest from home first."
       : config?.autoGenerate === "random"
         ? "Unused actions become Generate on random planets."
@@ -85,7 +106,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       : "hostile fleets attack. If defenders fall, the planet is conquered.";
   const noProductionAfterConquest =
     delay !== null && delay > 0 ? `new conquests make nothing for ${plural(delay, "more round")}` : null;
-  const resolutionLines = productionFirst
+  const resolutionLines = (productionFirst
     ? [
         "First, production and Generate apply, then reinforcements land: all of them defend this round.",
         `Next, ${attack}`,
@@ -97,7 +118,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
         noProductionAfterConquest
           ? `Finally, production and Generate apply. Lost planets void Generate; ${noProductionAfterConquest}.`
           : "Finally, production and Generate apply. If you lose the planet, your Generate order is void.",
-      ];
+      ]).map(gen);
   const diceLine =
     combatModel === "duel"
       ? `Battles pair units 1 vs 1 (at most 2 vs 1), one ${dieSides === null ? "die" : `d${dieSides}`} roll each. A tie hits both or neither.`
@@ -107,10 +128,15 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
     {
       icon: "🎯",
       title: "Goal",
-      lines: [
-        "Conquer planets and be the last commander standing.",
-        `Still more than one left after ${lastRound === null ? "the last round" : `round ${lastRound}`}? Most planets wins.`,
-      ],
+      lines: hill
+        ? [
+            `Hold ♛ The Hill: 1 point per round while not contested. ${hillPoints === null ? "Enough points" : `${hillPoints} points`} win.`,
+            `Last one standing wins too. After ${lastRound === null ? "the last round" : `round ${lastRound}`}, most points win.`,
+          ]
+        : [
+            "Conquer planets and be the last commander standing.",
+            `Still more than one left after ${lastRound === null ? "the last round" : `round ${lastRound}`}? Most planets wins.`,
+          ],
     },
     {
       icon: "🔄",
@@ -118,16 +144,18 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       lines: [
         `You have ${timeLimit} to give orders. Mark Ready to finish early.`,
         `Then everyone's orders play out at once.${config?.crossingFleets === "skirmish" ? " Enemy fleets that cross on a route fight in space first." : ""}`,
-        `Every planet you own makes ${production} per round${siegeBlocks ? " (besieged: no production, Generate or Scan)" : ""}.`,
+        `Every planet you own makes ${production} per round${siegeBlocks ? (cards ? " (besieged: no production or Scan)" : " (besieged: no production, Generate or Scan)") : ""}.`,
       ],
     },
     {
       icon: "⚡",
       title: "Your orders",
       lines: [
-        `You get ${actions} per planet you own (⚡ in the header). ${unusedActions}`,
+        `You get ${fixedActions !== null ? `${plural(fixedActions, "action")} per round` : `${actions} per planet you own`} (⚡ in the header). ${unusedActions}`,
         "Send: select your planet, then a neighbour (or drag to it). Tap a planned move's number to change it.",
-        `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
+        cards
+          ? "Cards: click one in your hand, then its target. Buy offers with ◈ Credits; they join your deck."
+          : `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
         `Scan: see forces and owners on planets within ${radius}, live for ${duration}.`,
       ],
     },

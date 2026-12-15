@@ -58,5 +58,16 @@ Classic and New rules stay as they are. Custom presets (saved in the browser) ke
 - Edge cases: a Hill under siege scores for nobody; the Hill counts as a normal planet for hand
   size and production; with `fixed` budget an eliminated player has 0 actions.
 
+## Open questions
+- **O1 (assumption, implementation 2026-12-15):** "linked to the nearest planets" is implemented as
+  one route each way to the same planet of every player's sector: the non-home planet of the sector
+  closest to the centre. The sectors are rotations of each other, so the map stays fair
+  (`isMapFair`). The Hill has id `hill`, the name "The Hill" and the normal passive production.
+- **O2 (assumption):** a Hill win is checked after elimination: if a player is eliminated and
+  another reaches the points in the same round, the elimination victory comes first. Only the Hill
+  owner scores, so two players never reach the target in the same round.
+- **O3 (assumption):** at `maxRounds` the ranking is Hill points, then planets, then units; a tie in
+  all three is a draw.
+
 ## Later
 Capture the Flag (home planet as flag, or a flag carried by fleets), more victory conditions.
