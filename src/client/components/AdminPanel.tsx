@@ -1,5 +1,6 @@
 import { useState, useEffect } from "preact/hooks";
-import { NEW_RULES } from "../../config.js";
+import { NEW_RULES, SECTOR_BONUS_IDS, DEFAULT_CONFIG } from "../../config.js";
+import { SECTOR_BONUSES } from "../../engine/sectorBonus.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK } from "../../engine/cards.js";
 import { DeckEditor } from "./DeckEditor.js";
 import {
@@ -83,11 +84,16 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     hillPointsToWin: config.hillPointsToWin ?? 10,
     actionBudgetMode: config.actionBudgetMode ?? NEW_RULES.actionBudgetMode,
     fixedActions: config.fixedActions ?? 3,
+    // Sector bonuses (DDR-006)
+    sectorBonus: config.sectorBonus ?? NEW_RULES.sectorBonus,
+    sectorBonusPool: [...(config.sectorBonusPool ?? DEFAULT_CONFIG.sectorBonusPool)],
+    sectorBonusRotation: config.sectorBonusRotation ?? DEFAULT_CONFIG.sectorBonusRotation,
+    sectorBonusEveryRounds: config.sectorBonusEveryRounds ?? DEFAULT_CONFIG.sectorBonusEveryRounds,
   };
 }
 
 /** Boolean settings edited through a true/false select. */
-const BOOLEAN_FIELDS = new Set(["fogHidesOwnership", "retreatCostsAction", "siegeBlocksPlanet"]);
+const BOOLEAN_FIELDS = new Set(["fogHidesOwnership", "retreatCostsAction", "siegeBlocksPlanet", "sectorBonus"]);
 
 export function syncFormDataWithConfig(
   currentFormData: Record<string, any>,
@@ -136,6 +142,8 @@ export function AdminPanel({
       val = val === "" ? "" : Number(val);
     } else if (BOOLEAN_FIELDS.has(name)) {
       val = val === "true";
+    } else if (name === "sectorBonusEveryRounds") {
+      val = Number(val);
     }
     setDirtyFields((prev) => new Set(prev).add(name));
     setFormData((prev) => ({ ...prev, [name]: val }));
@@ -148,6 +156,16 @@ export function AdminPanel({
       return next;
     });
     setFormData((prev) => ({ ...prev, ...decks }));
+  };
+
+  const togglePoolBonus = (id: string, on: boolean) => {
+    setDirtyFields((prev) => new Set(prev).add("sectorBonusPool"));
+    setFormData((prev) => {
+      const pool = new Set<string>(prev.sectorBonusPool ?? []);
+      if (on) pool.add(id);
+      else pool.delete(id);
+      return { ...prev, sectorBonusPool: SECTOR_BONUS_IDS.filter((b) => pool.has(b)) };
+    });
   };
 
   const handleRerollSeed = () => {
@@ -268,6 +286,12 @@ export function AdminPanel({
       hillPointsToWin: Number(formData.hillPointsToWin),
       actionBudgetMode: formData.actionBudgetMode === "fixed" ? "fixed" : "perPlanet",
       fixedActions: Number(formData.fixedActions),
+      sectorBonus: formData.sectorBonus === true,
+      sectorBonusPool: [...(formData.sectorBonusPool ?? [])],
+      sectorBonusRotation: ["announce", "surprise", "constant"].includes(formData.sectorBonusRotation)
+        ? formData.sectorBonusRotation
+        : "announce",
+      sectorBonusEveryRounds: Number(formData.sectorBonusEveryRounds),
     };
 
     const res = await onRestart(parsedConfig);
@@ -527,6 +551,63 @@ export function AdminPanel({
                 </label>
                 <input type="number" id="cfg-fixedActions" name="fixedActions" min="1" max="50" value={formData.fixedActions ?? 3} onInput={handleChange} required />
               </div>
+            )}
+            <div class="admin-form-group" title="Every named sector gives a bonus to the player who owns all its planets at the end of a round, none of them contested; the bonus works in the next round (DDR-006).">
+              <label htmlFor="cfg-sectorBonus">
+                Sector Bonus <NewTag />
+              </label>
+              <select id="cfg-sectorBonus" name="sectorBonus" value={String(formData.sectorBonus ?? false)} onChange={handleChange}>
+                <option value="false">off</option>
+                <option value="true">on</option>
+              </select>
+            </div>
+            {formData.sectorBonus === true && (
+              <>
+                <fieldset class="admin-form-group sector-bonus-pool" title="The bonuses handed out to the sectors, about equally often. Credit and card need the Command Deck.">
+                  <legend>
+                    Sector Bonus Pool <NewTag />
+                  </legend>
+                  {SECTOR_BONUS_IDS.map((id) => {
+                    const b = SECTOR_BONUSES[id];
+                    const unusable = b.cardsOnly && formData.cardMode !== "commandDeck";
+                    return (
+                      <label key={id} class="sector-bonus-option" title={b.text} style={{ display: "block", opacity: unusable ? 0.5 : 1 }}>
+                        <input
+                          type="checkbox"
+                          name={`sectorBonusPool-${id}`}
+                          checked={(formData.sectorBonusPool ?? []).includes(id)}
+                          disabled={unusable}
+                          onChange={(e) => togglePoolBonus(id, (e.target as HTMLInputElement).checked)}
+                        />{" "}
+                        {b.icon} {b.label}
+                        {unusable ? " (Command Deck only)" : ""}
+                      </label>
+                    );
+                  })}
+                </fieldset>
+                <div class="admin-form-group" title="announce: the bonuses are reshuffled among the sectors, and the next assignment is shown one round ahead. surprise: it is shown only when it starts. constant: the start assignment stays.">
+                  <label htmlFor="cfg-sectorBonusRotation">
+                    Sector Bonus Rotation <NewTag />
+                  </label>
+                  <select id="cfg-sectorBonusRotation" name="sectorBonusRotation" value={formData.sectorBonusRotation ?? "announce"} onChange={handleChange}>
+                    <option value="announce">announce (next one shown a round ahead)</option>
+                    <option value="surprise">surprise (shown when it starts)</option>
+                    <option value="constant">constant (never changes)</option>
+                  </select>
+                </div>
+                {formData.sectorBonusRotation !== "constant" && (
+                  <div class="admin-form-group" title="Rounds between two reshuffles.">
+                    <label htmlFor="cfg-sectorBonusEveryRounds">
+                      Reshuffle Every <NewTag />
+                    </label>
+                    <select id="cfg-sectorBonusEveryRounds" name="sectorBonusEveryRounds" value={String(formData.sectorBonusEveryRounds ?? 2)} onChange={handleChange}>
+                      <option value="1">1 round</option>
+                      <option value="2">2 rounds</option>
+                      <option value="3">3 rounds</option>
+                    </select>
+                  </div>
+                )}
+              </>
             )}
             <hr style={{ border: 0, borderTop: "1px solid #30363d", margin: "6px 0" }} />
 

@@ -2,6 +2,7 @@ import type { GameConfig } from "../config.js";
 import type { GameState, HillState, Planet, Player, PlayerCards, Route, SubSector } from "../types.js";
 import { createRng } from "../utils/prng.js";
 import { handSize, newPlayerCards } from "../engine/cards.js";
+import { initialSectorBonus } from "../engine/sectorBonus.js";
 import { generateLayout } from "./layout.js";
 import { generateRoutes, isMapFair } from "./routes.js";
 
@@ -48,6 +49,9 @@ export function createInitialState(config: GameConfig): GameState {
     }
   }
 
+  const subSectors = splitSubSectors(planets, config);
+  const sectorBonus = initialSectorBonus(subSectors, config);
+
   return {
     round: 1,
     turn: 1,
@@ -60,11 +64,12 @@ export function createInitialState(config: GameConfig): GameState {
     winnerId: null,
     ...(cards ? { cards } : {}),
     ...(hill ? { hill: { ...hill, points: Object.fromEntries(Object.keys(players).map((id) => [id, 0])) } } : {}),
-    subSectors: splitSubSectors(planets, config),
+    subSectors,
+    ...(sectorBonus ? { sectorBonus } : {}),
   };
 }
 
-/** Names of the sub-sectors (DDR-006 draft), handed out in order. */
+/** Names of the sub-sectors (DDR-006), handed out in order. */
 export const SUB_SECTOR_NAMES: readonly string[] = Object.freeze([
   "Orion Belt",
   "Vega Reach",
@@ -94,7 +99,7 @@ export function subSectorSizes(n: number): number[] {
 }
 
 /**
- * Splits every player's sector into named sub-sectors of 3–5 planets (DDR-006 draft). Planets are
+ * Splits every player's sector into named sub-sectors of 3–5 planets (DDR-006). Planets are
  * grouped by their angle around the map centre, so a sub-sector is a wedge of neighbouring
  * planets. Every sector uses the same grouping of planet indices, so the split is rotationally
  * symmetric like the map. The Hill is its own "Core" sub-sector.

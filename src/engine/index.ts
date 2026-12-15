@@ -28,6 +28,7 @@ import { resolveCrossingSkirmishes } from "./space.js";
 import type { Siege } from "../types.js";
 import { cardDef, clonePlayerCards, handSize, refillHand, removeOne, renewOffers } from "./cards.js";
 import { KEYWORDS, cardKeywords, keywordHandler, type RoundContext } from "./keywords.js";
+import { sectorPreBattle, sectorProductionOrders, settleSectors, type SectorBattleContext } from "./sectorBonus.js";
 
 export { actionBudget, validateOrders } from "./orders.js";
 export { resolveBattle } from "./combat.js";
@@ -154,9 +155,16 @@ export function resolveTurn(
     }
   }
   for (const handler of KEYWORDS) validGenerateOrders.push(...(handler.production?.(cardCtx) ?? []));
-  /** Before the first exchange of a planet battle: the keywords' preBattle hooks (e.g. Assault) */
-  const applyPreBattle = (planet: Planet, colours: readonly string[]): void => {
+  // Sector bonuses (DDR-006 §7): the sub-sectors held since the end of last round
+  validGenerateOrders.push(...sectorProductionOrders(state.sectorBonus, state.subSectors));
+  const sectorCtx: SectorBattleContext = { round, events, playerName, scratch: {} };
+  /**
+   * Before the first exchange of a planet battle: the keywords' preBattle hooks (e.g. Assault), then
+   * the sector bonus of the planet's sub-sector (Defence), which may remove `attackers` units
+   */
+  const applyPreBattle = (planet: Planet, colours: readonly string[], attackers: Record<string, number>): void => {
     for (const handler of KEYWORDS) handler.preBattle?.(cardCtx, planet, colours);
+    sectorPreBattle(sectorCtx, state.sectorBonus, state.subSectors, planet, attackers);
   };
 
   /** Planets still under siege after this round's battles (DDR-003 §4) */
@@ -221,11 +229,11 @@ export function resolveTurn(
     // A card's Produce (DDR-004) is its own event per card, with the card's amount.
     const generateCountByPlanet = new Map<
       string,
-      { playerId: string; planetId: string; count: number; forces: number; auto: boolean; cardId?: string }
+      { playerId: string; planetId: string; count: number; forces: number; auto: boolean; cardId?: string; sector?: string }
     >();
     for (const order of validGenerateOrders) {
       const auto = order.auto === true;
-      const key = `${order.planetId}|${auto ? 1 : 0}|${order.cardId ?? ""}`;
+      const key = `${order.planetId}|${auto ? 1 : 0}|${order.cardId ?? ""}|${order.sectorBonus ?? ""}`;
       const amount = order.amount ?? config.generateBonus;
       const entry = generateCountByPlanet.get(key);
       if (entry) {
@@ -239,12 +247,13 @@ export function resolveTurn(
           forces: amount,
           auto,
           ...(order.cardId ? { cardId: order.cardId } : {}),
+          ...(order.sectorBonus ? { sector: order.sectorBonus } : {}),
         });
       }
     }
     for (const key of [...generateCountByPlanet.keys()].sort()) {
-      const { playerId, planetId: pId, count, forces, auto, cardId } = generateCountByPlanet.get(key)!;
-      const cardName = cardId ? (cardDef(cardId)?.name ?? cardId) : null;
+      const { playerId, planetId: pId, count, forces, auto, cardId, sector } = generateCountByPlanet.get(key)!;
+      const cardName = cardId ? (cardDef(cardId)?.name ?? cardId) : sector ? `${sector} sector bonus` : null;
       const name = planetName(pId);
       const isLost = lostPlanetIds.has(pId) || updatedPlanets[pId]?.ownerId !== playerId;
       const isVoid = isLost || blockedPlanetIds.has(pId);
@@ -255,7 +264,7 @@ export function resolveTurn(
           playerId,
           planetId: pId,
           description: `${playerName(playerId)}'s ${cardName ? `${cardName} production` : `${auto ? "auto " : ""}generate`} at ${name} was void: ${isLost ? "the planet was lost" : "the planet is contested"}`,
-          data: { count, ...(auto ? { auto } : {}), ...(cardId ? { card: cardId } : {}) },
+          data: { count, ...(auto ? { auto } : {}), ...(cardId ? { card: cardId } : {}), ...(sector ? { sector } : {}) },
         });
       } else {
         events.push({
@@ -266,7 +275,7 @@ export function resolveTurn(
           description: cardName
             ? `${playerName(playerId)}'s ${cardName} produced +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}`
             : `${playerName(playerId)} ${auto ? "auto-generated" : "generated"} +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}${auto ? " (auto, unused actions)" : ""}`,
-          data: { count, forces, ...(auto ? { auto } : {}), ...(cardId ? { card: cardId } : {}) },
+          data: { count, forces, ...(auto ? { auto } : {}), ...(cardId ? { card: cardId } : {}), ...(sector ? { sector } : {}) },
         });
       }
     }
@@ -453,7 +462,7 @@ export function resolveTurn(
       // If multiple hostile players arrive simultaneously, they battle the defender in sequence,
       // and if the defender is eliminated, subsequent attackers fight the newly established occupier.
       for (const attackerId of hostilePlayerIds) {
-        const attackingForces = arrival.totalHostileForcesByPlayer[attackerId]!;
+        let attackingForces = arrival.totalHostileForcesByPlayer[attackerId]!;
         if (attackingForces <= 0) continue;
         // Forces per origin planet, so clients can draw where the attack came from
         const origins: Record<string, number> = {};
@@ -462,7 +471,10 @@ export function resolveTurn(
         }
 
         const previousOwnerId = planet.ownerId;
-        applyPreBattle(planet, [attackerId]);
+        const attackerUnits = { [attackerId]: attackingForces };
+        applyPreBattle(planet, [attackerId], attackerUnits);
+        attackingForces = attackerUnits[attackerId]!;
+        if (attackingForces <= 0) continue;
         const defenderSide: CombatSide = {
           playerId: previousOwnerId,
           forces: planet.forces,
@@ -572,7 +584,12 @@ export function resolveTurn(
       for (const c of colours) attackers.add(c);
 
       const ownerBefore = planet.ownerId;
-      applyPreBattle(planet, colours);
+      applyPreBattle(planet, colours, siege.landed);
+      if (colours.every((c) => (siege.landed[c] ?? 0) <= 0)) {
+        // Every attacker was destroyed before the battle (sector Defence): no siege left
+        delete sieges[pId];
+        continue;
+      }
       const result = resolvePlanetBattle(
         { ownerId: ownerBefore, defenders: planet.forces, siege },
         {
@@ -734,6 +751,27 @@ export function resolveTurn(
 
   emitProductionAwarded(planetsAfterProduction, awardedProduction);
 
+  // 6g. Sector bonuses (DDR-006 §7–§10): holders at the end of this round, next round's assignment
+  // and the grants the holders have while planning next round (Credit, card, free scan)
+  let sectorBonusNext = state.sectorBonus;
+  const sectorScans: Record<string, string[]> = {};
+  if (state.sectorBonus && state.subSectors) {
+    const settled = settleSectors({
+      round,
+      bonus: state.sectorBonus,
+      subSectors: state.subSectors,
+      planets: planetsAfterProduction,
+      sieges,
+      routes: state.routes,
+      config,
+      cards: cardsNext,
+      events,
+      playerName,
+    });
+    sectorBonusNext = settled.bonus;
+    Object.assign(sectorScans, settled.scans);
+  }
+
   // 7. Gather scan and combat intel for the upcoming round
   const scanDuration = config.scanDuration ?? 2;
   const nextRound = round + 1;
@@ -747,6 +785,18 @@ export function resolveTurn(
   );
 
   const updatedScanIntel: Record<string, ScanIntel> = {};
+  // Free scans of the sector bonus join this round's scans (live while active, like a Scan order)
+  for (const [pId, planetIds] of Object.entries(sectorScans)) {
+    const intel = (newScans[pId] ??= { round, planetForces: {}, planets: {} });
+    const planetsIntel = (intel.planets ??= {});
+    for (const planetId of planetIds) {
+      const p = planetsAfterProduction[planetId];
+      if (!p) continue;
+      intel.planetForces[planetId] = p.forces;
+      planetsIntel[planetId] = { round, forces: p.forces, ownerId: p.ownerId, source: "scan" };
+    }
+  }
+
   const allPlayerIds = new Set<string>([
     ...Object.keys(state.players),
     ...Object.keys(state.scanIntel || {}),
@@ -1046,6 +1096,7 @@ export function resolveTurn(
     ...(state.cards ? { cards: cardsNext } : {}),
     ...(hillNext ? { hill: hillNext } : {}),
     ...(state.subSectors ? { subSectors: state.subSectors } : {}),
+    ...(sectorBonusNext ? { sectorBonus: sectorBonusNext } : {}),
   };
 
   return { nextState, events };

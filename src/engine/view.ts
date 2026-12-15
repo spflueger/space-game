@@ -79,8 +79,45 @@ export interface PlayerView {
   hill?: { planetId: string; points: Record<string, number>; pointsToWin: number };
   /** Victory condition (DDR-005 §1) */
   victoryCondition?: GameConfig["victoryCondition"];
-  /** Named sub-sectors of the map (DDR-006 draft), public */
+  /** Named sub-sectors of the map (DDR-006), public */
   subSectors?: Array<{ id: string; name: string; planetIds: string[] }>;
+  /** Sector bonuses (DDR-006 §10), public */
+  sectorBonus?: SectorBonusView;
+}
+
+/** The public part of the sector bonuses (DDR-006 §10). */
+export interface SectorBonusView {
+  rotation: GameConfig["sectorBonusRotation"];
+  /** Rounds between two changes (not with "constant") */
+  everyRounds?: number;
+  /** Bonus id per sub-sector id this round */
+  current: Record<string, string>;
+  /** Only with "announce", in the round before the change: the next assignment */
+  next?: Record<string, string>;
+  /** First round of the next assignment, if it ever changes */
+  nextChangeRound?: number;
+  /** Player per held sub-sector id */
+  holders: Record<string, string>;
+}
+
+/**
+ * The sector bonuses as every player sees them. The next assignment of the "surprise" rotation is
+ * never part of it; with "announce" it is shown in the round before it starts.
+ */
+export function sectorBonusView(
+  state: Pick<GameState, "round" | "sectorBonus">,
+  config?: Partial<Pick<GameConfig, "sectorBonusRotation" | "sectorBonusEveryRounds">>
+): SectorBonusView | undefined {
+  const b = state.sectorBonus;
+  if (!b) return undefined;
+  const rotation = config?.sectorBonusRotation ?? "announce";
+  const view: SectorBonusView = { rotation, current: { ...b.current }, holders: { ...b.holders } };
+  if (b.nextChangeRound !== undefined) {
+    view.everyRounds = config?.sectorBonusEveryRounds ?? 2;
+    view.nextChangeRound = b.nextChangeRound;
+    if (rotation === "announce" && b.next && state.round === b.nextChangeRound - 1) view.next = { ...b.next };
+  }
+  return view;
 }
 
 /**
@@ -117,6 +154,8 @@ export function getPlayerView(
       | "fixedActions"
       | "hillPointsToWin"
       | "victoryCondition"
+      | "sectorBonusRotation"
+      | "sectorBonusEveryRounds"
     >
   >
 ): PlayerView {
@@ -227,6 +266,7 @@ export function getPlayerView(
     ...(state.subSectors
       ? { subSectors: state.subSectors.map((ss) => ({ id: ss.id, name: ss.name, planetIds: [...ss.planetIds] })) }
       : {}),
+    ...(state.sectorBonus ? { sectorBonus: sectorBonusView(state, config) } : {}),
     ...(state.hill
       ? {
           hill: {

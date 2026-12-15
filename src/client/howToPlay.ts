@@ -31,6 +31,7 @@ type HowToPlayConfig = Partial<
     | "hillPointsToWin"
     | "actionBudgetMode"
     | "fixedActions"
+    | "sectorBonus"
   >
 >;
 
@@ -42,7 +43,8 @@ type NonNumericKey =
   | "crossingFleets"
   | "cardMode"
   | "victoryCondition"
-  | "actionBudgetMode";
+  | "actionBudgetMode"
+  | "sectorBonus";
 
 function plural(n: number, word: string): string {
   return n === 1 ? `${n} ${word}` : `${n} ${word}s`;
@@ -170,7 +172,10 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       lines: [
         diceLine,
         "You only see forces on your own planets and on planets you scanned or fought at lately.",
-        "When that runs out, a planet still shows the last owner you saw, but not its forces.",
+        // Sector bonuses (DDR-006): the fog detail makes room for them
+        config?.sectorBonus === true
+          ? "Own all planets of a named sector, none contested, at round end: its bonus (on the map) is yours next round."
+          : "When that runs out, a planet still shows the last owner you saw, but not its forces.",
       ],
     },
   ];

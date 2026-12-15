@@ -16,6 +16,12 @@ export type CardMode = "off" | "commandDeck";
 export type VictoryCondition = "elimination" | "hill";
 /** Action budget per round (DDR-005 §3): per owned planet, or a fixed number */
 export type ActionBudgetMode = "perPlanet" | "fixed";
+/** The bonuses a sub-sector can give its holder (DDR-006 §8) */
+export type SectorBonusId = "credit" | "card" | "defence" | "production" | "scan";
+/** Every sector bonus, in display order */
+export const SECTOR_BONUS_IDS: readonly SectorBonusId[] = Object.freeze(["credit", "card", "defence", "production", "scan"]);
+/** How the sector bonuses change during a game (DDR-006 §9) */
+export type SectorBonusRotation = "announce" | "surprise" | "constant";
 
 export interface GameConfig {
   /** Seeds map generation and combat dice */
@@ -102,6 +108,14 @@ export interface GameConfig {
   actionBudgetMode: ActionBudgetMode;
   /** NEW (DDR-005 §3): actions per round with actionBudgetMode "fixed" */
   fixedActions: number;
+  /** NEW (DDR-006 §7): every sub-sector gives a bonus to the player who holds all its planets */
+  sectorBonus: boolean;
+  /** NEW (DDR-006 §8): the bonuses handed out to the sub-sectors (Credit and card need the Command Deck) */
+  sectorBonusPool: readonly SectorBonusId[];
+  /** NEW (DDR-006 §9): reshuffle with the next assignment shown a round ahead, shown only when it starts, or never */
+  sectorBonusRotation: SectorBonusRotation;
+  /** NEW (DDR-006 §9): rounds between two reshuffles (1–3); ignored for "constant" */
+  sectorBonusEveryRounds: number;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -121,6 +135,7 @@ export type RuleSettings = Pick<
   | "cardMode"
   | "victoryCondition"
   | "actionBudgetMode"
+  | "sectorBonus"
 >;
 
 /** Mode settings of DDR-004/DDR-005 that every built-in preset sets, so switching presets is complete. */
@@ -128,6 +143,7 @@ export const NO_MODES = Object.freeze({
   cardMode: "off",
   victoryCondition: "elimination",
   actionBudgetMode: "perPlanet",
+  sectorBonus: false,
 } as const);
 
 /** "Classic" preset: the rules before DDR-003 (Risk dice to the end, no limits). */
@@ -168,6 +184,7 @@ export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>
   "King of the Hill": Object.freeze({ ...NEW_RULES, victoryCondition: "hill" }),
   "Limited Moves": Object.freeze({ ...NEW_RULES, actionBudgetMode: "fixed", fixedActions: 3 }),
   "Deck + Hill": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", victoryCondition: "hill" }),
+  Sectors: Object.freeze({ ...NEW_RULES, sectorBonus: true }),
 } as Record<string, Partial<GameConfig>>);
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -199,6 +216,9 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   hillStartForces: 10,
   hillPointsToWin: 10,
   fixedActions: 3,
+  sectorBonusPool: SECTOR_BONUS_IDS,
+  sectorBonusRotation: "announce",
+  sectorBonusEveryRounds: 2,
   ...NEW_RULES,
 });
 
@@ -478,6 +498,31 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({ field: "actionBudgetMode", message: "actionBudgetMode must be 'perPlanet' or 'fixed'" });
   }
   intIn("fixedActions", 1, 50);
+  if (config.sectorBonus !== undefined && typeof config.sectorBonus !== "boolean") {
+    errors.push({ field: "sectorBonus", message: "sectorBonus must be a boolean" });
+  }
+  if (config.sectorBonusPool !== undefined) {
+    const pool = config.sectorBonusPool as unknown;
+    if (
+      !Array.isArray(pool) ||
+      pool.some((b) => !SECTOR_BONUS_IDS.includes(b as SectorBonusId)) ||
+      new Set(pool).size !== pool.length
+    ) {
+      errors.push({ field: "sectorBonusPool", message: `sectorBonusPool must be a list of different bonuses: ${SECTOR_BONUS_IDS.join(", ")}` });
+    } else if (config.sectorBonus === true && pool.length === 0) {
+      errors.push({ field: "sectorBonusPool", message: "sectorBonusPool needs at least one bonus while sector bonuses are on" });
+    } else if (
+      config.sectorBonus === true &&
+      config.cardMode !== "commandDeck" &&
+      pool.every((b) => b === "credit" || b === "card")
+    ) {
+      errors.push({ field: "sectorBonusPool", message: "sectorBonusPool needs a bonus besides Credit and card without the Command Deck" });
+    }
+  }
+  if (config.sectorBonusRotation !== undefined && !["announce", "surprise", "constant"].includes(config.sectorBonusRotation)) {
+    errors.push({ field: "sectorBonusRotation", message: "sectorBonusRotation must be 'announce', 'surprise' or 'constant'" });
+  }
+  intIn("sectorBonusEveryRounds", 1, 3);
 
   if (typeof config.fogHidesOwnership !== "boolean") {
     errors.push({
