@@ -1,5 +1,5 @@
 import type { GameConfig } from "../config.js";
-import { getPlayerView, type PlayerView } from "../engine/view.js";
+import { allCardsView, getPlayerView, type PlayerView } from "../engine/view.js";
 import type { GameState, Order, RoundRecord, TurnEvent } from "../types.js";
 import { buildOrderMarkers, type OrderMarkers, type PlanetPoint } from "./feedback.js";
 
@@ -53,6 +53,9 @@ export function godView(state: GameState, viewerId: string, config?: Partial<Gam
     }
   }
   view.fleets = state.fleets.map((f) => ({ ...f }));
+  // Every player's cards (DDR-004 §7): the history already holds the full state
+  const allCards = allCardsView(state, config);
+  if (allCards) view.allCards = allCards;
   return view;
 }
 

@@ -320,6 +320,42 @@ describe("HTTP API", () => {
     });
   });
 
+  describe("Command Deck over HTTP (DDR-004 §7)", () => {
+    it("sends a player only their own cards, every player's only in the DEV view, and accepts card orders", async () => {
+      const { body } = await makeRequest(port, "/api/games", {
+        method: "POST",
+        body: { startInLobby: false, config: { cardMode: "commandDeck" } },
+      });
+      const { gameId, token } = body;
+      const normal = await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-token": token } });
+      expect(normal.body.view.cards.hand).toHaveLength(5);
+      expect(normal.body.view.allCards).toBeUndefined();
+      expect(normal.body.view.cardMode).toBe("commandDeck");
+
+      const dev = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, { headers: { "x-player-token": token } });
+      expect(Object.keys(dev.body.view.allCards).sort()).toEqual(["player-1", "player-2"]);
+
+      const hand: string[] = normal.body.view.cards.hand;
+      const trade = hand.includes("trade");
+      const orders = trade
+        ? [{ type: "PLAY_CARD", playerId: "player-1", planetId: "", cardId: "trade" }]
+        : [{ type: "PLAY_CARD", playerId: "player-1", planetId: "p-0-0", cardId: hand[0], produceTarget: "p-0-0", assaultTarget: "p-1-0" }];
+      const res = await makeRequest(port, `/api/games/${gameId}/orders`, {
+        method: "POST",
+        headers: { "x-player-token": token },
+        body: { orders },
+      });
+      expect(res.status).toBe(200);
+
+      const gen = await makeRequest(port, `/api/games/${gameId}/orders`, {
+        method: "POST",
+        headers: { "x-player-token": token },
+        body: { orders: [{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }] },
+      });
+      expect(gen.status).toBe(400);
+    });
+  });
+
   it("supports dev mode revealAll and game restart with config update", async () => {
     const createRes = await makeRequest(port, "/api/games", {
       method: "POST",
