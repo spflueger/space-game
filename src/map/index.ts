@@ -42,10 +42,10 @@ export function createInitialState(config: GameConfig): GameState {
   let cards: Record<string, PlayerCards> | undefined;
   if ((config.cardMode ?? "off") === "commandDeck") {
     const rng = createRng((config.seed ^ 0x5bd1e995) >>> 0);
-    const size = handSize(1, config.baseHandSize ?? 5, config.maxHandSize ?? 9);
+    const size = handSize(1, config.baseHandSize ?? 5, config.maxHandSize ?? 9, config.handSizeSteps);
     cards = {};
     for (const id of Object.keys(players).sort()) {
-      cards[id] = newPlayerCards(rng, size, config.startingDeck, config.marketDeck);
+      cards[id] = newPlayerCards(rng, size, config.startingDeck, config.marketDeck, config.marketOffers);
     }
   }
 

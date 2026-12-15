@@ -20,6 +20,10 @@ export type ActionBudgetMode = "perPlanet" | "fixed";
 export type SectorBonusId = "credit" | "card" | "defence" | "production" | "scan";
 /** Every sector bonus, in display order */
 export const SECTOR_BONUS_IDS: readonly SectorBonusId[] = Object.freeze(["credit", "card", "defence", "production", "scan"]);
+/** Duel tie rule (DDR-008 §1): 50/50 both or neither die, or a fixed outcome */
+export type DuelTieRuleSetting = "coin" | "defender" | "attacker" | "both" | "none";
+/** Risk tie rule (DDR-008 §2): who wins equal dice */
+export type RiskTieRuleSetting = "defender" | "attacker";
 /** How the sector bonuses change during a game (DDR-006 §9) */
 export type SectorBonusRotation = "announce" | "surprise" | "constant";
 
@@ -116,6 +120,23 @@ export interface GameConfig {
   sectorBonusRotation: SectorBonusRotation;
   /** NEW (DDR-006 §9): rounds between two reshuffles (1–3); ignored for "constant" */
   sectorBonusEveryRounds: number;
+  // Experimental rules (DDR-008): the defaults are the current rules
+  /** NEW (DDR-008 §1): Duel model, most enemy units one unit of the smaller side faces (1–5) */
+  duelMaxRatio: number;
+  /** NEW (DDR-008 §1): Duel model, what a tie does in planet battles */
+  duelTieRule: DuelTieRuleSetting;
+  /** NEW (DDR-008 §2): Risk model, most attacker dice per roll (1–4) */
+  riskAttackerDice: number;
+  /** NEW (DDR-008 §2): Risk model, most defender dice per roll (1–3) */
+  riskDefenderDice: number;
+  /** NEW (DDR-008 §2): Risk model, sides of the dice (2–20) */
+  riskDieSides: number;
+  /** NEW (DDR-008 §2): Risk model, who wins equal dice */
+  riskTieRule: RiskTieRuleSetting;
+  /** NEW (DDR-008 §3): Command Deck, planet counts at which the hand grows by one card (increasing) */
+  handSizeSteps: readonly number[];
+  /** NEW (DDR-008 §3): Command Deck, market offers per round (1–6) */
+  marketOffers: number;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -178,6 +199,31 @@ export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   ...NO_MODES,
 });
 
+/**
+ * The experimental settings (DDR-008) at their defaults, which are the current rules. The presets
+ * leave them alone; the lobby summary says "Experimental rules: on" when one differs.
+ */
+export const EXPERIMENTAL_DEFAULTS = Object.freeze({
+  duelMaxRatio: 2,
+  duelTieRule: "coin",
+  riskAttackerDice: 3,
+  riskDefenderDice: 2,
+  riskDieSides: 6,
+  riskTieRule: "defender",
+  handSizeSteps: Object.freeze([7, 10, 14, 19, 25]) as readonly number[],
+  marketOffers: 3,
+} as const satisfies Partial<GameConfig>);
+
+/** Whether any experimental setting (DDR-008) differs from its default. */
+export function experimentalRulesOn(config: Readonly<Partial<GameConfig>> | Readonly<Record<string, unknown>>): boolean {
+  return Object.entries(EXPERIMENTAL_DEFAULTS).some(([k, def]) => {
+    const v = (config as Record<string, unknown>)[k];
+    if (v === undefined) return false;
+    if (Array.isArray(def)) return !Array.isArray(v) || v.length !== def.length || v.some((x, i) => x !== def[i]);
+    return v !== def;
+  });
+}
+
 /** Game mode presets (DDR-005 §4), each on top of the New rules. */
 export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>>> = Object.freeze({
   // The equip cards join this preset's market at 1 copy each (DDR-007 §3)
@@ -220,6 +266,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   sectorBonusPool: SECTOR_BONUS_IDS,
   sectorBonusRotation: "announce",
   sectorBonusEveryRounds: 2,
+  ...EXPERIMENTAL_DEFAULTS,
   ...NEW_RULES,
 });
 
@@ -524,6 +571,29 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({ field: "sectorBonusRotation", message: "sectorBonusRotation must be 'announce', 'surprise' or 'constant'" });
   }
   intIn("sectorBonusEveryRounds", 1, 3);
+
+  // Experimental rules (DDR-008)
+  intIn("duelMaxRatio", 1, 5);
+  if (config.duelTieRule !== undefined && !["coin", "defender", "attacker", "both", "none"].includes(config.duelTieRule)) {
+    errors.push({ field: "duelTieRule", message: "duelTieRule must be 'coin', 'defender', 'attacker', 'both' or 'none'" });
+  }
+  intIn("riskAttackerDice", 1, 4);
+  intIn("riskDefenderDice", 1, 3);
+  intIn("riskDieSides", 2, 20);
+  if (config.riskTieRule !== undefined && config.riskTieRule !== "defender" && config.riskTieRule !== "attacker") {
+    errors.push({ field: "riskTieRule", message: "riskTieRule must be 'defender' or 'attacker'" });
+  }
+  if (config.handSizeSteps !== undefined) {
+    const steps = config.handSizeSteps as unknown;
+    const ok =
+      Array.isArray(steps) &&
+      steps.length <= 20 &&
+      steps.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 1000 && (i === 0 || n > (steps[i - 1] as number)));
+    if (!ok) {
+      errors.push({ field: "handSizeSteps", message: "handSizeSteps must be up to 20 increasing whole planet counts (1–1000)" });
+    }
+  }
+  intIn("marketOffers", 1, 6);
 
   if (typeof config.fogHidesOwnership !== "boolean") {
     errors.push({
