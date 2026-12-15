@@ -1,5 +1,6 @@
 import { CardsButton } from "./CardGallery.js";
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
+import { settingsSummary } from "../settingsSummary.js";
 import { AdminPanel } from "./AdminPanel.js";
 import { LobbyMapPreview, type LobbyMapData } from "./LobbyMapPreview.js";
 import { HelpButton } from "./HowToPlay.js";
@@ -72,6 +73,19 @@ export function Lobby({
   const [nameInput, setNameInput] = useState(currentName || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Esc closes the full-screen settings
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // A dialog above it (card gallery, help) closes first
+      if (e.key !== "Escape" || document.querySelector(".howto-backdrop, .card-zoom-backdrop")) return;
+      e.stopPropagation();
+      setSettingsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [settingsOpen]);
 
   const seatList = Object.values(seats);
   const isJoined = Boolean(currentSeatId && seats[currentSeatId]);
@@ -424,6 +438,40 @@ export function Lobby({
 
             <div class="lobby-card">
               <h3 class="lobby-card-title">⚙️ Mission & Planetary Parameters</h3>
+              <ul class="settings-summary" id="settings-summary">
+                {settingsSummary(config).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                id="btn-open-settings"
+                style={{ width: "100%" }}
+                onClick={() => setSettingsOpen(true)}
+              >
+                {isCreator ? "⚙️ Open game settings" : "⚙️ View game settings"}
+              </button>
+            </div>
+            {/* Full-screen settings (kept mounted, so unsaved edits survive closing it) */}
+            <div
+              class={`settings-view${settingsOpen ? " settings-view-open" : ""}`}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Game settings"
+              aria-hidden={!settingsOpen}
+            >
+              <div class="settings-view-head">
+                <h2 class="settings-view-title">⚙️ Game settings{isCreator ? "" : " (read only)"}</h2>
+                <button
+                  type="button"
+                  class="btn btn-secondary howto-close"
+                  aria-label="Close"
+                  onClick={() => setSettingsOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
               <AdminPanel
                 config={config}
                 revealAll={false}
@@ -431,6 +479,8 @@ export function Lobby({
                 readOnly={!isCreator}
                 onToggleFog={() => {}}
                 onRestart={onUpdateConfig}
+                layout="page"
+                onShowCards={onShowCards}
               />
             </div>
           </div>
