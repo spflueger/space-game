@@ -1,6 +1,8 @@
 import { CLASSIC_RULES, NEW_RULES } from "../../config.js";
 import { describe, it, expect } from "vitest";
-import { configToFormData, syncFormDataWithConfig } from "./AdminPanel.js";
+import { configToFormData, experimentalFormDefaults, formatSteps, parseSteps, syncFormDataWithConfig } from "./AdminPanel.js";
+import { DEFAULT_CONFIG } from "../../config.js";
+import { BUILT_IN_PRESETS, exportPresets, importPresets, loadCustomPresets, matchingPreset, saveCustomPreset } from "../presets.js";
 
 describe("AdminPanel config synchronization", () => {
   it("converts raw config to complete form data with defaults", () => {
@@ -68,5 +70,34 @@ describe("AdminPanel config synchronization", () => {
     expect(data).toMatchObject(NEW_RULES);
     const classic = configToFormData({ seed: 1, ...CLASSIC_RULES });
     expect(classic).toMatchObject(CLASSIC_RULES);
+  });
+});
+
+describe("experimental settings in the form (DDR-008)", () => {
+  it("shows the defaults, keeps the hand size steps as a comma list and parses it back", () => {
+    const form = configToFormData({ ...DEFAULT_CONFIG });
+    expect(form).toMatchObject({ duelMaxRatio: 2, duelTieRule: "coin", riskAttackerDice: 3, riskDefenderDice: 2, riskDieSides: 6 });
+    expect(form).toMatchObject({ riskTieRule: "defender", handSizeSteps: "7, 10, 14, 19, 25", marketOffers: 3 });
+    expect(configToFormData({ seed: 1 }).handSizeSteps).toBe("7, 10, 14, 19, 25");
+    expect(parseSteps("6,9 12;  20")).toEqual([6, 9, 12, 20]);
+    expect(parseSteps("")).toEqual([]);
+    expect(parseSteps("5, x")[1]).toBeNaN();
+    expect(formatSteps([3, 4])).toBe("3, 4");
+    expect(experimentalFormDefaults()).toMatchObject({ duelMaxRatio: 2, handSizeSteps: "7, 10, 14, 19, 25" });
+  });
+
+  it("saves, exports and imports them with a custom preset", () => {
+    const data: Record<string, string> = {};
+    const storage = { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => void (data[k] = v) };
+    const form = { ...configToFormData({ ...DEFAULT_CONFIG }), duelMaxRatio: 4, duelTieRule: "both", riskDieSides: 10, handSizeSteps: "6, 8", marketOffers: 5 };
+    expect(saveCustomPreset(storage, "Wild", form).ok).toBe(true);
+    const [p] = loadCustomPresets(storage);
+    expect(p!.values).toMatchObject({ duelMaxRatio: 4, duelTieRule: "both", riskDieSides: 10, handSizeSteps: "6, 8", marketOffers: 5 });
+    expect(matchingPreset(form, [p!, ...BUILT_IN_PRESETS])).toBe("Wild");
+    const other: Record<string, string> = {};
+    const storage2 = { getItem: (k: string) => other[k] ?? null, setItem: (k: string, v: string) => void (other[k] = v) };
+    expect(importPresets(storage2, exportPresets([p!])).imported).toBe(1);
+    expect(loadCustomPresets(storage2)[0]!.values).toEqual(p!.values);
+    expect(parseSteps(p!.values.handSizeSteps)).toEqual([6, 8]);
   });
 });

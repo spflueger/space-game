@@ -32,6 +32,9 @@ type HowToPlayConfig = Partial<
     | "actionBudgetMode"
     | "fixedActions"
     | "sectorBonus"
+    | "duelMaxRatio"
+    | "duelTieRule"
+    | "riskTieRule"
   >
 >;
 
@@ -44,7 +47,9 @@ type NonNumericKey =
   | "cardMode"
   | "victoryCondition"
   | "actionBudgetMode"
-  | "sectorBonus";
+  | "sectorBonus"
+  | "duelTieRule"
+  | "riskTieRule";
 
 function plural(n: number, word: string): string {
   return n === 1 ? `${n} ${word}` : `${n} ${word}s`;
@@ -121,10 +126,18 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
           ? `Finally, production and Generate apply. Lost planets void Generate; ${noProductionAfterConquest}.`
           : "Finally, production and Generate apply. If you lose the planet, your Generate order is void.",
       ]).map(gen);
+  // Experimental rules (DDR-008) change the wording only when they are set
+  const ratio = known("duelMaxRatio") ?? 2;
+  const duelTie: Record<string, string> = {
+    defender: "A tie goes to the defender.",
+    attacker: "A tie goes to the attacker.",
+    both: "A tie hits both.",
+    none: "A tie hits neither.",
+  };
   const diceLine =
     combatModel === "duel"
-      ? `Battles pair units 1 vs 1 (at most 2 vs 1), one ${dieSides === null ? "die" : `d${dieSides}`} roll each. A tie hits both or neither.`
-      : "Fleets that arrive at an enemy or neutral planet fight with dice. Ties go to the defender.";
+      ? `Battles pair units 1 vs 1 (at most ${ratio} vs 1), one ${dieSides === null ? "die" : `d${dieSides}`} roll each. ${duelTie[config?.duelTieRule ?? ""] ?? "A tie hits both or neither."}`
+      : `Fleets that arrive at an enemy or neutral planet fight with dice. Ties go to the ${config?.riskTieRule === "attacker" ? "attacker" : "defender"}.`;
 
   return [
     {

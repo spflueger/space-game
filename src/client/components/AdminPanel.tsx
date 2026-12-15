@@ -1,5 +1,5 @@
 import { useState, useEffect } from "preact/hooks";
-import { NEW_RULES, SECTOR_BONUS_IDS, DEFAULT_CONFIG } from "../../config.js";
+import { NEW_RULES, SECTOR_BONUS_IDS, DEFAULT_CONFIG, EXPERIMENTAL_DEFAULTS } from "../../config.js";
 import { SECTOR_BONUSES } from "../../engine/sectorBonus.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK } from "../../engine/cards.js";
 import { DeckEditor } from "./DeckEditor.js";
@@ -40,6 +40,25 @@ interface AdminPanelProps {
   layout?: "panel" | "dashboard";
   /** Opens the card gallery (Command Deck section) */
   onShowCards?: () => void;
+}
+
+/** The hand size steps as the comma list of the form, e.g. "7, 10, 14, 19, 25" (DDR-008 §3). */
+export function formatSteps(steps: unknown): string {
+  return Array.isArray(steps) ? steps.join(", ") : typeof steps === "string" ? steps : "";
+}
+
+/** The comma list of the form as numbers; junk stays as NaN so the server names the field. */
+export function parseSteps(text: unknown): number[] {
+  if (Array.isArray(text)) return text.map(Number);
+  return String(text ?? "")
+    .split(/[,;\s]+/)
+    .filter((t) => t !== "")
+    .map(Number);
+}
+
+/** The experimental settings (DDR-008) at their defaults, as form values. */
+export function experimentalFormDefaults(): Record<string, any> {
+  return { ...EXPERIMENTAL_DEFAULTS, handSizeSteps: formatSteps(EXPERIMENTAL_DEFAULTS.handSizeSteps) };
 }
 
 export function configToFormData(config: Record<string, any> | null): Record<string, any> {
@@ -93,6 +112,15 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     sectorBonusPool: [...(config.sectorBonusPool ?? DEFAULT_CONFIG.sectorBonusPool)],
     sectorBonusRotation: config.sectorBonusRotation ?? DEFAULT_CONFIG.sectorBonusRotation,
     sectorBonusEveryRounds: config.sectorBonusEveryRounds ?? DEFAULT_CONFIG.sectorBonusEveryRounds,
+    // Experimental rules (DDR-008)
+    duelMaxRatio: config.duelMaxRatio ?? EXPERIMENTAL_DEFAULTS.duelMaxRatio,
+    duelTieRule: config.duelTieRule ?? EXPERIMENTAL_DEFAULTS.duelTieRule,
+    riskAttackerDice: config.riskAttackerDice ?? EXPERIMENTAL_DEFAULTS.riskAttackerDice,
+    riskDefenderDice: config.riskDefenderDice ?? EXPERIMENTAL_DEFAULTS.riskDefenderDice,
+    riskDieSides: config.riskDieSides ?? EXPERIMENTAL_DEFAULTS.riskDieSides,
+    riskTieRule: config.riskTieRule ?? EXPERIMENTAL_DEFAULTS.riskTieRule,
+    handSizeSteps: formatSteps(config.handSizeSteps ?? EXPERIMENTAL_DEFAULTS.handSizeSteps),
+    marketOffers: config.marketOffers ?? EXPERIMENTAL_DEFAULTS.marketOffers,
   };
 }
 
@@ -235,6 +263,16 @@ export function AdminPanel({
     input.value = "";
   };
 
+  const resetExperimental = () => {
+    const defaults = experimentalFormDefaults();
+    setDirtyFields((prev) => {
+      const next = new Set(prev);
+      for (const k of Object.keys(defaults)) next.add(k);
+      return next;
+    });
+    setFormData((prev) => ({ ...prev, ...defaults }));
+  };
+
   const handleRevert = () => {
     setDirtyFields(new Set());
     setErrorMessage(null);
@@ -298,6 +336,15 @@ export function AdminPanel({
         ? formData.sectorBonusRotation
         : "announce",
       sectorBonusEveryRounds: Number(formData.sectorBonusEveryRounds),
+      // Experimental rules (DDR-008); the server validates the ranges
+      duelMaxRatio: Number(formData.duelMaxRatio),
+      duelTieRule: formData.duelTieRule,
+      riskAttackerDice: Number(formData.riskAttackerDice),
+      riskDefenderDice: Number(formData.riskDefenderDice),
+      riskDieSides: Number(formData.riskDieSides),
+      riskTieRule: formData.riskTieRule,
+      handSizeSteps: parseSteps(formData.handSizeSteps),
+      marketOffers: Number(formData.marketOffers),
     };
 
     const res = await onRestart(parsedConfig);
@@ -889,6 +936,71 @@ export function AdminPanel({
                   </>
                 )}
               </SettingsSection>
+              <SettingsSection id="experimental" title="Advanced (experimental)" layout={layout} defaultOpen={false}>
+                <p class="settings-note" id="experimental-note">
+                  For trying out rules; defaults = current game rules (DDR-008). Min hand size: Base Hand Size in Command Deck.
+                </p>
+                <div class="admin-form-group" title="Duel model: each unit of the smaller side faces at most this many enemy units while the other side has more; the extra units add dice to its duels (best die counts), spread evenly. 2 = today's 2 v 1.">
+                  <label htmlFor="cfg-duelMaxRatio">
+                    Duel: Max Units per Duel <NewTag />
+                  </label>
+                  <input type="number" id="cfg-duelMaxRatio" name="duelMaxRatio" min="1" max="5" value={formData.duelMaxRatio ?? 2} onInput={handleChange} required />
+                </div>
+                <div class="admin-form-group" title="Duel model, planet battles: what a tie does. coin = 50/50 both or neither die (today). Space skirmishes and fights between attackers keep the coin. A Laser Tower always gives ties to the defender.">
+                  <label htmlFor="cfg-duelTieRule">
+                    Duel: Tie Rule <NewTag />
+                  </label>
+                  <select id="cfg-duelTieRule" name="duelTieRule" value={formData.duelTieRule ?? "coin"} onChange={handleChange}>
+                    <option value="coin">coin (50/50 both or neither die)</option>
+                    <option value="defender">defender wins</option>
+                    <option value="attacker">attacker wins</option>
+                    <option value="both">both die</option>
+                    <option value="none">neither dies</option>
+                  </select>
+                </div>
+                <div class="admin-form-group" title="Risk model: most dice the attacker rolls per roll (one per unit, up to this). Today 3.">
+                  <label htmlFor="cfg-riskAttackerDice">
+                    Risk: Attacker Dice <NewTag />
+                  </label>
+                  <input type="number" id="cfg-riskAttackerDice" name="riskAttackerDice" min="1" max="4" value={formData.riskAttackerDice ?? 3} onInput={handleChange} required />
+                </div>
+                <div class="admin-form-group" title="Risk model: most dice the defender rolls per roll. Today 2. The highest dice are compared in pairs.">
+                  <label htmlFor="cfg-riskDefenderDice">
+                    Risk: Defender Dice <NewTag />
+                  </label>
+                  <input type="number" id="cfg-riskDefenderDice" name="riskDefenderDice" min="1" max="3" value={formData.riskDefenderDice ?? 2} onInput={handleChange} required />
+                </div>
+                <div class="admin-form-group" title="Risk model: sides of the dice (2–20). Today 6. More sides = fewer ties.">
+                  <label htmlFor="cfg-riskDieSides">
+                    Risk: Die Sides <NewTag />
+                  </label>
+                  <input type="number" id="cfg-riskDieSides" name="riskDieSides" min="2" max="20" value={formData.riskDieSides ?? 6} onInput={handleChange} required />
+                </div>
+                <div class="admin-form-group" title="Risk model: who wins equal dice. Today the defender. A Laser Tower always keeps ties for the defender.">
+                  <label htmlFor="cfg-riskTieRule">
+                    Risk: Ties Go To <NewTag />
+                  </label>
+                  <select id="cfg-riskTieRule" name="riskTieRule" value={formData.riskTieRule ?? "defender"} onChange={handleChange}>
+                    <option value="defender">defender (today)</option>
+                    <option value="attacker">attacker</option>
+                  </select>
+                </div>
+                <div class="admin-form-group" title="Command Deck: the planet counts at which the hand grows by one card, as a comma list (increasing). Today 7, 10, 14, 19, 25. Max Hand Size still caps it; empty = the hand never grows.">
+                  <label htmlFor="cfg-handSizeSteps">
+                    Deck: Hand Size Steps <NewTag />
+                  </label>
+                  <input type="text" id="cfg-handSizeSteps" name="handSizeSteps" inputMode="numeric" value={formatSteps(formData.handSizeSteps)} onInput={handleChange} />
+                </div>
+                <div class="admin-form-group" title="Command Deck: personal market offers per round (1–6). Today 3.">
+                  <label htmlFor="cfg-marketOffers">
+                    Deck: Market Offers <NewTag />
+                  </label>
+                  <input type="number" id="cfg-marketOffers" name="marketOffers" min="1" max="6" value={formData.marketOffers ?? 3} onInput={handleChange} required />
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-experimental" onClick={resetExperimental}>
+                  Reset to current rules
+                </button>
+              </SettingsSection>
               {devMode && (
                 <SettingsSection id="dev" title="Dev / advanced" layout={layout}>
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-fog" onClick={onToggleFog}>
@@ -973,6 +1085,7 @@ export const SETTINGS_SECTIONS: ReadonlyArray<{ id: string; title: string; devOn
   { id: "economy", title: "Economy & production" },
   { id: "deck", title: "Command Deck" },
   { id: "modes", title: "Modes" },
+  { id: "experimental", title: "Advanced (experimental)" },
   { id: "dev", title: "Dev / advanced", devOnly: true },
 ]);
 
@@ -982,21 +1095,24 @@ export function settingsSections(devMode: boolean): Array<{ id: string; title: s
 }
 
 /**
- * One settings section: a collapsible block (open by default). On a phone the sections stack and
- * fold; in the lobby dashboard they are cards side by side and the jump bar scrolls to them.
+ * One settings section: a collapsible block (open by default, `defaultOpen={false}` starts it
+ * folded). On a phone the sections stack and fold; in the lobby dashboard they are cards side by
+ * side and the jump bar scrolls to them (and opens them).
  */
 function SettingsSection({
   id,
   title,
   children,
+  defaultOpen = true,
 }: {
   id: string;
   title: string;
   layout: "panel" | "dashboard";
   children: preact.ComponentChildren;
+  defaultOpen?: boolean;
 }) {
   return (
-    <details class="settings-section" id={`settings-${id}`} data-section={id} open>
+    <details class="settings-section" id={`settings-${id}`} data-section={id} open={defaultOpen}>
       <summary class="settings-section-title">{title}</summary>
       <div class="settings-section-body">{children}</div>
     </details>

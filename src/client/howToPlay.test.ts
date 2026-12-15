@@ -71,6 +71,12 @@ describe("howToPlaySections", () => {
     expect(limited).toContain("You get 3 actions per round");
   });
 
+  it("follows the experimental dice rules (DDR-008)", () => {
+    expect(text({ ...DEFAULT_CONFIG })).toContain("(at most 2 vs 1), one d6 roll each. A tie hits both or neither.");
+    expect(text({ ...DEFAULT_CONFIG, duelMaxRatio: 3, duelTieRule: "defender" })).toContain("(at most 3 vs 1), one d6 roll each. A tie goes to the defender.");
+    expect(text({ ...DEFAULT_CONFIG, combatModel: "risk", riskTieRule: "attacker" })).toContain("Ties go to the attacker.");
+  });
+
   it("uses singular wording for 1", () => {
     const out = text({ ...TUNED, actionsPerPlanet: 1, scanRadius: 1, scanDuration: 1, passiveProduction: 1, generateBonus: 1 });
     expect(out).toContain("1 action per planet");
