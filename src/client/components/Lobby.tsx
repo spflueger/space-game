@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { AdminPanel } from "./AdminPanel.js";
 import { LobbyMapPreview, type LobbyMapData } from "./LobbyMapPreview.js";
 import { HelpButton } from "./HowToPlay.js";
+import { OptionsButton } from "./PlayerOptionsDialog.js";
 
 export interface LobbySeat {
   id: string;
@@ -36,6 +37,8 @@ export interface LobbyProps {
   onLeavePermanently?: () => Promise<void>;
   /** Opens the how-to-play dialog (the `?` button). */
   onShowHelp?: () => void;
+  /** Opens the personal options (⚙: icon size, sound, music) */
+  onShowOptions?: () => void;
 }
 
 export function Lobby({
@@ -60,6 +63,7 @@ export function Lobby({
   onRejoinGame,
   onLeavePermanently,
   onShowHelp,
+  onShowOptions,
 }: LobbyProps) {
   const [nameInput, setNameInput] = useState(currentName || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -168,7 +172,10 @@ export function Lobby({
             </div>
           </div>
         </div>
-        {onShowHelp && <HelpButton onClick={onShowHelp} />}
+        <div style={{ display: "flex", gap: "6px" }}>
+          {onShowOptions && <OptionsButton onClick={onShowOptions} />}
+          {onShowHelp && <HelpButton onClick={onShowHelp} />}
+        </div>
       </div>
 
       {errorMsg && <div class="lobby-alert-error">{errorMsg}</div>}

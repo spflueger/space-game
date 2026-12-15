@@ -1935,8 +1935,10 @@ export function App() {
           onRejoinGame={handleRejoinGame}
           onLeavePermanently={handleLeavePermanently}
           onShowHelp={() => setHelpOpen(true)}
+          onShowOptions={() => setOptionsOpen(true)}
         />
         {helpDialog}
+        {optionsDialog}
       </>
     );
   }

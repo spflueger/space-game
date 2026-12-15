@@ -226,7 +226,6 @@ export function StatusBar({
 
           {pauseButton}
           {devButton}
-        {devViewersPill}
           {devViewersPill}
         </div>
 
@@ -360,6 +359,7 @@ export function StatusBar({
 
         {/* USER / DEV view toggle (DEV_MODE servers only) */}
         {devButton}
+        {devViewersPill}
 
         <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
           {onShowOptions && <OptionsButton class="btn-sm help-btn-header" onClick={onShowOptions} />}
