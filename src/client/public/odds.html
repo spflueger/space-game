@@ -53,6 +53,12 @@ table.m tr.thr td{background:transparent!important;color:var(--ink);cursor:defau
 .rows{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:15px}
 .bar{height:10px;border-radius:5px;background:#1a2550;overflow:hidden}
 .bar>i{display:block;height:100%}
+.stack{display:flex;height:12px;border-radius:6px;background:#1a2550;overflow:hidden}
+.stack>i{display:block;height:100%}
+.rounds{display:grid;grid-template-columns:auto 1fr auto auto;gap:5px 10px;align-items:center;font-size:14px;margin-top:6px}
+.rounds .plus{color:var(--dim);font-size:12px;text-align:right}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--dim);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .ex{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 .ex .card h3{margin-bottom:6px}
 .frac{font-family:Orbitron,sans-serif;font-size:13px;color:var(--com)}
@@ -92,6 +98,13 @@ ul.how li{margin:4px 0}
       <button data-v="2" aria-pressed="true">2</button>
       <button data-v="3" aria-pressed="false">3</button>
       <button data-v="4" aria-pressed="false">4</button>
+    </div></div>
+    <div class="grp" id="hzgrp"><span>Table: taken within</span><div class="seg" id="hz">
+      <button data-v="1" aria-pressed="true">1 round</button>
+      <button data-v="2" aria-pressed="false">2</button>
+      <button data-v="3" aria-pressed="false">3</button>
+      <button data-v="5" aria-pressed="false">5</button>
+      <button data-v="0" aria-pressed="false">Eventually</button>
     </div></div>
     <div class="grp"><span>Laser Tower on the planet</span><div class="seg" id="edge">
       <button data-v="0" aria-pressed="true">No</button>
@@ -145,6 +158,7 @@ ul.how li{margin:4px 0}
       <li>For one exchange, every possible dice result is counted: with a d6, one die against one die has 36 equally likely results, so for example "attacker rolls higher" is 15/36. From these counts follow the chances of every possible loss pair (attackers lost, defenders lost).</li>
       <li>A battle is a chain of exchanges. The chance to win from <i>a</i> attackers against <i>d</i> defenders is the sum over every loss pair of its chance times the chance to win from the state after it. Starting from the smallest battles, every cell is calculated exactly.</li>
       <li>"To the end": exchanges where nobody dies (possible in the Duel on a tie) are simply repeated, so they do not change who wins. With 1–4 exchanges per round, the table shows the chance to take the planet <b>this round</b>; the rest is a siege that continues next round.</li>
+      <li>"Taken within 2, 3, 5 rounds" and the round-by-round list chain the exchanges of several rounds. They assume that nobody sends reinforcements and that the besieged planet produces nothing, so a real game can differ. "Eventually" equals the battle to the end.</li>
       <li>Not included: several attacking players on one planet, Assault cards, sector bonuses and equipment lives (the Laser Tower switch includes only its tie/extra-die effect). Production between rounds is not included either.</li>
     </ul>
   </div>
@@ -154,7 +168,7 @@ ul.how li{margin:4px 0}
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
-const S={model:'duel',sides:6,exch:2,edge:false,n:'steps',ratio:2,tie:'coin',maxA:3,maxD:2,rtie:'def',sel:[8,5]};
+const S={model:'duel',sides:6,exch:2,hz:1,edge:false,n:'steps',ratio:2,tie:'coin',maxA:3,maxD:2,rtie:'def',sel:[8,5]};
 const PRESETS={new:{model:'duel',sides:6,exch:2},classic:{model:'risk',sides:6,exch:0}};
 
 // ---------- exact maths ----------
@@ -231,9 +245,9 @@ const exCache=new Map();
 function exchange(a,d){const k=a*1000+d;if(!exCache.has(k))exCache.set(k,S.model==='duel'?duelExchange(a,d):riskExchange(a,d));return exCache.get(k)}
 
 /** Win chance for every state up to N: to the end (k=0) or within k exchanges. */
-function winTable(N){
+function winTable(N,K=S.exch){
   const W=Array.from({length:N+1},()=>Array(N+1).fill(0));
-  if(S.exch===0){
+  if(K===0){
     for(let s=2;s<=2*N;s++)for(let a=1;a<=N;a++){const d=s-a;if(d<1||d>N)continue;
       let stay=0,acc=0;
       for(const [la,ld,p] of exchange(a,d)){const a2=a-la,d2=d-ld;
@@ -243,7 +257,7 @@ function winTable(N){
     return W;
   }
   let prev=Array.from({length:N+1},()=>Array(N+1).fill(0));
-  for(let k=1;k<=S.exch;k++){
+  for(let k=1;k<=K;k++){
     const cur=Array.from({length:N+1},()=>Array(N+1).fill(0));
     for(let a=1;a<=N;a++)for(let d=1;d<=N;d++){let acc=0;
       for(const [la,ld,p] of exchange(a,d)){const a2=a-la,d2=d-ld;
@@ -279,6 +293,22 @@ function outcome(a0,d0){
   return res;
 }
 
+/** Siege over several rounds (S.exch exchanges each), no reinforcements: per round taken / held / still contested. */
+function byRound(a0,d0,maxR=12){
+  let st=new Map([[a0*1000+d0,1]]);const rows=[];let cw=0,ch=0;
+  for(let r=1;r<=maxR&&st.size;r++){let w=0,h=0;
+    for(let k=0;k<S.exch;k++){const next=new Map();
+      for(const [key,p] of st){const a=Math.floor(key/1000),d=key%1000;
+        for(const [la,ld,q] of exchange(a,d)){const a2=a-la,d2=d-ld,pq=p*q;
+          if(a2>0&&d2>0)next.set(a2*1000+d2,(next.get(a2*1000+d2)||0)+pq);
+          else if(a2>0)w+=pq;else h+=pq}}
+      st=next}
+    let rest=0;for(const p of st.values())rest+=p;
+    cw+=w;ch+=h;rows.push({r,w,cw,ch,rest});
+    if(rest<0.0005)break}
+  return rows;
+}
+
 // ---------- view ----------
 function colour(p){ // dark red → amber → green, readable with dark text
   const stops=[[0,[196,72,72]],[.5,[230,190,80]],[1,[86,196,128]]];
@@ -290,8 +320,8 @@ let W=null;
 function axis(){return S.n==='steps'?[1,2,3,4,5,6,7,8,9,10,15,20,25,30]:Array.from({length:+S.n},(_,i)=>i+1)}
 function render(){
   exCache.clear();
-  const AX=axis(),N=AX[AX.length-1];W=winTable(N);
-  const roundTxt=S.exch===0?'(battle to the end)':`within one round (${S.exch} exchange${S.exch>1?'s':''})`;
+  const AX=axis(),N=AX[AX.length-1];const K=S.exch===0||S.hz===0?0:S.exch*S.hz;W=winTable(N,K);
+  const roundTxt=S.exch===0?'(battle to the end)':S.hz===0?'eventually (siege to the end, no reinforcements)':S.hz===1?`within one round (${S.exch} exchange${S.exch>1?'s':''})`:`within ${S.hz} rounds (${K} exchanges, no reinforcements)`;
   $('#mtitle').textContent=`Chance that the attackers take the planet ${roundTxt}`;
   let h=`<caption>Rows: attacking units · columns: defending units${S.n==='steps'?' (1–10, then steps of 5)':''} · ${S.model==='duel'?'Duel':'Risk'}, d${S.sides}${S.edge?', Laser Tower':''}</caption><thead><tr><th class="corner" scope="col">att ↓ / def →</th>`;
   for(const d of AX)h+=`<th scope="col">${d}</th>`;
@@ -320,6 +350,12 @@ function renderDetail(){
   if(S.exch>0)h+=`<span>Siege continues</span>${bar(r.cont,'#6aa7ff')}<b>${pct(r.cont)}</b>`;
   h+='</div>';
   if(r.wipe>0.00005)h+=`<p class="dim small" style="margin-top:8px">Both wiped out: the defender keeps the planet with 0 units.</p>`;
+  if(S.exch>0){const R=byRound(a,d);const last=R[R.length-1];
+    h+=`<h3 style="margin:16px 0 2px">Round by round</h3><p class="dim small" style="margin:0">If the siege goes on with no reinforcements on either side: chance the planet is taken by the end of each round.</p><div class="rounds">`;
+    for(const x of R)h+=`<span class="small">Round ${x.r}</span><div class="stack" title="taken ${pct(x.cw)} · held ${pct(x.ch)} · still contested ${pct(x.rest)}"><i style="width:${(x.cw*100).toFixed(2)}%;background:#56c480"></i><i style="width:${(x.rest*100).toFixed(2)}%;background:#6aa7ff"></i><i style="width:${(x.ch*100).toFixed(2)}%;background:#c44848"></i></div><b>${pct(x.cw)}</b><span class="plus">${x.r>1?'+'+pct(x.w):''}</span>`;
+    h+=`</div><div class="legend"><span><i style="background:#56c480"></i>taken by then</span><span><i style="background:#6aa7ff"></i>still contested</span><span><i style="background:#c44848"></i>defenders held</span></div>`;
+    h+=last.rest<0.0005?`<p class="small" style="margin:8px 0 0">Decided after round ${last.r} at the latest (> 99.95 %): taken <b>${pct(last.cw)}</b>, held <b>${pct(last.ch)}</b>.</p>`:`<p class="small dim" style="margin:8px 0 0">After round ${last.r} still contested: ${pct(last.rest)}.</p>`;
+  }
   if(r.win>0.0005)h+=`<p style="margin:12px 0 0">When the attackers win, on average <b>${mean(r.winBy).toFixed(1)}</b> of ${a} survive.</p>${distBars(r.winBy,a,'')}<p class="dim small">surviving attackers 1 … ${a}</p>`;
   if(r.hold>0.0005)h+=`<p style="margin:12px 0 0">When the defenders hold, on average <b>${mean(r.holdBy).toFixed(1)}</b> of ${d} survive.</p>${distBars(r.holdBy,d,'def')}<p class="dim small">surviving defenders 1 … ${d}</p>`;
   if(S.exch>0&&r.cont>0.0005)h+=`<p style="margin:12px 0 0">If the siege continues: on average <b>${(r.contA/r.cont).toFixed(1)}</b> attackers against <b>${(r.contD/r.cont).toFixed(1)}</b> defenders remain.</p>`;
@@ -368,7 +404,7 @@ function renderHow(){
 // ---------- controls ----------
 function press(group,v){document.querySelectorAll(`${group} button`).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===String(v))))}
 function sync(){
-  press('#model',S.model);press('#exch',S.exch);press('#edge',S.edge?1:0);
+  press('#model',S.model);press('#exch',S.exch);press('#hz',S.hz);$('#hzgrp').hidden=S.exch===0;press('#edge',S.edge?1:0);
   $('#sides').max=S.model==='risk'?20:Math.max(20,S.sides);if(S.sides>+$('#sides').max)S.sides=+$('#sides').max;
   $('#sides').value=S.sides;$('#sidesv').textContent=S.sides;
   $('#sidesnote').textContent=S.model==='risk'?'lobby: Risk Die Sides':'lobby: Die Sides';
@@ -382,6 +418,7 @@ document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{Object.assi
   $('#ratio').value='2';$('#tie').value='coin';$('#maxA').value='3';$('#maxD').value='2';$('#rtie').value='def';sync()});
 document.querySelectorAll('#model button').forEach(b=>b.onclick=()=>{S.model=b.dataset.v;sync()});
 document.querySelectorAll('#exch button').forEach(b=>b.onclick=()=>{S.exch=+b.dataset.v;sync()});
+document.querySelectorAll('#hz button').forEach(b=>b.onclick=()=>{S.hz=+b.dataset.v;sync()});
 document.querySelectorAll('#edge button').forEach(b=>b.onclick=()=>{S.edge=b.dataset.v==='1';sync()});
 $('#sides').oninput=e=>{S.sides=+e.target.value;$('#sidesv').textContent=S.sides;sync()};
 $('#n').onchange=e=>{S.n=e.target.value;sync()};
