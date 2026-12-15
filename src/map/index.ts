@@ -43,7 +43,9 @@ export function createInitialState(config: GameConfig): GameState {
     const rng = createRng((config.seed ^ 0x5bd1e995) >>> 0);
     const size = handSize(1, config.baseHandSize ?? 5, config.maxHandSize ?? 9);
     cards = {};
-    for (const id of Object.keys(players).sort()) cards[id] = newPlayerCards(rng, size);
+    for (const id of Object.keys(players).sort()) {
+      cards[id] = newPlayerCards(rng, size, config.startingDeck, config.marketDeck);
+    }
   }
 
   return {

@@ -26,7 +26,8 @@ import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
 import { resolveCrossingSkirmishes } from "./space.js";
 import type { Siege } from "../types.js";
-import { cardDef, clonePlayerCards, drawOffers, handSize, refillHand, removeOne } from "./cards.js";
+import { OFFERS_PER_ROUND, cardDef, clonePlayerCards, drawOffers, handSize, refillHand, removeOne } from "./cards.js";
+import { KEYWORDS, cardKeywords, keywordHandler, type RoundContext } from "./keywords.js";
 
 export { actionBudget, validateOrders } from "./orders.js";
 export { resolveBattle } from "./combat.js";
@@ -124,80 +125,38 @@ export function resolveTurn(
     }
   }
 
-  // Command Deck (DDR-004 §4, §6): played cards leave the hand now. Produce becomes a GENERATE of
-  // its amount at the production step, Assault waits for the battle step, Credits/Draw/Scrap are
-  // booked at once. Buys come at the end of the round.
+  // Command Deck (DDR-004 §4, §6): played cards leave the hand now and go to the discard pile.
+  // Their keywords act through the handlers' timing hooks (keywords.ts): onPlay now, production
+  // before the production step, preBattle before each battle, endOfRound after the buys.
   const cardsNext: Record<string, PlayerCards> = {};
   for (const [pId, c] of Object.entries(state.cards ?? {})) cardsNext[pId] = clonePlayerCards(c);
-  /** Assault per planet per player this round */
-  const assaultByPlanet: Record<string, Record<string, number>> = {};
+  const cardCtx: RoundContext = { round, config, cards: cardsNext, events, playerName, planetName, scratch: {} };
   for (const order of validPlayOrders) {
     const def = cardDef(order.cardId);
     const pc = cardsNext[order.playerId];
     if (!def || !pc || !removeOne(pc.hand, order.cardId)) continue;
     pc.discard.push(order.cardId);
-    const e = def.effects;
-    if ((e.scrap ?? 0) > 0 && order.scrapCardId) removeOne(pc.hand, order.scrapCardId);
-    pc.bank += e.credits ?? 0;
-    pc.extraDraw += e.draw ?? 0;
-    if ((e.produce ?? 0) > 0 && order.produceTarget) {
-      validGenerateOrders.push({
-        type: "GENERATE",
-        playerId: order.playerId,
-        planetId: order.produceTarget,
-        amount: e.produce,
-        cardId: def.id,
-      });
-    }
-    if ((e.assault ?? 0) > 0 && order.assaultTarget) {
-      const byPlayer = (assaultByPlanet[order.assaultTarget] ??= {});
-      byPlayer[order.playerId] = (byPlayer[order.playerId] ?? 0) + e.assault!;
-    }
+    const targets = order.targets ?? {};
     events.push({
       type: "CARD_PLAYED",
       round,
       playerId: order.playerId,
-      planetId: order.produceTarget ?? order.assaultTarget,
+      ...(order.planetId ? { planetId: order.planetId } : {}),
       description:
         `${playerName(order.playerId)} played ${def.name}` +
-        (order.produceTarget ? `, producing at ${planetName(order.produceTarget)}` : "") +
-        (order.assaultTarget ? `, assaulting ${planetName(order.assaultTarget)}` : "") +
-        (order.scrapCardId ? `, scrapping ${cardDef(order.scrapCardId)?.name ?? order.scrapCardId}` : ""),
-      data: {
-        cardId: def.id,
-        produceTarget: order.produceTarget ?? null,
-        assaultTarget: order.assaultTarget ?? null,
-        scrapCardId: order.scrapCardId ?? null,
-      },
+        Object.entries(targets)
+          .map(([k, t]) => `, ${keywordHandler(k)?.label ?? k} ${state.planets[t] ? planetName(t) : (cardDef(t)?.name ?? t)}`)
+          .join(""),
+      data: { cardId: def.id, targets: { ...targets } },
     });
-  }
-  /** Assault used in a battle this round, to report wasted ones afterwards */
-  const assaultUsed = new Set<string>();
-  /**
-   * Bombardment before the first exchange (DDR-004 §4): the colours' Assault on this planet
-   * destroys defenders. Returns the units destroyed.
-   */
-  const applyAssault = (planet: Planet, colours: readonly string[]): number => {
-    const byPlayer = assaultByPlanet[planet.id];
-    if (!byPlayer) return 0;
-    let total = 0;
-    for (const c of [...colours].sort()) {
-      const n = byPlayer[c] ?? 0;
-      if (n <= 0 || c === planet.ownerId) continue;
-      assaultUsed.add(`${planet.id}|${c}`);
-      const destroyed = Math.min(n, Math.max(0, planet.forces));
-      planet.forces -= destroyed;
-      total += destroyed;
-      events.push({
-        type: "ASSAULT",
-        round,
-        playerId: c,
-        planetId: planet.id,
-        description: `${playerName(c)}'s assault on ${planet.name} destroyed ${destroyed} defending forces before the battle`,
-        data: { attackerId: c, defenderId: planet.ownerId, assault: n, destroyed, visibleTo: [c, ...(planet.ownerId ? [planet.ownerId] : [])] },
-      });
+    for (const { handler, amount } of cardKeywords(def.effects)) {
+      handler.onPlay?.(cardCtx, amount, order, targets[handler.id]);
     }
-    return total;
+  }
+  for (const handler of KEYWORDS) validGenerateOrders.push(...(handler.production?.(cardCtx) ?? []));
+  /** Before the first exchange of a planet battle: the keywords' preBattle hooks (e.g. Assault) */
+  const applyPreBattle = (planet: Planet, colours: readonly string[]): void => {
+    for (const handler of KEYWORDS) handler.preBattle?.(cardCtx, planet, colours);
   };
 
   /** Planets still under siege after this round's battles (DDR-003 §4) */
@@ -503,7 +462,7 @@ export function resolveTurn(
         }
 
         const previousOwnerId = planet.ownerId;
-        applyAssault(planet, [attackerId]);
+        applyPreBattle(planet, [attackerId]);
         const defenderSide: CombatSide = {
           playerId: previousOwnerId,
           forces: planet.forces,
@@ -613,7 +572,7 @@ export function resolveTurn(
       for (const c of colours) attackers.add(c);
 
       const ownerBefore = planet.ownerId;
-      applyAssault(planet, colours);
+      applyPreBattle(planet, colours);
       const result = resolvePlanetBattle(
         { ownerId: ownerBefore, defenders: planet.forces, siege },
         {
@@ -900,7 +859,7 @@ export function resolveTurn(
     }
   }
 
-  // 7b. Card buys at the end of the round, after production (DDR-004 §5, §6); wasted Assaults
+  // 7b. Card buys at the end of the round, after production (DDR-004 §5, §6); keyword endOfRound hooks
   for (const order of validBuyOrders) {
     const def = cardDef(order.cardId);
     const pc = cardsNext[order.playerId];
@@ -915,20 +874,7 @@ export function resolveTurn(
       data: { cardId: def.id, cost: def.cost },
     });
   }
-  for (const [planetId, byPlayer] of Object.entries(assaultByPlanet)) {
-    for (const [pId, n] of Object.entries(byPlayer)) {
-      if (n > 0 && !assaultUsed.has(`${planetId}|${pId}`)) {
-        events.push({
-          type: "ASSAULT_WASTED",
-          round,
-          playerId: pId,
-          planetId,
-          description: `${playerName(pId)}'s assault on ${planetName(planetId)} was wasted: no battle there this round`,
-          data: { assault: n },
-        });
-      }
-    }
-  }
+  for (const handler of KEYWORDS) handler.endOfRound?.(cardCtx);
 
   // 7c. King of the Hill (DDR-005 §2): the owner of an uncontested Hill scores 1 point
   let hillNext = state.hill ? { planetId: state.hill.planetId, points: { ...state.hill.points } } : undefined;
@@ -1082,7 +1028,7 @@ export function resolveTurn(
       const size = handSize(owned, config.baseHandSize ?? 5, config.maxHandSize ?? 9) + pc.extraDraw;
       pc.extraDraw = 0;
       refillHand(pc, size, cardRng);
-      pc.offers = drawOffers(cardRng);
+      pc.offers = drawOffers(cardRng, OFFERS_PER_ROUND, config.marketDeck);
     }
   }
 
