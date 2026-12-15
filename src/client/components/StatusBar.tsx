@@ -1,3 +1,4 @@
+import { RESOURCE_NAME } from "../../engine/cards.js";
 import { useState, useEffect } from "preact/hooks";
 import { HelpButton } from "./HowToPlay.js";
 import { OptionsButton } from "./PlayerOptionsDialog.js";
@@ -43,6 +44,10 @@ interface StatusBarProps {
   onToggleDevView?: () => void;
   /** Players who currently use the DEV view and see hidden data, shown to everyone (T99) */
   devViewers?: string[];
+  /** Command Deck: credits left this round (bank + plays − buys); hidden when undefined (DDR-004) */
+  credits?: number;
+  /** King of the Hill: "own points / points to win" (DDR-005); hidden when undefined */
+  hillScore?: string;
 }
 
 export function StatusBar({
@@ -55,6 +60,8 @@ export function StatusBar({
   remainingBudget,
   totalBudget,
   autoGenerateHint = null,
+  credits,
+  hillScore,
   isCreator = false,
   compact = false,
   onQuit,
@@ -210,6 +217,18 @@ export function StatusBar({
             </span>
             {autoGenerateHint && <span class="pill-sub budget-auto-hint">➕auto</span>}
           </div>
+          {credits !== undefined && (
+            <div class="hud-pill pill-credits" id="credits-info" title={`${RESOURCE_NAME} left this round`}>
+              <span class="pill-icon">◈</span>
+              <span class="pill-value">{credits}</span>
+            </div>
+          )}
+          {hillScore !== undefined && (
+            <div class="hud-pill pill-hill" id="hill-info" title="Your King of the Hill points / points to win">
+              <span class="pill-icon">♛</span>
+              <span class="pill-value">{hillScore}</span>
+            </div>
+          )}
 
           {canReplay && onReplayLastRound && (
             <button
@@ -338,6 +357,19 @@ export function StatusBar({
             </span>
           )}
         </div>
+        {credits !== undefined && (
+          <div class="hud-pill pill-credits" id="credits-info" title={`${RESOURCE_NAME} left this round`}>
+            <span class="pill-icon">◈</span>
+              <span class="pill-label">{RESOURCE_NAME.toUpperCase()}:</span>
+            <span class="pill-value">{credits}</span>
+          </div>
+        )}
+        {hillScore !== undefined && (
+          <div class="hud-pill pill-hill" id="hill-info" title="Your King of the Hill points / points to win">
+            <span class="pill-icon">♛</span>
+            <span class="pill-value">{hillScore}</span>
+          </div>
+        )}
 
         {/* Replay Last Round Pill */}
         {canReplay && onReplayLastRound && (

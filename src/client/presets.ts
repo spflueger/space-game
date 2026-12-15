@@ -1,4 +1,4 @@
-import { CLASSIC_RULES, NEW_RULES, type GameConfig } from "../config.js";
+import { CLASSIC_RULES, MODE_PRESETS, NEW_RULES, type GameConfig } from "../config.js";
 
 /**
  * Settings presets for the lobby (DDR-003 §1). Built-in presets switch only the DDR-003 rule
@@ -16,7 +16,30 @@ export interface SettingsPreset {
 export const BUILT_IN_PRESETS: readonly SettingsPreset[] = Object.freeze([
   { name: "New rules", values: { ...NEW_RULES }, builtIn: true },
   { name: "Classic", values: { ...CLASSIC_RULES }, builtIn: true },
+  // Game modes on top of the New rules (DDR-005 §4)
+  ...Object.entries(MODE_PRESETS).map(([name, values]) => ({ name, values: { ...values }, builtIn: true })),
 ]);
+
+/** Settings that are count tables (DDR-004 deck setup): card id → whole number */
+const DECK_FIELDS = new Set(["startingDeck", "marketDeck"]);
+
+function isCountTable(value: unknown): value is Record<string, number> {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.values(value as Record<string, unknown>).every((n) => typeof n === "number" && Number.isFinite(n))
+  );
+}
+
+/** Equal setting values; count tables compare by content. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (isCountTable(a) && isCountTable(b)) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    return [...keys].every((k) => (a[k] ?? 0) === (b[k] ?? 0));
+  }
+  return a === b;
+}
 
 export const PRESET_STORAGE_KEY = "space_game_settings_presets";
 const EXPORT_FORMAT = "space-game-presets/1";
@@ -34,6 +57,8 @@ export function presetValues(values: Record<string, unknown>): Partial<GameConfi
     if (key === "seed") continue;
     if (typeof value === "number" || typeof value === "string" || typeof value === "boolean") {
       result[key] = value;
+    } else if (DECK_FIELDS.has(key) && isCountTable(value)) {
+      result[key] = { ...value };
     }
   }
   return result as Partial<GameConfig>;
@@ -130,7 +155,7 @@ export function matchingPreset(
 ): string | null {
   for (const preset of presets) {
     const entries = Object.entries(preset.values);
-    if (entries.length > 0 && entries.every(([k, v]) => formData[k] === v)) return preset.name;
+    if (entries.length > 0 && entries.every(([k, v]) => sameValue(formData[k], v))) return preset.name;
   }
   return null;
 }

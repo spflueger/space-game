@@ -1,5 +1,6 @@
 import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
+import { dropUnpaidBuys } from "./cards.js";
 
 export interface OrderDraftState {
   playerId: string;
@@ -10,6 +11,8 @@ export interface OrderDraftState {
   orders: Order[];
   /** Whether a RETREAT uses an action (DDR-003 §6) */
   retreatCostsAction?: boolean;
+  /** Credits in the bank at round start (Command Deck, DDR-004) */
+  bank?: number;
 }
 
 export function createOrderDraftState(view: PlayerView): OrderDraftState {
@@ -26,11 +29,16 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
     allocatedForcesByPlanet: allocatedForces,
     orders: [],
     retreatCostsAction: view.retreatCostsAction ?? false,
+    ...(view.cards ? { bank: view.cards.bank } : {}),
   };
 }
 
-/** Whether an order uses an action from the budget: a RETREAT only if the room says so. */
+/**
+ * Whether an order uses an action from the budget: a RETREAT only if the room says so; card plays
+ * and buys never (DDR-004 §1).
+ */
 function costsAction(state: OrderDraftState, order: Order): boolean {
+  if (order.type === "PLAY_CARD" || order.type === "BUY_CARD") return false;
   return order.type !== "RETREAT" || (state.retreatCostsAction ?? false);
 }
 
@@ -146,9 +154,11 @@ export function addSendForcesOrder(
  */
 export function generateBlockedReason(
   state: OrderDraftState | null,
-  view: Pick<PlayerView, "planets"> & Partial<Pick<PlayerView, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>,
+  view: Pick<PlayerView, "planets"> &
+    Partial<Pick<PlayerView, "maxGeneratePerPlanet" | "siegeBlocksPlanet" | "cardMode">>,
   planetId: string
 ): string | null {
+  if (view.cardMode === "commandDeck") return "Command Deck: no Generate, play a card with Produce instead";
   const planet = view.planets[planetId];
   if (planet?.productionBlocked) return "Recently conquered: this planet cannot produce yet";
   if (planet?.contested && view.siegeBlocksPlanet !== false) return "Contested: this planet cannot produce during the siege";
@@ -243,7 +253,11 @@ export function removeDraftOrder(state: OrderDraftState, index: number): OrderDr
   if (index < 0 || index >= state.orders.length) return state;
 
   const orderToRemove = state.orders[index]!;
-  const newOrders = state.orders.filter((_, i) => i !== index);
+  let newOrders = state.orders.filter((_, i) => i !== index);
+  if (orderToRemove.type === "PLAY_CARD") {
+    // Scrap targets and buys paid by this card's Credits must go too (DDR-004)
+    newOrders = dropUnpaidBuys(newOrders, state.bank ?? 0);
+  }
 
   const newAllocated = { ...state.allocatedForcesByPlanet };
   if (orderToRemove.type === "SEND_FORCES") {

@@ -1,5 +1,7 @@
 import { useState, useEffect } from "preact/hooks";
 import { NEW_RULES } from "../../config.js";
+import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK } from "../../engine/cards.js";
+import { DeckEditor } from "./DeckEditor.js";
 import {
   BUILT_IN_PRESETS,
   deleteCustomPreset,
@@ -74,6 +76,8 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     cardMode: config.cardMode ?? NEW_RULES.cardMode,
     baseHandSize: config.baseHandSize ?? 5,
     maxHandSize: config.maxHandSize ?? 9,
+    startingDeck: { ...(config.startingDeck ?? DEFAULT_STARTING_DECK) },
+    marketDeck: { ...(config.marketDeck ?? DEFAULT_MARKET_DECK) },
     victoryCondition: config.victoryCondition ?? NEW_RULES.victoryCondition,
     hillStartForces: config.hillStartForces ?? 10,
     hillPointsToWin: config.hillPointsToWin ?? 10,
@@ -135,6 +139,15 @@ export function AdminPanel({
     }
     setDirtyFields((prev) => new Set(prev).add(name));
     setFormData((prev) => ({ ...prev, [name]: val }));
+  };
+
+  const handleDecksChange = (decks: Record<string, Record<string, number>>) => {
+    setDirtyFields((prev) => {
+      const next = new Set(prev);
+      for (const k of Object.keys(decks)) next.add(k);
+      return next;
+    });
+    setFormData((prev) => ({ ...prev, ...decks }));
   };
 
   const handleRerollSeed = () => {
@@ -244,6 +257,17 @@ export function AdminPanel({
         formData.autoGenerate === "random" || formData.autoGenerate === "farthestFromHome"
           ? formData.autoGenerate
           : "off",
+      // Game modes (DDR-004, DDR-005)
+      cardMode: formData.cardMode === "commandDeck" ? "commandDeck" : "off",
+      baseHandSize: Number(formData.baseHandSize),
+      maxHandSize: Number(formData.maxHandSize),
+      startingDeck: formData.startingDeck,
+      marketDeck: formData.marketDeck,
+      victoryCondition: formData.victoryCondition === "hill" ? "hill" : "elimination",
+      hillStartForces: Number(formData.hillStartForces),
+      hillPointsToWin: Number(formData.hillPointsToWin),
+      actionBudgetMode: formData.actionBudgetMode === "fixed" ? "fixed" : "perPlanet",
+      fixedActions: Number(formData.fixedActions),
     };
 
     const res = await onRestart(parsedConfig);
@@ -425,6 +449,85 @@ export function AdminPanel({
                 <option value="off">off (unused actions are lost)</option>
               </select>
             </div>
+            <hr style={{ border: 0, borderTop: "1px solid #30363d", margin: "6px 0" }} />
+            <div class="admin-form-group" title="Command Deck: no Generate; each player has a deck of cards and plays them for production, assaults and credits, and buys new cards (DDR-004).">
+              <label htmlFor="cfg-cardMode">
+                Card Mode <NewTag />
+              </label>
+              <select id="cfg-cardMode" name="cardMode" value={formData.cardMode ?? "off"} onChange={handleChange}>
+                <option value="off">off (Generate actions)</option>
+                <option value="commandDeck">Command Deck (cards)</option>
+              </select>
+            </div>
+            {formData.cardMode === "commandDeck" && (
+              <>
+                <div class="admin-form-group" title="Smallest hand; the hand grows by one card at 7, 10, 14, 19 and 25 planets (with 5).">
+                  <label htmlFor="cfg-baseHandSize">
+                    Base Hand Size <NewTag />
+                  </label>
+                  <input type="number" id="cfg-baseHandSize" name="baseHandSize" min="1" max="20" value={formData.baseHandSize ?? 5} onInput={handleChange} required />
+                </div>
+                <div class="admin-form-group" title="Largest hand size from planets (Draw cards can go above it for one round).">
+                  <label htmlFor="cfg-maxHandSize">
+                    Max Hand Size <NewTag />
+                  </label>
+                  <input type="number" id="cfg-maxHandSize" name="maxHandSize" min="1" max="30" value={formData.maxHandSize ?? 9} onInput={handleChange} required />
+                </div>
+                <details class="admin-form-group" title="Copies of each card in the starting deck and in the market deck, the same for every player.">
+                  <summary>
+                    Deck setup <NewTag />
+                  </summary>
+                  <DeckEditor
+                    startingDeck={formData.startingDeck ?? DEFAULT_STARTING_DECK}
+                    marketDeck={formData.marketDeck ?? DEFAULT_MARKET_DECK}
+                    onChange={handleDecksChange}
+                    disabled={readOnly}
+                  />
+                </details>
+              </>
+            )}
+            <div class="admin-form-group" title="elimination: last player standing. hill: hold the central Hill planet uncontested for points; first to the target wins (DDR-005).">
+              <label htmlFor="cfg-victoryCondition">
+                Victory Condition <NewTag />
+              </label>
+              <select id="cfg-victoryCondition" name="victoryCondition" value={formData.victoryCondition ?? "elimination"} onChange={handleChange}>
+                <option value="elimination">elimination</option>
+                <option value="hill">King of the Hill</option>
+              </select>
+            </div>
+            {formData.victoryCondition === "hill" && (
+              <>
+                <div class="admin-form-group" title="Neutral defenders on the Hill at the start.">
+                  <label htmlFor="cfg-hillStartForces">
+                    Hill Start Forces <NewTag />
+                  </label>
+                  <input type="number" id="cfg-hillStartForces" name="hillStartForces" min="0" max="1000" value={formData.hillStartForces ?? 10} onInput={handleChange} required />
+                </div>
+                <div class="admin-form-group" title="Points to win: 1 point per round the Hill is yours and not contested.">
+                  <label htmlFor="cfg-hillPointsToWin">
+                    Hill Points to Win <NewTag />
+                  </label>
+                  <input type="number" id="cfg-hillPointsToWin" name="hillPointsToWin" min="1" max="1000" value={formData.hillPointsToWin ?? 10} onInput={handleChange} required />
+                </div>
+              </>
+            )}
+            <div class="admin-form-group" title="perPlanet: actions per owned planet. fixed: the same number of actions every round for every player (DDR-005).">
+              <label htmlFor="cfg-actionBudgetMode">
+                Action Budget <NewTag />
+              </label>
+              <select id="cfg-actionBudgetMode" name="actionBudgetMode" value={formData.actionBudgetMode ?? "perPlanet"} onChange={handleChange}>
+                <option value="perPlanet">per planet</option>
+                <option value="fixed">fixed (Limited Moves)</option>
+              </select>
+            </div>
+            {formData.actionBudgetMode === "fixed" && (
+              <div class="admin-form-group" title="Actions per round for every player with at least one planet.">
+                <label htmlFor="cfg-fixedActions">
+                  Fixed Actions <NewTag />
+                </label>
+                <input type="number" id="cfg-fixedActions" name="fixedActions" min="1" max="50" value={formData.fixedActions ?? 3} onInput={handleChange} required />
+              </div>
+            )}
             <hr style={{ border: 0, borderTop: "1px solid #30363d", margin: "6px 0" }} />
 
             <div class="admin-form-group" title="Seed for deterministic map generation and combat dice rolls.">
