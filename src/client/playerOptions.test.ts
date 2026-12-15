@@ -29,9 +29,9 @@ describe("player options (T93)", () => {
     expect(clampIconScale(5)).toBe(ICON_SCALE_MAX);
     expect(clampIconScale(1.234)).toBe(1.23);
     expect(clampIconScale("1.5")).toBe(1.5);
-    expect(clampIconScale("abc")).toBe(1);
-    expect(clampIconScale(Number.NaN)).toBe(1);
-    expect(clampIconScale(undefined)).toBe(1);
+    expect(clampIconScale("abc")).toBe(0.7);
+    expect(clampIconScale(Number.NaN)).toBe(0.7);
+    expect(clampIconScale(undefined)).toBe(0.7);
   });
 
   it("defaults missing or broken storage", () => {
@@ -84,7 +84,7 @@ describe("player options (T93)", () => {
     });
     expect(normalizePlayerOptions({ music: "B", musicVolume: 120 })).toMatchObject({ music: "B", musicVolume: 100 });
     expect(normalizePlayerOptions({ music: "C" }).music).toBe("off");
-    expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ music: "off", musicVolume: 50 });
-    expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ soundMuted: false, masterVolume: 70, effectsVolume: 80, interfaceVolume: 50 });
+    expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ music: "off", musicVolume: 15 });
+    expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ soundMuted: false, masterVolume: 80, effectsVolume: 65, interfaceVolume: 80 });
   });
 });
