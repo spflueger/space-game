@@ -822,3 +822,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: owner feedback on T113: the settings sit in the lobby page as section cards with a jump bar; three columns (seats | settings | map preview) on wide screens, map preview stays visible; sticky Apply bar; wider fields. Checked in a headless browser at 1700, 1200 and 420 px.
   - Tests: existing suite (layout only).
 
+- [x] **T115. Planet panel without Generate in card mode**
+  - Files: `src/client/components/PlanetActionPanel.tsx`
+  - Build: browser-test finding: the ⚡ Generate button showed in the Command Deck mode, where the server rejects GENERATE; hidden there.
+  - Tests: `src/client/components/PlanetActionPanel.test.ts`.

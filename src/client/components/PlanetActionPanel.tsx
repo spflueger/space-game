@@ -15,6 +15,14 @@ interface PlanetActionPanelProps {
   retreatQueued?: boolean;
 }
 
+/**
+ * The quick action buttons of an own planet: Generate and Scan, Scan only in the Command Deck
+ * mode, where GENERATE does not exist (DDR-004 §1) and the server would reject it.
+ */
+export function planetQuickActions(view: Pick<PlayerView, "cardMode">): Array<"generate" | "scan"> {
+  return view.cardMode === "commandDeck" ? ["scan"] : ["generate", "scan"];
+}
+
 export function PlanetActionPanel({
   selectedPlanetId,
   view,
@@ -145,9 +153,12 @@ export function PlanetActionPanel({
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", marginBottom: "10px" }}>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-generate" onClick={onGenerate}>
-            ⚡ Generate
-          </button>
+          {/* GENERATE does not exist in the Command Deck mode (DDR-004 §1): cards produce instead */}
+          {planetQuickActions(view).includes("generate") && (
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-generate" onClick={onGenerate}>
+              ⚡ Generate
+            </button>
+          )}
           <button type="button" class="btn btn-secondary btn-sm" id="btn-scan" onClick={onScan}>
             📡 Scan
           </button>
