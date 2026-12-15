@@ -36,3 +36,4 @@ Details of the chosen formula, table, or algorithm.
 - [DDR-005: Game Modes (King of the Hill, Limited Moves, Mode Presets)](./DDR-005-game-modes.md)
 - [DDR-006: Named Sub-Sectors and Sector Bonuses](./DDR-006-sub-sectors.md)
 - [DDR-007: Equip Cards and Colour Combos](./DDR-007-equip-cards-and-colour-combos.md)
+- [DDR-008: Experimental Combat and Deck Parameters](./DDR-008-experimental-combat-and-deck-parameters.md)
