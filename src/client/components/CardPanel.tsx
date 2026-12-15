@@ -1,7 +1,9 @@
 import type { PlayerView } from "../../engine/view.js";
 import type { Order } from "../../types.js";
-import { RESOURCE_NAME, cardDef, effectText, type CardColour } from "../../engine/cards.js";
-import { TARGET_PROMPT, creditsLeft, handLeft, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
+import { CARD_COLOUR_NAMES, RESOURCE_NAME, cardDef, cardText, type CardColour } from "../../engine/cards.js";
+import { DEFAULT_COMBOS, comboText } from "../../engine/combos.js";
+import { keywordHandler } from "../../engine/keywords.js";
+import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
@@ -47,7 +49,10 @@ function CardTile({
   zoom,
   source = "hand",
   drawDelayMs,
+  comboReady,
 }: {
+  /** Playing this card now triggers (or adds to) its colour's combo (DDR-007 §4) */
+  comboReady?: boolean;
   /** Set: the card flies in from the draw pile after this delay (refill animation) */
   drawDelayMs?: number;
   cardId: string;
@@ -79,13 +84,19 @@ function CardTile({
         }}
         onPointerEnter={zoom ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, source) : undefined}
         onPointerLeave={zoom ? () => zoom.unhover() : undefined}
-        title={zoom ? undefined : (title ?? `${def.name}: ${effectText(def.effects)}`)}
-        aria-label={title ?? `${def.name}: ${effectText(def.effects)}`}
+        title={zoom ? undefined : (title ?? `${def.name}: ${cardText(cardId)}${comboText(cardId) ? `. ${comboText(cardId)}` : ""}`)}
+        aria-label={title ?? `${def.name}: ${cardText(cardId)}${comboReady ? ". Triggers a combo" : ""}`}
         style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
       >
         <CardArt cardId={cardId} class="card-tile-art" />
         <span class="card-name">{def.name}</span>
-        <span class="card-effects">{effectText(def.effects)}</span>
+        <span class="card-effects">{cardText(cardId)}</span>
+        {comboText(cardId) && <span class="card-combo">{comboText(cardId)}</span>}
+        {comboReady && (
+          <span class="card-combo-ready" title="Play it: 2+ cards of this colour this round trigger their combo">
+            ✚
+          </span>
+        )}
         {showCost && <span class="card-cost">◈ {def.cost}</span>}
       </button>
       <CardInfoButton cardId={cardId} source={source} zoom={zoom} />
@@ -121,11 +132,23 @@ export function CardPanel({
   const queued = queuedCardOrders(view, orders);
   const queuedDiscards = queued.filter((q) => q.type === "DISCARD_CARD").length;
   const drawn = motion && orders.length === 0 ? Math.min(motion.drawn, hand.length) : 0;
+  // Colour combos (DDR-007 §4): which colours trigger already, which need one more card
+  const combos = comboHint(orders);
+  const comboColours = new Set<CardColour>([...combos.active, ...combos.oneMore]);
+  const comboLine = (c: CardColour) =>
+    Object.entries(DEFAULT_COMBOS[c])
+      .map(([k, n]) => `+${n} ${k === "credits" ? RESOURCE_NAME : (keywordHandler(k)?.label ?? k)}`)
+      .join(", ");
+  const equipped = cards.equipped ?? [];
 
   return (
     <div class="card-panel" id="card-panel">
       <h3 class="card-panel-title">
-        Hand <span class="card-panel-meta">{hand.length} cards · draw {cards.drawCount} · discard {cards.discardCount}</span>
+        Hand{" "}
+        <span class="card-panel-meta">
+          {hand.length} cards · draw {cards.drawCount} · discard {cards.discardCount}
+          {equipped.length > 0 ? ` · equipped ${equipped.length}` : ""}
+        </span>
       </h3>
       {targeting && need && (
         <div class="card-targeting" id="card-targeting">
@@ -157,6 +180,7 @@ export function CardPanel({
             onClick={() => onHandCard(id)}
             onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
             zoom={zoom}
+            comboReady={!readOnly && comboColours.has(cardDef(id)!.colour) && comboText(id) !== ""}
           />
         ))}
         {(
@@ -173,6 +197,20 @@ export function CardPanel({
           </span>
         )}
       </div>
+      {(combos.active.length > 0 || combos.oneMore.length > 0) && (
+        <div class="card-combo-hint" id="card-combo-hint">
+          {combos.active.map((c) => (
+            <span key={c} class="card-combo-on">
+              ✚ {CARD_COLOUR_NAMES[c]} combo on: each {CARD_COLOUR_NAMES[c]} card played adds {comboLine(c)}
+            </span>
+          ))}
+          {combos.oneMore.map((c) => (
+            <span key={c} class="card-combo-next">
+              ✚ One more {CARD_COLOUR_NAMES[c]} card: each {CARD_COLOUR_NAMES[c]} card played adds {comboLine(c)}
+            </span>
+          ))}
+        </div>
+      )}
       {queued.length > 0 && (
         <div class="card-queued-row" id="card-queued">
           {queued.map((q) => (
@@ -216,7 +254,7 @@ export function CardPanel({
               cardId={id}
               showCost
               disabled={readOnly || cost > credits}
-              title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${effectText(cardDef(id)?.effects ?? {})}. Goes to your discard pile.`}
+              title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Goes to your discard pile.`}
               onClick={() => onBuy(id)}
               zoom={zoom}
               source="market"

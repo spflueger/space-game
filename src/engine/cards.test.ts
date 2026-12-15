@@ -37,7 +37,7 @@ describe("Command Deck card data (DDR-004)", () => {
     for (const def of Object.values(CARDS)) {
       for (const key of Object.keys(def.effects)) expect(keywordHandler(key), `${def.id}.${key}`).toBeDefined();
     }
-    expect(KEYWORDS.map((k) => k.id)).toEqual(["produce", "assault", "credits", "draw", "scrap"]);
+    expect(KEYWORDS.map((k) => k.id)).toEqual(["produce", "assault", "credits", "draw", "scrap", "equip"]);
     for (const id of Object.keys(marketDeck)) expect(cardDef(id)).toBeDefined();
     expect(deckList({ a: 2, b: 0, c: 1 })).toEqual(["a", "a", "c"]);
     expect(marketCardIds({ a: 2, b: 0 })).toEqual(["a"]);
@@ -118,10 +118,10 @@ describe("deck mechanics (DDR-004 §3)", () => {
 });
 
 describe("deck settings (DDR-004 §3, §5)", () => {
-  it("defaults: market counts by cost 3 / 2 / 1", () => {
+  it("defaults: market counts by cost 3 / 2 / 1; equip cards 0 (DDR-007 §3)", () => {
     for (const [id, n] of Object.entries(marketDeck)) {
       const cost = CARDS[id]!.cost;
-      expect(n, id).toBe(cost <= 3 ? 3 : cost <= 5 ? 2 : 1);
+      expect(n, id).toBe(CARDS[id]!.equip ? 0 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1);
     }
   });
 

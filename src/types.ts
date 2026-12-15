@@ -234,6 +234,22 @@ export interface GameState {
   subSectors?: SubSector[];
   /** Sector bonuses (DDR-006 §7), when the lobby setting is on */
   sectorBonus?: SectorBonusState;
+  /**
+   * Equip cards lying on planets, by planet id (DDR-007 §1). Hidden data: a player sees the
+   * equipment of a planet only where the planet's forces are live-visible (getPlayerView).
+   */
+  equipment?: Record<string, Equipment>;
+}
+
+/** An equip card on a planet (DDR-007 §1): out of its owner's hand, draw and discard pile. */
+export interface Equipment {
+  cardId: string;
+  /** The player who played it; it acts only while this player owns the planet */
+  ownerId: string;
+  /** Hits on the defender it still takes before the defending units (DDR-007 §2) */
+  lives: number;
+  /** Rounds it still acts, this round included; it leaves at the end of the round it reaches 0 */
+  roundsLeft: number;
 }
 
 /**

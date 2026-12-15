@@ -1,5 +1,7 @@
 import { useState } from "preact/hooks";
-import type { PlayerView } from "../../engine/view.js";
+import type { EquipmentView, PlayerView } from "../../engine/view.js";
+import { cardDef } from "../../engine/cards.js";
+import { equipEffect } from "../../engine/equip.js";
 
 interface PlanetActionPanelProps {
   selectedPlanetId: string | null;
@@ -21,6 +23,19 @@ interface PlanetActionPanelProps {
  */
 export function planetQuickActions(view: Pick<PlayerView, "cardMode">): Array<"generate" | "scan"> {
   return view.cardMode === "commandDeck" ? ["scan"] : ["generate", "scan"];
+}
+
+/** The equip card on a planet (DDR-007 §5): card, lives, rounds left, effect. */
+export function EquipmentLine({ eq, view }: { eq: EquipmentView; view: Pick<PlayerView, "playerId" | "players"> }) {
+  const name = cardDef(eq.cardId)?.name ?? eq.cardId;
+  const owner = eq.ownerId === view.playerId ? "Your" : `${view.players[eq.ownerId]?.name ?? eq.ownerId}'s`;
+  return (
+    <p class="equipment-line" id="planet-equipment" title={equipEffect(eq.cardId)?.how ?? ""}>
+      🛡 {owner} <strong>{name}</strong>: {eq.lives} {eq.lives === 1 ? "life" : "lives"}, {eq.roundsLeft}{" "}
+      {eq.roundsLeft === 1 ? "round" : "rounds"} left
+      <span class="equipment-how">{equipEffect(eq.cardId)?.short}</span>
+    </p>
+  );
 }
 
 export function PlanetActionPanel({
@@ -68,6 +83,7 @@ export function PlanetActionPanel({
         <p style={{ fontSize: "12px", color: "#94a3b8", margin: "6px 0" }}>
           Your {landedHere} landed units fight {planet.forces ?? "?"} defenders. The battle continues next round.
         </p>
+        {planet.equipment && <EquipmentLine eq={planet.equipment} view={view} />}
         {retreatQueued ? (
           <p id="retreat-queued" style={{ fontSize: "12px", color: "#f59e0b" }}>
             Retreat queued (see pending orders).
@@ -110,6 +126,12 @@ export function PlanetActionPanel({
         <p id="action-help" style={{ fontSize: "12px", color: "#64748b" }}>
           Click an owned planet on the map to issue quick orders or drag forces.
         </p>
+        {planet?.equipment && (
+          <>
+            <p style={{ fontSize: "12px", color: "#94a3b8", margin: "6px 0 0" }}>{planet.name}</p>
+            <EquipmentLine eq={planet.equipment} view={view} />
+          </>
+        )}
       </div>
     );
   }
@@ -151,6 +173,8 @@ export function PlanetActionPanel({
             {availableForces} <span style={{ fontSize: "11px", color: "#64748b", fontWeight: "400" }}>/ {planet.forces ?? 0}</span>
           </span>
         </div>
+
+        {planet.equipment && <EquipmentLine eq={planet.equipment} view={view} />}
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", marginBottom: "10px" }}>
           {/* GENERATE does not exist in the Command Deck mode (DDR-004 §1): cards produce instead */}

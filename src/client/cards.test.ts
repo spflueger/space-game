@@ -5,7 +5,9 @@ import {
   cardHandTargetError,
   cardMarkers,
   cardTargetError,
+  comboHint,
   creditsLeft,
+  equipmentBadges,
   handLeft,
   nextCardTarget,
   offersLeft,
@@ -95,5 +97,51 @@ describe("client card drafting (DDR-004)", () => {
     expect(r.success).toBe(true);
     expect(handLeft(v, r.nextState.orders)).toEqual(["supply", "battleCruiser", "supply"]);
     expect(formatOrderDisplay(v, { type: "BUY_CARD", planetId: "", cardId: "courier" })).toBe("BUY Courier (2)");
+  });
+});
+
+describe("client equip cards and colour combos (DDR-007)", () => {
+  const order = (cardId: string, targets: Record<string, string> = {}) => ({
+    type: "PLAY_CARD" as const,
+    playerId: "p1",
+    planetId: Object.values(targets)[0] ?? "",
+    cardId,
+    targets,
+  });
+
+  it("targets an own planet without equipment, at most one queued per planet", () => {
+    const v = view();
+    v.planets.b!.equipment = { planetId: "b", cardId: "autoFactory", ownerId: "p1", lives: 3, roundsLeft: 2 };
+    const t = { cardId: "laserTower", targets: {} };
+    expect(cardTargetError(v, [], t, "a")).toBeNull();
+    expect(cardTargetError(v, [], t, "b")).toBe("Beta already has equipment");
+    expect(cardTargetError(v, [], t, "e")).toBe("Equip needs one of your planets");
+    expect(cardTargetError(v, [order("autoFactory", { equip: "a" })], t, "a")).toBe("An equip card is already queued for Alpha");
+    expect(cardMarkers([order("laserTower", { equip: "a" })], { a: { x: 0, y: 0, radius: 5 } })).toEqual([
+      { planetId: "a", x: 0, y: 0, radius: 5, produce: 0, assault: 0, equip: "laserTower" },
+    ]);
+  });
+
+  it("shows the badges of the equipment the view carries", () => {
+    const v = view();
+    v.planets.a!.equipment = { planetId: "a", cardId: "laserTower", ownerId: "p1", lives: 4, roundsLeft: 1 };
+    v.planets.e!.equipment = { planetId: "e", cardId: "autoFactory", ownerId: "p2", lives: 2, roundsLeft: 3 };
+    const points = { a: { x: 1, y: 2, radius: 5 }, e: { x: 9, y: 9, radius: 6 } };
+    expect(equipmentBadges(v, points).map((b) => [b.planetId, b.lives, b.own])).toEqual([
+      ["a", 4, true],
+      ["e", 2, false],
+    ]);
+  });
+
+  it("counts combo Credits and hints at the next combo", () => {
+    const v = view();
+    expect(creditsLeft(v, [order("trade")])).toBe(2);
+    // Trade + Recycler (both commerce): 1 + 1 + 1, and +1 combo each
+    expect(creditsLeft(v, [order("trade"), order("recycler", { scrap: "supply" })])).toBe(1 + 1 + 1 + 2);
+    expect(comboHint([order("trade")])).toEqual({ active: [], oneMore: ["commerce"] });
+    expect(comboHint([order("trade"), order("recycler", { scrap: "supply" }), order("supply", { produce: "a" })])).toEqual({
+      active: ["commerce"],
+      oneMore: ["industry"],
+    });
   });
 });

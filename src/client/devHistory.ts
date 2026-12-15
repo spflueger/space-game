@@ -1,5 +1,5 @@
 import type { GameConfig } from "../config.js";
-import { allCardsView, getPlayerView, type PlayerView } from "../engine/view.js";
+import { allCardsView, equipmentViews, getPlayerView, type PlayerView } from "../engine/view.js";
 import type { GameState, Order, RoundRecord, TurnEvent } from "../types.js";
 import { buildOrderMarkers, type OrderMarkers, type PlanetPoint } from "./feedback.js";
 
@@ -51,6 +51,10 @@ export function godView(state: GameState, viewerId: string, config?: Partial<Gam
         p.landed = { ...siege.landed };
       }
     }
+  }
+  // Equipment on every planet (DDR-007 §5)
+  for (const eq of equipmentViews(state)) {
+    if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
   }
   view.fleets = state.fleets.map((f) => ({ ...f }));
   // Every player's cards (DDR-004 §7): the history already holds the full state

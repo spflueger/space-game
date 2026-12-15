@@ -1,4 +1,4 @@
-import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, MIN_STARTING_DECK, deckCountsErrors, deckSize } from "./engine/cards.js";
+import { COMMAND_DECK_MARKET, DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, MIN_STARTING_DECK, deckCountsErrors, deckSize } from "./engine/cards.js";
 
 export type MapDistribution = "scatter" | "ring";
 export type NeutralDistributionStrategy = "uniform" | "random" | "distance";
@@ -180,7 +180,8 @@ export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
 
 /** Game mode presets (DDR-005 §4), each on top of the New rules. */
 export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>>> = Object.freeze({
-  "Command Deck": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck" }),
+  // The equip cards join this preset's market at 1 copy each (DDR-007 §3)
+  "Command Deck": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", marketDeck: COMMAND_DECK_MARKET }),
   "King of the Hill": Object.freeze({ ...NEW_RULES, victoryCondition: "hill" }),
   "Limited Moves": Object.freeze({ ...NEW_RULES, actionBudgetMode: "fixed", fixedActions: 3 }),
   "Deck + Hill": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", victoryCondition: "hill" }),

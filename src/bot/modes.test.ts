@@ -59,8 +59,31 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
     const orders = botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, []);
     // No attack this round: the Strike stays in the hand
     expect(orders.filter((o) => o.type === "PLAY_CARD").map((o) => (o as { cardId: string }).cardId).sort()).toEqual(["courier", "trade"]);
-    // 2 + 1 + 2 = 5 credits: Produce first while few planets is Mega Forge (6, too dear), so the 4-cost frigate after it
+    // 2 + 1 + 2 = 5 credits, + 2 from the Commerce combo of Trade and Courier (DDR-007 §4) = 7:
+    // Produce first while few planets is Mega Forge (6); the 1 left buys nothing
     const buys = orders.filter((o) => o.type === "BUY_CARD").map((o) => (o as { cardId: string }).cardId);
-    expect(buys).toEqual(["bombardFrigate"]);
+    expect(buys).toEqual(["megaForge"]);
+    expect(validateOrders(state, "player-1", orders, config).rejectedOrders).toEqual([]);
+  });
+
+  it("puts an equip card on its most threatened border planet (DDR-007 §6)", () => {
+    const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 3 } as GameConfig;
+    const state = createInitialState(config);
+    state.cards!["player-1"] = { draw: [], hand: ["laserTower"], discard: [], bank: 0, offers: [], market: [], extraDraw: 0 };
+    // A strong enemy next to one own border planet, seen by a live scan
+    const own = Object.values(state.planets).filter((p) => p.ownerId === "player-1").map((p) => p.id);
+    const route = state.routes.find((r) => own.includes(r.from) && !own.includes(r.to))!;
+    const enemy = state.planets[route.to]!;
+    enemy.ownerId = "player-2";
+    enemy.forces = 50;
+    state.scanIntel["player-1"] = {
+      round: state.round,
+      planetForces: {},
+      planets: { [enemy.id]: { round: state.round, forces: 50, ownerId: "player-2", source: "scan" } },
+    };
+    const orders = botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, []);
+    const play = orders.find((o) => o.type === "PLAY_CARD") as { targets: Record<string, string> } | undefined;
+    expect(play?.targets.equip).toBe(route.from);
+    expect(validateOrders(state, "player-1", orders, config).rejectedOrders).toEqual([]);
   });
 });

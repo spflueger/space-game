@@ -15,6 +15,23 @@ export interface CombatRoundLog {
   defenderForcesRemaining: number;
 }
 
+/**
+ * Hooks of a planet battle (DDR-007 §2, equip cards). The battle code calls them at fixed points
+ * of every exchange and knows no single card.
+ */
+export interface BattleHooks {
+  /**
+   * After an exchange's dice, before its losses are applied: takes `hits` meant for the defending
+   * units first (equipment lives) and returns the hits that still reach the defending units.
+   */
+  absorbDefenderHits?(hits: number): number;
+  /**
+   * Defender's edge (Laser Tower): in the Duel model a tie between an attacking and a defending
+   * unit is a defender win; in the Risk model the defender rolls one extra die and drops the lowest.
+   */
+  defenderEdge?: boolean;
+}
+
 export interface BattleResult {
   winnerId: string | null;
   winnerSide: "attacker" | "defender";
@@ -40,7 +57,8 @@ export interface BattleResult {
 export function resolveBattle(
   attacker: CombatSide,
   defender: CombatSide,
-  rng: Pick<Rng, "rollDie">
+  rng: Pick<Rng, "rollDie">,
+  hooks: BattleHooks = {}
 ): BattleResult {
   if (attacker.forces <= 0) {
     throw new RangeError("Attacker forces must be greater than 0");
@@ -57,10 +75,10 @@ export function resolveBattle(
   let roundNum = 1;
 
   while (currAttackerForces > 0 && currDefenderForces > 0) {
-    const roll = riskRoll(currAttackerForces, currDefenderForces, rng);
+    const roll = riskRoll(currAttackerForces, currDefenderForces, rng, hooks.defenderEdge ?? false);
     const { attackerDice, defenderDice } = roll;
     const roundAttackerLosses = roll.attackerLosses;
-    const roundDefenderLosses = roll.defenderLosses;
+    const roundDefenderLosses = hooks.absorbDefenderHits ? hooks.absorbDefenderHits(roll.defenderLosses) : roll.defenderLosses;
     currAttackerForces -= roundAttackerLosses;
     currDefenderForces -= roundDefenderLosses;
 
@@ -97,11 +115,13 @@ export interface RiskRollResult {
 /**
  * One Risk roll (DDR-002): the attacker rolls min(3, forces) D6, the defender min(2, forces) D6,
  * the highest pairs are compared and the defender wins ties. Both sides must have forces > 0.
+ * With `defenderEdge` (DDR-007 §3, Laser Tower) the defender rolls one extra die and drops the lowest.
  */
 export function riskRoll(
   attackerForces: number,
   defenderForces: number,
-  rng: Pick<Rng, "rollDie">
+  rng: Pick<Rng, "rollDie">,
+  defenderEdge = false
 ): RiskRollResult {
   const numAttackerDice = Math.min(3, attackerForces);
   const numDefenderDice = Math.min(2, defenderForces);
@@ -110,12 +130,13 @@ export function riskRoll(
   for (let i = 0; i < numAttackerDice; i++) {
     attackerDice.push(rng.rollDie());
   }
-  const defenderDice: number[] = [];
-  for (let i = 0; i < numDefenderDice; i++) {
+  let defenderDice: number[] = [];
+  for (let i = 0; i < numDefenderDice + (defenderEdge ? 1 : 0); i++) {
     defenderDice.push(rng.rollDie());
   }
   attackerDice.sort((a, b) => b - a);
   defenderDice.sort((a, b) => b - a);
+  defenderDice = defenderDice.slice(0, numDefenderDice);
 
   let attackerLosses = 0;
   let defenderLosses = 0;

@@ -45,7 +45,7 @@ describe("card gallery (DDR-004)", () => {
   it("shows the own piles in a game, the DEV tab only with allCards", () => {
     const view = { cards: cardsView(), players } as unknown as PlayerView;
     const tabs = gameGalleryTabs(view);
-    expect(tabs.map((t) => t.id)).toEqual(["hand", "draw", "discard", "market", "all"]);
+    expect(tabs.map((t) => t.id)).toEqual(["hand", "draw", "discard", "equipped", "market", "all"]);
     expect(tabs[0]!.sections[0]!.entries).toEqual([
       { cardId: "supply", count: 2 },
       { cardId: "trade", count: 1 },
@@ -54,7 +54,7 @@ describe("card gallery (DDR-004)", () => {
       { cardId: "strike", count: 1 },
       { cardId: "supply", count: 2 },
     ]);
-    expect(tabs[3]!.sections.map((s) => s.entries)).toEqual([[{ cardId: "courier", count: 1 }], [{ cardId: "raider", count: 2 }]]);
+    expect(tabs[4]!.sections.map((s) => s.entries)).toEqual([[{ cardId: "courier", count: 1 }], [{ cardId: "raider", count: 2 }]]);
 
     const dev = gameGalleryTabs({ ...view, allCards: { "player-1": cardsView(), "player-2": cardsView({ hand: ["dreadnought"] }) } } as PlayerView);
     const all = dev.find((t) => t.id === "players")!;
@@ -62,9 +62,11 @@ describe("card gallery (DDR-004)", () => {
       "Ann: Hand (3)",
       "Ann: Draw pile (3)",
       "Ann: Discard (1)",
+      "Ann: Equipped on planets (out of hand, draw and discard pile)",
       "Bo: Hand (1)",
       "Bo: Draw pile (3)",
       "Bo: Discard (1)",
+      "Bo: Equipped on planets (out of hand, draw and discard pile)",
     ]);
     // Without cards (no Command Deck): only all cards
     expect(gameGalleryTabs({ players } as unknown as PlayerView).map((t) => t.id)).toEqual(["all"]);
@@ -75,7 +77,26 @@ describe("card gallery (DDR-004)", () => {
     expect(lines.map((l) => [l.label, l.amount])).toEqual([
       ["Produce", 2],
       ["Assault", 2],
+      ["Combo", 0],
     ]);
+    expect(lines[2]!.title).toBe("Combo: +1 Assault");
     for (const l of lines) expect(l.how.length).toBeGreaterThan(10);
+  });
+
+  it("shows an equip card's effect, lives and rounds, and where it lies (DDR-007)", () => {
+    const [equip, combo] = cardEffectLines("longRangeScanner");
+    expect(equip!.title).toBe("Equip · 4 lives · 3 rounds");
+    expect(equip!.how).toContain("Scan from this planet reaches 1 route step further");
+    expect(combo!.title).toBe("Combo: +1 Draw");
+    // A military equip card without Assault has no combo
+    expect(cardEffectLines("laserTower").map((l) => l.keyword)).toEqual(["equip"]);
+    const view = {
+      cards: { ...cardsView(), equipped: [{ planetId: "p1", cardId: "laserTower", ownerId: "player-1", lives: 3, roundsLeft: 2 }] },
+      players,
+      planets: { p1: { name: "Vega" } },
+    } as unknown as PlayerView;
+    const tab = gameGalleryTabs(view).find((t) => t.id === "equipped")!;
+    expect(tab.label).toBe("Equipped (1)");
+    expect(tab.sections[0]!.entries).toEqual([{ cardId: "laserTower", note: "equipped on Vega · 3 lives · 2 rounds left" }]);
   });
 });

@@ -77,7 +77,9 @@ export function resolveScans(
   scanOrders: ScanOrder[],
   conqueredPlanetIds: Set<string>,
   currentRound: number,
-  config: Pick<GameConfig, "scanRadius">
+  config: Pick<GameConfig, "scanRadius">,
+  /** Route steps of one Scan order (DDR-007 §3 equipment); default the setting */
+  radiusOf: (order: ScanOrder) => number = () => config.scanRadius
 ): Record<string, ScanIntel> {
   // Build adjacency graph
   const adj: Record<string, string[]> = {};
@@ -134,7 +136,7 @@ export function resolveScans(
     if (!intel.planets) {
       intel.planets = {};
     }
-    const scannedIds = getPlanetsWithinRadius(order.planetId, config.scanRadius);
+    const scannedIds = getPlanetsWithinRadius(order.planetId, radiusOf(order));
     for (const pId of scannedIds) {
       const targetPlanet = planets[pId];
       if (targetPlanet) {

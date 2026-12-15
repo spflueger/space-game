@@ -1,6 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type { BuyCardOrder, DiscardCardOrder, GameState, Order, PlayCardOrder, RetreatOrder, SendForcesOrder } from "../types.js";
 import { cardDef, countCards } from "./cards.js";
+import { comboBonuses } from "./combos.js";
 import { cardKeywords, keywordHandler, type ValidateContext } from "./keywords.js";
 
 export interface OrderRejection {
@@ -48,7 +49,7 @@ export function actionBudget(
  * 4. Multiple actions on the same planet are allowed within budget.
  */
 export function validateOrders(
-  state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round" | "sieges" | "cards">>,
+  state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment">>,
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
@@ -292,7 +293,7 @@ function retreatRejection(
  * Appends to `accepted` / `rejected`.
  */
 function validateCardOrders(
-  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards">>,
+  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment">>,
   playerId: string,
   cardOrders: Array<PlayCardOrder | BuyCardOrder | DiscardCardOrder>,
   config: Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>,
@@ -312,7 +313,9 @@ function validateCardOrders(
     generateCount,
     handLeft: countCards(cards.hand),
     credits: cards.bank,
+    equipped: new Set<string>(),
   };
+  const acceptedPlays: PlayCardOrder[] = [];
 
   for (const order of cardOrders) {
     if (order.type !== "PLAY_CARD") continue;
@@ -346,7 +349,10 @@ function validateCardOrders(
     }
     for (const { handler, amount } of keywords) handler.book?.(ctx, amount, order.targets?.[handler.id]);
     accepted.push(order);
+    acceptedPlays.push(order);
   }
+  // Colour combos (DDR-007 §4) book like plays, so a combo's Credits pay for this round's buys
+  for (const bonus of comboBonuses(acceptedPlays)) bonus.handler.book?.(ctx, bonus.amount, bonus.target);
 
   const offers = countCards(cards.offers);
   for (const order of cardOrders) {

@@ -64,6 +64,7 @@ describe("howToPlaySections", () => {
     const deck = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Deck + Hill"] });
     expect(deck).toContain("Cards: drag one onto its planet");
     expect(deck).toContain("Cards cost no action.");
+    expect(deck).toContain("2+ of one colour in a round: combo."); // DDR-007 §4
     expect(deck).not.toContain("Generate");
     expect(deck).toContain("10 points win");
     const limited = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Limited Moves"] });
