@@ -27,13 +27,13 @@ export interface PlayerOptions {
 }
 
 export const DEFAULT_PLAYER_OPTIONS: PlayerOptions = {
-  iconScale: 1,
+  iconScale: 0.7,
   soundMuted: false,
-  masterVolume: 70,
-  effectsVolume: 80,
-  interfaceVolume: 50,
+  masterVolume: 80,
+  effectsVolume: 65,
+  interfaceVolume: 80,
   music: "off",
-  musicVolume: 50,
+  musicVolume: 15,
 };
 
 /** Minimal storage interface (localStorage in the browser, a stub in tests). */

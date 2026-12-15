@@ -74,7 +74,7 @@ interface MusicPlayback {
 
 export class SoundEngine {
   private graph: Graph | null = null;
-  private volumes: SoundVolumes = { muted: false, master: 0.7, effects: 0.8, ui: 0.5, music: 0.5 };
+  private volumes: SoundVolumes = { muted: false, master: 0.8, effects: 0.65, ui: 0.8, music: 0.15 };
   /** The music the player chose (off, A, B); it only plays once audio is unlocked and not muted */
   private musicChoice: MusicChoice = "off";
   private music: MusicPlayback | null = null;
