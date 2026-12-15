@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "preact/hooks";
-import { ICON_SCALE_MAX, ICON_SCALE_MIN, type PlayerOptions } from "../playerOptions.js";
+import { DEFAULT_PLAYER_OPTIONS, ICON_SCALE_MAX, ICON_SCALE_MIN, type PlayerOptions } from "../playerOptions.js";
 import { MUSIC_CHOICES, type MusicChoice } from "../sound/music.js";
 
 /** The ⚙ button in the header that opens the personal options. */
@@ -92,8 +92,8 @@ export function PlayerOptionsDialog({ options, onChange, onClose }: PlayerOption
               <button
                 type="button"
                 class="btn btn-secondary btn-sm"
-                disabled={percent === 100}
-                onClick={() => onChange({ ...options, iconScale: 1 })}
+                disabled={percent === Math.round(DEFAULT_PLAYER_OPTIONS.iconScale * 100)}
+                onClick={() => onChange({ ...options, iconScale: DEFAULT_PLAYER_OPTIONS.iconScale })}
               >
                 Reset
               </button>
