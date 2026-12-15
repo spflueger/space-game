@@ -5,6 +5,7 @@ import { type GameConfig, DEFAULT_CONFIG, validateConfig } from "../config.js";
 import { GameSession, type PlayerSeat } from "./session.js";
 import { validateOrders } from "../engine/orders.js";
 import { filterEventsForPlayer } from "../engine/log.js";
+import { allCardsView } from "../engine/view.js";
 import type { Order } from "../types.js";
 
 /**
@@ -549,6 +550,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
               view.planets[pId]!.landed = { ...siege.landed };
             }
           }
+          // Every player's cards (DDR-004 §7), only in this gated DEV view
+          const allCards = allCardsView(rawState, session.getConfig());
+          if (allCards) view.allCards = allCards;
         }
         const roundInfo = session.getRoundInfo();
         // Battle log (SPEC §3.6): dev mode (revealAll) sees every action, players only their own.
