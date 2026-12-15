@@ -190,6 +190,7 @@ export function getPlayerView(
       | "cardMode"
       | "baseHandSize"
       | "maxHandSize"
+      | "handSizeSteps"
       | "actionBudgetMode"
       | "fixedActions"
       | "hillPointsToWin"
@@ -310,7 +311,7 @@ export function getPlayerView(
       ? {
           cards: toCardsView(
             ownCards,
-            handSize(ownedCount, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9),
+            handSize(ownedCount, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9, config?.handSizeSteps),
             equipmentViews(state, playerId)
           ),
         }
@@ -334,13 +335,13 @@ export function getPlayerView(
 /** Every player's cards for the gated DEV views (SPEC §3.7). Never part of a normal view. */
 export function allCardsView(
   state: GameState,
-  config?: Partial<Pick<GameConfig, "baseHandSize" | "maxHandSize">>
+  config?: Partial<Pick<GameConfig, "baseHandSize" | "maxHandSize" | "handSizeSteps">>
 ): Record<string, CardsView> | undefined {
   if (!state.cards) return undefined;
   const result: Record<string, CardsView> = {};
   for (const [pId, c] of Object.entries(state.cards)) {
     const owned = Object.values(state.planets).filter((p) => p.ownerId === pId).length;
-    result[pId] = toCardsView(c, handSize(owned, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9), equipmentViews(state, pId));
+    result[pId] = toCardsView(c, handSize(owned, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9, config?.handSizeSteps), equipmentViews(state, pId));
   }
   return result;
 }

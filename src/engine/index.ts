@@ -432,6 +432,7 @@ export function resolveTurn(
         combatModel: config.combatModel ?? "risk",
         dieSides: config.dieSides ?? 6,
         exchangesPerRound: config.exchangesPerRound ?? 0,
+        duelMaxRatio: config.duelMaxRatio,
       },
       rng
     );
@@ -467,6 +468,13 @@ export function resolveTurn(
   const lostPlanetOwnerById: Record<string, string> = {};
 
   const contestedPlanetIds = new Set<string>();
+  /** Experimental Risk rules (DDR-008 §2); missing fields = the current rules */
+  const riskOptions = {
+    attackerDice: config.riskAttackerDice,
+    defenderDice: config.riskDefenderDice,
+    dieSides: config.riskDieSides,
+    tieRule: config.riskTieRule,
+  };
   const useClassicCombat = (config.combatModel ?? "risk") === "risk" && (config.exchangesPerRound ?? 0) === 0;
 
   if (useClassicCombat) {
@@ -547,7 +555,7 @@ export function resolveTurn(
           continue;
         }
 
-        const battle = resolveBattle(attackerSide, defenderSide, rng, hooks);
+        const battle = resolveBattle(attackerSide, defenderSide, rng, hooks, riskOptions);
 
         // The actor is the attacker. The text omits survivors, which would reveal
         // the defender's remaining forces when the defense holds.
@@ -644,6 +652,8 @@ export function resolveTurn(
           dieSides: config.dieSides ?? 6,
           exchangesPerRound: config.exchangesPerRound ?? 0,
           hooks,
+          duel: { maxRatio: config.duelMaxRatio, tieRule: config.duelTieRule },
+          risk: riskOptions,
         },
         rng
       );
@@ -1145,10 +1155,10 @@ export function resolveTurn(
       const pc = cardsNext[pId]!;
       if (!updatedPlayers[pId]?.isAlive) continue;
       const owned = Object.values(planetsAfterProduction).filter((pl) => pl.ownerId === pId).length;
-      const size = handSize(owned, config.baseHandSize ?? 5, config.maxHandSize ?? 9) + pc.extraDraw;
+      const size = handSize(owned, config.baseHandSize ?? 5, config.maxHandSize ?? 9, config.handSizeSteps) + pc.extraDraw;
       pc.extraDraw = 0;
       refillHand(pc, size, cardRng);
-      renewOffers(pc, cardRng);
+      renewOffers(pc, cardRng, config.marketOffers);
     }
   }
 

@@ -3,7 +3,33 @@ import type { Siege } from "../types.js";
 
 export type { Siege } from "../types.js";
 import type { Rng } from "../utils/prng.js";
-import { riskRoll, type BattleHooks } from "./combat.js";
+import { riskRoll, type BattleHooks, type RiskOptions } from "./combat.js";
+
+/** What happens when two duelling units roll the same (DDR-008 §1); "coin" = 50/50 both or neither die. */
+export type DuelTieRule = "coin" | "defender" | "attacker" | "both" | "none";
+
+/** Experimental Duel parameters (DDR-008 §1). Missing = today's rules (at most 2 v 1, coin ties). */
+export interface DuelOptions {
+  /** Each unit of the smaller side faces at most this many enemy units (1–5) */
+  maxRatio?: number;
+  tieRule?: DuelTieRule;
+}
+
+/** A duel's tie outcome: "big" / "single" = that side's unit dies, undefined = coin. */
+export type DuelTie = "big" | "single" | "both" | "none";
+
+/**
+ * The tie outcome of a duel for a tie rule, given whether the big side (more dice) is the
+ * attacker. The defender's edge (DDR-007 §3) overrides the rule: ties go to the defender.
+ */
+export function duelTie(rule: DuelTieRule | undefined, bigIsAttacker: boolean, defenderEdge = false): DuelTie | undefined {
+  const r = defenderEdge ? "defender" : (rule ?? "coin");
+  if (r === "coin") return undefined;
+  if (r === "both" || r === "none") return r;
+  // "defender": the attacking unit dies; "attacker": the defending unit dies
+  const attackerDies = r === "defender";
+  return attackerDies === bigIsAttacker ? "big" : "single";
+}
 
 /**
  * Planet battles with the DDR-003 options: the Duel model, sieges (a limited number of exchanges
@@ -18,6 +44,10 @@ export interface BattleOptions {
   exchangesPerRound: number;
   /** Equipment of the planet (DDR-007 §2–§3): hits it takes first, the defender's edge */
   hooks?: BattleHooks;
+  /** Experimental Duel rules (DDR-008 §1) */
+  duel?: DuelOptions;
+  /** Experimental Risk rules (DDR-008 §2) */
+  risk?: RiskOptions;
 }
 
 type BattleRng = Pick<Rng, "next" | "int" | "rollDie">;
@@ -68,47 +98,56 @@ function bestRoll(n: number, sides: number, rng: BattleRng): number {
 }
 
 /**
- * One duel (DDR-003 §3): `bigDice` rolls on one side (1 or 2) against a single roll. The higher
- * roll destroys one enemy unit; a tie is 50/50 both die or neither. With `tieLoser` (the
- * attacker's side under a defender's edge, DDR-007 §3) a tie destroys that side's unit only.
- * Returns the losses of the big side and the single side.
+ * One duel (DDR-003 §3): `bigDice` rolls on one side (1 or more, the best counts) against a
+ * single roll. The higher roll destroys one enemy unit; a tie is 50/50 both die or neither, unless
+ * `tie` fixes it (DDR-007 §3, DDR-008 §1): "big" / "single" = only that side's unit dies, "both",
+ * "none". Returns the losses of the big side and the single side.
  */
 export function duel(
   bigDice: number,
   sides: number,
   rng: BattleRng,
-  tieLoser?: "big" | "single"
+  tie?: DuelTie
 ): { bigLoss: number; singleLoss: number } {
   const big = bestRoll(bigDice, sides, rng);
   const single = rng.int(1, sides);
   if (big > single) return { bigLoss: 0, singleLoss: 1 };
   if (single > big) return { bigLoss: 1, singleLoss: 0 };
-  if (tieLoser === "big") return { bigLoss: 1, singleLoss: 0 };
-  if (tieLoser === "single") return { bigLoss: 0, singleLoss: 1 };
+  if (tie === "big") return { bigLoss: 1, singleLoss: 0 };
+  if (tie === "single") return { bigLoss: 0, singleLoss: 1 };
+  if (tie === "both") return { bigLoss: 1, singleLoss: 1 };
+  if (tie === "none") return { bigLoss: 0, singleLoss: 0 };
   return rng.next() < 0.5 ? { bigLoss: 1, singleLoss: 1 } : { bigLoss: 0, singleLoss: 0 };
 }
 
 /**
- * One parallel Duel exchange between two sides (DDR-003 §3): the smaller side's units each face
- * one enemy, or two while the other side has more (at most 2v1); excess units idle.
- * Losses are applied after all duels.
+ * One parallel Duel exchange between two sides (DDR-003 §3, DDR-008 §1): every unit of the smaller
+ * side fights one duel; while the other side has more units, a duel can take up to `maxRatio`
+ * enemy units (default 2). used = min(big, maxRatio × small) units of the big side are spread
+ * round-robin: each duel gets floor(used / small) dice, the first used % small duels one more.
+ * Excess units idle. Losses are applied after all duels. With maxRatio 2 this is exactly the
+ * original rule (the first big − small duels 2 v 1, the rest 1 v 1).
  */
 export function duelExchange(
   attackers: number,
   defenders: number,
   sides: number,
   rng: BattleRng,
-  defenderEdge = false
+  defenderEdge = false,
+  options: DuelOptions = {}
 ): { attackerLosses: number; defenderLosses: number } {
   const attackerIsSmall = attackers <= defenders;
-  const tieLoser = defenderEdge ? (attackerIsSmall ? "single" : "big") : undefined;
   const small = Math.min(attackers, defenders);
   const big = Math.max(attackers, defenders);
-  const doubles = Math.min(small, big - small);
+  if (small <= 0) return { attackerLosses: 0, defenderLosses: 0 };
+  const used = Math.min(big, (options.maxRatio ?? 2) * small);
+  const base = Math.floor(used / small);
+  const extra = used % small;
+  const tie = duelTie(options.tieRule, !attackerIsSmall, defenderEdge);
   let smallLosses = 0;
   let bigLosses = 0;
   for (let k = 0; k < small; k++) {
-    const { bigLoss, singleLoss } = duel(k < doubles ? 2 : 1, sides, rng, tieLoser);
+    const { bigLoss, singleLoss } = duel(base + (k < extra ? 1 : 0), sides, rng, tie);
     bigLosses += bigLoss;
     smallLosses += singleLoss;
   }
@@ -236,8 +275,8 @@ export function resolvePlanetBattle(
       const attackers = siege.landed[colour]!;
       const res =
         options.combatModel === "duel"
-          ? duelExchange(attackers, defenders, options.dieSides, rng, edge)
-          : riskRoll(attackers, defenders, rng, edge);
+          ? duelExchange(attackers, defenders, options.dieSides, rng, edge, options.duel)
+          : riskRoll(attackers, defenders, rng, edge, options.risk);
       const defenderLosses = absorb(res.defenderLosses);
       loseUnits(colour, res.attackerLosses);
       byColour[colour]!.defenderKills += defenderLosses;
@@ -251,7 +290,7 @@ export function resolvePlanetBattle(
       let defenderLosses = 0;
       for (let i = 0; i < duels; i++) {
         const colour = units[i]!;
-        const { bigLoss, singleLoss: hit } = duel(1, options.dieSides, rng, edge ? "big" : undefined);
+        const { bigLoss, singleLoss: hit } = duel(1, options.dieSides, rng, duelTie(options.duel?.tieRule, true, edge));
         // bigLoss = attacker unit, singleLoss = defending unit (1v1); equipment takes the hit first
         const singleLoss = hit > 0 ? absorb(hit) : 0;
         losses[colour] = (losses[colour] ?? 0) + bigLoss;
@@ -266,7 +305,7 @@ export function resolvePlanetBattle(
       for (const colour of order) {
         const attackers = siege.landed[colour] ?? 0;
         if (defenders <= 0 || attackers <= 0) continue;
-        const res = riskRoll(attackers, defenders, rng, edge);
+        const res = riskRoll(attackers, defenders, rng, edge, options.risk);
         const defenderLosses = absorb(res.defenderLosses);
         loseUnits(colour, res.attackerLosses);
         byColour[colour]!.defenderKills += defenderLosses;

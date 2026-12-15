@@ -183,8 +183,14 @@ export function cardText(cardId: string): string {
  * Hand size from the number of owned planets (DDR-004 §3): `base` up to `base` planets, then one
  * more card after 2 more planets, the next after 3 more, then 4, 5, … capped by `max`.
  * With base 5: 1–6 planets → 5, 7 → 6, 10 → 7, 14 → 8, 19 → 9, 25 → 10.
+ * With `steps` (the setting handSizeSteps, DDR-008 §3): `base` plus one card per step reached,
+ * capped by `max`; the default steps 7, 10, 14, 19, 25 give the same sizes for base 5.
  */
-export function handSize(planets: number, base: number, max: number): number {
+export function handSize(planets: number, base: number, max: number, steps?: readonly number[]): number {
+  if (steps) {
+    const size = base + steps.filter((s) => planets >= s).length;
+    return Math.min(Math.max(size, base), Math.max(max, base));
+  }
   let size = base;
   let threshold = base;
   let gap = 2;
@@ -238,7 +244,8 @@ export function newPlayerCards(
   rng: Pick<Rng, "int">,
   size: number,
   starting: DeckCounts = DEFAULT_STARTING_DECK,
-  market: DeckCounts = DEFAULT_MARKET_DECK
+  market: DeckCounts = DEFAULT_MARKET_DECK,
+  offers = OFFERS_PER_ROUND
 ): PlayerCards {
   const cards: PlayerCards = {
     draw: shuffle(deckList(starting), rng),
@@ -250,7 +257,7 @@ export function newPlayerCards(
     extraDraw: 0,
   };
   refillHand(cards, size, rng);
-  renewOffers(cards, rng);
+  renewOffers(cards, rng, offers);
   return cards;
 }
 

@@ -15,6 +15,8 @@ export interface SkirmishOptions {
   dieSides: number;
   /** Exchanges per skirmish; 0 = until one side is gone */
   exchangesPerRound: number;
+  /** Duel model: most enemy units one unit faces (DDR-008 §1, default 2); ties stay 50/50 in space */
+  duelMaxRatio?: number;
 }
 
 type SkirmishRng = Pick<Rng, "next" | "int" | "rollDie">;
@@ -79,7 +81,7 @@ export function fightSkirmish(
   while (aLeft > 0 && bLeft > 0 && exchanges < limit) {
     if (options.combatModel === "duel") {
       // duelExchange is symmetric apart from its names: the bigger side gets the 2 vs 1 duels
-      const res = duelExchange(aLeft, bLeft, options.dieSides, rng);
+      const res = duelExchange(aLeft, bLeft, options.dieSides, rng, false, { maxRatio: options.duelMaxRatio });
       aLeft -= res.attackerLosses;
       bLeft -= res.defenderLosses;
     } else {

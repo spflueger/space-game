@@ -32,6 +32,19 @@ export interface BattleHooks {
   defenderEdge?: boolean;
 }
 
+/**
+ * Experimental Risk parameters (DDR-008 §2). Missing = today's rules: 3 attacker dice, 2 defender
+ * dice, d6, ties to the defender.
+ */
+export interface RiskOptions {
+  attackerDice?: number;
+  defenderDice?: number;
+  dieSides?: number;
+  tieRule?: "defender" | "attacker";
+}
+
+type RiskRng = Pick<Rng, "rollDie"> & Partial<Pick<Rng, "int">>;
+
 export interface BattleResult {
   winnerId: string | null;
   winnerSide: "attacker" | "defender";
@@ -57,8 +70,9 @@ export interface BattleResult {
 export function resolveBattle(
   attacker: CombatSide,
   defender: CombatSide,
-  rng: Pick<Rng, "rollDie">,
-  hooks: BattleHooks = {}
+  rng: RiskRng,
+  hooks: BattleHooks = {},
+  risk: RiskOptions = {}
 ): BattleResult {
   if (attacker.forces <= 0) {
     throw new RangeError("Attacker forces must be greater than 0");
@@ -75,7 +89,7 @@ export function resolveBattle(
   let roundNum = 1;
 
   while (currAttackerForces > 0 && currDefenderForces > 0) {
-    const roll = riskRoll(currAttackerForces, currDefenderForces, rng, hooks.defenderEdge ?? false);
+    const roll = riskRoll(currAttackerForces, currDefenderForces, rng, hooks.defenderEdge ?? false, risk);
     const { attackerDice, defenderDice } = roll;
     const roundAttackerLosses = roll.attackerLosses;
     const roundDefenderLosses = hooks.absorbDefenderHits ? hooks.absorbDefenderHits(roll.defenderLosses) : roll.defenderLosses;
@@ -115,24 +129,30 @@ export interface RiskRollResult {
 /**
  * One Risk roll (DDR-002): the attacker rolls min(3, forces) D6, the defender min(2, forces) D6,
  * the highest pairs are compared and the defender wins ties. Both sides must have forces > 0.
- * With `defenderEdge` (DDR-007 §3, Laser Tower) the defender rolls one extra die and drops the lowest.
+ * With `defenderEdge` (DDR-007 §3, Laser Tower) the defender rolls one extra die and drops the
+ * lowest, and keeps ties whatever the tie rule. `risk` holds the experimental dice counts, die and
+ * tie rule (DDR-008 §2); at d6 the dice come from `rollDie`, so the seeded stream is unchanged.
  */
 export function riskRoll(
   attackerForces: number,
   defenderForces: number,
-  rng: Pick<Rng, "rollDie">,
-  defenderEdge = false
+  rng: RiskRng,
+  defenderEdge = false,
+  risk: RiskOptions = {}
 ): RiskRollResult {
-  const numAttackerDice = Math.min(3, attackerForces);
-  const numDefenderDice = Math.min(2, defenderForces);
+  const numAttackerDice = Math.min(risk.attackerDice ?? 3, attackerForces);
+  const numDefenderDice = Math.min(risk.defenderDice ?? 2, defenderForces);
+  const sides = risk.dieSides ?? 6;
+  const roll = (): number => (sides === 6 || !rng.int ? rng.rollDie() : rng.int(1, sides));
+  const attackerWinsTies = risk.tieRule === "attacker" && !defenderEdge;
 
   const attackerDice: number[] = [];
   for (let i = 0; i < numAttackerDice; i++) {
-    attackerDice.push(rng.rollDie());
+    attackerDice.push(roll());
   }
   let defenderDice: number[] = [];
   for (let i = 0; i < numDefenderDice + (defenderEdge ? 1 : 0); i++) {
-    defenderDice.push(rng.rollDie());
+    defenderDice.push(roll());
   }
   attackerDice.sort((a, b) => b - a);
   defenderDice.sort((a, b) => b - a);
@@ -142,7 +162,7 @@ export function riskRoll(
   let defenderLosses = 0;
   const pairs = Math.min(numAttackerDice, numDefenderDice);
   for (let i = 0; i < pairs; i++) {
-    if (attackerDice[i]! > defenderDice[i]!) {
+    if (attackerDice[i]! > defenderDice[i]! || (attackerWinsTies && attackerDice[i] === defenderDice[i])) {
       defenderLosses++;
     } else {
       attackerLosses++;
