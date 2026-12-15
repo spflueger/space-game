@@ -44,6 +44,10 @@ preset is the default for new games.
 The host picks a preset from a dropdown in the lobby. Custom presets are stored in the host's
 browser and can be exported and imported as JSON.
 
+Experimental variants of the Risk and Duel rules (dice counts, die, tie rules, duel ratio) are
+lobby settings in [DDR-008](./DDR-008-experimental-combat-and-deck-parameters.md); their defaults
+are the rules below.
+
 ### 2. Risk model
 [DDR-002](./DDR-002-dice-combat-resolution.md) unchanged: always six-sided dice. `dieSides` only
 applies to the Duel model. With `exchangesPerRound > 0`, one exchange is one Risk roll.
