@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "preact/hooks";
-import { DEFAULT_PLAYER_OPTIONS, ICON_SCALE_MAX, ICON_SCALE_MIN, type PlayerOptions } from "../playerOptions.js";
+import { CARD_ZOOM_DELAYS, DEFAULT_PLAYER_OPTIONS, ICON_SCALE_MAX, ICON_SCALE_MIN, type PlayerOptions } from "../playerOptions.js";
 import { MUSIC_CHOICES, type MusicChoice } from "../sound/music.js";
 
 /** The ⚙ button in the header that opens the personal options. */
@@ -101,6 +101,26 @@ export function PlayerOptionsDialog({ options, onChange, onClose }: PlayerOption
             <p class="options-hint">
               Badges, planned move arrows, popup buttons and replay labels. Saved in this browser only.
             </p>
+          </section>
+          <section class="howto-section">
+            <h3 class="howto-section-title">
+              <span aria-hidden="true">🂠</span> Cards
+            </h3>
+            <label class="options-row" for="opt-card-zoom-delay">
+              <span>Card zoom delay</span>
+              <select
+                id="opt-card-zoom-delay"
+                value={String(options.cardZoomDelayMs)}
+                onChange={(e) => onChange({ ...options, cardZoomDelayMs: Number((e.target as HTMLSelectElement).value) })}
+              >
+                {CARD_ZOOM_DELAYS.map((ms) => (
+                  <option key={ms} value={String(ms)}>
+                    {ms === 0 ? "off (only the i button)" : `${ms} ms`}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p class="options-hint">How long the mouse rests on a card before its enlarged view opens.</p>
           </section>
           <section class="howto-section">
             <h3 class="howto-section-title">

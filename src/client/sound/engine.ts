@@ -177,6 +177,14 @@ export class SoundEngine {
     for (const cue of cues) this.play(g, cue.kind, now + cue.atMs / 1000, cue.n, g.fx);
   }
 
+  /** A quiet card sound (interface chain): cards drawn at the refill (n cards) or a card played. */
+  card(kind: "cardDraw" | "cardPlay", n?: number): void {
+    if (this.volumes.muted) return;
+    const g = this.ready();
+    if (!g) return;
+    this.play(g, kind, g.ctx.currentTime + 0.01, n, g.ui);
+  }
+
   /** A quiet interface click (queue / remove an order, end turn). */
   click(): void {
     if (this.volumes.muted) return;

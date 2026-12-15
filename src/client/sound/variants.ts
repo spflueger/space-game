@@ -19,7 +19,9 @@ export type SoundKind =
   | "bell"
   | "victory"
   | "defeat"
-  | "click";
+  | "click"
+  | "cardDraw"
+  | "cardPlay";
 
 export type SoundVariant = "A" | "B";
 
@@ -40,6 +42,8 @@ export const SOUND_VARIANTS: Record<SoundKind, SoundVariant> = {
   victory: "A",
   defeat: "A",
   click: "A",
+  cardDraw: "A",
+  cardPlay: "A",
 };
 
 /**
@@ -62,6 +66,8 @@ export const SOUND_REVERB: Record<SoundKind, Record<SoundVariant, number>> = {
   victory: { A: 0.45, B: 0.5 },
   defeat: { A: 0.35, B: 0.2 },
   click: { A: 0, B: 0 },
+  cardDraw: { A: 0.05, B: 0.05 },
+  cardPlay: { A: 0.05, B: 0.05 },
 };
 
 export interface ToneOptions {
@@ -272,5 +278,22 @@ export const SOUNDS: Record<SoundKind, Record<SoundVariant, SoundFn>> = {
   click: {
     A: (v, t) => v.tone(t, 1400, 0.025, { peak: 0.012, a: 0.002 }),
     B: (v, t) => v.tone(t, 700, 0.05, { peak: 0.018, a: 0.004, f2: 820 }),
+  },
+  // Cards (gentle set): a soft paper swish when cards are drawn, n = cards (a few quick swishes)
+  cardDraw: {
+    A: (v, t, n = 1) => {
+      for (let i = 0; i < Math.min(4, Math.max(1, n)); i++) {
+        v.noise(t + i * 0.06, 0.09, { from: 3200, to: 1400, type: "bandpass", q: 1.2, peak: 0.022, a: 0.02 });
+      }
+    },
+    B: (v, t) => v.noise(t, 0.16, { from: 2600, to: 900, type: "bandpass", q: 0.9, peak: 0.025, a: 0.03 }),
+  },
+  // A soft flip when a card is played: a short swish and a muted tap
+  cardPlay: {
+    A: (v, t) => {
+      v.noise(t, 0.07, { from: 2400, to: 1200, type: "bandpass", q: 1.5, peak: 0.025, a: 0.01 });
+      v.tone(t + 0.05, 320, 0.06, { type: "triangle", peak: 0.018, a: 0.004, lp: 1400 });
+    },
+    B: (v, t) => v.tone(t, 520, 0.08, { type: "triangle", peak: 0.02, a: 0.006, f2: 380, lp: 1600 }),
   },
 };

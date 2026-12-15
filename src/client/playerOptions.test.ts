@@ -87,4 +87,12 @@ describe("player options (T93)", () => {
     expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ music: "off", musicVolume: 15 });
     expect(DEFAULT_PLAYER_OPTIONS).toMatchObject({ soundMuted: false, masterVolume: 80, effectsVolume: 65, interfaceVolume: 80 });
   });
+
+  it("keeps the card zoom delay to its choices, default 300 ms", () => {
+    expect(DEFAULT_PLAYER_OPTIONS.cardZoomDelayMs).toBe(300);
+    expect(normalizePlayerOptions({ cardZoomDelayMs: 0 }).cardZoomDelayMs).toBe(0);
+    expect(normalizePlayerOptions({ cardZoomDelayMs: 600 }).cardZoomDelayMs).toBe(600);
+    expect(normalizePlayerOptions({ cardZoomDelayMs: 250 }).cardZoomDelayMs).toBe(300);
+    expect(normalizePlayerOptions({ cardZoomDelayMs: "150" }).cardZoomDelayMs).toBe(300);
+  });
 });
