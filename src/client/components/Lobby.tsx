@@ -34,6 +34,12 @@ export interface LobbyProps {
   onLeavePermanently?: () => Promise<void>;
   /** Opens the how-to-play dialog (the `?` button). */
   onShowHelp?: () => void;
+  /** Human seats whose client polled recently; others get an "Offline" badge (SPEC §6) */
+  onlineSeatIds?: string[];
+  /** A seat this browser held in this game, offered to a tab without its own login (SPEC §6) */
+  offeredSeat?: { seatId: string; name: string } | null;
+  onContinueAsSeat?: () => void;
+  onDismissSeatOffer?: () => void;
 }
 
 export function Lobby({
@@ -58,6 +64,10 @@ export function Lobby({
   onRejoinGame,
   onLeavePermanently,
   onShowHelp,
+  onlineSeatIds,
+  offeredSeat,
+  onContinueAsSeat,
+  onDismissSeatOffer,
 }: LobbyProps) {
   const [nameInput, setNameInput] = useState(currentName || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -170,6 +180,29 @@ export function Lobby({
       </div>
 
       {errorMsg && <div class="lobby-alert-error">{errorMsg}</div>}
+
+      {/* Welcome back: this browser held a seat in this game, but this tab has no login (SPEC §6) */}
+      {offeredSeat && onContinueAsSeat && (
+        <div class="lobby-rejoin-banner" id="seat-offer">
+          <div>
+            <div style={{ fontWeight: 800, fontSize: "16px", color: "#38bdf8" }}>👋 Welcome back</div>
+            <div style={{ fontSize: "13px", color: "#cbd5e1" }}>
+              This browser played as <b>{offeredSeat.name || offeredSeat.seatId}</b> (seat{" "}
+              {offeredSeat.seatId.replace("player-", "#")}) in this game.
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button type="button" class="btn btn-primary" style={{ padding: "8px 16px", fontWeight: 700 }} onClick={onContinueAsSeat}>
+              Continue as {offeredSeat.name || offeredSeat.seatId}
+            </button>
+            {onDismissSeatOffer && (
+              <button type="button" class="btn btn-secondary btn-sm" onClick={onDismissSeatOffer}>
+                Not me
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Rejoin Banner if Match is in Progress and Player holds a seat */}
       {matchInProgress && isJoined && onRejoinGame && (
@@ -296,6 +329,11 @@ export function Lobby({
                           </span>
                         )}
                         {seat.isAway && <span class="lobby-badge-away">Away</span>}
+                        {!seat.isBot && !seat.isAway && onlineSeatIds && !onlineSeatIds.includes(seat.id) && (
+                          <span class="lobby-badge-away" title="This player's game tab has not been in contact for a while (closed or offline). After 30 s without contact the host role moves to an online player.">
+                            Offline
+                          </span>
+                        )}
                       </div>
                       <div class="lobby-seat-type">
                         {seat.isBot ? "🤖 CPU Bot" : "👤 Human Commander"}

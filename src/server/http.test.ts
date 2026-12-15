@@ -1012,6 +1012,36 @@ describe("HTTP API", () => {
       return res.body.games.some((g: any) => g.id === gameId);
     };
 
+    it("hands the host role to an online player when the host's tab is gone (SPEC §6)", async () => {
+      const { gameId, token } = await createGame();
+      const join = await makeRequest(timeoutPort, `/api/games/${gameId}/join`, {
+        method: "POST",
+        body: { name: "Friend" },
+      });
+      expect(join.status).toBe(200);
+      const friendToken = join.body.token as string;
+      const friendSeat = join.body.seatId as string;
+
+      const lobby = async () => (await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`)).body;
+      const poll = (t: string) => makeRequest(timeoutPort, `/api/games/${gameId}/state`, { headers: { "x-player-token": t } });
+
+      await poll(token);
+      await poll(friendToken);
+      let body = await lobby();
+      expect(body.creatorSeatId).toBe("player-1");
+      expect([...body.onlineSeatIds].sort()).toEqual(["player-1", friendSeat].sort());
+
+      // The host closes the tab; the friend keeps polling
+      for (let i = 0; i < 8; i++) {
+        clock.currentTime += 5_000;
+        await poll(friendToken);
+      }
+      body = await lobby();
+      expect(body.onlineSeatIds).toEqual([friendSeat]);
+      expect(body.creatorSeatId).toBe(friendSeat);
+
+    });
+
     it("cleans up a lobby when no human is seen for 5 minutes", async () => {
       const { gameId } = await createGame();
 

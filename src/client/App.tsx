@@ -78,6 +78,7 @@ import {
   type HistoryStep,
 } from "./devHistory.js";
 import { HistoryPanel } from "./components/HistoryPanel.js";
+import { forgetSeat, recallSeat, rememberSeat, seatToOffer, type RememberedSeat } from "./seatMemory.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
@@ -104,6 +105,8 @@ interface LobbyData {
   seats: Record<string, LobbySeat>;
   config: Record<string, any>;
   creatorSeatId?: string;
+  /** Human seats whose client polled recently (SPEC §6) */
+  onlineSeatIds?: string[];
   devMode: boolean;
   mapPreview?: import("./components/LobbyMapPreview.js").LobbyMapData;
 }
@@ -173,6 +176,8 @@ function saveStoredAuth(
       sessionStorage.setItem("space_game_commander_name", name);
       localStorage.setItem("space_game_commander_name", name);
     }
+    // Also per browser, so a closed tab does not lock the player out of their seat (SPEC §6)
+    if (gameId && token && seatId) rememberSeat(localStorage, gameId, { token, seatId, name });
   } catch {
     // storage not available
   }
@@ -642,6 +647,20 @@ export function App() {
       const res = await fetch(url, {
         headers: { "x-player-token": playerToken },
       });
+      if (res.status === 403) {
+        // The token no longer belongs to a seat (kicked, game recreated): log this tab out
+        try {
+          forgetSeat(localStorage, currentGameId);
+          sessionStorage.removeItem("space_game_token");
+          sessionStorage.removeItem("space_game_seat_id");
+        } catch {
+          // storage not available
+        }
+        setPlayerToken("");
+        setCurrentSeatId(null);
+        await fetchLobby();
+        return;
+      }
       if (!res.ok) {
         await fetchLobby();
         return;
@@ -960,6 +979,31 @@ export function App() {
   }, [currentGameId, playerToken, sessionState, fetchState, showTacticalToast]);
 
   // Rejoin active match
+  // A seat this browser held in this game, offered to a tab without its own login (SPEC §6)
+  const [seatOfferDismissed, setSeatOfferDismissed] = useState(false);
+  let rememberedSeat: RememberedSeat | null = null;
+  try {
+    rememberedSeat = recallSeat(localStorage, currentGameId);
+  } catch {
+    rememberedSeat = null;
+  }
+  const offeredSeat = seatOfferDismissed ? null : seatToOffer(rememberedSeat, playerToken, lobbyData?.seats);
+  const handleContinueAsSeat = useCallback(() => {
+    if (!offeredSeat || !currentGameId) return;
+    setPlayerToken(offeredSeat.token);
+    setCurrentSeatId(offeredSeat.seatId);
+    if (offeredSeat.name) setCurrentCommanderName(offeredSeat.name);
+    saveStoredAuth(currentGameId, offeredSeat.token, offeredSeat.seatId, offeredSeat.name);
+  }, [offeredSeat, currentGameId]);
+  const handleDismissSeatOffer = useCallback(() => {
+    try {
+      if (currentGameId) forgetSeat(localStorage, currentGameId);
+    } catch {
+      // storage not available
+    }
+    setSeatOfferDismissed(true);
+  }, [currentGameId]);
+
   const handleRejoinGame = useCallback(async () => {
     if (!currentGameId || !playerToken) return;
     try {
@@ -1814,6 +1858,10 @@ export function App() {
           onRejoinGame={handleRejoinGame}
           onLeavePermanently={handleLeavePermanently}
           onShowHelp={() => setHelpOpen(true)}
+          onlineSeatIds={lobbyData?.onlineSeatIds}
+          offeredSeat={offeredSeat ? { seatId: offeredSeat.seatId, name: offeredSeat.name } : null}
+          onContinueAsSeat={handleContinueAsSeat}
+          onDismissSeatOffer={handleDismissSeatOffer}
         />
         {helpDialog}
       </>

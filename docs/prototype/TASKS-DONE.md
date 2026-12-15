@@ -702,3 +702,8 @@ Done on branch `feat/combat-options` (not fast-track on `main`), after the 2026-
   - Files: `src/client/App.tsx`, `src/client/components/HistoryPanel.tsx`, `docs/prototype/SPEC.md`
   - Build: selecting or stepping to a past round in the DEV history plays its replay animation from the round record (all players' events); back to live stops it; ↻ Play round replays it.
   - Tests: none new (UI wiring; the replay model is covered in `src/client/feedback.test.ts`).
+
+- [x] **T119. Presence, host handover and seat memory**
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/client/seatMemory.ts`, `src/client/App.tsx`, `src/client/components/Lobby.tsx`, SPEC §6
+  - Build: per-seat last-seen time from authenticated requests; `onlineSeatIds` in the lobby response and an Offline badge; the host role moves to the online human with the lowest seat number after 30 s without the host; seats remembered per game in localStorage with a Welcome back / Continue as banner; a rejected token logs the tab out. ID T119 (not T93) so it does not collide with the open feature branches, which use T93–T118. Checked in a headless browser: host tab closed, handover after ~30 s, reopened tab continues as the old seat.
+  - Tests: `src/server/session.test.ts` (presence and host handover), `src/server/http.test.ts` (handover over HTTP), `src/client/seatMemory.test.ts`.
