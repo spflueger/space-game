@@ -1,5 +1,6 @@
 import type { GameConfig } from "../config.js";
-import type { GameState, Order, RetreatOrder, SendForcesOrder } from "../types.js";
+import type { BuyCardOrder, GameState, Order, PlayCardOrder, RetreatOrder, SendForcesOrder } from "../types.js";
+import { cardDef, countCards } from "./cards.js";
 
 export interface OrderRejection {
   order: Order;
@@ -13,17 +14,21 @@ export interface ValidationResult {
 }
 
 /**
- * Calculates a player's action budget for the current round:
- * actionsPerPlanet * planets owned at round start.
+ * Calculates a player's action budget for the current round: actionsPerPlanet * planets owned at
+ * round start, or with actionBudgetMode "fixed" (DDR-005 §3) `fixedActions` for every player who
+ * owns a planet (0 without planets).
  */
 export function actionBudget(
   state: Pick<GameState, "planets">,
   playerId: string,
-  config: Pick<GameConfig, "actionsPerPlanet">
+  config: Pick<GameConfig, "actionsPerPlanet"> & Partial<Pick<GameConfig, "actionBudgetMode" | "fixedActions">>
 ): number {
   const ownedPlanetCount = Object.values(state.planets).filter(
     (p) => p.ownerId === playerId
   ).length;
+  if ((config.actionBudgetMode ?? "perPlanet") === "fixed") {
+    return ownedPlanetCount > 0 ? (config.fixedActions ?? 3) : 0;
+  }
   return ownedPlanetCount * config.actionsPerPlanet;
 }
 
@@ -42,12 +47,25 @@ export function actionBudget(
  * 4. Multiple actions on the same planet are allowed within budget.
  */
 export function validateOrders(
-  state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round" | "sieges">>,
+  state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round" | "sieges" | "cards">>,
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
-    Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "retreatCostsAction" | "siegeBlocksPlanet">>
+    Partial<
+      Pick<
+        GameConfig,
+        | "maxGeneratePerPlanet"
+        | "retreatCostsAction"
+        | "siegeBlocksPlanet"
+        | "cardMode"
+        | "actionBudgetMode"
+        | "fixedActions"
+      >
+    >
 ): ValidationResult {
+  const cardMode = (config.cardMode ?? "off") === "commandDeck";
+  /** Card orders cost no action; they are checked after the other orders (DDR-004 §1, §5) */
+  const cardOrders: Array<PlayCardOrder | BuyCardOrder> = [];
   const budget = actionBudget(state, playerId, config);
   const acceptedOrders: Order[] = [];
   const rejectedOrders: OrderRejection[] = [];
@@ -71,6 +89,24 @@ export function validateOrders(
 
   for (let i = 0; i < orders.length; i++) {
     const order = orders[i]!;
+
+    if (order.type === "PLAY_CARD" || order.type === "BUY_CARD") {
+      if (order.playerId !== playerId) {
+        rejectedOrders.push({
+          order,
+          reason: `Order playerId '${order.playerId}' does not match submitting player '${playerId}'`,
+        });
+      } else if (!cardMode) {
+        rejectedOrders.push({ order, reason: "Cards are only played in the Command Deck mode" });
+      } else {
+        cardOrders.push(order);
+      }
+      continue;
+    }
+    if (order.type === "GENERATE" && cardMode) {
+      rejectedOrders.push({ order, reason: "GENERATE does not exist in the Command Deck mode: play cards instead" });
+      continue;
+    }
 
     const costsAction = order.type !== "RETREAT" || retreatCosts;
 
@@ -211,6 +247,10 @@ export function validateOrders(
     }
   }
 
+  if (cardOrders.length > 0) {
+    validateCardOrders(state, playerId, cardOrders, config, generateCount, acceptedOrders, rejectedOrders);
+  }
+
   return {
     valid: rejectedOrders.length === 0,
     acceptedOrders,
@@ -242,4 +282,96 @@ function retreatRejection(
     return `No route exists between '${order.planetId}' and '${order.toPlanetId}'`;
   }
   return null;
+}
+
+/**
+ * Card orders of one player (DDR-004 §4, §5): plays first, then buys, so credits played this round
+ * pay for this round's buys. Each played card, and each card named by a Scrap, must be a separate
+ * copy in the hand at round start. Appends to `accepted` / `rejected`.
+ */
+function validateCardOrders(
+  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards">>,
+  playerId: string,
+  cardOrders: Array<PlayCardOrder | BuyCardOrder>,
+  config: Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>,
+  generateCount: Record<string, number>,
+  accepted: Order[],
+  rejected: OrderRejection[]
+): void {
+  const cards = state.cards?.[playerId];
+  if (!cards) {
+    for (const order of cardOrders) rejected.push({ order, reason: "This player has no cards" });
+    return;
+  }
+  const inHand = countCards(cards.hand);
+  const take = (cardId: string): boolean => {
+    const n = inHand.get(cardId) ?? 0;
+    if (n <= 0) return false;
+    inHand.set(cardId, n - 1);
+    return true;
+  };
+  const round = state.round ?? 0;
+  const maxGenerate = config.maxGeneratePerPlanet ?? 0;
+  const siegeBlocks = config.siegeBlocksPlanet ?? true;
+  let credits = cards.bank;
+
+  for (const order of cardOrders) {
+    if (order.type !== "PLAY_CARD") continue;
+    const def = cardDef(order.cardId);
+    if (!def) {
+      rejected.push({ order, reason: `Unknown card '${order.cardId}'` });
+      continue;
+    }
+    const e = def.effects;
+    let reason: string | null = null;
+    if ((e.produce ?? 0) > 0) {
+      const t = order.produceTarget ? state.planets[order.produceTarget] : undefined;
+      if (!t || t.ownerId !== playerId) reason = `${def.name}: Produce needs an own planet as target`;
+      else if (siegeBlocks && isContested(state, t.id)) reason = `${def.name}: ${t.name} is contested and cannot produce`;
+      else if (t.productionBlockedUntilRound !== undefined && round <= t.productionBlockedUntilRound) {
+        reason = `${def.name}: ${t.name} cannot produce until round ${t.productionBlockedUntilRound + 1} (recently conquered)`;
+      } else if (maxGenerate > 0 && (generateCount[t.id] ?? 0) >= maxGenerate) {
+        reason = `${def.name}: at most ${maxGenerate} production per planet per round`;
+      }
+    }
+    if (!reason && (e.assault ?? 0) > 0) {
+      const t = order.assaultTarget ? state.planets[order.assaultTarget] : undefined;
+      const landed = t ? (state.sieges?.[t.id]?.landed[playerId] ?? 0) : 0;
+      if (!t) reason = `${def.name}: Assault needs a target planet`;
+      else if (t.ownerId === playerId && landed <= 0) reason = `${def.name}: Assault cannot target an own planet`;
+    }
+    if (!reason && (e.scrap ?? 0) > 0) {
+      if (!order.scrapCardId || !cardDef(order.scrapCardId)) reason = `${def.name}: Scrap needs a card from the hand`;
+    }
+    if (!reason && !take(order.cardId)) reason = `Card '${def.name}' is not in the hand`;
+    if (!reason && (e.scrap ?? 0) > 0 && !take(order.scrapCardId!)) {
+      inHand.set(order.cardId, (inHand.get(order.cardId) ?? 0) + 1);
+      reason = `${def.name}: the card to scrap is not in the hand`;
+    }
+    if (reason) {
+      rejected.push({ order, reason });
+      continue;
+    }
+    if ((e.produce ?? 0) > 0) generateCount[order.produceTarget!] = (generateCount[order.produceTarget!] ?? 0) + 1;
+    credits += e.credits ?? 0;
+    accepted.push(order);
+  }
+
+  const offers = countCards(cards.offers);
+  for (const order of cardOrders) {
+    if (order.type !== "BUY_CARD") continue;
+    const def = cardDef(order.cardId);
+    const left = offers.get(order.cardId) ?? 0;
+    if (!def || left <= 0) {
+      rejected.push({ order, reason: `'${order.cardId}' is not one of this round's offers` });
+      continue;
+    }
+    if (def.cost > credits) {
+      rejected.push({ order, reason: `${def.name} costs ${def.cost}, only ${credits} left` });
+      continue;
+    }
+    offers.set(order.cardId, left - 1);
+    credits -= def.cost;
+    accepted.push(order);
+  }
 }

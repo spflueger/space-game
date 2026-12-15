@@ -38,7 +38,7 @@ export interface Fleet {
   remainingDistance: number;
 }
 
-export type OrderType = "SEND_FORCES" | "GENERATE" | "SCAN" | "RETREAT";
+export type OrderType = "SEND_FORCES" | "GENERATE" | "SCAN" | "RETREAT" | "PLAY_CARD" | "BUY_CARD";
 
 export interface BaseOrder {
   type: OrderType;
@@ -56,6 +56,10 @@ export interface GenerateOrder extends BaseOrder {
   type: "GENERATE";
   /** Added by the engine from an unused action (autoGenerate, DDR-003 §9), never by a player */
   auto?: true;
+  /** Units added; set by the engine for a card's Produce effect (DDR-004 §4), else generateBonus */
+  amount?: number;
+  /** The card whose Produce effect this is (engine only, DDR-004) */
+  cardId?: string;
 }
 
 export interface ScanOrder extends BaseOrder {
@@ -71,7 +75,28 @@ export interface RetreatOrder extends BaseOrder {
   toPlanetId: string;
 }
 
-export type Order = SendForcesOrder | GenerateOrder | ScanOrder | RetreatOrder;
+/**
+ * Plays one card from the hand (DDR-004 §4). `planetId` repeats the first planet target (or "")
+ * so order lists stay keyed by a planet. Each keyword that needs a target gets its own field.
+ */
+export interface PlayCardOrder extends BaseOrder {
+  type: "PLAY_CARD";
+  cardId: string;
+  /** Own planet for the card's Produce effect */
+  produceTarget?: string;
+  /** Planet where the player fights this round, for the card's Assault effect */
+  assaultTarget?: string;
+  /** A card in the hand to remove from the game, for the card's Scrap effect */
+  scrapCardId?: string;
+}
+
+/** Buys one of the player's market offers (DDR-004 §5). `planetId` is always "". */
+export interface BuyCardOrder extends BaseOrder {
+  type: "BUY_CARD";
+  cardId: string;
+}
+
+export type Order = SendForcesOrder | GenerateOrder | ScanOrder | RetreatOrder | PlayCardOrder | BuyCardOrder;
 
 export interface TurnEvent {
   type: string;
@@ -131,6 +156,27 @@ export interface Siege {
   nextStart: number;
 }
 
+/** One player's cards in the Command Deck mode (DDR-004 §3). Hidden data: owner (and DEV) only. */
+export interface PlayerCards {
+  /** Draw pile, top card first (card ids of the card table) */
+  draw: string[];
+  hand: string[];
+  discard: string[];
+  /** Banked credits */
+  bank: number;
+  /** This round's personal market offers (card ids) */
+  offers: string[];
+  /** Extra cards for the next refill (Draw effect) */
+  extraDraw: number;
+}
+
+/** King of the Hill (DDR-005 §2). Public. */
+export interface HillState {
+  planetId: string;
+  /** Points per player */
+  points: Record<string, number>;
+}
+
 export interface GameState {
   round: number;
   /** Legacy turn field for backwards compatibility, mirrors round */
@@ -145,6 +191,10 @@ export interface GameState {
   isGameOver?: boolean;
   /** Contested planets by planet id (DDR-003 §4). Hidden data: only involved players see a siege. */
   sieges?: Record<string, Siege>;
+  /** Command Deck cards per player (DDR-004). Hidden data: each player sees only their own. */
+  cards?: Record<string, PlayerCards>;
+  /** King of the Hill (DDR-005 §2) */
+  hill?: HillState;
 }
 
 /**

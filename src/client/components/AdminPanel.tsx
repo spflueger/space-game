@@ -70,6 +70,15 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     autoGenerate: config.autoGenerate ?? NEW_RULES.autoGenerate,
     siegeBlocksPlanet: config.siegeBlocksPlanet ?? NEW_RULES.siegeBlocksPlanet,
     crossingFleets: config.crossingFleets ?? NEW_RULES.crossingFleets,
+    // Game modes (DDR-004, DDR-005)
+    cardMode: config.cardMode ?? NEW_RULES.cardMode,
+    baseHandSize: config.baseHandSize ?? 5,
+    maxHandSize: config.maxHandSize ?? 9,
+    victoryCondition: config.victoryCondition ?? NEW_RULES.victoryCondition,
+    hillStartForces: config.hillStartForces ?? 10,
+    hillPointsToWin: config.hillPointsToWin ?? 10,
+    actionBudgetMode: config.actionBudgetMode ?? NEW_RULES.actionBudgetMode,
+    fixedActions: config.fixedActions ?? 3,
   };
 }
 

@@ -1,8 +1,11 @@
 import type { GameConfig } from "../config.js";
 import type {
+  BuyCardOrder,
   Fleet,
   GameState,
   GenerateOrder,
+  PlayCardOrder,
+  PlayerCards,
   Order,
   OwnerIntel,
   Planet,
@@ -23,6 +26,7 @@ import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
 import { resolveCrossingSkirmishes } from "./space.js";
 import type { Siege } from "../types.js";
+import { cardDef, clonePlayerCards, drawOffers, handSize, refillHand, removeOne } from "./cards.js";
 
 export { actionBudget, validateOrders } from "./orders.js";
 export { resolveBattle } from "./combat.js";
@@ -72,11 +76,16 @@ export function resolveTurn(
   const validGenerateOrders: GenerateOrder[] = [];
   const validScanOrders: ScanOrder[] = [];
   const validRetreatOrders: RetreatOrder[] = [];
+  const validPlayOrders: PlayCardOrder[] = [];
+  const validBuyOrders: BuyCardOrder[] = [];
+  const cardMode = (config.cardMode ?? "off") === "commandDeck" && state.cards !== undefined;
 
   // Sort players for deterministic iteration order
   const playerIds = Object.keys(state.players).sort();
   // Own seeded stream for auto GENERATE (DDR-003 §9), so it never shifts the battle dice
-  const autoRng = (config.autoGenerate ?? "off") === "off" ? null : createRng(seed + 0x9e3779b9);
+  // Not in the Command Deck mode, where GENERATE does not exist (DDR-004 §1)
+  const autoRng =
+    (config.autoGenerate ?? "off") === "off" || cardMode ? null : createRng(seed + 0x9e3779b9);
 
   for (const pId of playerIds) {
     const rawOrders = ordersByPlayer[pId] || [];
@@ -102,6 +111,10 @@ export function resolveTurn(
         validScanOrders.push(order as ScanOrder);
       } else if (order.type === "RETREAT") {
         validRetreatOrders.push(order as RetreatOrder);
+      } else if (order.type === "PLAY_CARD") {
+        validPlayOrders.push(order);
+      } else if (order.type === "BUY_CARD") {
+        validBuyOrders.push(order);
       }
     }
 
@@ -110,6 +123,82 @@ export function resolveTurn(
       validGenerateOrders.push(...autoGenerateOrders(state, pId, validation.acceptedOrders, config, autoRng));
     }
   }
+
+  // Command Deck (DDR-004 §4, §6): played cards leave the hand now. Produce becomes a GENERATE of
+  // its amount at the production step, Assault waits for the battle step, Credits/Draw/Scrap are
+  // booked at once. Buys come at the end of the round.
+  const cardsNext: Record<string, PlayerCards> = {};
+  for (const [pId, c] of Object.entries(state.cards ?? {})) cardsNext[pId] = clonePlayerCards(c);
+  /** Assault per planet per player this round */
+  const assaultByPlanet: Record<string, Record<string, number>> = {};
+  for (const order of validPlayOrders) {
+    const def = cardDef(order.cardId);
+    const pc = cardsNext[order.playerId];
+    if (!def || !pc || !removeOne(pc.hand, order.cardId)) continue;
+    pc.discard.push(order.cardId);
+    const e = def.effects;
+    if ((e.scrap ?? 0) > 0 && order.scrapCardId) removeOne(pc.hand, order.scrapCardId);
+    pc.bank += e.credits ?? 0;
+    pc.extraDraw += e.draw ?? 0;
+    if ((e.produce ?? 0) > 0 && order.produceTarget) {
+      validGenerateOrders.push({
+        type: "GENERATE",
+        playerId: order.playerId,
+        planetId: order.produceTarget,
+        amount: e.produce,
+        cardId: def.id,
+      });
+    }
+    if ((e.assault ?? 0) > 0 && order.assaultTarget) {
+      const byPlayer = (assaultByPlanet[order.assaultTarget] ??= {});
+      byPlayer[order.playerId] = (byPlayer[order.playerId] ?? 0) + e.assault!;
+    }
+    events.push({
+      type: "CARD_PLAYED",
+      round,
+      playerId: order.playerId,
+      planetId: order.produceTarget ?? order.assaultTarget,
+      description:
+        `${playerName(order.playerId)} played ${def.name}` +
+        (order.produceTarget ? `, producing at ${planetName(order.produceTarget)}` : "") +
+        (order.assaultTarget ? `, assaulting ${planetName(order.assaultTarget)}` : "") +
+        (order.scrapCardId ? `, scrapping ${cardDef(order.scrapCardId)?.name ?? order.scrapCardId}` : ""),
+      data: {
+        cardId: def.id,
+        produceTarget: order.produceTarget ?? null,
+        assaultTarget: order.assaultTarget ?? null,
+        scrapCardId: order.scrapCardId ?? null,
+      },
+    });
+  }
+  /** Assault used in a battle this round, to report wasted ones afterwards */
+  const assaultUsed = new Set<string>();
+  /**
+   * Bombardment before the first exchange (DDR-004 §4): the colours' Assault on this planet
+   * destroys defenders. Returns the units destroyed.
+   */
+  const applyAssault = (planet: Planet, colours: readonly string[]): number => {
+    const byPlayer = assaultByPlanet[planet.id];
+    if (!byPlayer) return 0;
+    let total = 0;
+    for (const c of [...colours].sort()) {
+      const n = byPlayer[c] ?? 0;
+      if (n <= 0 || c === planet.ownerId) continue;
+      assaultUsed.add(`${planet.id}|${c}`);
+      const destroyed = Math.min(n, Math.max(0, planet.forces));
+      planet.forces -= destroyed;
+      total += destroyed;
+      events.push({
+        type: "ASSAULT",
+        round,
+        playerId: c,
+        planetId: planet.id,
+        description: `${playerName(c)}'s assault on ${planet.name} destroyed ${destroyed} defending forces before the battle`,
+        data: { attackerId: c, defenderId: planet.ownerId, assault: n, destroyed, visibleTo: [c, ...(planet.ownerId ? [planet.ownerId] : [])] },
+      });
+    }
+    return total;
+  };
 
   /** Planets still under siege after this round's battles (DDR-003 §4) */
   const sieges: Record<string, Siege> = {};
@@ -170,19 +259,33 @@ export function resolveTurn(
 
     // GENERATE actions: one event per planet with the stacked count, auto GENERATE (DDR-003 §9) as a
     // separate event with data.auto. Void if the planet changed hands.
-    const generateCountByPlanet = new Map<string, { playerId: string; planetId: string; count: number; auto: boolean }>();
+    // A card's Produce (DDR-004) is its own event per card, with the card's amount.
+    const generateCountByPlanet = new Map<
+      string,
+      { playerId: string; planetId: string; count: number; forces: number; auto: boolean; cardId?: string }
+    >();
     for (const order of validGenerateOrders) {
       const auto = order.auto === true;
-      const key = `${order.planetId}|${auto ? 1 : 0}`;
+      const key = `${order.planetId}|${auto ? 1 : 0}|${order.cardId ?? ""}`;
+      const amount = order.amount ?? config.generateBonus;
       const entry = generateCountByPlanet.get(key);
       if (entry) {
         entry.count++;
+        entry.forces += amount;
       } else {
-        generateCountByPlanet.set(key, { playerId: order.playerId, planetId: order.planetId, count: 1, auto });
+        generateCountByPlanet.set(key, {
+          playerId: order.playerId,
+          planetId: order.planetId,
+          count: 1,
+          forces: amount,
+          auto,
+          ...(order.cardId ? { cardId: order.cardId } : {}),
+        });
       }
     }
     for (const key of [...generateCountByPlanet.keys()].sort()) {
-      const { playerId, planetId: pId, count, auto } = generateCountByPlanet.get(key)!;
+      const { playerId, planetId: pId, count, forces, auto, cardId } = generateCountByPlanet.get(key)!;
+      const cardName = cardId ? (cardDef(cardId)?.name ?? cardId) : null;
       const name = planetName(pId);
       const isLost = lostPlanetIds.has(pId) || updatedPlanets[pId]?.ownerId !== playerId;
       const isVoid = isLost || blockedPlanetIds.has(pId);
@@ -192,18 +295,19 @@ export function resolveTurn(
           round,
           playerId,
           planetId: pId,
-          description: `${playerName(playerId)}'s ${auto ? "auto " : ""}generate at ${name} was void: ${isLost ? "the planet was lost" : "the planet is contested"}`,
-          data: auto ? { count, auto } : { count },
+          description: `${playerName(playerId)}'s ${cardName ? `${cardName} production` : `${auto ? "auto " : ""}generate`} at ${name} was void: ${isLost ? "the planet was lost" : "the planet is contested"}`,
+          data: { count, ...(auto ? { auto } : {}), ...(cardId ? { card: cardId } : {}) },
         });
       } else {
-        const forces = count * config.generateBonus;
         events.push({
           type: "GENERATE_APPLIED",
           round,
           playerId,
           planetId: pId,
-          description: `${playerName(playerId)} ${auto ? "auto-generated" : "generated"} +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}${auto ? " (auto, unused actions)" : ""}`,
-          data: auto ? { count, forces, auto } : { count, forces },
+          description: cardName
+            ? `${playerName(playerId)}'s ${cardName} produced +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}`
+            : `${playerName(playerId)} ${auto ? "auto-generated" : "generated"} +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}${auto ? " (auto, unused actions)" : ""}`,
+          data: { count, forces, ...(auto ? { auto } : {}), ...(cardId ? { card: cardId } : {}) },
         });
       }
     }
@@ -399,6 +503,7 @@ export function resolveTurn(
         }
 
         const previousOwnerId = planet.ownerId;
+        applyAssault(planet, [attackerId]);
         const defenderSide: CombatSide = {
           playerId: previousOwnerId,
           forces: planet.forces,
@@ -508,6 +613,7 @@ export function resolveTurn(
       for (const c of colours) attackers.add(c);
 
       const ownerBefore = planet.ownerId;
+      applyAssault(planet, colours);
       const result = resolvePlanetBattle(
         { ownerId: ownerBefore, defenders: planet.forces, siege },
         {
@@ -794,6 +900,55 @@ export function resolveTurn(
     }
   }
 
+  // 7b. Card buys at the end of the round, after production (DDR-004 §5, §6); wasted Assaults
+  for (const order of validBuyOrders) {
+    const def = cardDef(order.cardId);
+    const pc = cardsNext[order.playerId];
+    if (!def || !pc || pc.bank < def.cost || !removeOne(pc.offers, order.cardId)) continue;
+    pc.bank -= def.cost;
+    pc.discard.push(def.id);
+    events.push({
+      type: "CARD_BOUGHT",
+      round,
+      playerId: order.playerId,
+      description: `${playerName(order.playerId)} bought ${def.name} for ${def.cost}`,
+      data: { cardId: def.id, cost: def.cost },
+    });
+  }
+  for (const [planetId, byPlayer] of Object.entries(assaultByPlanet)) {
+    for (const [pId, n] of Object.entries(byPlayer)) {
+      if (n > 0 && !assaultUsed.has(`${planetId}|${pId}`)) {
+        events.push({
+          type: "ASSAULT_WASTED",
+          round,
+          playerId: pId,
+          planetId,
+          description: `${playerName(pId)}'s assault on ${planetName(planetId)} was wasted: no battle there this round`,
+          data: { assault: n },
+        });
+      }
+    }
+  }
+
+  // 7c. King of the Hill (DDR-005 §2): the owner of an uncontested Hill scores 1 point
+  let hillNext = state.hill ? { planetId: state.hill.planetId, points: { ...state.hill.points } } : undefined;
+  if (hillNext) {
+    const hillPlanet = planetsAfterProduction[hillNext.planetId];
+    const owner = hillPlanet?.ownerId ?? null;
+    if (hillPlanet && owner && !sieges[hillNext.planetId]) {
+      hillNext.points[owner] = (hillNext.points[owner] ?? 0) + 1;
+      events.push({
+        type: "HILL_POINT",
+        round,
+        playerId: owner,
+        planetId: hillNext.planetId,
+        description: `${playerName(owner)} holds ${hillPlanet.name}: ${hillNext.points[owner]} points`,
+        data: { ownerId: owner, points: hillNext.points[owner] },
+      });
+    }
+  }
+  const hillToWin = config.hillPointsToWin ?? 10;
+
   // 8. Update player elimination and victory conditions
   const updatedPlayers: Record<string, Player> = {};
   for (const [pId, p] of Object.entries(state.players)) {
@@ -835,6 +990,22 @@ export function resolveTurn(
         : "Game over: All players eliminated (draw)",
       data: { reason: "elimination", winnerId },
     });
+  } else if (
+    hillNext &&
+    Object.entries(hillNext.points).some(([pId, pts]) => pts >= hillToWin && updatedPlayers[pId]?.isAlive)
+  ) {
+    // Condition 1b: King of the Hill (DDR-005 §2); only the Hill owner scores, so one player reaches it
+    const [hillWinner] = Object.entries(hillNext.points)
+      .filter(([pId, pts]) => pts >= hillToWin && updatedPlayers[pId]?.isAlive)
+      .sort((a, b) => b[1] - a[1]);
+    isGameOver = true;
+    winnerId = hillWinner![0];
+    events.push({
+      type: "GAME_OVER",
+      round,
+      description: `Game over: ${playerName(winnerId)} won by holding the Hill (${hillWinner![1]} points)`,
+      data: { reason: "hill", winnerId },
+    });
   } else if (round >= config.maxRounds) {
     // Condition 2: Round limit victory
     isGameOver = true;
@@ -846,6 +1017,8 @@ export function resolveTurn(
       id: string;
       planetCount: number;
       totalForces: number;
+      /** King of the Hill points (DDR-005 §2), ranked first in that mode */
+      hillPoints: number;
     }
 
     const scores: PlayerScore[] = activePlayers.map((p) => {
@@ -860,10 +1033,14 @@ export function resolveTurn(
         id: p.id,
         planetCount: pPlanets.length,
         totalForces: planetForces + fleetForces + landedForces,
+        hillPoints: hillNext?.points[p.id] ?? 0,
       };
     });
 
     scores.sort((a, b) => {
+      if (b.hillPoints !== a.hillPoints) {
+        return b.hillPoints - a.hillPoints;
+      }
       if (b.planetCount !== a.planetCount) {
         return b.planetCount - a.planetCount;
       }
@@ -873,7 +1050,11 @@ export function resolveTurn(
     const top = scores[0]!;
     const second = scores[1]!;
 
-    if (top.planetCount > second.planetCount || top.totalForces > second.totalForces) {
+    if (
+      top.hillPoints > second.hillPoints ||
+      top.planetCount > second.planetCount ||
+      top.totalForces > second.totalForces
+    ) {
       winnerId = top.id;
     } else {
       // Tied on both planets and total forces => draw
@@ -890,6 +1071,21 @@ export function resolveTurn(
     });
   }
 
+  // 9. Refill hands and new market offers for the next round (DDR-004 §3, §5), own rng stream so the
+  // cards never shift the battle dice
+  if (cardMode) {
+    const cardRng = createRng(seed + 0x7f4a7c15);
+    for (const pId of Object.keys(cardsNext).sort()) {
+      const pc = cardsNext[pId]!;
+      if (!updatedPlayers[pId]?.isAlive) continue;
+      const owned = Object.values(planetsAfterProduction).filter((pl) => pl.ownerId === pId).length;
+      const size = handSize(owned, config.baseHandSize ?? 5, config.maxHandSize ?? 9) + pc.extraDraw;
+      pc.extraDraw = 0;
+      refillHand(pc, size, cardRng);
+      pc.offers = drawOffers(cardRng);
+    }
+  }
+
   const nextState: GameState = {
     round: nextRound,
     turn: nextRound,
@@ -901,6 +1097,8 @@ export function resolveTurn(
     isGameOver,
     winnerId,
     ...(Object.keys(sieges).length > 0 ? { sieges } : {}),
+    ...(state.cards ? { cards: cardsNext } : {}),
+    ...(hillNext ? { hill: hillNext } : {}),
   };
 
   return { nextState, events };
