@@ -16,6 +16,7 @@ import {
   toServerOrders,
   toWorld,
   flightRoundsTo,
+  flightTooFar,
 } from "./deepSpace.js";
 import {
   addSendForcesOrder,
@@ -112,6 +113,31 @@ describe("Deep Space map helpers (DDR-010)", () => {
     expect(m!.tooltip).toContain("flying to");
   });
 
+  it("refuses flights longer than the room's limit and says so on the drag label (owner Q30)", () => {
+    const v = view();
+    v.deepSpace!.maxFlightRounds = 1;
+    v.planets.c = { id: "c", name: "C", ownerId: null, forces: null, productionRate: 1, position: { x: 0.75, y: 0.5 } };
+    // b is 1 round away (hit radius counted), a point 1.5 units away 2 rounds, c 3
+    expect(getReachablePlanetIds(v, "a")).toEqual(["b"]);
+    const far = flightPreview(v, { x: 0.5, y: 0.5 }, { x: 0.65, y: 0.5 }, false)!;
+    expect(far).toMatchObject({ rounds: 2, tooFar: true });
+    expect(far.label).toBe("2 rounds · too far (max 1 round)");
+    expect(flightPreview(v, { x: 0.5, y: 0.5 }, { x: 0.6, y: 0.5 }, true)!.tooFar).toBe(false);
+    expect(flightTooFar(v, { x: 0.5, y: 0.5 }, "c")).toBe("Too far: 3 rounds, at most 1 round per flight");
+    const draft = createOrderDraftState(v);
+    expect(addSendForcesOrder(draft, v, "a", pointTargetId({ x: 0.65, y: 0.5 }), 2)).toMatchObject({ success: false, error: expect.stringContaining("Too far") });
+    expect(addSendForcesOrder(draft, v, "a", "b", 2).success).toBe(true);
+    // A stranded fleet's Fly counts from where it waits (0.5, 0.7)
+    expect(setFlyOrder(draft, v, "f1", "c").success).toBe(false);
+    expect(setFlyOrder(draft, v, "f1", pointTargetId({ x: 0.5, y: 0.62 })).success).toBe(true);
+    // Moving a queued point target beyond the limit is refused too
+    const sent = addSendForcesOrder(draft, v, "a", pointTargetId({ x: 0.55, y: 0.5 }), 2).nextState;
+    expect(retargetSendOrders(sent, v, "a", pointTargetId({ x: 0.55, y: 0.5 }), pointTargetId({ x: 0.7, y: 0.5 })).success).toBe(false);
+    // 0 = no limit
+    v.deepSpace!.maxFlightRounds = 0;
+    expect(getReachablePlanetIds(v, "a").sort()).toEqual(["b", "c"]);
+  });
+
   it("drafts sends to any known planet or a point, Surveys and free Fly orders", () => {
     const v = view();
     expect(getReachablePlanetIds(v, "a")).toEqual(["b"]);
@@ -163,11 +189,12 @@ describe("Deep Space map helpers (DDR-010)", () => {
     expect(roundsLabel(3)).toBe("3 rounds");
     // unit 0.1, supplies 2: a planet 3 rounds away is fine (2 rounds in space), a point 3 rounds away is not
     const from = { x: 0.5, y: 0.5 };
-    expect(flightPreview(v, from, { x: 0.8, y: 0.5 }, true)).toEqual({ rounds: 3, label: "3 rounds", outOfSupplies: false });
+    expect(flightPreview(v, from, { x: 0.8, y: 0.5 }, true)).toEqual({ rounds: 3, label: "3 rounds", outOfSupplies: false, tooFar: false });
     expect(flightPreview(v, from, { x: 0.8, y: 0.5 }, false)).toEqual({
       rounds: 3,
       label: "3 rounds · supplies run out",
       outOfSupplies: true,
+      tooFar: false,
     });
     // A lane needs no supplies; a stranded fleet counts with what it has left
     expect(flightPreview(v, from, { x: 0.9, y: 0.5 }, true, { onLane: true })!.outOfSupplies).toBe(false);

@@ -1,5 +1,5 @@
 import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, SurveyOrder, FlyOrder } from "../types.js";
-import { parsePointTarget, pointOnMap } from "./deepSpace.js";
+import { fleetPoint, flightTooFar, parsePointTarget, pointOnMap } from "./deepSpace.js";
 import type { PlayerView } from "../engine/view.js";
 import { dropUnpaidBuys, sendRef } from "./cards.js";
 
@@ -147,6 +147,9 @@ export function addSendForcesOrder(
     if (view.deepSpace) return { success: false, error: "Pick a known planet or a point on the map", nextState: state };
     return { success: false, error: "No direct route between planets", nextState: state };
   }
+  // Deep Space: at most the room's rounds per flight (owner Q30)
+  const tooFar = view.deepSpace ? flightTooFar(view, origin.position, targetPlanetId) : null;
+  if (tooFar) return { success: false, error: tooFar, nextState: state };
 
   const order: SendForcesOrder = {
     type: "SEND_FORCES",
@@ -284,6 +287,8 @@ export function setFlyOrder(
   if (point ? !pointOnMap(point) : !view.planets[target]) {
     return { success: false, error: "Pick a known planet or a point on the map", nextState: state };
   }
+  const tooFar = flightTooFar(view, fleetPoint(fleet), target);
+  if (tooFar) return { success: false, error: tooFar, nextState: state };
   const existing = state.orders.findIndex((o) => o.type === "FLY" && o.fleetId === fleetId);
   const base = existing === -1 ? state : removeDraftOrder(state, existing);
   const order: FlyOrder = { type: "FLY", playerId: state.playerId, planetId: "", fleetId, toPlanetId: target };
@@ -696,6 +701,8 @@ export function retargetSendOrders(
   const point = parsePointTarget(newTarget);
   const valid = point ? pointOnMap(point) : newTarget !== originPlanetId && view.planets[newTarget] !== undefined;
   if (!valid) return { success: false, error: "Pick a known planet or a point on the map", nextState: state };
+  const tooFar = flightTooFar(view, view.planets[originPlanetId]?.position, newTarget);
+  if (tooFar) return { success: false, error: tooFar, nextState: state };
   const orders = state.orders.map((o, i) => (indexes.includes(i) ? { ...(o as SendForcesOrder), toPlanetId: newTarget } : o));
   return { success: true, nextState: { ...state, orders } };
 }

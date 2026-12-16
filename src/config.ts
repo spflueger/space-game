@@ -1,3 +1,4 @@
+import { DEFAULT_MAX_FLIGHT_ROUNDS } from "./engine/deepSpace.js";
 import { COMMAND_DECK_MARKET, DEEP_SPACE_MARKET, DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, MIN_STARTING_DECK, deckCountsErrors, deckSize } from "./engine/cards.js";
 
 export type MapDistribution = "scatter" | "ring";
@@ -168,6 +169,8 @@ export interface GameConfig {
   strandedOrderCostsAction: boolean;
   /** NEW (owner Q24): hit circles while dragging a flight, vision band of a clicked fleet (display only) */
   rangeHints: boolean;
+  /** NEW (DDR-010 §4, owner Q30): most rounds one Send or Fly order may fly (0 = no limit, 0–5) */
+  maxFlightRounds: number;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -269,6 +272,7 @@ export const DEEP_SPACE_DEFAULTS = Object.freeze({
   scanShowsOwner: false,
   strandedOrderCostsAction: false,
   rangeHints: true,
+  maxFlightRounds: DEFAULT_MAX_FLIGHT_ROUNDS,
 } as const satisfies Partial<GameConfig>);
 
 /** Game mode presets (DDR-005 §4), each on top of the New rules. */
@@ -652,6 +656,7 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   }
   intIn("supplyRounds", 0, 5);
   intIn("spaceAttrition", 0, 100);
+  intIn("maxFlightRounds", 0, 5);
   const numIn = (field: "fleetVision" | "surveyRange" | "scanRange" | "hitRadius", min: number, max: number) => {
     const v = config[field] as unknown;
     if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)) {

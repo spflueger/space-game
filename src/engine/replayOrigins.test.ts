@@ -15,6 +15,8 @@ const config = {
   conquestProductionDelayRounds: 0,
   autoGenerate: "off",
   deepSpace: true,
+  // Multi-round flights (the lobby default allows 1 round per order, owner Q30)
+  maxFlightRounds: 0,
 } as GameConfig;
 
 const planet = (id: string, x: number, ownerId: string | null, forces: number): Planet => ({

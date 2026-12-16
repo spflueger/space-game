@@ -11,6 +11,8 @@ import type { Fleet, GameState, Planet, Point, Route, SpaceGeometry } from "../t
  * in the same unit"): about 1.1 × the drawn planet on the generated maps (0.13–0.18 units).
  */
 export const DEFAULT_HIT_RADIUS = 0.15;
+/** Default of the lobby's `maxFlightRounds` (owner Q30): one round per order, 0 = no limit */
+export const DEFAULT_MAX_FLIGHT_ROUNDS = 1;
 /** Rounding slack for distances, so 1.0000001 units still take one round */
 const EPS = 1e-9;
 
@@ -62,6 +64,16 @@ export function units(d: number, geom: SpaceGeometry): number {
 export function flightRounds(d: number, geom: SpaceGeometry, toPlanet: boolean): number {
   const path = toPlanet ? Math.max(0, d - geom.hitRadius) : d;
   return Math.max(1, Math.ceil(path / geom.unit - EPS));
+}
+
+/**
+ * Why a flight is longer than the room allows (DDR-010 §4, owner Q30), or null. `max` 0 = no limit.
+ * Planet targets count the hit radius (flightRounds).
+ */
+export function flightTooLong(from: Point, to: Point, toPlanet: boolean, geom: SpaceGeometry, max: number): string | null {
+  if (max <= 0) return null;
+  const rounds = flightRounds(distance(from, to), geom, toPlanet);
+  return rounds > max ? `Too far: ${rounds} rounds, at most ${max} round${max === 1 ? "" : "s"} per flight` : null;
 }
 
 /** The planet whose hit radius covers `point` (the nearest one), or null. */

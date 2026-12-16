@@ -37,6 +37,7 @@ import {
   fleetMarkers,
   fleetPoint,
   flightPreview,
+  flightTooFar,
   isLaneFlight,
   spottedMarkers,
   rangeOverlay,
@@ -2051,7 +2052,7 @@ export function App() {
                   : null;
                 if (preview) {
                   text = preview.label;
-                  warn = preview.outOfSupplies;
+                  warn = preview.outOfSupplies || preview.tooFar;
                 }
               }
               writeDragLabel(label, worldPt.x, worldPt.y, text, warn, Math.max(1, labelScaleRef.current));
@@ -2185,7 +2186,15 @@ export function App() {
           }
         }
 
-        if (dropTargetId && dropTargetId !== dragOriginIdRef.current) {
+        // Deep Space: a flight longer than the room allows is refused at the drop (owner Q30)
+        const tooFar =
+          view.deepSpace && dropTargetId && dropTargetId !== dragOriginIdRef.current
+            ? flightTooFar(view, view.planets[dragOriginIdRef.current]?.position, dropTargetId)
+            : null;
+        if (tooFar) {
+          handleOrderError(tooFar);
+          clearSelection();
+        } else if (dropTargetId && dropTargetId !== dragOriginIdRef.current) {
           const reachable = getReachablePlanetIds(view, dragOriginIdRef.current);
           if (reachable.includes(dropTargetId) || (view.deepSpace && parsePointTarget(dropTargetId))) {
             dispatchMove(dragOriginIdRef.current, dropTargetId, evt);
@@ -2607,7 +2616,7 @@ export function App() {
         y: end.y,
         radius: point ? 0 : end.radius,
         label: live && !live.onMap ? "off the map" : (preview?.label ?? ""),
-        warn: live ? !live.onMap || (preview?.outOfSupplies ?? false) : (preview?.outOfSupplies ?? false),
+        warn: (live ? !live.onMap : false) || (preview?.outOfSupplies ?? false) || (preview?.tooFar ?? false),
         draggable: !!point,
         ...(fly ? {} : { cardTarget: lastSendRef(orderDraft.orders, o.planetId, o.toPlanetId) }),
       });

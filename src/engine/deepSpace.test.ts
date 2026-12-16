@@ -27,6 +27,8 @@ const config: GameConfig = {
   autoGenerate: "off",
   crossingFleets: "pass",
   deepSpace: true,
+  // Multi-round flights (the lobby default allows 1 round per order, owner Q30)
+  maxFlightRounds: 0,
 } as GameConfig;
 
 const planet = (id: string, x: number, ownerId: string | null, forces: number): Planet => ({
@@ -225,6 +227,28 @@ describe("Deep Space DEV and spectator views (god mode)", () => {
 });
 
 describe("Deep Space flights (DDR-010 §4)", () => {
+  it("rejects a Send or Fly longer than the room's flight limit (owner Q30)", () => {
+    const s = state();
+    s.discovered!["player-1"] = ["a", "b", "c", "d"];
+    const one = { ...config, maxFlightRounds: 1 } as GameConfig;
+    // b is 1 unit away (1 round, hit radius counted); c 2 units; a point 1.5 units away takes 2 rounds
+    expect(validateOrders(s, "player-1", [send("b", 3)], one).rejectedOrders).toEqual([]);
+    const far = validateOrders(s, "player-1", [send("c", 3)], one).rejectedOrders;
+    expect(far[0]?.reason).toBe("Too far: 2 rounds, at most 1 round per flight");
+    expect(validateOrders(s, "player-1", [send("", 3, { x: 0.45, y: 0.5 })], one).rejectedOrders).toHaveLength(1);
+    expect(validateOrders(s, "player-1", [send("", 3, { x: 0.38, y: 0.5 })], one).rejectedOrders).toEqual([]);
+    expect(validateOrders(s, "player-1", [send("c", 3)], { ...one, maxFlightRounds: 2 } as GameConfig).rejectedOrders).toEqual([]);
+    // A stranded fleet's Fly counts from its point
+    s.fleets = [
+      { id: "f1", ownerId: "player-1", from: "", to: "", forces: 4, remainingDistance: 0, fromPos: { x: 0.3, y: 0.5 }, toPos: { x: 0.35, y: 0.6 }, totalRounds: 1, supply: 1, stranded: true },
+    ];
+    const fly = (toPlanetId: string): Order => ({ type: "FLY", playerId: "player-1", planetId: "", fleetId: "f1", toPlanetId });
+    expect(validateOrders(s, "player-1", [fly("a")], one).rejectedOrders).toEqual([]);
+    expect(validateOrders(s, "player-1", [fly("d")], one).rejectedOrders[0]?.reason).toMatch(/^Too far/);
+    // The default is one round per order
+    expect(DEFAULT_CONFIG.maxFlightRounds).toBe(1);
+  });
+
   it("only known planets or points on the map are targets; Survey and Fly only in the mode", () => {
     const s = state();
     expect(validateOrders(s, "player-1", [send("d", 3)], config).rejectedOrders).toHaveLength(1);

@@ -961,3 +961,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/AdminPanel.tsx`, `src/client/settingsSummary.ts`, `src/client/style.css`, `src/server/session.ts`, SPEC §4–§5
   - Build: the lobby input "Planets per player" (2–20) with "= N planets" in its label; the config keeps `planetCount` (total), so saved configs and presets work unchanged (old presets get their per-player value from the total). Changing the players in the form or adding/removing a bot keeps the per-player value (the old minimum of 3 is gone). The summary reads "6 planets each (12)".
   - Tests: `src/client/components/AdminPanel.test.ts`, `src/server/session.test.ts`, `src/client/settingsSummary.test.ts`.
+
+- [x] **T143. Deep Space: max flight rounds per order**
+  - Files: `src/config.ts`, `src/engine/deepSpace.ts`, `src/engine/orders.ts`, `src/engine/view.ts`, `src/bot/greedy-bot.ts`, `src/client/deepSpace.ts`, `src/client/orders.ts`, `src/client/render.ts`, `src/client/App.tsx`, `src/client/components/AdminPanel.tsx`, DDR-010 §1, §4.1, SPEC §3.8.1
+  - Build: `maxFlightRounds` (default 1, 0 = no limit, 0–5): the engine rejects longer Send and Fly orders ("Too far: …"); the client labels the drag "too far (max N round)" in red, refuses the drop, point moves and Fly orders, and offers only planets in reach; bots only target what they reach.
+  - Tests: `src/engine/deepSpace.test.ts`, `src/client/deepSpace.test.ts`, `src/bot/modes.test.ts`.

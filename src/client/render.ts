@@ -44,7 +44,17 @@ export function calculateForcePresets(availableForces: number): {
  */
 export function getReachablePlanetIds(view: PlayerView, originPlanetId: string): string[] {
   // Deep Space (DDR-010 §4): every known planet is a target, lanes or not
-  if (view.deepSpace) return Object.keys(view.planets).filter((id) => id !== originPlanetId);
+  // and within the room's rounds per flight (owner Q30; planets count their hit radius)
+  if (view.deepSpace) {
+    const ds = view.deepSpace;
+    const from = view.planets[originPlanetId]?.position;
+    const reach = ds.maxFlightRounds > 0 ? ds.maxFlightRounds * ds.unit + ds.hitRadius : Infinity;
+    return Object.keys(view.planets).filter((id) => {
+      if (id === originPlanetId) return false;
+      const to = view.planets[id]?.position;
+      return !from || !to || Math.hypot(from.x - to.x, from.y - to.y) <= reach + 1e-9;
+    });
+  }
   const targetIds = new Set<string>();
   for (const r of view.routes) {
     if (r.from === originPlanetId && r.to !== originPlanetId) {

@@ -37,7 +37,10 @@ export function botOrders(
   // neighbour; the bot never flies blind
   const deep = view.deepSpace;
   if (deep) {
-    const reach = Math.min(deep.supplyRounds + 1, 2) * deep.unit + deep.hitRadius;
+    // At most 2 rounds, within the supplies and the room's flight limit (owner Q30, 0 = none)
+    const rounds = Math.min(deep.supplyRounds + 1, 2, deep.maxFlightRounds > 0 ? deep.maxFlightRounds : Infinity);
+    // Slightly less than the engine's limit, so rounding never makes a target one round too far
+    const reach = rounds * deep.unit + deep.hitRadius - 1e-6;
     for (const a of Object.values(view.planets)) {
       if (a.ownerId !== playerId || !a.position) continue;
       for (const b of Object.values(view.planets)) {

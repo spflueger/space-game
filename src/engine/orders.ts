@@ -1,6 +1,6 @@
 import type { GameConfig } from "../config.js";
 import type { BuyCardOrder, DiscardCardOrder, FlyOrder, GameState, Order, PlayCardOrder, RetreatOrder, SendForcesOrder } from "../types.js";
-import { knownPlanets, onMap } from "./deepSpace.js";
+import { DEFAULT_MAX_FLIGHT_ROUNDS, flightTooLong, knownPlanets, onMap } from "./deepSpace.js";
 import { cardDef, countCards } from "./cards.js";
 import { comboBonuses } from "./combos.js";
 import { cardKeywords, keywordHandler, type ValidateContext } from "./keywords.js";
@@ -66,12 +66,19 @@ export function validateOrders(
         | "fixedActions"
         | "deepSpace"
         | "strandedOrderCostsAction"
+        | "maxFlightRounds"
       >
     >
 ): ValidationResult {
   /** Deep Space (DDR-010): sends to any known planet or point, Survey and Fly orders */
   const deep = config.deepSpace === true && state.space !== undefined;
   const known = deep ? knownPlanets({ planets: state.planets, discovered: state.discovered }, playerId) : null;
+  /** Deep Space (DDR-010 §4, owner Q30): why a flight from `from` to the order's target is too long */
+  const maxRounds = config.maxFlightRounds ?? DEFAULT_MAX_FLIGHT_ROUNDS;
+  const tooLong = (from: { x: number; y: number } | undefined, toPlanetId: string, toPoint: { x: number; y: number } | undefined) => {
+    const to = toPlanetId ? state.planets[toPlanetId]?.position : toPoint;
+    return deep && from && to ? flightTooLong(from, to, toPlanetId !== "", state.space!, maxRounds) : null;
+  };
   const flown = new Set<string>();
   /** Tags of the accepted sends (DDR-010 §7: card plays name them as `send:<tag>`) */
   const sendTags = new Set<string>();
@@ -135,6 +142,7 @@ export function validateOrders(
       else if (!fleet.stranded) reason = "Only a stranded fleet can get a new target";
       else if (flown.has(fly.fleetId)) reason = "That fleet already has a new target";
       else if (fly.toPlanetId ? !known!.has(fly.toPlanetId) : !onMap(fly.toPoint)) reason = "The target must be a known planet or a point on the map";
+      else if (tooLong(fleet.toPos, fly.toPlanetId, fly.toPoint)) reason = tooLong(fleet.toPos, fly.toPlanetId, fly.toPoint);
       else if (flyCosts && spent >= budget) reason = `Action budget exceeded (maximum ${budget} actions allowed)`;
       if (reason) {
         rejectedOrders.push({ order, reason });
@@ -212,6 +220,11 @@ export function validateOrders(
           : !onMap(sendOrder.toPoint)
           ? "The target must be a point on the map"
           : null;
+        const far = bad ? null : tooLong(state.planets[order.planetId]?.position, toPlanet, sendOrder.toPoint);
+        if (far) {
+          rejectedOrders.push({ order, reason: far });
+          continue;
+        }
         if (bad) {
           rejectedOrders.push({ order, reason: bad });
           continue;

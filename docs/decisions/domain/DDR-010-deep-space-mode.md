@@ -32,6 +32,7 @@ link up into the known network of lanes, which then are the safe paths.
 | `scanRange` | `1.5` | Range of a Scan in this mode (distance units) |
 | `scanShowsOwner` | `false` | A Scan also shows owners without the Decoder card |
 | `strandedOrderCostsAction` | `false` | Whether giving a stranded fleet a new target costs an action |
+| `maxFlightRounds` | `1` | Most rounds one Send or Fly order may fly (0 = no limit, 0–5; owner Q30, §4.1) |
 
 ### 2. Distance
 1. **One distance unit** is the map's typical neighbour distance: the median length of its routes
@@ -67,6 +68,11 @@ link up into the known network of lanes, which then are the safe paths.
 1. **Send:** from an own planet to any known planet or to any point of the map (inside its edge).
    It costs an action as before. On the map a point is picked by dragging from the planet into
    empty space (a click on empty space only closes popups, owner feedback 2026-12-16).
+   A flight may take at most `maxFlightRounds` rounds (planets count their hit radius, §2.3;
+   0 = no limit; owner Q30): longer orders are rejected, so a longer trip goes in steps (to a
+   point, then on with a Fly order). The drag label then shows "too far (max N round)" in red and
+   the drop is refused; out-of-range planets are not offered as click targets. The same limit holds
+   for a stranded fleet's Fly order, counted from its point. Bots only pick targets in reach.
 2. A flight along a shown lane (own planet → the known planet at its other end) is **on a lane**:
    it uses no supplies. Every other flight is in open space.
 3. **Arrival at a point:** if a planet's hit radius covers the point, the fleet lands there

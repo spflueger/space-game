@@ -2,7 +2,7 @@ import type { Fleet, GameState, Player, PlayerCards, Point, Route, SpottedFleet 
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
 import { cardDef, handSize } from "./cards.js";
-import { fleetPosition, knownPlanets, visibleRoutes } from "./deepSpace.js";
+import { DEFAULT_MAX_FLIGHT_ROUNDS, fleetPosition, knownPlanets, visibleRoutes } from "./deepSpace.js";
 
 /** A player's own cards as the client sees them (DDR-004 §7): never another player's. */
 export interface CardsView {
@@ -108,6 +108,8 @@ export interface DeepSpaceView {
   strandedOrderCostsAction: boolean;
   /** Display help (owner Q24): hit circles while dragging, vision band of a clicked fleet */
   rangeHints: boolean;
+  /** Most rounds one Send or Fly order may fly (owner Q30); 0 = no limit */
+  maxFlightRounds: number;
 }
 
 export interface PlayerView {
@@ -238,6 +240,7 @@ export function getPlayerView(
       | "scanRange"
       | "strandedOrderCostsAction"
       | "rangeHints"
+      | "maxFlightRounds"
     >
   >,
   /** `revealMap`: DEV and spectator views see every planet and route of a Deep Space map */
@@ -393,6 +396,7 @@ export function getPlayerView(
             scanRange: config?.scanRange ?? 1.5,
             strandedOrderCostsAction: config?.strandedOrderCostsAction === true,
             rangeHints: config?.rangeHints !== false,
+            maxFlightRounds: config?.maxFlightRounds ?? DEFAULT_MAX_FLIGHT_ROUNDS,
           },
           spottedFleets: (state.spottedFleets?.[playerId] ?? []).map((f) => ({ ...f, at: { ...f.at } })),
         }

@@ -154,6 +154,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     // Deep Space (DDR-010)
     deepSpace: config.deepSpace ?? NEW_RULES.deepSpace,
     supplyRounds: config.supplyRounds ?? DEEP_SPACE_DEFAULTS.supplyRounds,
+    maxFlightRounds: config.maxFlightRounds ?? DEEP_SPACE_DEFAULTS.maxFlightRounds,
     spaceAttrition: config.spaceAttrition ?? DEEP_SPACE_DEFAULTS.spaceAttrition,
     fleetVision: config.fleetVision ?? DEEP_SPACE_DEFAULTS.fleetVision,
     hitRadius: config.hitRadius ?? DEEP_SPACE_DEFAULTS.hitRadius,
@@ -411,6 +412,7 @@ export function AdminPanel({
       // Deep Space (DDR-010); the server validates the ranges
       deepSpace: formData.deepSpace === true,
       supplyRounds: Number(formData.supplyRounds),
+      maxFlightRounds: Number(formData.maxFlightRounds),
       spaceAttrition: Number(formData.spaceAttrition),
       fleetVision: Number(formData.fleetVision),
       hitRadius: Number(formData.hitRadius),
@@ -1001,6 +1003,10 @@ export function AdminPanel({
                     <div class="admin-form-group" title="Rounds a fleet off the lanes survives in open space without losses (0–5).">
                       <label htmlFor="cfg-supplyRounds">Supply Rounds</label>
                       <input type="number" id="cfg-supplyRounds" name="supplyRounds" min="0" max="5" value={formData.supplyRounds ?? 2} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title="Most rounds one Send or Fly order may fly (0 = no limit). Longer trips go in steps: fly to a point, then on with a Fly order.">
+                      <label htmlFor="cfg-maxFlightRounds">Max Flight (rounds)</label>
+                      <input type="number" id="cfg-maxFlightRounds" name="maxFlightRounds" min="0" max="5" value={formData.maxFlightRounds ?? 1} onInput={handleChange} required />
                     </div>
                     <div class="admin-form-group" title="Share of a fleet lost per round once its supplies are used up: 100 = the whole fleet, 0 = never; at least 1 unit while above 0, rounded down (50 %: 5 → 2 → 1 → 0).">
                       <label htmlFor="cfg-spaceAttrition">Losses Without Supplies (%)</label>

@@ -170,12 +170,32 @@ export function flightRoundsTo(view: PlayerView, from: Point, to: Point, toPlane
   return Math.max(1, Math.ceil(path / ds.unit - 1e-9));
 }
 
+/** The room's limit of rounds per flight (owner Q30), or 0 for none. */
+export function maxFlightRounds(view: PlayerView): number {
+  return view.deepSpace?.maxFlightRounds ?? 0;
+}
+
+/**
+ * Why a flight from `from` to a target id (planet or "@x,y") is longer than the room allows
+ * (DDR-010 §4, owner Q30), or null; the server rejects such orders.
+ */
+export function flightTooFar(view: PlayerView, from: Point | null | undefined, targetId: string): string | null {
+  const max = maxFlightRounds(view);
+  if (max <= 0 || !from) return null;
+  const point = parsePointTarget(targetId);
+  const to = point ?? view.planets[targetId]?.position;
+  const rounds = to ? flightRoundsTo(view, from, to, !point) : null;
+  return rounds !== null && rounds > max ? `Too far: ${roundsLabel(rounds)}, at most ${roundsLabel(max)} per flight` : null;
+}
+
 export interface FlightPreview {
   rounds: number;
-  /** "2 rounds", plus a warning when the supplies run out on the way */
+  /** "2 rounds", plus a warning when the supplies run out on the way or the flight is too long */
   label: string;
   /** The fleet runs out of supplies before it gets there and starts losing units */
   outOfSupplies: boolean;
+  /** Longer than the room's limit per flight (owner Q30): the order is refused */
+  tooFar: boolean;
 }
 
 /**
@@ -196,7 +216,14 @@ export function flightPreview(
   const supply = opts.supply ?? view.deepSpace.supplyRounds;
   const roundsInSpace = toPlanet ? rounds - 1 : rounds;
   const outOfSupplies = !opts.onLane && roundsInSpace > supply;
-  return { rounds, label: outOfSupplies ? `${roundsLabel(rounds)} · supplies run out` : roundsLabel(rounds), outOfSupplies };
+  const max = maxFlightRounds(view);
+  const tooFar = max > 0 && rounds > max;
+  const label = tooFar
+    ? `${roundsLabel(rounds)} · too far (max ${roundsLabel(max)})`
+    : outOfSupplies
+      ? `${roundsLabel(rounds)} · supplies run out`
+      : roundsLabel(rounds);
+  return { rounds, label, outOfSupplies, tooFar };
 }
 
 /** Whether a send from an own planet to a planet follows a lane the player sees (uses no supplies). */
