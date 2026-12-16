@@ -156,6 +156,39 @@ function CardTile({
 }
 
 /**
+ * The prompt of a card play waiting for its target ("Supply: Produce, click one of your planets")
+ * with Cancel. With the card bar it is a banner at the bottom of the map, just above the bar, laid
+ * over the map so the bar never changes height (owner feedback 2026-12-16); only its button takes
+ * clicks. On phones it stays at the top of the hand in the sidebar.
+ */
+export function CardTargetingPrompt({
+  view,
+  targeting,
+  onCancel,
+  banner,
+}: {
+  view: PlayerView;
+  targeting: CardTargeting | null;
+  onCancel: () => void;
+  /** Shown as the banner on the map */
+  banner?: boolean;
+}) {
+  const need = targeting ? nextCardTarget(targeting) : null;
+  if (!targeting || !need) return null;
+  const name = cardDef(targeting.cardId)?.name ?? targeting.cardId;
+  return (
+    <div class={`card-targeting${banner ? " card-targeting-banner" : ""}`} id="card-targeting" role="status">
+      <span class="card-targeting-text">
+        {name}: {need.label}, {TARGET_PROMPT[nextTargetKind(view, targeting) ?? need.target!]}
+      </span>
+      <button type="button" class="btn btn-secondary card-cancel" onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
+/**
  * Command Deck hand bar and market (DDR-004): click a card, then its target(s) on the map; buy
  * offers with the credits left. Plays and buys cost no action and show in the pending orders.
  */
@@ -182,8 +215,6 @@ export function CardPanel({
   const hand = handLeft(view, orders);
   const offers = offersLeft(view, orders);
   const credits = creditsLeft(view, orders);
-  const need = targeting ? nextCardTarget(targeting) : null;
-  const targetingName = targeting ? (cardDef(targeting.cardId)?.name ?? targeting.cardId) : "";
   const queued = queuedCardOrders(view, orders);
   const queuedDiscards = queued.filter((q) => q.type === "DISCARD_CARD").length;
   const drawn = motion && orders.length === 0 ? Math.min(motion.drawn, hand.length) : 0;
@@ -310,14 +341,8 @@ export function CardPanel({
           </button>
         )}
       </h3>
-      {targeting && need && (
-        <div class="card-targeting" id="card-targeting">
-          {targetingName}: {need.label}, {TARGET_PROMPT[nextTargetKind(view, targeting) ?? need.target!]}
-          <button type="button" class="btn btn-secondary card-cancel" onClick={onCancelTargeting}>
-            Cancel
-          </button>
-        </div>
-      )}
+      {/* With the card bar the prompt is a banner on the map (CardTargetingPrompt in App) */}
+      {!bar && <CardTargetingPrompt view={view} targeting={targeting} onCancel={onCancelTargeting} />}
       {bar ? (
         // Card bar (owner feedback 2026-12-16): the three piles side by side on the left, the hand
         // in the middle, played cards and combos stacked on the right (scrolls, never taller)

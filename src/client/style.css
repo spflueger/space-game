@@ -2946,6 +2946,30 @@ html[data-layout="side"] .lobby-container {
   padding: 1px 8px;
   font-size: 11px;
 }
+/* With the card bar the prompt lies over the map's bottom edge, centred between the Deep Space
+   ruler (bottom left) and the zoom controls (bottom right), so the bar never changes height
+   (owner feedback 2026-12-16). Only the Cancel button takes clicks; the map stays usable. */
+.card-targeting-banner {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  max-width: max(240px, calc(100% - 340px));
+  min-width: 0;
+  margin: 0;
+  padding: 5px 8px 5px 12px;
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  border-radius: 8px;
+  background: rgba(9, 14, 26, 0.9);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  font-size: 13px;
+  pointer-events: none;
+}
+.card-targeting-banner .card-cancel {
+  flex: none;
+  pointer-events: auto;
+}
 .pill-credits .pill-value,
 .pill-hill .pill-value {
   color: #facc15;

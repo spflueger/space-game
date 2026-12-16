@@ -976,3 +976,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/config.ts`, `src/engine/space.ts`, `src/engine/index.ts`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/App.tsx`, `src/client/components/AdminPanel.tsx`, DDR-010 §1, §4.6, SPEC §3.8, §3.8.1
   - Build: with `crossingFleets: skirmish`, fleets of different players whose straight tracks of the round come within `contactRadius` (default 0.2 units, 0.05–1) fight pair by pair in order of first contact (lane-lane pairs stay with the lane rule); `SPACE_SKIRMISH` carries `at` ("@x,y") and each side's leg (start of this round's leg → where it gets), so the replay shows the clash there and no home planet of a longer flight.
   - Tests: `src/engine/encounters.test.ts`, `src/client/feedback.test.ts`, `src/config.test.ts`.
+
+- [x] **T146. Card target prompt as a banner on the map**
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.8.1
+  - Build: with the card bar, `#card-targeting` ("card: target, prompt", Cancel) is a banner over the map's bottom edge, centred above the bar; the bar keeps its height; only Cancel takes pointer events. Phones keep it in the hand.
+  - Tests: visual check.

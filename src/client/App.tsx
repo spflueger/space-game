@@ -123,7 +123,7 @@ import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
 import { canTogglePause, pausedByLabel } from "./pause.js";
-import { CardPanel } from "./components/CardPanel.js";
+import { CardPanel, CardTargetingPrompt } from "./components/CardPanel.js";
 import { SubSectorLabels, subSectorLabels } from "./components/SubSectorLabels.js";
 import { CardDropHighlights, CardMarkers, EquipmentBadges, HillMarker } from "./components/CardMarkers.js";
 import {
@@ -3304,6 +3304,11 @@ export function App() {
                 Back to live
               </button>
             </div>
+          )}
+
+          {/* A card waiting for its target: a banner at the map's bottom, above the card bar */}
+          {cardBarOn && view?.cards && orderDraft && !pastRound && (
+            <CardTargetingPrompt view={view} targeting={cardTargeting} onCancel={() => setCardTargeting(null)} banner />
           )}
 
           {/* Tactical Notification Toast */}
