@@ -966,3 +966,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/config.ts`, `src/engine/deepSpace.ts`, `src/engine/orders.ts`, `src/engine/view.ts`, `src/bot/greedy-bot.ts`, `src/client/deepSpace.ts`, `src/client/orders.ts`, `src/client/render.ts`, `src/client/App.tsx`, `src/client/components/AdminPanel.tsx`, DDR-010 §1, §4.1, SPEC §3.8.1
   - Build: `maxFlightRounds` (default 1, 0 = no limit, 0–5): the engine rejects longer Send and Fly orders ("Too far: …"); the client labels the drag "too far (max N round)" in red, refuses the drop, point moves and Fly orders, and offers only planets in reach; bots only target what they reach.
   - Tests: `src/engine/deepSpace.test.ts`, `src/client/deepSpace.test.ts`, `src/bot/modes.test.ts`.
+
+- [x] **T144. Deep Space: ruler as a lobby toggle**
+  - Files: `src/config.ts`, `src/engine/view.ts`, `src/client/components/AdminPanel.tsx`, `src/client/App.tsx`, DDR-010 §1, SPEC §3.8.1
+  - Build: `showRuler` (default on, display only) reaches the client in `view.deepSpace`; off hides the 1-unit ruler.
+  - Tests: `src/engine/deepSpace.test.ts`, `src/client/components/AdminPanel.test.ts`, `src/config.test.ts` (also covers `maxFlightRounds`).

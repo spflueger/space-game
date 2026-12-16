@@ -151,3 +151,16 @@ describe("GameConfig and validation", () => {
     for (const mode of ["off", "random", "farthestFromHome"] as const) expect(fields({ autoGenerate: mode })).toEqual([]);
   });
 });
+
+describe("Deep Space lobby settings (DDR-010 §1)", () => {
+  const fields = (patch: Partial<GameConfig>) => validateConfig({ ...DEFAULT_CONFIG, ...patch }).map((e) => e.field);
+
+  it("checks the flight limit (0–5 rounds) and the ruler toggle", () => {
+    expect(fields({ maxFlightRounds: 0 })).toEqual([]);
+    expect(fields({ maxFlightRounds: 5 })).toEqual([]);
+    expect(fields({ maxFlightRounds: 6 })).toContain("maxFlightRounds");
+    expect(fields({ maxFlightRounds: 1.5 })).toContain("maxFlightRounds");
+    expect(fields({ showRuler: false })).toEqual([]);
+    expect(fields({ showRuler: "no" as never })).toContain("showRuler");
+  });
+});

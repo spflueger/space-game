@@ -3175,7 +3175,7 @@ export function App() {
                 )}
               </g>
               {/* Deep Space ruler (owner 2026-12-16): 1 distance unit at the current zoom, bottom left */}
-              {view?.deepSpace && model?.projection && (() => {
+              {view?.deepSpace && view.deepSpace.showRuler !== false && model?.projection && (() => {
                 const px = unitsPerPx(mapFrame);
                 return (
                   <UnitRuler

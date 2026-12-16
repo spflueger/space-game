@@ -108,6 +108,8 @@ export interface DeepSpaceView {
   strandedOrderCostsAction: boolean;
   /** Display help (owner Q24): hit circles while dragging, vision band of a clicked fleet */
   rangeHints: boolean;
+  /** Display only: the 1-unit ruler at the map's bottom left */
+  showRuler: boolean;
   /** Most rounds one Send or Fly order may fly (owner Q30); 0 = no limit */
   maxFlightRounds: number;
 }
@@ -240,6 +242,7 @@ export function getPlayerView(
       | "scanRange"
       | "strandedOrderCostsAction"
       | "rangeHints"
+      | "showRuler"
       | "maxFlightRounds"
     >
   >,
@@ -396,6 +399,7 @@ export function getPlayerView(
             scanRange: config?.scanRange ?? 1.5,
             strandedOrderCostsAction: config?.strandedOrderCostsAction === true,
             rangeHints: config?.rangeHints !== false,
+            showRuler: config?.showRuler !== false,
             maxFlightRounds: config?.maxFlightRounds ?? DEFAULT_MAX_FLIGHT_ROUNDS,
           },
           spottedFleets: (state.spottedFleets?.[playerId] ?? []).map((f) => ({ ...f, at: { ...f.at } })),

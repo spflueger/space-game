@@ -163,6 +163,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     scanShowsOwner: config.scanShowsOwner ?? DEEP_SPACE_DEFAULTS.scanShowsOwner,
     strandedOrderCostsAction: config.strandedOrderCostsAction ?? DEEP_SPACE_DEFAULTS.strandedOrderCostsAction,
     rangeHints: config.rangeHints ?? DEEP_SPACE_DEFAULTS.rangeHints,
+    showRuler: config.showRuler ?? DEEP_SPACE_DEFAULTS.showRuler,
     // Experimental rules (DDR-008)
     duelMaxRatio: config.duelMaxRatio ?? EXPERIMENTAL_DEFAULTS.duelMaxRatio,
     duelTieRule: config.duelTieRule ?? EXPERIMENTAL_DEFAULTS.duelTieRule,
@@ -185,6 +186,7 @@ const BOOLEAN_FIELDS = new Set([
   "scanShowsOwner",
   "strandedOrderCostsAction",
   "rangeHints",
+  "showRuler",
 ]);
 
 export function syncFormDataWithConfig(
@@ -421,6 +423,7 @@ export function AdminPanel({
       scanShowsOwner: formData.scanShowsOwner === true,
       strandedOrderCostsAction: formData.strandedOrderCostsAction === true,
       rangeHints: formData.rangeHints === true,
+      showRuler: formData.showRuler === true,
       // Experimental rules (DDR-008); the server validates the ranges
       duelMaxRatio: Number(formData.duelMaxRatio),
       duelTieRule: formData.duelTieRule,
@@ -1050,6 +1053,13 @@ export function AdminPanel({
                     <div class="admin-form-group" title="Display help for finding the right settings: the planets' hit circles while a flight is dragged, and the vision band of a clicked fleet. Changes nothing in the rules.">
                       <label htmlFor="cfg-rangeHints">Range Hints</label>
                       <select id="cfg-rangeHints" name="rangeHints" value={String(formData.rangeHints ?? true)} onChange={handleChange}>
+                        <option value="true">on</option>
+                        <option value="false">off</option>
+                      </select>
+                    </div>
+                    <div class="admin-form-group" title="A ruler of 1 distance unit (= 1 round of flight) at the map's bottom left, scaled with the zoom. Display only.">
+                      <label htmlFor="cfg-showRuler">Show Ruler</label>
+                      <select id="cfg-showRuler" name="showRuler" value={String(formData.showRuler ?? true)} onChange={handleChange}>
                         <option value="true">on</option>
                         <option value="false">off</option>
                       </select>

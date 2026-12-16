@@ -169,6 +169,8 @@ export interface GameConfig {
   strandedOrderCostsAction: boolean;
   /** NEW (owner Q24): hit circles while dragging a flight, vision band of a clicked fleet (display only) */
   rangeHints: boolean;
+  /** NEW (owner 2026-12-16): the 1-unit ruler at the map's bottom left (display only) */
+  showRuler: boolean;
   /** NEW (DDR-010 §4, owner Q30): most rounds one Send or Fly order may fly (0 = no limit, 0–5) */
   maxFlightRounds: number;
 }
@@ -272,6 +274,7 @@ export const DEEP_SPACE_DEFAULTS = Object.freeze({
   scanShowsOwner: false,
   strandedOrderCostsAction: false,
   rangeHints: true,
+  showRuler: true,
   maxFlightRounds: DEFAULT_MAX_FLIGHT_ROUNDS,
 } as const satisfies Partial<GameConfig>);
 
@@ -651,7 +654,7 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   intIn("marketOffers", 1, 6);
 
   // Deep Space (DDR-010 §1)
-  for (const key of ["deepSpace", "scanShowsOwner", "strandedOrderCostsAction", "rangeHints"] as const) {
+  for (const key of ["deepSpace", "scanShowsOwner", "strandedOrderCostsAction", "rangeHints", "showRuler"] as const) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") errors.push({ field: key, message: `${key} must be a boolean` });
   }
   intIn("supplyRounds", 0, 5);

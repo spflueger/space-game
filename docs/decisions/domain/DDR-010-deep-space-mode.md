@@ -28,6 +28,7 @@ link up into the known network of lanes, which then are the safe paths.
 | `fleetVision` | `0.2` | Radius (in distance units) in which a fleet finds planets |
 | `hitRadius` | `0.15` | Planet hit radius in distance units (0.05–1; owner Q23, 2026-12-16) |
 | `rangeHints` | `true` | Display only: hit circles while dragging a flight, vision band of a clicked fleet (owner Q24) |
+| `showRuler` | `true` | Display only: the 1-unit ruler at the map's bottom left (§2.2) |
 | `surveyRange` | `2` | Range of a Survey (distance units) |
 | `scanRange` | `1.5` | Range of a Scan in this mode (distance units) |
 | `scanShowsOwner` | `false` | A Scan also shows owners without the Decoder card |
