@@ -89,6 +89,8 @@ export interface KeywordHandler {
   battle?(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks | undefined;
   /** Extra route steps of a Scan from `planetId` by `playerId` */
   scanRadius?(ctx: RoundContext, planetId: string, playerId: string): number;
+  /** Deep Space (DDR-010 §5): whether a Scan from `planetId` by `playerId` also shows owners */
+  scanShowsOwner?(ctx: RoundContext, planetId: string, playerId: string): boolean;
   /** After production and buys; `planets` = the planets after this round's battles and production */
   endOfRound?(ctx: RoundContext, planets: Readonly<Record<string, Planet>>): void;
 }
@@ -268,6 +270,54 @@ const blockade: KeywordHandler = {
   },
 };
 
+interface DecoderScratch {
+  /** `${planetId}|${playerId}` of the plays */
+  played: Set<string>;
+  used: Set<string>;
+}
+
+/**
+ * Decoder (DDR-010 §5): a Scan from the target planet in the same round also shows the owners of
+ * the scanned planets (Deep Space). Wasted without a Scan there.
+ */
+const decoder: KeywordHandler = {
+  id: "decoder",
+  label: "Decoder",
+  how: () => "A Scan from this planet this round also shows who owns the scanned planets (Deep Space); wasted without a Scan there.",
+  target: "ownPlanet",
+  check(ctx, _n, target) {
+    const t = target ? ctx.state.planets[target] : undefined;
+    if (!t || t.ownerId !== ctx.playerId) return "Decoder needs an own planet as target";
+    return null;
+  },
+  onPlay(ctx, _n, play, target) {
+    const s = (ctx.scratch.decoder ??= { played: new Set<string>(), used: new Set<string>() }) as DecoderScratch;
+    s.played.add(`${target!}|${play.playerId}`);
+  },
+  scanShowsOwner(ctx, planetId, playerId) {
+    const s = ctx.scratch.decoder as DecoderScratch | undefined;
+    const key = `${planetId}|${playerId}`;
+    if (!s?.played.has(key)) return false;
+    s.used.add(key);
+    return true;
+  },
+  endOfRound(ctx) {
+    const s = ctx.scratch.decoder as DecoderScratch | undefined;
+    if (!s) return;
+    for (const key of [...s.played].sort()) {
+      if (s.used.has(key)) continue;
+      const [planetId, pId] = key.split("|") as [string, string];
+      ctx.events.push({
+        type: "DECODER_WASTED",
+        round: ctx.round,
+        playerId: pId,
+        planetId,
+        description: `${ctx.playerName(pId)}'s decoder on ${ctx.planetName(planetId)} was wasted: no scan from there this round`,
+      });
+    }
+  },
+};
+
 /** Credits N (DDR-004 §4): to the bank; they pay for buys in the same round. */
 const credits: KeywordHandler = {
   id: "credits",
@@ -344,7 +394,7 @@ const equip: KeywordHandler = {
  * Every keyword, in the order a card's targets are picked and its hooks run. The display name of
  * the Credits keyword comes from RESOURCE_NAME (cards.ts).
  */
-export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([produce, assault, blockade, credits, draw, scrap, equip]);
+export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([produce, assault, blockade, credits, draw, scrap, decoder, equip]);
 
 /** The battle hooks of all keywords for one planet battle (only one keyword gives any today). */
 export function keywordBattleHooks(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks {

@@ -2,6 +2,7 @@ import type { Fleet, GameState, Player, PlayerCards, Route } from "../types.js";
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
 import { cardDef, handSize } from "./cards.js";
+import { knownPlanets, visibleRoutes } from "./deepSpace.js";
 
 /** A player's own cards as the client sees them (DDR-004 §7): never another player's. */
 export interface CardsView {
@@ -90,6 +91,21 @@ export interface PlanetView {
    * planet, active scan, own landed units. Never from a combat-intel snapshot.
    */
   equipment?: EquipmentView;
+  /** Deep Space (DDR-010 §3): a found planet whose owner the viewer has not seen (shown as "?") */
+  ownerUnknown?: boolean;
+}
+
+/** What the client needs to draw and plan Deep Space flights (DDR-010). */
+export interface DeepSpaceView {
+  /** One distance unit, the hit radius and the map radius, in normalized coordinates */
+  unit: number;
+  hitRadius: number;
+  mapRadius: number;
+  supplyRounds: number;
+  fleetVision: number;
+  surveyRange: number;
+  scanRange: number;
+  strandedOrderCostsAction: boolean;
 }
 
 export interface PlayerView {
@@ -126,6 +142,8 @@ export interface PlayerView {
   subSectors?: Array<{ id: string; name: string; planetIds: string[] }>;
   /** Sector bonuses (DDR-006 §10), public */
   sectorBonus?: SectorBonusView;
+  /** Deep Space mode (DDR-010): only found planets and own lanes are in `planets` and `routes` */
+  deepSpace?: DeepSpaceView;
 }
 
 /** The public part of the sector bonuses (DDR-006 §10). */
@@ -200,10 +218,22 @@ export function getPlayerView(
       | "victoryCondition"
       | "sectorBonusRotation"
       | "sectorBonusEveryRounds"
+      | "deepSpace"
+      | "supplyRounds"
+      | "fleetVision"
+      | "surveyRange"
+      | "scanRange"
+      | "strandedOrderCostsAction"
     >
-  >
+  >,
+  /** `revealMap`: DEV and spectator views see every planet and route of a Deep Space map */
+  options: { revealMap?: boolean } = {}
 ): PlayerView {
-  const fogHidesOwnership = config?.fogHidesOwnership ?? false;
+  /** Deep Space (DDR-010 §3): unknown planets and other lanes stay hidden, owners until seen */
+  const deep = config?.deepSpace === true && state.space !== undefined;
+  const hideMap = deep && options.revealMap !== true;
+  const known = deep ? knownPlanets(state, playerId) : null;
+  const fogHidesOwnership = deep ? true : (config?.fogHidesOwnership ?? false);
   const playerIntel = state.scanIntel[playerId];
   const intelForces = playerIntel?.planetForces || {};
   const intelPlanets = playerIntel?.planets || {};
@@ -212,6 +242,7 @@ export function getPlayerView(
   const planetsView: Record<string, PlanetView> = {};
 
   for (const [id, planet] of Object.entries(state.planets)) {
+    if (hideMap && !known!.has(id)) continue;
     const isOwn = planet.ownerId === playerId;
     const planetIntel = intelPlanets[id];
     const hasIntel = planetIntel !== undefined || intelForces[id] !== undefined;
@@ -226,9 +257,13 @@ export function getPlayerView(
       ? intelForces[id]!
       : null;
 
+    // Deep Space: a scan without the Decoder shows units, not the owner (DDR-010 §3)
+    const ownerHidden = deep && planetIntel?.ownerSeen === false;
     let visibleOwnerId: string | null;
     if (isOwn) {
       visibleOwnerId = playerId;
+    } else if (ownerHidden) {
+      visibleOwnerId = lastKnownOwners[id]?.ownerId ?? null;
     } else if (isLiveScan) {
       visibleOwnerId = planet.ownerId;
     } else if (hasIntel) {
@@ -249,6 +284,8 @@ export function getPlayerView(
       sector: planet.sector,
       position: planet.position ? { ...planet.position } : undefined,
     };
+    const ownerSeen = isOwn || (hasIntel && !ownerHidden) || lastKnownOwners[id] !== undefined;
+    if (deep && !ownerSeen) planetsView[id]!.ownerUnknown = true;
     if (isOwn && planet.productionBlockedUntilRound !== undefined && state.round <= planet.productionBlockedUntilRound) {
       planetsView[id]!.productionBlocked = true;
     }
@@ -290,7 +327,7 @@ export function getPlayerView(
     round: state.round,
     playerId,
     planets: planetsView,
-    routes: state.routes.map((r) => ({ ...r })),
+    routes: (hideMap ? visibleRoutes(state, playerId, known!) : state.routes).map((r) => ({ ...r })),
     // Other players' home planet ids stay server-side (only the viewer's own is sent)
     players: Object.fromEntries(
       Object.entries(state.players).map(([id, p]) => {
@@ -320,9 +357,30 @@ export function getPlayerView(
         }
       : {}),
     ...(state.subSectors
-      ? { subSectors: state.subSectors.map((ss) => ({ id: ss.id, name: ss.name, planetIds: [...ss.planetIds] })) }
+      ? {
+          // Deep Space: only the found planets of each sub-sector (DDR-010 §3)
+          subSectors: state.subSectors.map((ss) => ({
+            id: ss.id,
+            name: ss.name,
+            planetIds: hideMap ? ss.planetIds.filter((id) => known!.has(id)) : [...ss.planetIds],
+          })),
+        }
       : {}),
     ...(state.sectorBonus ? { sectorBonus: sectorBonusView(state, config) } : {}),
+    ...(deep
+      ? {
+          deepSpace: {
+            unit: state.space!.unit,
+            hitRadius: state.space!.hitRadius,
+            mapRadius: state.space!.mapRadius,
+            supplyRounds: config?.supplyRounds ?? 2,
+            fleetVision: config?.fleetVision ?? 0.2,
+            surveyRange: config?.surveyRange ?? 2,
+            scanRange: config?.scanRange ?? 1.5,
+            strandedOrderCostsAction: config?.strandedOrderCostsAction === true,
+          },
+        }
+      : {}),
     ...(state.hill
       ? {
           hill: {

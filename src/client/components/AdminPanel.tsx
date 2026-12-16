@@ -1,5 +1,5 @@
 import { useState, useEffect } from "preact/hooks";
-import { NEW_RULES, SECTOR_BONUS_IDS, DEFAULT_CONFIG, EXPERIMENTAL_DEFAULTS } from "../../config.js";
+import { NEW_RULES, SECTOR_BONUS_IDS, DEFAULT_CONFIG, EXPERIMENTAL_DEFAULTS, DEEP_SPACE_DEFAULTS } from "../../config.js";
 import { SECTOR_BONUSES } from "../../engine/sectorBonus.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK } from "../../engine/cards.js";
 import { DeckEditor } from "./DeckEditor.js";
@@ -114,6 +114,15 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     sectorBonusPool: [...(config.sectorBonusPool ?? DEFAULT_CONFIG.sectorBonusPool)],
     sectorBonusRotation: config.sectorBonusRotation ?? DEFAULT_CONFIG.sectorBonusRotation,
     sectorBonusEveryRounds: config.sectorBonusEveryRounds ?? DEFAULT_CONFIG.sectorBonusEveryRounds,
+    // Deep Space (DDR-010)
+    deepSpace: config.deepSpace ?? NEW_RULES.deepSpace,
+    supplyRounds: config.supplyRounds ?? DEEP_SPACE_DEFAULTS.supplyRounds,
+    spaceAttrition: config.spaceAttrition ?? DEEP_SPACE_DEFAULTS.spaceAttrition,
+    fleetVision: config.fleetVision ?? DEEP_SPACE_DEFAULTS.fleetVision,
+    surveyRange: config.surveyRange ?? DEEP_SPACE_DEFAULTS.surveyRange,
+    scanRange: config.scanRange ?? DEEP_SPACE_DEFAULTS.scanRange,
+    scanShowsOwner: config.scanShowsOwner ?? DEEP_SPACE_DEFAULTS.scanShowsOwner,
+    strandedOrderCostsAction: config.strandedOrderCostsAction ?? DEEP_SPACE_DEFAULTS.strandedOrderCostsAction,
     // Experimental rules (DDR-008)
     duelMaxRatio: config.duelMaxRatio ?? EXPERIMENTAL_DEFAULTS.duelMaxRatio,
     duelTieRule: config.duelTieRule ?? EXPERIMENTAL_DEFAULTS.duelTieRule,
@@ -127,7 +136,15 @@ export function configToFormData(config: Record<string, any> | null): Record<str
 }
 
 /** Boolean settings edited through a true/false select. */
-const BOOLEAN_FIELDS = new Set(["fogHidesOwnership", "retreatCostsAction", "siegeBlocksPlanet", "sectorBonus"]);
+const BOOLEAN_FIELDS = new Set([
+  "fogHidesOwnership",
+  "retreatCostsAction",
+  "siegeBlocksPlanet",
+  "sectorBonus",
+  "deepSpace",
+  "scanShowsOwner",
+  "strandedOrderCostsAction",
+]);
 
 export function syncFormDataWithConfig(
   currentFormData: Record<string, any>,
@@ -339,6 +356,15 @@ export function AdminPanel({
         ? formData.sectorBonusRotation
         : "announce",
       sectorBonusEveryRounds: Number(formData.sectorBonusEveryRounds),
+      // Deep Space (DDR-010); the server validates the ranges
+      deepSpace: formData.deepSpace === true,
+      supplyRounds: Number(formData.supplyRounds),
+      spaceAttrition: Number(formData.spaceAttrition),
+      fleetVision: Number(formData.fleetVision),
+      surveyRange: Number(formData.surveyRange),
+      scanRange: Number(formData.scanRange),
+      scanShowsOwner: formData.scanShowsOwner === true,
+      strandedOrderCostsAction: formData.strandedOrderCostsAction === true,
       // Experimental rules (DDR-008); the server validates the ranges
       duelMaxRatio: Number(formData.duelMaxRatio),
       duelTieRule: formData.duelTieRule,
@@ -901,6 +927,58 @@ export function AdminPanel({
                     </label>
                     <input type="number" id="cfg-fixedActions" name="fixedActions" min="1" max="50" value={formData.fixedActions ?? 3} onInput={handleChange} required />
                   </div>
+                )}
+                <div class="admin-form-group" title="Deep Space (DDR-010): planets are hidden until found by Survey, Scan or your fleets; fleets fly to any known planet or any point and need supplies off the lanes.">
+                  <label htmlFor="cfg-deepSpace">
+                    Deep Space <NewTag />
+                  </label>
+                  <select id="cfg-deepSpace" name="deepSpace" value={String(formData.deepSpace ?? false)} onChange={handleChange}>
+                    <option value="false">off</option>
+                    <option value="true">on</option>
+                  </select>
+                </div>
+                {formData.deepSpace === true && (
+                  <>
+                    <div class="admin-form-group" title="Rounds a fleet off the lanes survives in open space without losses (0–5).">
+                      <label htmlFor="cfg-supplyRounds">Supply Rounds</label>
+                      <input type="number" id="cfg-supplyRounds" name="supplyRounds" min="0" max="5" value={formData.supplyRounds ?? 2} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title="Share of a fleet lost per round once its supplies are used up: 100 = the whole fleet, 0 = never; at least 1 unit while above 0, rounded down (50 %: 5 → 2 → 1 → 0).">
+                      <label htmlFor="cfg-spaceAttrition">Losses Without Supplies (%)</label>
+                      <input type="number" id="cfg-spaceAttrition" name="spaceAttrition" min="0" max="100" value={formData.spaceAttrition ?? 100} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title="Radius in which a fleet finds planets, in neighbour distances (1 = the typical distance between neighbouring planets).">
+                      <label htmlFor="cfg-fleetVision">Fleet Vision</label>
+                      <input type="number" id="cfg-fleetVision" name="fleetVision" min="0" max="1" step="0.05" value={formData.fleetVision ?? 0.2} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title="Range of a Survey (finds planets) in neighbour distances.">
+                      <label htmlFor="cfg-surveyRange">Survey Range</label>
+                      <input type="number" id="cfg-surveyRange" name="surveyRange" min="0.5" max="5" step="0.1" value={formData.surveyRange ?? 2} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title="Range of a Scan (planets and their units) in neighbour distances.">
+                      <label htmlFor="cfg-scanRange">Scan Range</label>
+                      <input type="number" id="cfg-scanRange" name="scanRange" min="0.5" max="5" step="0.1" value={formData.scanRange ?? 1.5} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title="Whether a Scan also shows who owns the scanned planets. Off: only with the Decoder card.">
+                      <label htmlFor="cfg-scanShowsOwner">Scan Shows Owners</label>
+                      <select id="cfg-scanShowsOwner" name="scanShowsOwner" value={String(formData.scanShowsOwner ?? false)} onChange={handleChange}>
+                        <option value="false">no (Decoder card needed)</option>
+                        <option value="true">yes</option>
+                      </select>
+                    </div>
+                    <div class="admin-form-group" title="Whether giving a stranded fleet a new target uses one action.">
+                      <label htmlFor="cfg-strandedOrderCostsAction">Stranded Fleet Order Costs Action</label>
+                      <select
+                        id="cfg-strandedOrderCostsAction"
+                        name="strandedOrderCostsAction"
+                        value={String(formData.strandedOrderCostsAction ?? false)}
+                        onChange={handleChange}
+                      >
+                        <option value="false">no (free)</option>
+                        <option value="true">yes</option>
+                      </select>
+                    </div>
+                  </>
                 )}
                 <div class="admin-form-group" title="Every named sector gives a bonus to the player who owns all its planets at the end of a round, none of them contested; the bonus works in the next round (DDR-006).">
                   <label htmlFor="cfg-sectorBonus">

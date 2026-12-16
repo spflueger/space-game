@@ -1,4 +1,4 @@
-import { COMMAND_DECK_MARKET, DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, MIN_STARTING_DECK, deckCountsErrors, deckSize } from "./engine/cards.js";
+import { COMMAND_DECK_MARKET, DEEP_SPACE_MARKET, DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, MIN_STARTING_DECK, deckCountsErrors, deckSize } from "./engine/cards.js";
 
 export type MapDistribution = "scatter" | "ring";
 export type NeutralDistributionStrategy = "uniform" | "random" | "distance";
@@ -141,6 +141,23 @@ export interface GameConfig {
   handSizeSteps: readonly number[];
   /** NEW (DDR-008 §3): Command Deck, market offers per round (1–6) */
   marketOffers: number;
+  // Deep Space mode (DDR-010)
+  /** NEW (DDR-010): hidden planets, free flight anywhere, supplies */
+  deepSpace: boolean;
+  /** NEW (DDR-010 §4): rounds a fleet off the lanes survives in space without losses (0–5) */
+  supplyRounds: number;
+  /** NEW (DDR-010 §4): % of a fleet lost per round once its supplies are used up (0–100) */
+  spaceAttrition: number;
+  /** NEW (DDR-010 §3): radius (distance units) in which a fleet finds planets (0–1) */
+  fleetVision: number;
+  /** NEW (DDR-010 §3): range of a Survey (distance units, 0.5–5) */
+  surveyRange: number;
+  /** NEW (DDR-010 §3): range of a Scan in Deep Space (distance units, 0.5–5) */
+  scanRange: number;
+  /** NEW (DDR-010 §3): a Scan also shows owners without the Decoder card */
+  scanShowsOwner: boolean;
+  /** NEW (DDR-010 §4): a new target for a stranded fleet costs an action */
+  strandedOrderCostsAction: boolean;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -161,6 +178,7 @@ export type RuleSettings = Pick<
   | "victoryCondition"
   | "actionBudgetMode"
   | "sectorBonus"
+  | "deepSpace"
 >;
 
 /** Mode settings of DDR-004/DDR-005 that every built-in preset sets, so switching presets is complete. */
@@ -169,6 +187,7 @@ export const NO_MODES = Object.freeze({
   victoryCondition: "elimination",
   actionBudgetMode: "perPlanet",
   sectorBonus: false,
+  deepSpace: false,
 } as const);
 
 /** "Classic" preset: the rules before DDR-003 (Risk dice to the end, no limits). */
@@ -229,6 +248,17 @@ export function experimentalRulesOn(config: Readonly<Partial<GameConfig>> | Read
   });
 }
 
+/** The Deep Space settings besides the mode switch (DDR-010 §1), at their defaults. */
+export const DEEP_SPACE_DEFAULTS = Object.freeze({
+  supplyRounds: 2,
+  spaceAttrition: 100,
+  fleetVision: 0.2,
+  surveyRange: 2,
+  scanRange: 1.5,
+  scanShowsOwner: false,
+  strandedOrderCostsAction: false,
+} as const satisfies Partial<GameConfig>);
+
 /** Game mode presets (DDR-005 §4), each on top of the New rules. */
 export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>>> = Object.freeze({
   // The equip cards join this preset's market at 1 copy each (DDR-007 §3)
@@ -237,6 +267,8 @@ export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>
   "Limited Moves": Object.freeze({ ...NEW_RULES, actionBudgetMode: "fixed", fixedActions: 3 }),
   "Deck + Hill": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", victoryCondition: "hill" }),
   Sectors: Object.freeze({ ...NEW_RULES, sectorBonus: true }),
+  // Deep Space (DDR-010): exploration with the Command Deck, the Decoder in the market
+  "Deep Space": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", deepSpace: true, marketDeck: DEEP_SPACE_MARKET }),
 } as Record<string, Partial<GameConfig>>);
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
@@ -272,6 +304,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   sectorBonusPool: SECTOR_BONUS_IDS,
   sectorBonusRotation: "announce",
   sectorBonusEveryRounds: 2,
+  ...DEEP_SPACE_DEFAULTS,
   ...EXPERIMENTAL_DEFAULTS,
   ...NEW_RULES,
 });
@@ -600,6 +633,22 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     }
   }
   intIn("marketOffers", 1, 6);
+
+  // Deep Space (DDR-010 §1)
+  for (const key of ["deepSpace", "scanShowsOwner", "strandedOrderCostsAction"] as const) {
+    if (config[key] !== undefined && typeof config[key] !== "boolean") errors.push({ field: key, message: `${key} must be a boolean` });
+  }
+  intIn("supplyRounds", 0, 5);
+  intIn("spaceAttrition", 0, 100);
+  const numIn = (field: "fleetVision" | "surveyRange" | "scanRange", min: number, max: number) => {
+    const v = config[field] as unknown;
+    if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)) {
+      errors.push({ field, message: `${field} must be a number between ${min} and ${max}` });
+    }
+  };
+  numIn("fleetVision", 0, 1);
+  numIn("surveyRange", 0.5, 5);
+  numIn("scanRange", 0.5, 5);
 
   if (config.spectatorView !== undefined && config.spectatorView !== "full" && config.spectatorView !== "off") {
     errors.push({ field: "spectatorView", message: "spectatorView must be 'full' or 'off'" });

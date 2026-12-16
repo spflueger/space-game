@@ -29,16 +29,47 @@ export interface Player {
   homePlanetId?: string;
 }
 
+/** A point of the map in normalized coordinates, like Planet.position. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
 export interface Fleet {
   id: string;
   ownerId: string;
+  /** Origin planet id ("" for a stranded fleet that flies on, Deep Space) */
   from: string;
+  /** Target planet id; "" while flying to a point (Deep Space, DDR-010 §4) */
   to: string;
   forces: number;
+  /** Rounds left until arrival */
   remainingDistance: number;
+  // Deep Space (DDR-010 §4)
+  /** Where the flight started */
+  fromPos?: Point;
+  /** Where the flight ends (the target planet's position, or the chosen point) */
+  toPos?: Point;
+  /** Rounds of the whole flight */
+  totalRounds?: number;
+  /** Supply rounds left; used up at the end of each round in open space */
+  supply?: number;
+  /** Flying along a shown lane: uses no supplies */
+  onLane?: boolean;
+  /** Arrived at an empty point and waiting for a new target */
+  stranded?: boolean;
 }
 
-export type OrderType = "SEND_FORCES" | "GENERATE" | "SCAN" | "RETREAT" | "PLAY_CARD" | "BUY_CARD" | "DISCARD_CARD";
+export type OrderType =
+  | "SEND_FORCES"
+  | "GENERATE"
+  | "SCAN"
+  | "RETREAT"
+  | "PLAY_CARD"
+  | "BUY_CARD"
+  | "DISCARD_CARD"
+  | "SURVEY"
+  | "FLY";
 
 export interface BaseOrder {
   type: OrderType;
@@ -48,8 +79,27 @@ export interface BaseOrder {
 
 export interface SendForcesOrder extends BaseOrder {
   type: "SEND_FORCES";
+  /** Target planet; "" with `toPoint` (Deep Space) */
   toPlanetId: string;
   forces: number;
+  /** Deep Space (DDR-010 §4): fly to this point of the map instead of a planet */
+  toPoint?: Point;
+}
+
+/** Deep Space (DDR-010 §3): finds every planet within `surveyRange` of an own planet. */
+export interface SurveyOrder extends BaseOrder {
+  type: "SURVEY";
+}
+
+/**
+ * Deep Space (DDR-010 §4): a new target for an own stranded fleet: a known planet or a point.
+ * `planetId` is always "".
+ */
+export interface FlyOrder extends BaseOrder {
+  type: "FLY";
+  fleetId: string;
+  toPlanetId: string;
+  toPoint?: Point;
 }
 
 export interface GenerateOrder extends BaseOrder {
@@ -104,7 +154,16 @@ export interface DiscardCardOrder extends BaseOrder {
   cardId: string;
 }
 
-export type Order = SendForcesOrder | GenerateOrder | ScanOrder | RetreatOrder | PlayCardOrder | BuyCardOrder | DiscardCardOrder;
+export type Order =
+  | SendForcesOrder
+  | GenerateOrder
+  | ScanOrder
+  | RetreatOrder
+  | PlayCardOrder
+  | BuyCardOrder
+  | DiscardCardOrder
+  | SurveyOrder
+  | FlyOrder;
 
 export interface TurnEvent {
   type: string;
@@ -128,6 +187,8 @@ export interface PlanetIntel {
    * source) is a snapshot of the round it was gathered.
    */
   source?: "scan" | "combat";
+  /** Deep Space (DDR-010 §3): false when the intel shows units but not the owner */
+  ownerSeen?: boolean;
 }
 
 /** A remembered planet owner without forces (SPEC §3.4, last known owner). */
@@ -241,6 +302,20 @@ export interface GameState {
    * equipment of a planet only where the planet's forces are live-visible (getPlayerView).
    */
   equipment?: Record<string, Equipment>;
+  /** Deep Space (DDR-010 §2): distance unit and planet hit radius, in normalized coordinates */
+  space?: SpaceGeometry;
+  /** Deep Space (DDR-010 §3): planets each player has found (sorted ids). Hidden data. */
+  discovered?: Record<string, string[]>;
+}
+
+/** Deep Space distances (DDR-010 §2), fixed for a game. */
+export interface SpaceGeometry {
+  /** One distance unit: the median route length */
+  unit: number;
+  /** A planet's hit radius */
+  hitRadius: number;
+  /** Distance from the map centre to the outermost planet (the client's fixed map scale) */
+  mapRadius: number;
 }
 
 /** An equip card on a planet (DDR-007 §1): out of its owner's hand, draw and discard pile. */

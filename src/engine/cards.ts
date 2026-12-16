@@ -102,6 +102,8 @@ const BASE_CARDS = {
     effects: { equip: 1 },
     equip: { effect: "laserTower", lives: 5, rounds: 4 },
   },
+  // Decoder (DDR-010 §5): a Scan from the planet this round also shows owners (Deep Space)
+  decoder: { id: "decoder", name: "Decoder", cost: 3, colour: "intel", effects: { decoder: 1 }, combo: {} },
   // Blockade (DDR-009 §3): a failed attack of 3+ units stops the planet's production next round
   blockade: { id: "blockade", name: "Blockade", cost: 2, colour: "military", effects: { blockade: 1 }, combo: {} },
 } satisfies Record<string, CardDef>;
@@ -183,6 +185,7 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze(splitComboHalf({
   dreadnought: 1,
   megaForge: 1,
   blockade: 2,
+  decoder: 0,
   longRangeScanner: 0,
   autoFactory: 0,
   laserTower: 0,
@@ -195,6 +198,9 @@ export const COMMAND_DECK_MARKET: DeckCounts = Object.freeze({
   autoFactory: 1,
   laserTower: 1,
 });
+
+/** Market deck of the "Deep Space" preset (DDR-010 §5): the Command Deck market plus 2 Decoders. */
+export const DEEP_SPACE_MARKET: DeckCounts = Object.freeze({ ...COMMAND_DECK_MARKET, decoder: 2 });
 
 /** Most copies of one card in a deck setting (validated on the server). */
 export const MAX_DECK_COUNT = 20;

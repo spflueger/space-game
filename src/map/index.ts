@@ -3,6 +3,7 @@ import type { GameState, HillState, Planet, Player, PlayerCards, Route, SubSecto
 import { createRng } from "../utils/prng.js";
 import { handSize, newPlayerCards } from "../engine/cards.js";
 import { initialSectorBonus } from "../engine/sectorBonus.js";
+import { initialDiscovered, spaceGeometry } from "../engine/deepSpace.js";
 import { generateLayout } from "./layout.js";
 import { generateRoutes, isMapFair } from "./routes.js";
 
@@ -52,7 +53,10 @@ export function createInitialState(config: GameConfig): GameState {
   const subSectors = splitSubSectors(planets, config);
   const sectorBonus = initialSectorBonus(subSectors, config);
 
+  // Deep Space (DDR-010): fixed distances, and each player knows only their own planets
+  const deep = config.deepSpace === true;
   return {
+    ...(deep ? { space: spaceGeometry(planets, routes), discovered: initialDiscovered({ planets, players }) } : {}),
     round: 1,
     turn: 1,
     planets,

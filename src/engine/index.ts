@@ -3,6 +3,8 @@ import type {
   BuyCardOrder,
   DiscardCardOrder,
   Fleet,
+  FlyOrder,
+  SurveyOrder,
   GameState,
   GenerateOrder,
   PlayCardOrder,
@@ -26,6 +28,15 @@ import { applyProduction, resolveScans } from "./production.js";
 import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
 import { resolveCrossingSkirmishes } from "./space.js";
+import {
+  addDiscovered,
+  fleetPosition,
+  isLaneFlight,
+  planetAtPoint,
+  planetsWithin,
+  settleSupply,
+  startFlight,
+} from "./deepSpace.js";
 import type { Siege } from "../types.js";
 import { CARD_COLOUR_NAMES, cardDef, clonePlayerCards, handSize, refillHand, removeOne, renewOffers } from "./cards.js";
 import { KEYWORDS, cardKeywords, keywordBattleHooks, keywordHandler, type RoundContext } from "./keywords.js";
@@ -84,6 +95,10 @@ export function resolveTurn(
   const validPlayOrders: PlayCardOrder[] = [];
   const validBuyOrders: BuyCardOrder[] = [];
   const validDiscardOrders: DiscardCardOrder[] = [];
+  const validSurveyOrders: SurveyOrder[] = [];
+  const validFlyOrders: FlyOrder[] = [];
+  /** Deep Space (DDR-010): the map's distances, only while the mode is on */
+  const space = config.deepSpace === true ? state.space : undefined;
   const cardMode = (config.cardMode ?? "off") === "commandDeck" && state.cards !== undefined;
 
   // Sort players for deterministic iteration order
@@ -123,6 +138,10 @@ export function resolveTurn(
         validBuyOrders.push(order);
       } else if (order.type === "DISCARD_CARD") {
         validDiscardOrders.push(order);
+      } else if (order.type === "SURVEY") {
+        validSurveyOrders.push(order);
+      } else if (order.type === "FLY") {
+        validFlyOrders.push(order);
       }
     }
 
@@ -396,14 +415,28 @@ export function resolveTurn(
     fleetIdCounter
   );
 
+  // Deep Space (DDR-010 §4): flights by distance to a planet or a point, with supplies
+  if (space) {
+    launchedFleets.forEach((fleet, i) => {
+      const order = validSendOrders[i]!;
+      const fromPos = state.planets[order.planetId]?.position ?? { x: 0.5, y: 0.5 };
+      const toPlanet = order.toPlanetId ? state.planets[order.toPlanetId] : undefined;
+      const target = toPlanet?.position
+        ? { planetId: toPlanet.id, pos: toPlanet.position }
+        : { planetId: "", pos: order.toPoint ?? fromPos };
+      const lane = isLaneFlight(state, order.playerId, order.planetId, target.planetId);
+      launchedFleets[i] = startFlight(fleet, fromPos, target, space, config.supplyRounds ?? 2, lane);
+    });
+  }
   for (const fleet of launchedFleets) {
+    const toName = fleet.to ? planetName(fleet.to) : "a point in deep space";
     events.push({
       type: "FLEET_DEPARTED",
       round,
       playerId: fleet.ownerId,
       planetId: fleet.from,
-      description: `${playerName(fleet.ownerId)} dispatched ${fleet.forces} forces from ${planetName(fleet.from)} to ${planetName(fleet.to)}`,
-      data: { fleetId: fleet.id, forces: fleet.forces, to: fleet.to },
+      description: `${playerName(fleet.ownerId)} dispatched ${fleet.forces} forces from ${planetName(fleet.from)} to ${toName}`,
+      data: { fleetId: fleet.id, forces: fleet.forces, to: fleet.to, ...(fleet.toPos ? { toPos: fleet.toPos } : {}) },
     });
   }
   // Retreat fleets travel like any fleet, after this round's departures in the fleet list
@@ -421,13 +454,42 @@ export function resolveTurn(
   }
 
   // 4. Advance transiting fleets by 1 speed unit
-  // Fleets include previously in-transit fleets PLUS newly launched fleets
-  let allActiveFleets = [...state.fleets, ...launchedFleets];
+  // Fleets include previously in-transit fleets PLUS newly launched fleets. Deep Space: a stranded
+  // fleet with a Fly order starts a new flight from its point; the others wait (DDR-010 §4).
+  const strandedFleets: Fleet[] = [];
+  let earlierFleets = state.fleets;
+  if (space) {
+    const flyByFleet = new Map(validFlyOrders.map((o) => [o.fleetId, o]));
+    earlierFleets = [];
+    for (const f of state.fleets) {
+      const fly = flyByFleet.get(f.id);
+      if (!f.stranded) earlierFleets.push(f);
+      else if (!fly) strandedFleets.push(f);
+      else {
+        const toPlanet = fly.toPlanetId ? state.planets[fly.toPlanetId] : undefined;
+        const target = toPlanet?.position ? { planetId: toPlanet.id, pos: toPlanet.position } : { planetId: "", pos: fly.toPoint! };
+        const here = f.toPos ?? { x: 0.5, y: 0.5 };
+        const { stranded: _was, onLane: _lane, ...rest } = f;
+        earlierFleets.push(startFlight({ ...rest, from: "" }, here, target, space, config.supplyRounds ?? 2, false, f.supply ?? 0));
+        events.push({
+          type: "FLEET_DEPARTED",
+          round,
+          playerId: f.ownerId,
+          description: `${playerName(f.ownerId)}'s stranded fleet of ${f.forces} flies on to ${target.planetId ? planetName(target.planetId) : "a point in deep space"}`,
+          data: { fleetId: f.id, forces: f.forces, to: target.planetId, toPos: target.pos },
+        });
+      }
+    }
+  }
+  let allActiveFleets = [...earlierFleets, ...launchedFleets];
 
   // 4a. Enemy fleets crossing on one route fight in space first (DDR-003 §10); survivors fly on
   if ((config.crossingFleets ?? "pass") === "skirmish") {
-    const space = resolveCrossingSkirmishes(
-      allActiveFleets,
+    // Deep Space: only fleets on lanes meet; free flights pass each other (DDR-010 §4)
+    const onRoutes = space ? allActiveFleets.filter((f) => f.onLane) : allActiveFleets;
+    const offRoutes = space ? allActiveFleets.filter((f) => !f.onLane) : [];
+    const spaceResult = resolveCrossingSkirmishes(
+      onRoutes,
       state.routes,
       {
         combatModel: config.combatModel ?? "risk",
@@ -437,8 +499,8 @@ export function resolveTurn(
       },
       rng
     );
-    allActiveFleets = space.fleets;
-    for (const sk of space.skirmishes) {
+    allActiveFleets = [...spaceResult.fleets, ...offRoutes];
+    for (const sk of spaceResult.skirmishes) {
       const side = (s: typeof sk.a) =>
         `${playerName(s.playerId)} (${s.forces}, ${planetName(s.from)} → ${planetName(s.to)}) lost ${s.losses}`;
       const destroyed = [sk.a, sk.b].filter((s) => s.losses >= s.forces).map((s) => playerName(s.playerId));
@@ -458,7 +520,33 @@ export function resolveTurn(
       });
     }
   }
-  const { inTransitFleets, arrivingFleets } = advanceFleets(allActiveFleets);
+  const advanced = advanceFleets(allActiveFleets);
+  const inTransitFleets = advanced.inTransitFleets;
+  let arrivingFleets = advanced.arrivingFleets;
+  // Deep Space (DDR-010 §4): a fleet at a point lands on the planet there, or is stranded
+  if (space) {
+    const landed: Fleet[] = [];
+    for (const f of arrivingFleets) {
+      if (f.to) {
+        landed.push(f);
+        continue;
+      }
+      const hit = f.toPos ? planetAtPoint(state.planets, f.toPos, space) : null;
+      if (hit) {
+        landed.push({ ...f, to: hit });
+        continue;
+      }
+      strandedFleets.push({ ...f, remainingDistance: 0, stranded: true });
+      events.push({
+        type: "FLEET_STRANDED",
+        round,
+        playerId: f.ownerId,
+        description: `${playerName(f.ownerId)}'s fleet of ${f.forces} found no planet and waits in deep space`,
+        data: { fleetId: f.id, forces: f.forces, toPos: f.toPos },
+      });
+    }
+    arrivingFleets = landed;
+  }
 
   // 5. Resolve arrivals & battles on contested planets
   const planetsWorking = { ...planetsBeforeBattles };
@@ -842,15 +930,42 @@ export function resolveTurn(
   // 7. Gather scan and combat intel for the upcoming round
   const scanDuration = config.scanDuration ?? 2;
   const nextRound = round + 1;
-  const newScans = resolveScans(
-    planetsAfterProduction,
-    state.routes,
-    validScanOrders,
-    scanBlockedIds,
-    round,
-    config,
-    (order) => scanRadiusOf(order.planetId, order.playerId)
-  );
+  const newScans = space
+    ? deepSpaceScans()
+    : resolveScans(
+        planetsAfterProduction,
+        state.routes,
+        validScanOrders,
+        scanBlockedIds,
+        round,
+        config,
+        (order) => scanRadiusOf(order.planetId, order.playerId)
+      );
+
+  /**
+   * Deep Space Scans (DDR-010 §3): every planet within `scanRange` units (+0.5 per extra step of
+   * equipment), with units; owners only with the Decoder or `scanShowsOwner`.
+   */
+  function deepSpaceScans(): Record<string, ScanIntel> {
+    const out: Record<string, ScanIntel> = {};
+    for (const order of validScanOrders) {
+      const origin = planetsAfterProduction[order.planetId];
+      if (scanBlockedIds.has(order.planetId) || !origin?.position || !space) continue;
+      const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
+      const range = ((config.scanRange ?? 1.5) + 0.5 * extra) * space.unit;
+      const decoded = KEYWORDS.some((h) => h.scanShowsOwner?.(cardCtx, order.planetId, order.playerId) === true);
+      const ownerSeen = config.scanShowsOwner === true || decoded;
+      const intel = (out[order.playerId] ??= { round, planetForces: {}, planets: {} });
+      for (const id of planetsWithin(planetsAfterProduction, origin.position, range)) {
+        const p = planetsAfterProduction[id]!;
+        const before = intel.planets![id];
+        const seen = ownerSeen || (before !== undefined && before.ownerSeen !== false);
+        intel.planetForces[id] = p.forces;
+        intel.planets![id] = { round, forces: p.forces, ownerId: p.ownerId, source: "scan", ...(seen ? {} : { ownerSeen: false }) };
+      }
+    }
+    return out;
+  }
 
   const updatedScanIntel: Record<string, ScanIntel> = {};
   // Free scans of the sector bonus join this round's scans (live while active, like a Scan order)
@@ -898,7 +1013,10 @@ export function resolveTurn(
             carriedForces[planetId] = intel.forces;
           } else if (intel.source === "scan") {
             // A live scan showed the round-start state while planning this round: that owner was seen last
-            lastKnownOwners[planetId] = { round, ownerId: state.planets[planetId]?.ownerId ?? null };
+            // (Deep Space: only if the scan showed owners, DDR-010 §3)
+            if (intel.ownerSeen !== false) {
+              lastKnownOwners[planetId] = { round, ownerId: state.planets[planetId]?.ownerId ?? null };
+            }
           } else {
             lastKnownOwners[planetId] = { round: intel.round, ownerId: intel.ownerId };
           }
@@ -1168,13 +1286,71 @@ export function resolveTurn(
     }
   }
 
+  // Deep Space (DDR-010 §3, §4): supplies of the fleets in open space, then what everyone has found
+  let fleetsNext: Fleet[] = inTransitFleets;
+  let discoveredNext = state.discovered;
+  if (space) {
+    fleetsNext = [];
+    for (const f of [...inTransitFleets, ...strandedFleets]) {
+      const { fleet, lost } = settleSupply(f, config);
+      if (fleet) fleetsNext.push(fleet);
+      if (lost > 0) {
+        events.push({
+          type: fleet ? "FLEET_ATTRITION" : "FLEET_LOST_IN_SPACE",
+          round,
+          playerId: f.ownerId,
+          description: fleet
+            ? `${playerName(f.ownerId)}'s fleet ran out of supplies and lost ${lost} of ${f.forces} units in deep space`
+            : `${playerName(f.ownerId)}'s fleet of ${f.forces} ran out of supplies and was lost in deep space`,
+          data: { fleetId: f.id, lost, left: f.forces - lost },
+        });
+      }
+    }
+    const next: Record<string, string[]> = {};
+    for (const [pId, ids] of Object.entries(state.discovered ?? {})) next[pId] = [...ids];
+    for (const p of Object.values(planetsAfterProduction)) if (p.ownerId) addDiscovered(next, p.ownerId, [p.id]);
+    for (const order of validSurveyOrders) {
+      const origin = planetsAfterProduction[order.planetId];
+      if (scanBlockedIds.has(order.planetId) || !origin?.position) {
+        events.push({
+          type: "SURVEY_VOID",
+          round,
+          playerId: order.playerId,
+          planetId: order.planetId,
+          description: `${playerName(order.playerId)}'s survey from ${planetName(order.planetId)} was void: the planet was lost or besieged`,
+        });
+        continue;
+      }
+      const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
+      const found = planetsWithin(planetsAfterProduction, origin.position, ((config.surveyRange ?? 2) + 0.5 * extra) * space.unit);
+      const newOnes = found.filter((id) => !(next[order.playerId] ?? []).includes(id));
+      addDiscovered(next, order.playerId, found);
+      events.push({
+        type: "SURVEY",
+        round,
+        playerId: order.playerId,
+        planetId: order.planetId,
+        description: `${playerName(order.playerId)} surveyed from ${planetName(order.planetId)}: ${newOnes.length} new planet${newOnes.length === 1 ? "" : "s"} found`,
+        data: { found: newOnes.length },
+      });
+    }
+    for (const [pId, intel] of Object.entries(newScans)) addDiscovered(next, pId, Object.keys(intel.planets ?? intel.planetForces));
+    const vision = (config.fleetVision ?? 0.2) * space.unit + space.hitRadius;
+    for (const f of fleetsNext) {
+      const at = fleetPosition(f);
+      if (at) addDiscovered(next, f.ownerId, planetsWithin(planetsAfterProduction, at, vision));
+    }
+    for (const f of arrivingFleets) if (f.to) addDiscovered(next, f.ownerId, [f.to]);
+    discoveredNext = next;
+  }
+
   const nextState: GameState = {
     round: nextRound,
     turn: nextRound,
     planets: planetsAfterProduction,
     routes: state.routes,
     players: updatedPlayers,
-    fleets: inTransitFleets,
+    fleets: fleetsNext,
     scanIntel: updatedScanIntel,
     isGameOver,
     winnerId,
@@ -1184,6 +1360,8 @@ export function resolveTurn(
     ...(hillNext ? { hill: hillNext } : {}),
     ...(state.subSectors ? { subSectors: state.subSectors } : {}),
     ...(sectorBonusNext ? { sectorBonus: sectorBonusNext } : {}),
+    ...(state.space ? { space: state.space } : {}),
+    ...(discoveredNext ? { discovered: discoveredNext } : {}),
   };
 
   return { nextState, events };

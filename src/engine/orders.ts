@@ -1,5 +1,6 @@
 import type { GameConfig } from "../config.js";
-import type { BuyCardOrder, DiscardCardOrder, GameState, Order, PlayCardOrder, RetreatOrder, SendForcesOrder } from "../types.js";
+import type { BuyCardOrder, DiscardCardOrder, FlyOrder, GameState, Order, PlayCardOrder, RetreatOrder, SendForcesOrder } from "../types.js";
+import { knownPlanets, onMap } from "./deepSpace.js";
 import { cardDef, countCards } from "./cards.js";
 import { comboBonuses } from "./combos.js";
 import { cardKeywords, keywordHandler, type ValidateContext } from "./keywords.js";
@@ -49,7 +50,8 @@ export function actionBudget(
  * 4. Multiple actions on the same planet are allowed within budget.
  */
 export function validateOrders(
-  state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment">>,
+  state: Pick<GameState, "planets" | "routes"> &
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "fleets" | "discovered" | "space">>,
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
@@ -62,9 +64,15 @@ export function validateOrders(
         | "cardMode"
         | "actionBudgetMode"
         | "fixedActions"
+        | "deepSpace"
+        | "strandedOrderCostsAction"
       >
     >
 ): ValidationResult {
+  /** Deep Space (DDR-010): sends to any known planet or point, Survey and Fly orders */
+  const deep = config.deepSpace === true && state.space !== undefined;
+  const known = deep ? knownPlanets({ planets: state.planets, discovered: state.discovered }, playerId) : null;
+  const flown = new Set<string>();
   const cardMode = (config.cardMode ?? "off") === "commandDeck";
   /** Card orders cost no action; they are checked after the other orders (DDR-004 §1, §5) */
   const cardOrders: Array<PlayCardOrder | BuyCardOrder | DiscardCardOrder> = [];
@@ -107,6 +115,32 @@ export function validateOrders(
     }
     if (order.type === "GENERATE" && cardMode) {
       rejectedOrders.push({ order, reason: "GENERATE does not exist in the Command Deck mode: play cards instead" });
+      continue;
+    }
+
+    if (order.type === "SURVEY" && !deep) {
+      rejectedOrders.push({ order, reason: "SURVEY exists only in the Deep Space mode" });
+      continue;
+    }
+    if (order.type === "FLY") {
+      const fly = order as FlyOrder;
+      const flyCosts = config.strandedOrderCostsAction === true;
+      const fleet = state.fleets?.find((f) => f.id === fly.fleetId);
+      let reason: string | null = null;
+      if (!deep) reason = "FLY exists only in the Deep Space mode";
+      else if (order.playerId !== playerId) reason = `Order playerId '${order.playerId}' does not match submitting player '${playerId}'`;
+      else if (!fleet || fleet.ownerId !== playerId) reason = `No own fleet '${fly.fleetId}'`;
+      else if (!fleet.stranded) reason = "Only a stranded fleet can get a new target";
+      else if (flown.has(fly.fleetId)) reason = "That fleet already has a new target";
+      else if (fly.toPlanetId ? !known!.has(fly.toPlanetId) : !onMap(fly.toPoint)) reason = "The target must be a known planet or a point on the map";
+      else if (flyCosts && spent >= budget) reason = `Action budget exceeded (maximum ${budget} actions allowed)`;
+      if (reason) {
+        rejectedOrders.push({ order, reason });
+        continue;
+      }
+      flown.add(fly.fleetId);
+      if (flyCosts) spent++;
+      acceptedOrders.push(order);
       continue;
     }
 
@@ -164,8 +198,26 @@ export function validateOrders(
     if (order.type === "SEND_FORCES") {
       const sendOrder = order as SendForcesOrder;
 
+      // Deep Space (DDR-010 §4): any known planet, or a point on the map
+      if (deep) {
+        const toPlanet = sendOrder.toPlanetId;
+        const bad = toPlanet
+          ? !state.planets[toPlanet] || !known!.has(toPlanet)
+            ? "The target must be a known planet"
+            : toPlanet === order.planetId
+            ? "A fleet cannot fly to its own planet"
+            : null
+          : !onMap(sendOrder.toPoint)
+          ? "The target must be a point on the map"
+          : null;
+        if (bad) {
+          rejectedOrders.push({ order, reason: bad });
+          continue;
+        }
+      }
+
       // Check destination existence
-      const destPlanet = state.planets[sendOrder.toPlanetId];
+      const destPlanet = deep ? true : state.planets[sendOrder.toPlanetId];
       if (!destPlanet) {
         rejectedOrders.push({
           order,
@@ -175,7 +227,7 @@ export function validateOrders(
       }
 
       // Check adjacency
-      if (!adjacency.has(`${order.planetId}-->${sendOrder.toPlanetId}`)) {
+      if (!deep && !adjacency.has(`${order.planetId}-->${sendOrder.toPlanetId}`)) {
         rejectedOrders.push({
           order,
           reason: `No route exists between '${order.planetId}' and '${sendOrder.toPlanetId}'`,
@@ -209,7 +261,7 @@ export function validateOrders(
       spent++;
       acceptedOrders.push(order);
     } else if (
-      (order.type === "GENERATE" || order.type === "SCAN") &&
+      (order.type === "GENERATE" || order.type === "SCAN" || order.type === "SURVEY") &&
       (config.siegeBlocksPlanet ?? true) &&
       isContested(state, order.planetId)
     ) {
@@ -238,7 +290,7 @@ export function validateOrders(
       generateCount[order.planetId] = count + 1;
       spent++;
       acceptedOrders.push(order);
-    } else if (order.type === "SCAN") {
+    } else if (order.type === "SCAN" || order.type === "SURVEY") {
       spent++;
       acceptedOrders.push(order);
     } else {

@@ -33,6 +33,21 @@ export function botOrders(
     if (!adj[r.from]) adj[r.from] = [];
     adj[r.from]!.push(r.to);
   }
+  // Deep Space (DDR-010 §6): every known planet a fleet reaches within its supplies counts as a
+  // neighbour; the bot never flies blind
+  const deep = view.deepSpace;
+  if (deep) {
+    const reach = Math.min(deep.supplyRounds + 1, 2) * deep.unit + deep.hitRadius;
+    for (const a of Object.values(view.planets)) {
+      if (a.ownerId !== playerId || !a.position) continue;
+      for (const b of Object.values(view.planets)) {
+        if (b.id === a.id || !b.position) continue;
+        if (Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y) > reach) continue;
+        const list = (adj[a.id] ??= []);
+        if (!list.includes(b.id)) list.push(b.id);
+      }
+    }
+  }
 
   // Sieges (DDR-003 §6): retreat a landed force that is outnumbered more than 2:1 to an own neighbour
   const retreats: Order[] = [];
@@ -149,6 +164,18 @@ export function botOrders(
         forces: attack.forcesToSend,
       });
       remainingForces[attack.fromId] = available - attack.forcesToSend;
+    }
+  }
+
+  // Deep Space (DDR-010 §6): Survey when no target is in reach, Scan a known target of unknown size
+  if (deep && orders.length < budget) {
+    const targets = ownedPlanets.flatMap((p) => (adj[p.id] ?? []).filter((id) => view.planets[id]?.ownerId !== playerId));
+    const surveyFrom = [...ownedPlanets].sort((a, b) => (b.forces ?? 0) - (a.forces ?? 0) || a.id.localeCompare(b.id))[0];
+    if (targets.length < 2 && surveyFrom) {
+      orders.push({ type: "SURVEY", playerId, planetId: surveyFrom.id });
+    } else if (orders.length < budget - 1) {
+      const unknown = ownedPlanets.find((p) => (adj[p.id] ?? []).some((id) => view.planets[id]?.ownerId !== playerId && view.planets[id]?.forces === null));
+      if (unknown) orders.push({ type: "SCAN", playerId, planetId: unknown.id });
     }
   }
 

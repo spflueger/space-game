@@ -201,8 +201,8 @@ export class GameSession {
     };
   }
 
-  public getPlayerView(playerId: string): PlayerView {
-    return getPlayerView(this.state, playerId, this.config);
+  public getPlayerView(playerId: string, options: { revealMap?: boolean } = {}): PlayerView {
+    return getPlayerView(this.state, playerId, this.config, options);
   }
 
   /**

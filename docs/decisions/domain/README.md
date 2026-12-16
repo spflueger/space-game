@@ -38,3 +38,4 @@ Details of the chosen formula, table, or algorithm.
 - [DDR-007: Equip Cards and Colour Combos](./DDR-007-equip-cards-and-colour-combos.md)
 - [DDR-008: Experimental Combat and Deck Parameters](./DDR-008-experimental-combat-and-deck-parameters.md)
 - [DDR-009: Sieges Off by Default, Blockade Card, Plain and ★ Card Versions](./DDR-009-blockade-and-combo-versions.md)
+- [DDR-010: Deep Space Mode (Exploration, Free Flight, Supplies)](./DDR-010-deep-space-mode.md)

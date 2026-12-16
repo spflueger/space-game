@@ -1,0 +1,83 @@
+# DDR-010: Deep Space Mode (Exploration, Free Flight, Supplies)
+
+- **Status**: Accepted
+- **Date**: 2026-12-16
+- **Deciders**: Owner (session answers Q7–Q13, Q16, Q17 of 2026-12-16), drafted by Agent
+
+## Game Mechanic / Balance Problem
+The owner wants real fog of war: space starts dark, planets must be found, fleets can be sent
+anywhere and may miss, and supplies limit how long they survive in empty space. Conquered planets
+link up into the known network of lanes, which then are the safe paths.
+
+## Considered Options / Formulas
+- **Replace today's map** vs **a new lobby mode next to it (chosen, Q9/Q13)**.
+- **Targets: planets only** vs **any point in space (chosen, Q7)**.
+- **A fleet out of supplies dies** vs **loses a share per round (chosen as a setting, Q8)**.
+- **Integer route lengths** vs **real distances, one neighbour distance per round (chosen, Q11)**.
+- **One scan** vs **three levels of intel (chosen, Q12/Q17)**: Survey (planets), Scan (+ units),
+  Scan with the Decoder card or the lobby option (+ owners).
+
+## Chosen Mechanic & Justification
+
+### 1. Settings (lobby, Deep Space section)
+| Setting | Default | Meaning |
+|---|---|---|
+| `deepSpace` | `false` | The mode; the preset **Deep Space** turns it on (with the Command Deck) |
+| `supplyRounds` | `2` | Rounds a fleet away from the lanes survives in space without losses (0–5) |
+| `spaceAttrition` | `100` | % of a fleet lost per round once its supplies are used up (0 = never) |
+| `fleetVision` | `0.2` | Radius (in distance units) in which a fleet finds planets |
+| `surveyRange` | `2` | Range of a Survey (distance units) |
+| `scanRange` | `1.5` | Range of a Scan in this mode (distance units) |
+| `scanShowsOwner` | `false` | A Scan also shows owners without the Decoder card |
+| `strandedOrderCostsAction` | `false` | Whether giving a stranded fleet a new target costs an action |
+
+### 2. Distance
+1. **One distance unit** is the map's typical neighbour distance: the median length of its routes
+   (as generated for the normal map). A fleet flies **1 unit per round**.
+2. A planet's **hit radius** is its drawn size on the map today (20 of the 340 map units from the
+   centre to the outermost planet).
+3. A flight to a planet takes ⌈(distance − hit radius) / 1⌉ rounds (at least 1): a planet 1.1
+   units away is reached next round, one 1.5 away in 2 rounds. A flight to an empty point takes
+   ⌈distance⌉ rounds.
+
+### 3. What a player knows
+1. A player starts knowing only their home planet. Planets once found stay known for the whole
+   game (positions never change); unknown planets are not shown at all.
+2. Found by: **Survey** (action on an own planet: every planet within `surveyRange`), **Scan**
+   (action: planets within `scanRange` with their units, as today's Scan, live for
+   `scanDuration` rounds), own fleets (planets within `fleetVision` of where a fleet is at the
+   end of a round, plus the planet it lands on), own planets, battles.
+3. **Owners** stay unknown (grey "?") unless seen: own planets, battles (the planet's owner after
+   the battle), a Scan with the **Decoder** card played on the scanning planet in the same round,
+   or any Scan when `scanShowsOwner` is on. The last known owner stays as in SPEC §3.4.
+4. **Lanes:** a route is shown to a player when they own one end and know the other.
+
+### 4. Flights
+1. **Send:** from an own planet to any known planet or to any point of the map (inside its edge).
+   It costs an action as before.
+2. A flight along a shown lane (own planet → the known planet at its other end) is **on a lane**:
+   it uses no supplies. Every other flight is in open space.
+3. **Arrival at a point:** if a planet's hit radius covers the point, the fleet lands there
+   (reinforcement or battle as usual, the planet becomes known). Otherwise the fleet is
+   **stranded** at that point and waits for a new target.
+4. **Stranded fleets** get a new target (any known planet or point) with a **Fly** order; it is
+   free unless `strandedOrderCostsAction`. Fleets in flight cannot turn.
+5. **Supplies:** at the end of every round a fleet is still in open space (flying off a lane or
+   stranded), it uses one supply round. With none left it loses
+   `max(1, n − ⌊n × (1 − p)⌋)` units of its n (p = `spaceAttrition` %; 0 % loses nothing):
+   at 50 %, 5 units → 2 → 1 → 0. A fleet at 0 is lost. Arriving on a planet ends the trip.
+6. Crossing fleets fight only on lanes (DDR-003 §10 unchanged); free flights pass each other.
+
+### 5. Decoder card
+Intel card, cost 3, keyword `decoder`, target an own planet: a Scan from that planet in the same
+round also shows the owners. Without a Scan there it is wasted. 2 copies in the Deep Space
+preset's market, 0 in the default market.
+
+### 6. Bots
+Bots never fly blind: they Survey when they know no target in reach, Scan before attacking, and
+send fleets only to known planets they reach within their supplies.
+
+## Gameplay Implications
+- Early rounds are about finding planets: Survey first, then expand along new lanes.
+- Long blind flights are a gamble: the range shown on the map before sending makes the risk visible.
+- Hidden owners make the Decoder and battles the way to learn who is where.

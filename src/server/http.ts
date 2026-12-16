@@ -552,7 +552,6 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
       // GET /api/games/:id/state
       if (method === "GET" && (subpath === "state" || subpath === "")) {
-        const view = session.getPlayerView(seat.id);
         const revealAllRequested = parsedUrl.searchParams.get("revealAll") === "true";
         const revealAll = devMode && revealAllRequested;
         // Spectator view (SPEC §3.7.1): an eliminated player may watch the whole board, if the room allows it
@@ -560,6 +559,8 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           !revealAll &&
           parsedUrl.searchParams.get("spectate") === "true" &&
           spectatorAllowed(session.getConfig(), session.getState(), seat.id);
+        // Deep Space (DDR-010): the DEV and spectator views see the whole map
+        const view = session.getPlayerView(seat.id, { revealMap: revealAll || spectating });
         if (revealAll || spectating) {
           const rawState = session.getState();
           if (revealAll) {
