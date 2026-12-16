@@ -32,9 +32,11 @@ import { autoGenerateOrders } from "./autoGenerate.js";
 import { resolveCrossingSkirmishes } from "./space.js";
 import {
   addDiscovered,
+  distanceToSegment,
   fleetPosition,
   isLaneFlight,
   planetAtPoint,
+  planetsNearSegment,
   planetsWithin,
   settleSupply,
   startFlight,
@@ -522,6 +524,14 @@ export function resolveTurn(
       });
     }
   }
+  // Deep Space: where each flying fleet starts this round (launch point, or its position at the round start)
+  const flightStart = new Map<string, Point>();
+  if (space) {
+    for (const f of allActiveFleets) {
+      const at = fleetPosition(f);
+      if (at) flightStart.set(f.id, at);
+    }
+  }
   const advanced = advanceFleets(allActiveFleets);
   const inTransitFleets = advanced.inTransitFleets;
   let arrivingFleets = advanced.arrivingFleets;
@@ -548,6 +558,17 @@ export function resolveTurn(
       });
     }
     arrivingFleets = landed;
+  }
+  /**
+   * Deep Space fleet vision (DDR-010 §3): the segment each fleet flew this round, from its start to
+   * its position at the end of the movement (a waiting stranded fleet: just its point).
+   */
+  const visionPaths: { ownerId: string; from: Point; to: Point }[] = [];
+  if (space) {
+    for (const f of [...inTransitFleets, ...arrivingFleets, ...strandedFleets]) {
+      const to = fleetPosition(f);
+      if (to) visionPaths.push({ ownerId: f.ownerId, from: flightStart.get(f.id) ?? to, to });
+    }
   }
 
   // 5. Resolve arrivals & battles on contested planets
@@ -985,6 +1006,21 @@ export function resolveTurn(
     }
   }
 
+  // Deep Space fleet vision (DDR-010 §3): planets near a fleet's path this round are seen like a
+  // Scan with owners (units and owner, live like a Scan); it only ever adds to a Scan's intel
+  if (space) {
+    const range = (config.fleetVision ?? 0.2) * space.unit + space.hitRadius;
+    for (const path of visionPaths) {
+      const intel = (newScans[path.ownerId] ??= { round, planetForces: {}, planets: {} });
+      const planetsIntel = (intel.planets ??= {});
+      for (const id of planetsNearSegment(planetsAfterProduction, path.from, path.to, range)) {
+        const p = planetsAfterProduction[id]!;
+        intel.planetForces[id] = p.forces;
+        planetsIntel[id] = { round, forces: p.forces, ownerId: p.ownerId, source: "scan" };
+      }
+    }
+  }
+
   const allPlayerIds = new Set<string>([
     ...Object.keys(state.players),
     ...Object.keys(state.scanIntel || {}),
@@ -1340,22 +1376,19 @@ export function resolveTurn(
         data: { found: newOnes.length },
       });
     }
+    // Scans, sector scans and fleet vision (all in newScans) find the planets they see
     for (const [pId, intel] of Object.entries(newScans)) addDiscovered(next, pId, Object.keys(intel.planets ?? intel.planetForces));
-    const vision = (config.fleetVision ?? 0.2) * space.unit + space.hitRadius;
-    for (const f of fleetsNext) {
-      const at = fleetPosition(f);
-      if (at) addDiscovered(next, f.ownerId, planetsWithin(planetsAfterProduction, at, vision));
-    }
     for (const f of arrivingFleets) if (f.to) addDiscovered(next, f.ownerId, [f.to]);
     discoveredNext = next;
 
     // Enemy fleets in open space within a Scan, a Survey or own fleet vision (DDR-010 §3)
     const spotted: Record<string, Map<string, SpottedFleet>> = {};
-    const spot = (viewer: string, centre: Point, range: number, units: boolean, owner: boolean) => {
+    /** Spots enemy fleets within `range` of the segment a–b (a point when a equals b) */
+    const spot = (viewer: string, a: Point, b: Point, range: number, units: boolean, owner: boolean) => {
       for (const f of fleetsNext) {
         if (f.ownerId === viewer) continue;
         const at = fleetPosition(f);
-        if (!at || Math.hypot(at.x - centre.x, at.y - centre.y) > range + 1e-9) continue;
+        if (!at || distanceToSegment(at, a, b) > range + 1e-9) continue;
         const seen = (spotted[viewer] ??= new Map());
         const before = seen.get(f.id);
         seen.set(f.id, {
@@ -1372,18 +1405,16 @@ export function resolveTurn(
       if (scanBlockedIds.has(order.planetId) || !origin?.position) continue;
       const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
       const owner = scanSeesOwner.get(`${order.playerId}|${order.planetId}`) === true;
-      spot(order.playerId, origin.position, ((config.scanRange ?? 1.5) + 0.5 * extra) * space.unit, true, owner);
+      spot(order.playerId, origin.position, origin.position, ((config.scanRange ?? 1.5) + 0.5 * extra) * space.unit, true, owner);
     }
     for (const order of validSurveyOrders) {
       const origin = planetsAfterProduction[order.planetId];
       if (scanBlockedIds.has(order.planetId) || !origin?.position) continue;
       const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
-      spot(order.playerId, origin.position, ((config.surveyRange ?? 2) + 0.5 * extra) * space.unit, false, false);
+      spot(order.playerId, origin.position, origin.position, ((config.surveyRange ?? 2) + 0.5 * extra) * space.unit, false, false);
     }
-    for (const f of fleetsNext) {
-      const at = fleetPosition(f);
-      if (at) spot(f.ownerId, at, (config.fleetVision ?? 0.2) * space.unit, false, false);
-    }
+    // Own fleets see enemy fleets near their path this round with units and owner
+    for (const path of visionPaths) spot(path.ownerId, path.from, path.to, (config.fleetVision ?? 0.2) * space.unit, true, true);
     spottedNext = {};
     for (const [viewer, seen] of Object.entries(spotted)) {
       spottedNext[viewer] = [...seen.values()].sort((a, b) => a.id.localeCompare(b.id));

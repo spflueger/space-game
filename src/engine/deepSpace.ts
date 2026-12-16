@@ -6,8 +6,12 @@ import type { Fleet, GameState, Planet, Point, Route, SpaceGeometry } from "../t
  * round code (index.ts) calls them only while `config.deepSpace` is on and the state has `space`.
  */
 
-/** A planet's drawn radius relative to the distance from the map centre to the outermost planet (render.ts: 20 of 340). */
-export const HIT_RADIUS_SHARE = 20 / 340;
+/**
+ * A planet's hit radius relative to the distance from the map centre to the outermost planet:
+ * 1.1 × the drawn radius of an own planet (render.ts: 24 of 340), so a point just beside the
+ * drawn planet still counts as a hit (owner playtest 2026-12-16).
+ */
+export const HIT_RADIUS_SHARE = (1.1 * 24) / 340;
 /** Rounding slack for distances, so 1.0000001 units still take one round */
 const EPS = 1e-9;
 
@@ -72,6 +76,24 @@ export function planetAtPoint(planets: Readonly<Record<string, Planet>>, point: 
 export function planetsWithin(planets: Readonly<Record<string, Planet>>, centre: Point, range: number): string[] {
   return Object.values(planets)
     .filter((p) => p.position && distance(p.position, centre) <= range + EPS)
+    .map((p) => p.id)
+    .sort();
+}
+
+/** The shortest distance from `p` to the segment `a`–`b` (a point when a equals b). */
+export function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 === 0) return distance(p, a);
+  const t = Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return distance(p, { x: a.x + dx * t, y: a.y + dy * t });
+}
+
+/** Planets within `range` of the segment `a`–`b` (by their centre), sorted by id. */
+export function planetsNearSegment(planets: Readonly<Record<string, Planet>>, a: Point, b: Point, range: number): string[] {
+  return Object.values(planets)
+    .filter((p) => p.position && distanceToSegment(p.position, a, b) <= range + EPS)
     .map((p) => p.id)
     .sort();
 }

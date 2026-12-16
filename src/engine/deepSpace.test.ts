@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { attritionLoss, flightRounds, settleSupply, spaceGeometry, visibleRoutes } from "./deepSpace.js";
+import {
+  HIT_RADIUS_SHARE,
+  attritionLoss,
+  distanceToSegment,
+  flightRounds,
+  planetAtPoint,
+  planetsNearSegment,
+  settleSupply,
+  spaceGeometry,
+  visibleRoutes,
+} from "./deepSpace.js";
 import { resolveTurn } from "./index.js";
 import { validateOrders } from "./orders.js";
 import { getPlayerView } from "./view.js";
@@ -72,11 +82,34 @@ const send = (to: string, forces: number, toPoint?: { x: number; y: number }): O
 });
 
 describe("Deep Space distances (DDR-010 §2)", () => {
-  it("uses the median route length as unit and today's drawn planet size as hit radius", () => {
+  it("uses the median route length as unit and 1.1 × the drawn own-planet size as hit radius", () => {
     const g = state().space!;
     expect(g.unit).toBeCloseTo(0.1);
     expect(g.mapRadius).toBeCloseTo(0.2);
-    expect(g.hitRadius).toBeCloseTo(0.2 * (20 / 340));
+    expect(HIT_RADIUS_SHARE).toBeCloseTo((1.1 * 24) / 340, 12);
+    expect(g.hitRadius).toBeCloseTo(0.2 * HIT_RADIUS_SHARE, 12);
+  });
+
+  it("a point just beside the drawn planet is a hit; the nearest planet wins", () => {
+    const s = state();
+    const g = s.space!;
+    // The drawn own planet is 24 of 340: a point 1.05 × that far from b still hits b, 1.15 × not
+    const drawn = g.mapRadius * (24 / 340);
+    expect(planetAtPoint(s.planets, { x: 0.4, y: 0.5 + 1.05 * drawn }, g)).toBe("b");
+    expect(planetAtPoint(s.planets, { x: 0.4, y: 0.5 + 1.15 * drawn }, g)).toBeNull();
+    const twin = { ...s.planets, e: planet("e", 0.4 + g.hitRadius, null, 1) };
+    expect(planetAtPoint(twin, { x: 0.4 + 0.6 * g.hitRadius, y: 0.5 }, g)).toBe("e");
+  });
+
+  it("measures the distance to a flight segment", () => {
+    const a = { x: 0, y: 0 };
+    const b = { x: 1, y: 0 };
+    expect(distanceToSegment({ x: 0.5, y: 0.3 }, a, b)).toBeCloseTo(0.3);
+    expect(distanceToSegment({ x: -0.3, y: 0.4 }, a, b)).toBeCloseTo(0.5);
+    expect(distanceToSegment({ x: 1.3, y: 0.4 }, a, b)).toBeCloseTo(0.5);
+    expect(distanceToSegment({ x: 0.3, y: 0.4 }, a, a)).toBeCloseTo(0.5);
+    const planets = { p: planet("p", 0.5, null, 1), q: planet("q", 0.9, null, 1) };
+    expect(planetsNearSegment(planets, { x: 0.3, y: 0.52 }, { x: 0.7, y: 0.52 }, 0.03)).toEqual(["p"]);
   });
 
   it("reaches a planet 1.1 units away in one round, 1.5 units in two", () => {
@@ -215,7 +248,7 @@ describe("Deep Space flights (DDR-010 §4)", () => {
     expect(launched.nextState.planets.c!.ownerId).toBe("player-1");
   });
 
-  it("spots enemy fleets in open space: Scan with units, Survey and fleet vision without (Q20)", () => {
+  it("spots enemy fleets in open space: Scan with units, Survey without (Q20)", () => {
     const s = state();
     s.discovered!["player-1"] = ["a", "b", "c", "d"];
     // An enemy fleet stranded at 0.45 (1.5 units from a), one far away at 0.9
@@ -232,5 +265,31 @@ describe("Deep Space flights (DDR-010 §4)", () => {
     expect(owners.spottedFleets!["player-1"]![0]!.ownerId).toBe("player-2");
     // Nothing ordered: nothing spotted
     expect(resolveTurn(s, {}, config, 1).nextState.spottedFleets!["player-1"]).toBeUndefined();
+  });
+
+  it("a fleet sees planets and enemy fleets along its whole path this round, with units and owners", () => {
+    const s = state();
+    // e lies beside the first round's path (a 0.3 → 0.3875), but far from both of its ends
+    s.planets.e = planet("e", 0.35, "player-2", 7);
+    s.planets.e.position = { x: 0.35, y: 0.53 };
+    s.fleets = [
+      { id: "e1", ownerId: "player-2", from: "d", to: "", forces: 6, remainingDistance: 0, fromPos: { x: 0.7, y: 0.5 }, toPos: { x: 0.34, y: 0.485 }, totalRounds: 4, supply: 2, stranded: true },
+      { id: "e2", ownerId: "player-2", from: "d", to: "", forces: 2, remainingDistance: 0, fromPos: { x: 0.7, y: 0.5 }, toPos: { x: 0.34, y: 0.45 }, totalRounds: 4, supply: 2, stranded: true },
+    ];
+    // A Scan in the same round sees e without its owner; the fleet's vision adds the owner
+    const scan: Order = { type: "SCAN", playerId: "player-1", planetId: "a" };
+    const r = resolveTurn(s, { "player-1": [send("", 5, { x: 0.65, y: 0.5 }), scan] }, config, 1).nextState;
+    expect(r.fleets.find((f) => f.ownerId === "player-1")).toMatchObject({ remainingDistance: 3 });
+    expect(r.discovered!["player-1"]).toContain("e");
+    expect(r.scanIntel["player-1"]!.planets!.e).toEqual({ round: 1, forces: 8, ownerId: "player-2", source: "scan" });
+    const v = getPlayerView(r, "player-1", config);
+    expect(v.planets.e!.ownerId).toBe("player-2");
+    expect(v.planets.e!.forces).toBe(8);
+    // e1 (0.015 off the path) is spotted with units and owner; e2 (0.05 off) is not
+    expect(r.spottedFleets!["player-1"]).toEqual([{ id: "e1", ownerId: "player-2", at: { x: 0.34, y: 0.485 }, forces: 6, stranded: true }]);
+    // Without the Scan the path alone finds e (its end point would not)
+    const alone = resolveTurn(s, { "player-1": [send("", 5, { x: 0.65, y: 0.5 })] }, config, 1).nextState;
+    expect(alone.discovered!["player-1"]).toEqual(["a", "b", "e"]);
+    expect(alone.spottedFleets!["player-1"]!.map((f) => f.id)).toEqual(["e1"]);
   });
 });
