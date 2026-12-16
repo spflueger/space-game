@@ -160,6 +160,8 @@ export interface GameConfig {
   scanShowsOwner: boolean;
   /** NEW (DDR-010 §4): a new target for a stranded fleet costs an action */
   strandedOrderCostsAction: boolean;
+  /** NEW (owner Q24): hit circles while dragging a flight, vision band of a clicked fleet (display only) */
+  rangeHints: boolean;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -260,6 +262,7 @@ export const DEEP_SPACE_DEFAULTS = Object.freeze({
   scanRange: 1.5,
   scanShowsOwner: false,
   strandedOrderCostsAction: false,
+  rangeHints: true,
 } as const satisfies Partial<GameConfig>);
 
 /** Game mode presets (DDR-005 §4), each on top of the New rules. */
@@ -638,7 +641,7 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   intIn("marketOffers", 1, 6);
 
   // Deep Space (DDR-010 §1)
-  for (const key of ["deepSpace", "scanShowsOwner", "strandedOrderCostsAction"] as const) {
+  for (const key of ["deepSpace", "scanShowsOwner", "strandedOrderCostsAction", "rangeHints"] as const) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") errors.push({ field: key, message: `${key} must be a boolean` });
   }
   intIn("supplyRounds", 0, 5);

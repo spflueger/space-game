@@ -106,6 +106,8 @@ export interface DeepSpaceView {
   surveyRange: number;
   scanRange: number;
   strandedOrderCostsAction: boolean;
+  /** Display help (owner Q24): hit circles while dragging, vision band of a clicked fleet */
+  rangeHints: boolean;
 }
 
 export interface PlayerView {
@@ -226,6 +228,7 @@ export function getPlayerView(
       | "surveyRange"
       | "scanRange"
       | "strandedOrderCostsAction"
+      | "rangeHints"
     >
   >,
   /** `revealMap`: DEV and spectator views see every planet and route of a Deep Space map */
@@ -380,6 +383,7 @@ export function getPlayerView(
             surveyRange: config?.surveyRange ?? 2,
             scanRange: config?.scanRange ?? 1.5,
             strandedOrderCostsAction: config?.strandedOrderCostsAction === true,
+            rangeHints: config?.rangeHints !== false,
           },
           spottedFleets: (state.spottedFleets?.[playerId] ?? []).map((f) => ({ ...f, at: { ...f.at } })),
         }

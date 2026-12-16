@@ -124,6 +124,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     scanRange: config.scanRange ?? DEEP_SPACE_DEFAULTS.scanRange,
     scanShowsOwner: config.scanShowsOwner ?? DEEP_SPACE_DEFAULTS.scanShowsOwner,
     strandedOrderCostsAction: config.strandedOrderCostsAction ?? DEEP_SPACE_DEFAULTS.strandedOrderCostsAction,
+    rangeHints: config.rangeHints ?? DEEP_SPACE_DEFAULTS.rangeHints,
     // Experimental rules (DDR-008)
     duelMaxRatio: config.duelMaxRatio ?? EXPERIMENTAL_DEFAULTS.duelMaxRatio,
     duelTieRule: config.duelTieRule ?? EXPERIMENTAL_DEFAULTS.duelTieRule,
@@ -145,6 +146,7 @@ const BOOLEAN_FIELDS = new Set([
   "deepSpace",
   "scanShowsOwner",
   "strandedOrderCostsAction",
+  "rangeHints",
 ]);
 
 export function syncFormDataWithConfig(
@@ -367,6 +369,7 @@ export function AdminPanel({
       scanRange: Number(formData.scanRange),
       scanShowsOwner: formData.scanShowsOwner === true,
       strandedOrderCostsAction: formData.strandedOrderCostsAction === true,
+      rangeHints: formData.rangeHints === true,
       // Experimental rules (DDR-008); the server validates the ranges
       duelMaxRatio: Number(formData.duelMaxRatio),
       duelTieRule: formData.duelTieRule,
@@ -982,6 +985,13 @@ export function AdminPanel({
                       >
                         <option value="false">no (free)</option>
                         <option value="true">yes</option>
+                      </select>
+                    </div>
+                    <div class="admin-form-group" title="Display help for finding the right settings: the planets' hit circles while a flight is dragged, and the vision band of a clicked fleet. Changes nothing in the rules.">
+                      <label htmlFor="cfg-rangeHints">Range Hints</label>
+                      <select id="cfg-rangeHints" name="rangeHints" value={String(formData.rangeHints ?? true)} onChange={handleChange}>
+                        <option value="true">on</option>
+                        <option value="false">off</option>
                       </select>
                     </div>
                   </>
