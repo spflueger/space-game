@@ -5,7 +5,7 @@ import { type GameConfig, DEFAULT_CONFIG, validateConfig } from "../config.js";
 import { GameSession, type PlayerSeat } from "./session.js";
 import { validateOrders } from "../engine/orders.js";
 import { filterEventsForPlayer } from "../engine/log.js";
-import { allCardsView, equipmentViews } from "../engine/view.js";
+import { allCardsView, revealView } from "../engine/view.js";
 import type { Order } from "../types.js";
 
 /**
@@ -567,23 +567,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             // Everyone sees who looks at hidden data (T99)
             session.markDevView(seat.id);
           }
-          for (const [pId, p] of Object.entries(rawState.planets)) {
-            if (view.planets[pId]) {
-              view.planets[pId]!.forces = p.forces;
-              view.planets[pId]!.ownerId = p.ownerId;
-            }
-          }
-          // Sieges of all players (DDR-003 §4)
-          for (const [pId, siege] of Object.entries(rawState.sieges ?? {})) {
-            if (view.planets[pId]) {
-              view.planets[pId]!.contested = true;
-              view.planets[pId]!.landed = { ...siege.landed };
-            }
-          }
-          // Equipment on every planet (DDR-007 §5)
-          for (const eq of equipmentViews(rawState)) {
-            if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
-          }
+          revealView(view, rawState);
         }
         if (revealAll) {
           // Every player's cards (DDR-004 §7), only in the gated DEV view, never for spectators

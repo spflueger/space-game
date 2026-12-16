@@ -12,7 +12,7 @@ import {
 } from "./deepSpace.js";
 import { resolveTurn } from "./index.js";
 import { validateOrders } from "./orders.js";
-import { getPlayerView } from "./view.js";
+import { getPlayerView, revealView } from "./view.js";
 import { createInitialState } from "../map/index.js";
 import { DEFAULT_CONFIG, MODE_PRESETS, type GameConfig } from "../config.js";
 import type { Fleet, GameState, Order, Planet } from "../types.js";
@@ -180,6 +180,47 @@ describe("Deep Space knowledge (DDR-010 §3)", () => {
     const decoder: Order = { type: "PLAY_CARD", playerId: "player-1", planetId: "a", cardId: "decoder", targets: { decoder: "a" } };
     const decoded = resolveTurn(s, { "player-1": [scan, decoder] }, cardConfig, 1).nextState;
     expect(getPlayerView(decoded, "player-1", cardConfig).planets.c!.ownerId).toBe("player-2");
+  });
+});
+
+describe("Deep Space DEV and spectator views (god mode)", () => {
+  /** b found by Survey (owner unknown), an enemy fleet flying to a, one stranded, one out of sight */
+  function scene(): GameState {
+    const s = state();
+    s.discovered!["player-1"] = ["a", "b"];
+    s.planets.b!.ownerId = "player-2";
+    s.fleets = [
+      { id: "own", ownerId: "player-1", from: "a", to: "", forces: 3, remainingDistance: 1, fromPos: { x: 0.3, y: 0.5 }, toPos: { x: 0.3, y: 0.7 }, totalRounds: 2, supply: 2 },
+      { id: "e1", ownerId: "player-2", from: "d", to: "a", forces: 6, remainingDistance: 2, fromPos: { x: 0.7, y: 0.5 }, toPos: { x: 0.3, y: 0.5 }, totalRounds: 4, supply: 2 },
+      { id: "e2", ownerId: "player-2", from: "d", to: "", forces: 2, remainingDistance: 0, fromPos: { x: 0.7, y: 0.5 }, toPos: { x: 0.9, y: 0.9 }, totalRounds: 3, supply: 1, stranded: true },
+    ];
+    s.spottedFleets = { "player-1": [{ id: "e2", ownerId: null, at: { x: 0.9, y: 0.9 }, forces: null, stranded: true }] };
+    return s;
+  }
+
+  it("shows every planet with its real owner (no unknown owner) and every enemy fleet with its target", () => {
+    const s = scene();
+    const v = getPlayerView(s, "player-1", config, { revealMap: true });
+    expect(v.planets.b!.ownerUnknown).toBe(true);
+    revealView(v, s);
+    expect(v.planets.b).toMatchObject({ ownerId: "player-2", forces: 2 });
+    expect(Object.values(v.planets).some((p) => p.ownerUnknown)).toBe(false);
+    expect(v.planets.d).toMatchObject({ ownerId: "player-2", forces: 5 });
+    expect(v.spottedFleets).toEqual([
+      { id: "e1", ownerId: "player-2", at: { x: 0.5, y: 0.5 }, forces: 6, stranded: false, target: { at: { x: 0.3, y: 0.5 }, planetId: "a" } },
+      { id: "e2", ownerId: "player-2", at: { x: 0.9, y: 0.9 }, forces: 2, stranded: true },
+    ]);
+    // Own fleets stay in `fleets`, not among the spotted ones
+    expect(v.fleets.map((f) => f.id)).toEqual(["own"]);
+  });
+
+  it("a normal player view sends no hidden enemy fleets and no targets", () => {
+    const v = getPlayerView(scene(), "player-1", config);
+    expect(v.fleets.map((f) => f.id)).toEqual(["own"]);
+    expect(v.spottedFleets).toEqual([{ id: "e2", ownerId: null, at: { x: 0.9, y: 0.9 }, forces: null, stranded: true }]);
+    expect(v.spottedFleets!.some((f) => "target" in f)).toBe(false);
+    expect(v.planets.b!.ownerUnknown).toBe(true);
+    expect(v.planets.d).toBeUndefined();
   });
 });
 

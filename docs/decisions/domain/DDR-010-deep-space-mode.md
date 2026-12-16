@@ -59,6 +59,9 @@ link up into the known network of lanes, which then are the safe paths.
    the battle), a Scan with the **Decoder** card played on the scanning planet in the same round,
    or any Scan when `scanShowsOwner` is on, or an own fleet's vision (§3.2). The last known owner stays as in SPEC §3.4.
 4. **Lanes:** a route is shown to a player when they own one end and know the other.
+5. **DEV and spectator views** (SPEC §3.7) see everything: all planets with real owners and
+   units, and every other player's fleet with its position, units, owner and target. Only these
+   views get it; a player's own view never contains unseen fleets or any enemy target.
 
 ### 4. Flights
 1. **Send:** from an own planet to any known planet or to any point of the map (inside its edge).

@@ -1,8 +1,8 @@
-import type { Fleet, GameState, Player, PlayerCards, Route, SpottedFleet } from "../types.js";
+import type { Fleet, GameState, Player, PlayerCards, Point, Route, SpottedFleet } from "../types.js";
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
 import { cardDef, handSize } from "./cards.js";
-import { knownPlanets, visibleRoutes } from "./deepSpace.js";
+import { fleetPosition, knownPlanets, visibleRoutes } from "./deepSpace.js";
 
 /** A player's own cards as the client sees them (DDR-004 §7): never another player's. */
 export interface CardsView {
@@ -146,8 +146,17 @@ export interface PlayerView {
   sectorBonus?: SectorBonusView;
   /** Deep Space mode (DDR-010): only found planets and own lanes are in `planets` and `routes` */
   deepSpace?: DeepSpaceView;
-  /** Deep Space: enemy fleets seen in open space at the end of the last round (DDR-010 §3) */
-  spottedFleets?: SpottedFleet[];
+  /**
+   * Deep Space: enemy fleets seen in open space at the end of the last round (DDR-010 §3). The DEV
+   * and spectator views (`revealView`) list every other player's fleet instead, with its target.
+   */
+  spottedFleets?: SpottedFleetView[];
+}
+
+/** A spotted enemy fleet; only the DEV and spectator views carry its target. */
+export interface SpottedFleetView extends SpottedFleet {
+  /** Where the fleet flies: its end point and, when it flies to a planet, that planet's id */
+  target?: { at: Point; planetId: string | null };
 }
 
 /** The public part of the sector bonuses (DDR-006 §10). */
@@ -398,6 +407,48 @@ export function getPlayerView(
         }
       : {}),
   };
+}
+
+/**
+ * The DEV and spectator views (SPEC §3.7, §3.7.1): `view` (built with `revealMap`) gets the real
+ * owner, forces, sieges and equipment of every planet and, in Deep Space, every other player's
+ * fleet with its target (DDR-010). Never applied to a normal player view.
+ */
+export function revealView(view: PlayerView, state: GameState): void {
+  for (const [pId, p] of Object.entries(state.planets)) {
+    const pv = view.planets[pId];
+    if (!pv) continue;
+    pv.forces = p.forces;
+    pv.ownerId = p.ownerId;
+    delete pv.ownerUnknown;
+  }
+  // Sieges of all players (DDR-003 §4)
+  for (const [pId, siege] of Object.entries(state.sieges ?? {})) {
+    const pv = view.planets[pId];
+    if (!pv) continue;
+    pv.contested = true;
+    pv.landed = { ...siege.landed };
+  }
+  // Equipment on every planet (DDR-007 §5)
+  for (const eq of equipmentViews(state)) {
+    if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
+  }
+  if (view.deepSpace) {
+    view.spottedFleets = [];
+    for (const f of state.fleets) {
+      if (f.ownerId === view.playerId) continue;
+      const at = fleetPosition(f);
+      if (!at) continue;
+      view.spottedFleets.push({
+        id: f.id,
+        ownerId: f.ownerId,
+        at,
+        forces: f.forces,
+        stranded: f.stranded === true,
+        ...(f.stranded || !f.toPos ? {} : { target: { at: { ...f.toPos }, planetId: f.to || null } }),
+      });
+    }
+  }
 }
 
 /** Every player's cards for the gated DEV views (SPEC §3.7). Never part of a normal view. */

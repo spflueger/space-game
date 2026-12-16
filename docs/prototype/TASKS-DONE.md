@@ -941,3 +941,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/config.ts`, `src/server/session.ts`, `src/map/index.ts`, `src/engine/index.ts`, `src/engine/sectorBonus.ts`, SPEC §4
   - Build: the session draws `playSeed` at each start (hrtime ns XOR random), keeps it private and passes it to the engine; the map still comes from `seed`.
   - Tests: `src/server/playSeed.test.ts`.
+
+- [x] **T139. Deep Space DEV view is god mode again**
+  - Files: `src/engine/view.ts`, `src/server/http.ts`, `src/client/deepSpace.ts`, `src/client/components/DeepSpaceLayer.tsx`, `src/client/style.css`, DDR-010 §3.5, SPEC §3.8.1
+  - Build: `revealView` (DEV and spectator views) clears `ownerUnknown` and lists every other player's fleet in `spottedFleets` with owner, units and `target`; the map draws a faint dashed line in the owner's colour to the target. Normal views unchanged.
+  - Tests: `src/engine/deepSpace.test.ts` (god view, no leak in a normal view), `src/client/deepSpace.test.ts`.

@@ -272,22 +272,35 @@ export interface SpottedMarker {
   ownerId: string | null;
   label: string;
   tooltip: string;
+  /** Pointing direction of the ships (degrees) */
+  heading: number;
+  /** DEV and spectator views only: where the fleet flies (map units) */
+  target: { x: number; y: number } | null;
 }
 
-/** Enemy fleets the player saw in open space last round (DDR-010 §3, owner Q20). */
+/**
+ * Enemy fleets the player saw in open space last round (DDR-010 §3, owner Q20). In the DEV and
+ * spectator views these are every other player's fleets as they are now, with their targets.
+ */
 export function spottedMarkers(view: PlayerView, model: RenderMapModel): SpottedMarker[] {
   if (!view.deepSpace) return [];
   return (view.spottedFleets ?? []).map((f) => {
     const w = toWorld(model, f.at);
+    const target = f.target ? toWorld(model, f.target.at) : null;
     const who = f.ownerId ? (view.players[f.ownerId]?.name ?? f.ownerId) : "Unknown";
     const size = f.forces === null ? "unknown size (Scan shows units)" : `${f.forces} units`;
+    const goal = f.target
+      ? `; flying to ${f.target.planetId ? (view.planets[f.target.planetId]?.name ?? f.target.planetId) : "a point in space"}`
+      : "";
     return {
       id: f.id,
       x: w.x,
       y: w.y,
       ownerId: f.ownerId,
       label: f.forces === null ? "?" : String(f.forces),
-      tooltip: `${who} fleet${f.stranded ? ", stranded" : ""}: ${size}; seen at the end of last round`,
+      tooltip: `${who} fleet${f.stranded ? ", stranded" : ""}: ${size}${goal || "; seen at the end of last round"}`,
+      heading: target ? headingDeg(w.x, w.y, target.x, target.y) : 0,
+      target,
     };
   });
 }

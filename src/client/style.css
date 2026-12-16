@@ -4135,6 +4135,13 @@ html[data-layout="sheet"] #map-column {
   stroke: rgba(255, 255, 255, 0.5);
   filter: none;
 }
+/* DEV and spectator views: where another player's fleet flies, in its owner's colour */
+.deep-spotted-path {
+  stroke-width: 1.1;
+  stroke-dasharray: 3 5;
+  opacity: 0.45;
+  vector-effect: non-scaling-stroke;
+}
 
 /* Deep Space: dragging a flight (owner 2026-12-16): the orange marching line of a planned attack,
    thicker, with the flight's rounds next to the pointer */

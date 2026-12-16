@@ -96,6 +96,20 @@ describe("Deep Space map helpers (DDR-010)", () => {
       ["y", "5", "player-1"],
     ]);
     expect(m[0]!.tooltip).toContain("Unknown fleet");
+    expect(m[0]!.target).toBeNull();
+  });
+
+  it("DEV and spectator views: a spotted fleet points to its target and says where it flies", () => {
+    const v = view();
+    (v as { spottedFleets?: unknown }).spottedFleets = [
+      { id: "z", ownerId: "player-1", at: { x: 0.4, y: 0.5 }, forces: 3, stranded: false, target: { at: { x: 0.6, y: 0.5 }, planetId: "a" } },
+    ];
+    const model = toRenderModel(v, 800, 800);
+    const [m] = spottedMarkers(v, model);
+    expect(m!.target).not.toBeNull();
+    expect(m!.target!.x).toBeGreaterThan(m!.x);
+    expect(m!.heading).toBeCloseTo(0);
+    expect(m!.tooltip).toContain("flying to");
   });
 
   it("drafts sends to any known planet or a point, Surveys and free Fly orders", () => {

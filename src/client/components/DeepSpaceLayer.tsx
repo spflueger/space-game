@@ -159,15 +159,28 @@ export function DeepSpaceLayer({
           </text>
         </g>
       ))}
+      {spotted.map((f) =>
+        f.target ? (
+          <line
+            key={`spotted-path-${f.id}`}
+            x1={f.x}
+            y1={f.y}
+            x2={f.target.x}
+            y2={f.target.y}
+            class="deep-spotted-path"
+            style={{ pointerEvents: "none", stroke: f.ownerId ? (PLAYER_COLORS[f.ownerId] ?? "#9b59b6") : UNKNOWN_OWNER_COLOR }}
+          />
+        ) : null
+      )}
       {spotted.map((f) => {
         const colour = f.ownerId ? (PLAYER_COLORS[f.ownerId] ?? "#9b59b6") : UNKNOWN_OWNER_COLOR;
         const r = Math.max(8.5, [...f.label].length * 2.9 + 3.5) * s;
-        const badge = badgeAnchor(f.x, f.y, 0, size, r);
+        const badge = badgeAnchor(f.x, f.y, f.heading, size, r);
         return (
           <g key={`spotted-${f.id}`} class="deep-fleet deep-fleet-enemy" style={{ pointerEvents: "all" }}>
             <title>{f.tooltip}</title>
             <circle cx={f.x} cy={f.y} r={11 * size} fill="rgba(0,0,0,0.001)" />
-            <FleetShips x={f.x} y={f.y} heading={0} size={size} color={colour} />
+            <FleetShips x={f.x} y={f.y} heading={f.heading} size={size} color={colour} />
             <FleetBadge x={badge.x} y={badge.y} label={f.label} s={s} stroke={colour} />
           </g>
         );
