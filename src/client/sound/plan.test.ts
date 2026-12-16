@@ -28,6 +28,13 @@ describe("round sound plan (T101)", () => {
     expect(kinds(plan)).toEqual(["launch", "production", "scan", "bell"]);
   });
 
+  it("plays the scan's other variant for a Deep Space Survey, after the scan (DDR-010)", () => {
+    const plan = buildRoundSoundPlan([ev("SURVEY", "me"), ev("SCAN_PERFORMED", "me"), ev("SURVEY", "them")], 3, "me");
+    expect(kinds(plan)).toEqual(["scan", "survey", "bell"]);
+    expect(SOUND_VARIANTS.survey).not.toBe(SOUND_VARIANTS.scan);
+    expect(SOUNDS.survey).toBe(SOUNDS.scan);
+  });
+
   it("ignores other rounds and other players' own actions", () => {
     const events = [ev("GENERATE_APPLIED", "me", {}, 2), ev("GENERATE_APPLIED", "them"), ev("FLEET_DEPARTED", "them")];
     expect(kinds(buildRoundSoundPlan(events, 3, "me"))).toEqual(["bell"]);

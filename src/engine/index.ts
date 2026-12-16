@@ -4,6 +4,8 @@ import type {
   DiscardCardOrder,
   Fleet,
   FlyOrder,
+  Point,
+  SpottedFleet,
   SurveyOrder,
   GameState,
   GenerateOrder,
@@ -930,6 +932,8 @@ export function resolveTurn(
   // 7. Gather scan and combat intel for the upcoming round
   const scanDuration = config.scanDuration ?? 2;
   const nextRound = round + 1;
+  /** Deep Space: whether a scan (`player|planet`) showed owners, for spotted fleets */
+  const scanSeesOwner = new Map<string, boolean>();
   const newScans = space
     ? deepSpaceScans()
     : resolveScans(
@@ -955,6 +959,7 @@ export function resolveTurn(
       const range = ((config.scanRange ?? 1.5) + 0.5 * extra) * space.unit;
       const decoded = KEYWORDS.some((h) => h.scanShowsOwner?.(cardCtx, order.planetId, order.playerId) === true);
       const ownerSeen = config.scanShowsOwner === true || decoded;
+      scanSeesOwner.set(`${order.playerId}|${order.planetId}`, ownerSeen);
       const intel = (out[order.playerId] ??= { round, planetForces: {}, planets: {} });
       for (const id of planetsWithin(planetsAfterProduction, origin.position, range)) {
         const p = planetsAfterProduction[id]!;
@@ -1289,6 +1294,7 @@ export function resolveTurn(
   // Deep Space (DDR-010 §3, §4): supplies of the fleets in open space, then what everyone has found
   let fleetsNext: Fleet[] = inTransitFleets;
   let discoveredNext = state.discovered;
+  let spottedNext: Record<string, SpottedFleet[]> | undefined;
   if (space) {
     fleetsNext = [];
     for (const f of [...inTransitFleets, ...strandedFleets]) {
@@ -1342,6 +1348,46 @@ export function resolveTurn(
     }
     for (const f of arrivingFleets) if (f.to) addDiscovered(next, f.ownerId, [f.to]);
     discoveredNext = next;
+
+    // Enemy fleets in open space within a Scan, a Survey or own fleet vision (DDR-010 §3)
+    const spotted: Record<string, Map<string, SpottedFleet>> = {};
+    const spot = (viewer: string, centre: Point, range: number, units: boolean, owner: boolean) => {
+      for (const f of fleetsNext) {
+        if (f.ownerId === viewer) continue;
+        const at = fleetPosition(f);
+        if (!at || Math.hypot(at.x - centre.x, at.y - centre.y) > range + 1e-9) continue;
+        const seen = (spotted[viewer] ??= new Map());
+        const before = seen.get(f.id);
+        seen.set(f.id, {
+          id: f.id,
+          ownerId: owner || before?.ownerId ? f.ownerId : null,
+          at,
+          forces: units || (before && before.forces !== null) ? f.forces : null,
+          stranded: f.stranded === true,
+        });
+      }
+    };
+    for (const order of validScanOrders) {
+      const origin = planetsAfterProduction[order.planetId];
+      if (scanBlockedIds.has(order.planetId) || !origin?.position) continue;
+      const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
+      const owner = scanSeesOwner.get(`${order.playerId}|${order.planetId}`) === true;
+      spot(order.playerId, origin.position, ((config.scanRange ?? 1.5) + 0.5 * extra) * space.unit, true, owner);
+    }
+    for (const order of validSurveyOrders) {
+      const origin = planetsAfterProduction[order.planetId];
+      if (scanBlockedIds.has(order.planetId) || !origin?.position) continue;
+      const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
+      spot(order.playerId, origin.position, ((config.surveyRange ?? 2) + 0.5 * extra) * space.unit, false, false);
+    }
+    for (const f of fleetsNext) {
+      const at = fleetPosition(f);
+      if (at) spot(f.ownerId, at, (config.fleetVision ?? 0.2) * space.unit, false, false);
+    }
+    spottedNext = {};
+    for (const [viewer, seen] of Object.entries(spotted)) {
+      spottedNext[viewer] = [...seen.values()].sort((a, b) => a.id.localeCompare(b.id));
+    }
   }
 
   const nextState: GameState = {
@@ -1362,6 +1408,7 @@ export function resolveTurn(
     ...(sectorBonusNext ? { sectorBonus: sectorBonusNext } : {}),
     ...(state.space ? { space: state.space } : {}),
     ...(discoveredNext ? { discovered: discoveredNext } : {}),
+    ...(spottedNext ? { spottedFleets: spottedNext } : {}),
   };
 
   return { nextState, events };

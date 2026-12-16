@@ -214,4 +214,23 @@ describe("Deep Space flights (DDR-010 §4)", () => {
     const launched = resolveTurn(s, { "player-1": [lane] }, config, 1);
     expect(launched.nextState.planets.c!.ownerId).toBe("player-1");
   });
+
+  it("spots enemy fleets in open space: Scan with units, Survey and fleet vision without (Q20)", () => {
+    const s = state();
+    s.discovered!["player-1"] = ["a", "b", "c", "d"];
+    // An enemy fleet stranded at 0.45 (1.5 units from a), one far away at 0.9
+    s.fleets = [
+      { id: "e1", ownerId: "player-2", from: "d", to: "", forces: 6, remainingDistance: 0, fromPos: { x: 0.7, y: 0.5 }, toPos: { x: 0.45, y: 0.5 }, totalRounds: 3, supply: 2, stranded: true },
+      { id: "e2", ownerId: "player-2", from: "d", to: "", forces: 2, remainingDistance: 0, fromPos: { x: 0.7, y: 0.5 }, toPos: { x: 0.9, y: 0.9 }, totalRounds: 3, supply: 2, stranded: true },
+    ];
+    const scan = resolveTurn(s, { "player-1": [{ type: "SCAN", playerId: "player-1", planetId: "a" }] }, config, 1).nextState;
+    expect(scan.spottedFleets!["player-1"]).toEqual([{ id: "e1", ownerId: null, at: { x: 0.45, y: 0.5 }, forces: 6, stranded: true }]);
+    expect(getPlayerView(scan, "player-1", config).spottedFleets).toHaveLength(1);
+    const survey = resolveTurn(s, { "player-1": [{ type: "SURVEY", playerId: "player-1", planetId: "a" }] }, config, 1).nextState;
+    expect(survey.spottedFleets!["player-1"]![0]).toMatchObject({ id: "e1", forces: null, ownerId: null });
+    const owners = resolveTurn(s, { "player-1": [{ type: "SCAN", playerId: "player-1", planetId: "a" }] }, { ...config, scanShowsOwner: true }, 1).nextState;
+    expect(owners.spottedFleets!["player-1"]![0]!.ownerId).toBe("player-2");
+    // Nothing ordered: nothing spotted
+    expect(resolveTurn(s, {}, config, 1).nextState.spottedFleets!["player-1"]).toBeUndefined();
+  });
 });

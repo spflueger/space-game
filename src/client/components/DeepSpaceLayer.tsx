@@ -1,7 +1,10 @@
-import type { FleetMarker } from "../deepSpace.js";
+import type { FleetMarker, SpottedMarker } from "../deepSpace.js";
+import { PLAYER_COLORS, UNKNOWN_OWNER_COLOR } from "../render.js";
 
 interface Props {
   fleets: FleetMarker[];
+  /** Enemy fleets seen in open space (Q20) */
+  spotted: SpottedMarker[];
   /** Range rings around the selected own planet, in map units */
   rings: { x: number; y: number; oneRound: number; supplies: number } | null;
   /** Found planets whose owner is unknown: a "?" badge */
@@ -18,7 +21,7 @@ interface Props {
  * owner, and the player's fleets in space; a stranded fleet is clickable and then takes a new
  * target (a planet or a point).
  */
-export function DeepSpaceLayer({ fleets, rings, unknownOwners, flyTargets, selectedFleetId, scale, onFleetClick }: Props) {
+export function DeepSpaceLayer({ fleets, spotted, rings, unknownOwners, flyTargets, selectedFleetId, scale, onFleetClick }: Props) {
   const s = Math.max(1, scale) * 1.3;
   return (
     <g id="deep-space-layer">
@@ -43,6 +46,19 @@ export function DeepSpaceLayer({ fleets, rings, unknownOwners, flyTargets, selec
           </text>
         </g>
       ))}
+      {spotted.map((f) => {
+        const r = 9 * s;
+        const colour = f.ownerId ? (PLAYER_COLORS[f.ownerId] ?? "#9b59b6") : UNKNOWN_OWNER_COLOR;
+        return (
+          <g key={`spotted-${f.id}`} class="deep-fleet deep-fleet-enemy" style={{ pointerEvents: "all" }}>
+            <title>{f.tooltip}</title>
+            <polygon points={`${f.x},${f.y - r} ${f.x + r},${f.y} ${f.x},${f.y + r} ${f.x - r},${f.y}`} style={{ stroke: colour }} />
+            <text x={f.x} y={f.y + 3.5 * s} font-size={9.5 * s} text-anchor="middle">
+              {f.label}
+            </text>
+          </g>
+        );
+      })}
       {fleets.map((f) =>
         f.stranded ? null : (
           <line key={`path-${f.id}`} x1={f.x} y1={f.y} x2={f.toX} y2={f.toY} class="deep-fleet-path" style={{ pointerEvents: "none" }} />

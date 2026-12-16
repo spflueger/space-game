@@ -896,3 +896,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/deepSpace.ts`, `src/client/components/DeepSpaceLayer.tsx`, `src/client/orders.ts`, `src/client/render.ts`, `src/client/App.tsx`, `src/client/howToPlay.ts`, `src/client/style.css`, SPEC §3.8.1
   - Build: fixed map scale, Survey bubble, sends to any known planet or (click into empty space) to a point, range rings, own fleets with supplies, stranded fleets clickable for a Fly order, "?" for unknown owners, How to play section.
   - Tests: `src/client/deepSpace.test.ts`.
+
+- [x] **T130. Playtest feedback: spotted fleets, Survey sound, card bar sizes, final marker values**
+  - Files: `src/engine/index.ts`, `src/engine/view.ts`, `src/types.ts`, `src/client/deepSpace.ts`, `src/client/components/DeepSpaceLayer.tsx`, `src/client/sound/variants.ts`, `src/client/sound/plan.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/CardMarkers.tsx`, `src/client/cards.ts`, `src/client/style.css`, SPEC §3.8.1
+  - Build: enemy fleets in open space seen by Scan / Survey / fleet vision (`spottedFleets`); Survey plays scan variant B; hand cards one height, Larger shows the full cards; piles pinned to the bar's edges with the hand scrolling between; Produce / Assault markers show the final values with combos.
+  - Tests: `src/engine/deepSpace.test.ts`, `src/client/deepSpace.test.ts`, `src/client/sound/plan.test.ts`, `src/client/cards.test.ts`.

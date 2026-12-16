@@ -122,6 +122,14 @@ describe("client equip cards and colour combos (DDR-007)", () => {
     ]);
   });
 
+  it("marks the final Assault and Produce values, combos included, not the number of cards", () => {
+    const points = { e: { x: 0, y: 0, radius: 5 } };
+    // Two Strike ★: 1 + 1 Assault, plus the military combo +1 each = 4 defenders destroyed
+    expect(cardMarkers([order("strikeStar", { assault: "e" }), order("strikeStar", { assault: "e" })], points)[0]!.assault).toBe(4);
+    // Two plain Strikes: no combo bonus
+    expect(cardMarkers([order("strike", { assault: "e" }), order("strike", { assault: "e" })], points)[0]!.assault).toBe(2);
+  });
+
   it("shows the badges of the equipment the view carries", () => {
     const v = view();
     v.planets.a!.equipment = { planetId: "a", cardId: "laserTower", ownerId: "p1", lives: 4, roundsLeft: 1 };

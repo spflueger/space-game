@@ -1,4 +1,4 @@
-import type { Fleet, GameState, Player, PlayerCards, Route } from "../types.js";
+import type { Fleet, GameState, Player, PlayerCards, Route, SpottedFleet } from "../types.js";
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
 import { cardDef, handSize } from "./cards.js";
@@ -144,6 +144,8 @@ export interface PlayerView {
   sectorBonus?: SectorBonusView;
   /** Deep Space mode (DDR-010): only found planets and own lanes are in `planets` and `routes` */
   deepSpace?: DeepSpaceView;
+  /** Deep Space: enemy fleets seen in open space at the end of the last round (DDR-010 §3) */
+  spottedFleets?: SpottedFleet[];
 }
 
 /** The public part of the sector bonuses (DDR-006 §10). */
@@ -379,6 +381,7 @@ export function getPlayerView(
             scanRange: config?.scanRange ?? 1.5,
             strandedOrderCostsAction: config?.strandedOrderCostsAction === true,
           },
+          spottedFleets: (state.spottedFleets?.[playerId] ?? []).map((f) => ({ ...f, at: { ...f.at } })),
         }
       : {}),
     ...(state.hill

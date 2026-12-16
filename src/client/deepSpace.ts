@@ -126,3 +126,31 @@ export function flightRoundsTo(view: PlayerView, from: Point, to: Point, toPlane
   const path = toPlanet ? Math.max(0, d - ds.hitRadius) : d;
   return Math.max(1, Math.ceil(path / ds.unit - 1e-9));
 }
+
+export interface SpottedMarker {
+  id: string;
+  x: number;
+  y: number;
+  /** Owner colour key, or null while the owner is unknown */
+  ownerId: string | null;
+  label: string;
+  tooltip: string;
+}
+
+/** Enemy fleets the player saw in open space last round (DDR-010 §3, owner Q20). */
+export function spottedMarkers(view: PlayerView, model: RenderMapModel): SpottedMarker[] {
+  if (!view.deepSpace) return [];
+  return (view.spottedFleets ?? []).map((f) => {
+    const w = toWorld(model, f.at);
+    const who = f.ownerId ? (view.players[f.ownerId]?.name ?? f.ownerId) : "Unknown";
+    const size = f.forces === null ? "unknown size (Scan shows units)" : `${f.forces} units`;
+    return {
+      id: f.id,
+      x: w.x,
+      y: w.y,
+      ownerId: f.ownerId,
+      label: f.forces === null ? "?" : String(f.forces),
+      tooltip: `${who} fleet${f.stranded ? ", stranded" : ""}: ${size}; seen at the end of last round`,
+    };
+  });
+}

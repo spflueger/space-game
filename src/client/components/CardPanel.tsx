@@ -6,6 +6,7 @@ import { keywordHandler } from "../../engine/keywords.js";
 import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
+import { GalleryCard } from "./CardGallery.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
 import { drawStaggerMs } from "../cardMotion.js";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -91,9 +92,12 @@ function CardTile({
   source = "hand",
   drawDelayMs,
   comboReady,
+  full,
 }: {
   /** Playing this card now triggers (or adds to) its colour's combo (DDR-007 §4) */
   comboReady?: boolean;
+  /** The full card with every rule (the card bar's large size), no hover zoom needed */
+  full?: boolean;
   /** Set: the card flies in from the draw pile after this delay (refill animation) */
   drawDelayMs?: number;
   cardId: string;
@@ -115,7 +119,7 @@ function CardTile({
     >
       <button
         type="button"
-        class={`card-tile${active ? " card-active" : ""}`}
+        class={`card-tile${full ? " card-tile-full" : ""}${active ? " card-active" : ""}`}
         data-card={cardId}
         disabled={disabled}
         onClick={onClick}
@@ -123,16 +127,22 @@ function CardTile({
           zoom?.unhover();
           onPointerDown?.(e);
         }}
-        onPointerEnter={zoom ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, source) : undefined}
-        onPointerLeave={zoom ? () => zoom.unhover() : undefined}
-        title={zoom ? undefined : (title ?? `${def.name}: ${cardText(cardId)}${comboText(cardId) ? `. ${comboText(cardId)}` : ""}`)}
+        onPointerEnter={zoom && !full ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, source) : undefined}
+        onPointerLeave={zoom && !full ? () => zoom.unhover() : undefined}
+        title={zoom || full ? undefined : (title ?? `${def.name}: ${cardText(cardId)}${comboText(cardId) ? `. ${comboText(cardId)}` : ""}`)}
         aria-label={title ?? `${def.name}: ${cardText(cardId)}${comboReady ? ". Triggers a combo" : ""}`}
         style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
       >
-        <CardArt cardId={cardId} class="card-tile-art" />
-        <span class="card-name">{def.name}</span>
-        <span class="card-effects">{cardText(cardId)}</span>
-        {comboText(cardId) && <span class="card-combo">{comboText(cardId)}</span>}
+        {full ? (
+          <GalleryCard cardId={cardId} />
+        ) : (
+          <>
+            <CardArt cardId={cardId} class="card-tile-art" />
+            <span class="card-name">{def.name}</span>
+            <span class="card-effects">{cardText(cardId)}</span>
+            {comboText(cardId) && <span class="card-combo">{comboText(cardId)}</span>}
+          </>
+        )}
         {comboReady && (
           <span class="card-combo-ready" title="Play it: 2+ cards of this colour this round trigger their combo">
             ✚
@@ -140,7 +150,7 @@ function CardTile({
         )}
         {showCost && <span class="card-cost">◈ {def.cost}</span>}
       </button>
-      <CardInfoButton cardId={cardId} source={source} zoom={zoom} />
+      {!full && <CardInfoButton cardId={cardId} source={source} zoom={zoom} />}
     </span>
   );
 }
@@ -201,7 +211,7 @@ export function CardPanel({
             class="card-bar-toggle"
             id="btn-card-bar-size"
             aria-pressed={bar.tall}
-            title={bar.tall ? "Smaller cards (hover a card to enlarge it)" : "Larger cards with every detail"}
+            title={bar.tall ? "Smaller cards (hover a card to enlarge it)" : "Full-size cards with every rule, readable without hovering"}
             onClick={bar.onToggleTall}
           >
             {bar.tall ? "▾ Smaller" : "▴ Larger"}
@@ -227,6 +237,8 @@ export function CardPanel({
           <span class="card-pile-layer" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARD_BACK_SVG }} />
           <span class="card-pile-count">{cards.drawCount}</span>
         </span>
+        {/* The hand scrolls between the piles, which stay at the edges (owner feedback 2026-12-16) */}
+        <div class="card-hand-cards">
         {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
         {hand.map((id, i) => (
           <CardTile
@@ -238,9 +250,11 @@ export function CardPanel({
             onClick={() => onHandCard(id)}
             onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
             zoom={zoom}
+            full={bar?.tall === true}
             comboReady={!readOnly && comboColours.has(cardDef(id)!.colour) && comboText(id) !== ""}
           />
         ))}
+        </div>
         {(
           <span
             class="card-discard-drop card-pile card-pile-discard"

@@ -265,6 +265,13 @@ export function cardMarkers(
       if (m) m.equip = o.cardId;
     }
   }
+  // The final values: colour combos add to the same targets (DDR-007 §4), so a marker shows how
+  // many defenders die before the battle and how many units are produced, not how many cards
+  for (const b of comboBonuses(draftedPlays(orders))) {
+    if (!b.target || (b.handler.id !== "assault" && b.handler.id !== "produce")) continue;
+    const m = at(b.target);
+    if (m) m[b.handler.id] += b.amount;
+  }
   return [...byPlanet.values()];
 }
 

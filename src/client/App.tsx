@@ -33,6 +33,7 @@ import { SideDrawer } from "./components/SideDrawer.js";
 import { DeepSpaceLayer } from "./components/DeepSpaceLayer.js";
 import {
   fleetMarkers,
+  spottedMarkers,
   parsePointTarget,
   pointOnMap,
   pointTargetId,
@@ -2718,6 +2719,7 @@ export function App() {
                 {view?.deepSpace && model && (
                   <DeepSpaceLayer
                     fleets={deepFleets}
+                    spotted={view && !pastRound ? spottedMarkers(view, model) : []}
                     rings={deepRings && selectedRenderPlanet ? { x: selectedRenderPlanet.x, y: selectedRenderPlanet.y, ...deepRings } : null}
                     unknownOwners={model.planets.filter((p) => p.ownerUnknown)}
                     flyTargets={(orderDraft?.orders ?? []).flatMap((o) => {

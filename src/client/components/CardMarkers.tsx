@@ -43,14 +43,16 @@ export function CardMarkers({
               <text x={0} y={4} text-anchor="middle" font-size="10" font-weight="700" fill="#4ade80">
                 +{m.produce}
               </text>
+              <title>{`Produce: +${m.produce} units on this planet (combos included)`}</title>
             </g>
           )}
           {m.assault > 0 && (
             <g transform={`translate(0, ${m.produce > 0 ? 9 : 0})`}>
-              <rect x={-14} y={-8} width={28} height={16} rx={8} fill="rgba(15, 23, 42, 0.85)" stroke="#ef4444" />
+              <rect x={-17} y={-8} width={34} height={16} rx={8} fill="rgba(15, 23, 42, 0.85)" stroke="#ef4444" />
               <text x={0} y={4} text-anchor="middle" font-size="10" font-weight="700" fill="#f87171">
-                ✦{m.assault}
+                ⚔−{m.assault}
               </text>
+              <title>{`Assault: destroys ${m.assault} defender${m.assault === 1 ? "" : "s"} before the battle (combos included)`}</title>
             </g>
           )}
           {m.equip && (

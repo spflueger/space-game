@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fleetMarkers, parsePointTarget, pointTargetId, rangeRings, toNormalized, toServerOrders, toWorld, flightRoundsTo } from "./deepSpace.js";
+import { fleetMarkers, spottedMarkers, parsePointTarget, pointTargetId, rangeRings, toNormalized, toServerOrders, toWorld, flightRoundsTo } from "./deepSpace.js";
 import { addSendForcesOrder, createOrderDraftState, setFlyOrder, toggleSurveyOrder } from "./orders.js";
 import { getReachablePlanetIds, toRenderModel } from "./render.js";
 import type { PlayerView } from "../engine/view.js";
@@ -54,6 +54,20 @@ describe("Deep Space map helpers (DDR-010)", () => {
       ["f2", false, 1, 1],
     ]);
     expect(m[0]!.tooltip).toContain("stranded");
+  });
+
+  it("shows enemy fleets seen in open space, units and owner only when known (Q20)", () => {
+    const v = view();
+    (v as { spottedFleets?: unknown }).spottedFleets = [
+      { id: "x", ownerId: null, at: { x: 0.4, y: 0.4 }, forces: null, stranded: false },
+      { id: "y", ownerId: "player-1", at: { x: 0.6, y: 0.6 }, forces: 5, stranded: true },
+    ];
+    const m = spottedMarkers(v, toRenderModel(v, 800, 800));
+    expect(m.map((f) => [f.id, f.label, f.ownerId])).toEqual([
+      ["x", "?", null],
+      ["y", "5", "player-1"],
+    ]);
+    expect(m[0]!.tooltip).toContain("Unknown fleet");
   });
 
   it("drafts sends to any known planet or a point, Surveys and free Fly orders", () => {

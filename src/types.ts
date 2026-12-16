@@ -306,9 +306,23 @@ export interface GameState {
   space?: SpaceGeometry;
   /** Deep Space (DDR-010 §3): planets each player has found (sorted ids). Hidden data. */
   discovered?: Record<string, string[]>;
+  /** Deep Space: enemy fleets each player saw at the end of the last round (DDR-010 §3) */
+  spottedFleets?: Record<string, SpottedFleet[]>;
 }
 
 /** Deep Space distances (DDR-010 §2), fixed for a game. */
+/**
+ * Deep Space (DDR-010 §3): an enemy fleet a player saw in open space at the end of a round, by
+ * Scan (units, owner only if the scan shows owners), Survey or own fleet vision (no units, no owner).
+ */
+export interface SpottedFleet {
+  id: string;
+  ownerId: string | null;
+  at: Point;
+  forces: number | null;
+  stranded: boolean;
+}
+
 export interface SpaceGeometry {
   /** One distance unit: the median route length */
   unit: number;
