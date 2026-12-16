@@ -8,8 +8,11 @@ import {
   comboHint,
   creditsLeft,
   equipmentBadges,
+  addDiscardCardOrder,
   handLeft,
+  handLeftSlots,
   nextCardTarget,
+  selectedHandSlot,
   offersLeft,
 } from "./cards.js";
 import { createOrderDraftState, removeDraftOrder } from "./orders.js";
@@ -153,5 +156,55 @@ describe("client equip cards and colour combos (DDR-007)", () => {
       active: ["commerce"],
       oneMore: ["industry"],
     });
+  });
+});
+
+describe("identical hand copies (owner feedback 2026-12-16)", () => {
+  // hand: supply(0), trade(1), recycler(2), battleCruiser(3), supply(4)
+  it("highlights the copy that was clicked, else the first one left", () => {
+    const v = view();
+    const hand = handLeftSlots(v, []);
+    expect(hand.map((c) => c.slot)).toEqual([0, 1, 2, 3, 4]);
+    expect(selectedHandSlot(hand, { cardId: "supply", targets: {}, slot: 4 })).toBe(4);
+    expect(selectedHandSlot(hand, { cardId: "supply", targets: {}, slot: 0 })).toBe(0);
+    expect(selectedHandSlot(hand, { cardId: "supply", targets: {} })).toBe(0);
+    // A slot that holds another card falls back to the first copy
+    expect(selectedHandSlot(hand, { cardId: "supply", targets: {}, slot: 1 })).toBe(0);
+    expect(selectedHandSlot(hand, null)).toBeNull();
+  });
+
+  it("removes the played or discarded copy, not the first one", () => {
+    const v = view();
+    let d = createOrderDraftState(v);
+    d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" }, slot: 4 }).nextState;
+    expect(handLeftSlots(v, d.orders).map((c) => c.slot)).toEqual([0, 1, 2, 3]);
+    // Without a remembered copy (e.g. after a reload) the first free copy goes
+    const plain = addPlayCardOrder(createOrderDraftState(v), v, { cardId: "supply", targets: { produce: "a" } }).nextState;
+    expect(handLeftSlots(v, plain.orders).map((c) => c.slot)).toEqual([1, 2, 3, 4]);
+    // The other copy is discarded: both gone, whatever the order
+    const both = addDiscardCardOrder(d, v, "supply", 0).nextState;
+    expect(handLeft(v, both.orders)).toEqual(["trade", "recycler", "battleCruiser"]);
+    const discarded = addDiscardCardOrder(createOrderDraftState(v), v, "supply", 4).nextState;
+    expect(handLeftSlots(v, discarded.orders).map((c) => c.slot)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("an unremembered order takes a copy no remembered order uses", () => {
+    const v = view();
+    let d = createOrderDraftState(v);
+    d = addDiscardCardOrder(d, v, "supply").nextState;
+    d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" }, slot: 0 }).nextState;
+    expect(handLeft(v, d.orders)).toEqual(["trade", "recycler", "battleCruiser"]);
+  });
+
+  it("removes the Scrap target copy that was clicked", () => {
+    const v = view();
+    const r = addPlayCardOrder(createOrderDraftState(v), v, {
+      cardId: "recycler",
+      targets: { scrap: "supply" },
+      slot: 2,
+      targetSlots: { scrap: 4 },
+    });
+    expect(r.success).toBe(true);
+    expect(handLeftSlots(v, r.nextState.orders).map((c) => c.slot)).toEqual([0, 1, 3]);
   });
 });

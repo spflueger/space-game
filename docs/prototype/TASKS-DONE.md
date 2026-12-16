@@ -981,3 +981,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/CardPanel.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.8.1
   - Build: with the card bar, `#card-targeting` ("card: target, prompt", Cancel) is a banner over the map's bottom edge, centred above the bar; the bar keeps its height; only Cancel takes pointer events. Phones keep it in the hand.
   - Tests: visual check.
+
+- [x] **T147. Identical hand copies: the clicked copy is the selected one**
+  - Files: `src/client/cards.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/CardZoom.tsx`, `src/client/App.tsx`, SPEC §3.8.1
+  - Build: `CardTargeting.slot` / `targetSlots` (index in `view.cards.hand`); `handLeftSlots` removes the copy a queued play or discard remembers (client-only `WeakMap`, never sent), else the first free one; highlight (`selectedHandSlot`), play flight start (`data-slot`), drag, Scrap target and zoom Discard use the clicked copy.
+  - Tests: `src/client/cards.test.ts`, `src/client/cardDrag.test.ts`.

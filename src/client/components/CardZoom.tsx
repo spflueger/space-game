@@ -46,6 +46,8 @@ export interface CardZoomState {
   /** Opened by "i" (touch): stays until ✕ or a tap outside; else it follows the hover */
   pinned: boolean;
   source: ZoomSource;
+  /** The hand copy it was opened from (its index in the hand), for Discard */
+  slot?: number;
 }
 
 /**
@@ -60,7 +62,7 @@ export function CardZoom({
 }: {
   zoom: CardZoomState;
   onClose: () => void;
-  onDiscard?: (cardId: string) => void;
+  onDiscard?: (cardId: string, slot?: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -85,7 +87,7 @@ export function CardZoom({
       {zoom.pinned && (
         <div class="card-zoom-actions">
           {zoom.source === "hand" && onDiscard && (
-            <button type="button" class="btn btn-secondary btn-sm" onClick={() => onDiscard(zoom.cardId)}>
+            <button type="button" class="btn btn-secondary btn-sm" onClick={() => onDiscard(zoom.cardId, zoom.slot)}>
               🗑 Discard
             </button>
           )}

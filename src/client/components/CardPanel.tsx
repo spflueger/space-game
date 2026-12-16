@@ -3,7 +3,7 @@ import type { Order } from "../../types.js";
 import { CARD_COLOUR_NAMES, RESOURCE_NAME, cardDef, cardText, type CardColour } from "../../engine/cards.js";
 import { DEFAULT_COMBOS, comboText } from "../../engine/combos.js";
 import { keywordHandler } from "../../engine/keywords.js";
-import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, nextCardTarget, nextTargetKind, offersLeft, type CardTargeting } from "../cards.js";
+import { TARGET_PROMPT, comboHint, creditsLeft, handLeftSlots, nextCardTarget, selectedHandSlot, nextTargetKind, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { GalleryCard } from "./CardGallery.js";
@@ -23,13 +23,13 @@ interface CardPanelProps {
   view: PlayerView;
   orders: readonly Order[];
   targeting: CardTargeting | null;
-  /** A card of the hand was clicked (play it, or pick it as a Scrap target) */
-  onHandCard: (cardId: string) => void;
+  /** A card of the hand was clicked (play it, or pick it as a Scrap target); `slot`: its index in the hand */
+  onHandCard: (cardId: string, slot: number) => void;
   onBuy: (cardId: string) => void;
   onCancelTargeting: () => void;
   readOnly?: boolean;
   /** A press on a hand card: may become a drag to the map (SPEC §3.8.1) */
-  onCardPointerDown?: (cardId: string, evt: PointerEvent) => void;
+  onCardPointerDown?: (cardId: string, slot: number, evt: PointerEvent) => void;
   /** Takes a queued play or buy back (index in the draft) */
   onUndo?: (index: number) => void;
   /** Orders are locked (Ready): no undo */
@@ -93,7 +93,10 @@ function CardTile({
   drawDelayMs,
   comboReady,
   full,
+  slot,
 }: {
+  /** The card's index in the hand (`data-slot`), to find this very copy among identical ones */
+  slot?: number;
   /** Playing this card now triggers (or adds to) its colour's combo (DDR-007 §4) */
   comboReady?: boolean;
   /** The full card with every rule (the card bar's large size), no hover zoom needed */
@@ -121,6 +124,7 @@ function CardTile({
         type="button"
         class={`card-tile${full ? " card-tile-full" : ""}${active ? " card-active" : ""}`}
         data-card={cardId}
+        data-slot={slot}
         disabled={disabled}
         onClick={onClick}
         onPointerDown={(e) => {
@@ -212,7 +216,9 @@ export function CardPanel({
   if (!cards) return null;
   const showHand = part !== "market";
   const showMarket = part !== "hand";
-  const hand = handLeft(view, orders);
+  const handSlots = handLeftSlots(view, orders);
+  const hand = handSlots.map((c) => c.id);
+  const activeSlot = selectedHandSlot(handSlots, targeting);
   const offers = offersLeft(view, orders);
   const credits = creditsLeft(view, orders);
   const queued = queuedCardOrders(view, orders);
@@ -243,15 +249,16 @@ export function CardPanel({
   const handCards = (
         <div class="card-hand-cards">
         {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
-        {hand.map((id, i) => (
+        {handSlots.map(({ id, slot }, i) => (
           <CardTile
-            key={i >= hand.length - drawn ? `${id}-${i}-${motion?.key}` : `${id}-${i}`}
+            key={i >= hand.length - drawn ? `${id}-${slot}-${motion?.key}` : `${id}-${slot}`}
             drawDelayMs={i >= hand.length - drawn ? drawStaggerMs(i - (hand.length - drawn), drawn) : undefined}
             cardId={id}
-            active={targeting?.cardId === id && i === hand.indexOf(id)}
+            slot={slot}
+            active={slot === activeSlot}
             disabled={readOnly}
-            onClick={() => onHandCard(id)}
-            onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
+            onClick={() => onHandCard(id, slot)}
+            onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, slot, evt)}
             zoom={zoom}
             full={bar?.tall === true}
             comboReady={!readOnly && comboColours.has(cardDef(id)!.colour) && comboText(id) !== ""}

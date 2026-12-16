@@ -1256,24 +1256,30 @@ export function App() {
       const res = addPlayCardOrder(orderDraft, view, t);
       if (res.success) {
         handleOrdersChanged(res.nextState);
-        animateCardPlay(t.cardId, t.targets, centreOf(`#card-hand [data-card="${t.cardId}"]`));
+        // The flight starts at the copy that was clicked (identical copies: owner feedback 2026-12-16)
+        const fromSlot = t.slot !== undefined ? `#card-hand [data-slot="${t.slot}"][data-card="${t.cardId}"]` : null;
+        animateCardPlay(t.cardId, t.targets, (fromSlot ? centreOf(fromSlot) : null) ?? centreOf(`#card-hand [data-card="${t.cardId}"]`));
       } else handleOrderError(res.error || "Card play failed");
     },
     [orderDraft, view, handleOrdersChanged, handleOrderError, animateCardPlay]
   );
   const handleHandCard = useCallback(
-    (cardId: string) => {
+    (cardId: string, slot?: number) => {
       if (suppressCardClickRef.current) return;
       if (!orderDraft || !view || viewingPastRef.current) return;
       const need = cardTargeting ? nextCardTarget(cardTargeting) : null;
       if (cardTargeting && need?.target === "handCard") {
         const err = cardHandTargetError(view, orderDraft.orders, cardTargeting, cardId);
         if (err) return handleOrderError(err);
-        advanceCardPlay({ ...cardTargeting, targets: { ...cardTargeting.targets, [need.id]: cardId } });
+        advanceCardPlay({
+          ...cardTargeting,
+          targets: { ...cardTargeting.targets, [need.id]: cardId },
+          ...(slot !== undefined ? { targetSlots: { ...cardTargeting.targetSlots, [need.id]: slot } } : {}),
+        });
         return;
       }
       clearSelection();
-      advanceCardPlay({ cardId, targets: {} });
+      advanceCardPlay({ cardId, targets: {}, slot });
     },
     [orderDraft, view, cardTargeting, advanceCardPlay, handleOrderError, clearSelection]
   );
@@ -1382,7 +1388,10 @@ export function App() {
       },
       info(cardId: string, el: Element, source: ZoomSource) {
         clearTimer();
-        setCardZoom({ cardId, anchor: box(el), pinned: true, source });
+        // The hand copy, so its Discard takes this very copy (identical copies)
+        const slotAttr = (el.closest("[data-slot]") ?? el.querySelector("[data-slot]"))?.getAttribute("data-slot");
+        const slot = slotAttr ? Number(slotAttr) : undefined;
+        setCardZoom({ cardId, anchor: box(el), pinned: true, source, ...(slot !== undefined ? { slot } : {}) });
       },
       infoAlways: zoomDelayMs <= 0,
     };
@@ -1417,7 +1426,7 @@ export function App() {
   }, []);
 
   const startCardDrag = useCallback(
-    (mode: "play" | "undo", key: string, evt: PointerEvent) => {
+    (mode: "play" | "undo", key: string, evt: PointerEvent, slot?: number) => {
       if (viewingPastRef.current || evt.button > 0) return;
       if (mode === "undo" && dragLatestRef.current.isReady) return;
       const target = evt.currentTarget as Element | null;
@@ -1469,7 +1478,7 @@ export function App() {
         const discardZone = document.getElementById("card-discard-drop");
         const under = document.elementFromPoint(e.clientX, e.clientY);
         if (discardZone && under && discardZone.contains(under)) {
-          const res = addDiscardCardOrder(draft, v, key);
+          const res = addDiscardCardOrder(draft, v, key, slot);
           if (!res.success) {
             handleOrderError(res.error || "Discard failed");
             return snapBackCardDrag();
@@ -1483,7 +1492,7 @@ export function App() {
         // Deep Space (DDR-010 §7): an Assault is dropped on a fleet or a flight arrow instead
         const fleetDrop = nextTargetKind(v, { cardId: key, targets: {} }) === "fleet";
         const target = fleetDrop ? (hit.world ? cardRefAt(cardSpotsRef.current, hit.world.x, hit.world.y) : null) : hit.planetId;
-        const outcome = dropCardOnMap(v, draft.orders, { cardId: key, targets: {} }, target);
+        const outcome = dropCardOnMap(v, draft.orders, { cardId: key, targets: {}, slot }, target);
         if (!outcome.ok) {
           handleOrderError(outcome.error);
           return snapBackCardDrag();
@@ -2737,9 +2746,9 @@ export function App() {
       onClose={closeCardZoom}
       onDiscard={
         !isLobbyMode && view?.cards && orderDraft && !isReady && !pastRound
-          ? (cardId) => {
+          ? (cardId, slot) => {
               setCardZoom(null);
-              const res = addDiscardCardOrder(orderDraft, view, cardId);
+              const res = addDiscardCardOrder(orderDraft, view, cardId, slot);
               if (res.success) handleOrdersChanged(res.nextState);
               else handleOrderError(res.error || "Discard failed");
             }
@@ -2802,7 +2811,7 @@ export function App() {
     onBuy: handleBuyCard,
     onCancelTargeting: () => setCardTargeting(null),
     readOnly: !!pastRound || (sessionState?.roundInfo.isGameOver ?? false),
-    onCardPointerDown: (cardId: string, evt: PointerEvent) => startCardDrag("play", cardId, evt),
+    onCardPointerDown: (cardId: string, slot: number, evt: PointerEvent) => startCardDrag("play", cardId, evt, slot),
     onUndo: (index: number) => {
       if (orderDraft && !isReady) handleOrdersChanged(undoCardOrder(orderDraft, index));
     },

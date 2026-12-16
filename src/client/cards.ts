@@ -30,6 +30,32 @@ export function cardTargets(cardId: string): KeywordHandler[] {
 export interface CardTargeting {
   cardId: string;
   targets: Record<string, string>;
+  /**
+   * The copy that was clicked or dragged: its index in `view.cards.hand` (owner feedback
+   * 2026-12-16: with two copies of a card, the right one must not select the left one). Unset:
+   * the first copy left.
+   */
+  slot?: number;
+  /** The same for the hand cards picked as targets (Scrap), keyed by keyword id */
+  targetSlots?: Record<string, number>;
+}
+
+/** A card of the hand left in the draft, with its index in `view.cards.hand`. */
+export interface HandCard {
+  id: string;
+  slot: number;
+}
+
+/**
+ * Which hand copies the drafted card orders use (client only, never sent): identical copies are
+ * the same rules-wise, but the bar must remove, highlight and animate the copy the player picked.
+ * Orders without an entry (e.g. restored after a reload) take the first free copy.
+ */
+const orderSlots = new WeakMap<Order, { card?: number; targets?: Record<string, number> }>();
+
+/** Remembers the hand copies a queued play or discard uses (see `orderSlots`). */
+export function setOrderSlots(order: Order, slots: { card?: number; targets?: Record<string, number> }): void {
+  orderSlots.set(order, slots);
 }
 
 /** The next keyword the player has to pick a target for, or null when the play is complete. */
@@ -99,22 +125,45 @@ export function queuedFleetAssault(orders: readonly Order[]): Map<string, number
   return result;
 }
 
-/** The hand minus the cards already played or named for Scrap in the draft. */
-export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): string[] {
-  const left = [...(view.cards?.hand ?? [])];
-  const take = (id: string) => {
-    const i = left.indexOf(id);
-    if (i >= 0) left.splice(i, 1);
+/**
+ * The hand minus the cards already played, discarded or named for Scrap in the draft, each with
+ * its index in `view.cards.hand`. A card order takes the copy it remembers (`setOrderSlots`) if
+ * that copy is still free, else the first free copy of the card.
+ */
+export function handLeftSlots(view: Pick<PlayerView, "cards">, orders: readonly Order[]): HandCard[] {
+  const hand = view.cards?.hand ?? [];
+  const taken = hand.map(() => false);
+  const unslotted: string[] = [];
+  const take = (id: string, slot: number | undefined) => {
+    if (slot !== undefined && hand[slot] === id && !taken[slot]) taken[slot] = true;
+    else unslotted.push(id);
   };
   for (const o of orders) {
-    if (o.type === "DISCARD_CARD") take(o.cardId);
+    if (o.type !== "DISCARD_CARD" && o.type !== "PLAY_CARD") continue;
+    const slots = orderSlots.get(o);
+    take(o.cardId, slots?.card);
     if (o.type !== "PLAY_CARD") continue;
-    take(o.cardId);
     for (const [k, t] of Object.entries(o.targets ?? {})) {
-      if (keywordHandler(k)?.target === "handCard") take(t);
+      if (keywordHandler(k)?.target === "handCard") take(t, slots?.targets?.[k]);
     }
   }
-  return left;
+  for (const id of unslotted) {
+    const i = hand.findIndex((h, j) => h === id && !taken[j]);
+    if (i >= 0) taken[i] = true;
+  }
+  return hand.map((id, slot) => ({ id, slot })).filter((c) => !taken[c.slot]);
+}
+
+/** The hand copy a targeting play highlights: the one clicked or dragged, else the first one left; or null. */
+export function selectedHandSlot(hand: readonly HandCard[], t: CardTargeting | null): number | null {
+  if (!t) return null;
+  const card = hand.find((c) => c.slot === t.slot && c.id === t.cardId) ?? hand.find((c) => c.id === t.cardId);
+  return card?.slot ?? null;
+}
+
+/** The hand minus the cards already played or named for Scrap in the draft. */
+export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): string[] {
+  return handLeftSlots(view, orders).map((c) => c.id);
 }
 
 /** Bank + Credits of the drafted plays and their colour combos (DDR-007 §4) − prices of the drafted buys. */
@@ -239,6 +288,7 @@ export function addPlayCardOrder(
     cardId: t.cardId,
     targets: { ...t.targets },
   };
+  if (t.slot !== undefined || t.targetSlots) setOrderSlots(order, { card: t.slot, targets: t.targetSlots });
   return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
 }
 
@@ -267,12 +317,15 @@ export function addBuyCardOrder(
 export function addDiscardCardOrder(
   state: OrderDraftState,
   view: PlayerView,
-  cardId: string
+  cardId: string,
+  /** The copy in `view.cards.hand` (see `CardTargeting.slot`) */
+  slot?: number
 ): { success: boolean; error?: string; nextState: OrderDraftState } {
   if (!handLeft(view, state.orders).includes(cardId)) {
     return { success: false, error: "That card is no longer in your hand", nextState: state };
   }
   const order: DiscardCardOrder = { type: "DISCARD_CARD", playerId: state.playerId, planetId: "", cardId };
+  if (slot !== undefined) setOrderSlots(order, { card: slot });
   return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
 }
 

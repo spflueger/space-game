@@ -70,6 +70,8 @@ describe("card drag and drop (SPEC §3.8.1)", () => {
     expect(first).toEqual({ ok: true, complete: false, targeting: { cardId: "battleCruiser", targets: { produce: "a" } } });
     // Scrap needs a hand card: the drop keeps targeting
     expect(dropCardOnMap(v, [], { cardId: "recycler", targets: {} }, null)).toMatchObject({ ok: true, complete: false });
+    // The dragged copy stays with the play (identical copies, owner feedback 2026-12-16)
+    expect(dropCardOnMap(v, [], { cardId: "battleCruiser", targets: {}, slot: 3 }, "a")).toMatchObject({ targeting: { slot: 3 } });
   });
 
   it("lists queued plays and buys and takes them back into the hand and the offers", () => {
