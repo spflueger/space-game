@@ -335,6 +335,49 @@ describe("Deep Space flights (DDR-010 §4)", () => {
   });
 });
 
+describe("Deep Space: fleets in space keep a player alive (DDR-010 §4.4)", () => {
+  /** player-1 lost every planet; their last units are in space */
+  function lastFleet(fleet: Partial<Fleet>): GameState {
+    const s = state();
+    s.planets.a!.ownerId = null;
+    s.fleets = [
+      { id: "f1", ownerId: "player-1", from: "a", to: "", forces: 20, remainingDistance: 0, fromPos: { x: 0.3, y: 0.5 }, toPos: { x: 0.3, y: 0.8 }, totalRounds: 3, supply: 2, stranded: true, ...fleet },
+    ];
+    return s;
+  }
+
+  it("a stranded fleet keeps its owner in the game", () => {
+    const r = resolveTurn(lastFleet({}), {}, config, 1);
+    expect(r.nextState.players["player-1"]!.isAlive).toBe(true);
+    expect(r.nextState.isGameOver).toBe(false);
+    expect(r.events.some((e) => e.type === "PLAYER_ELIMINATED")).toBe(false);
+    expect(r.nextState.fleets.map((f) => f.id)).toEqual(["f1"]);
+  });
+
+  it("a fleet that becomes stranded this round keeps its owner in the game", () => {
+    const r = resolveTurn(lastFleet({ stranded: false, remainingDistance: 1 }), {}, config, 1);
+    expect(r.nextState.fleets[0]).toMatchObject({ id: "f1", stranded: true });
+    expect(r.nextState.players["player-1"]!.isAlive).toBe(true);
+  });
+
+  it("a last fleet lost to attrition eliminates its owner", () => {
+    const r = resolveTurn(lastFleet({ forces: 1, supply: 0 }), {}, config, 1);
+    expect(r.nextState.fleets).toEqual([]);
+    expect(r.nextState.players["player-1"]!.isAlive).toBe(false);
+    expect(r.events.map((e) => e.type)).toContain("PLAYER_ELIMINATED");
+  });
+
+  it("stranded units count for the round-limit ranking", () => {
+    const s = lastFleet({});
+    s.planets.a!.ownerId = "player-1";
+    s.planets.a!.forces = 1;
+    // player-1: 1 planet, 1 + 20 units; player-2: 1 planet (d), 5 units
+    const r = resolveTurn(s, {}, { ...config, maxRounds: 1, productionTiming: "afterBattles" } as GameConfig, 1);
+    expect(r.nextState.isGameOver).toBe(true);
+    expect(r.nextState.winnerId).toBe("player-1");
+  });
+});
+
 describe("Deep Space Assault on fleets (DDR-010 §7)", () => {
   const cardConfig = { ...config, cardMode: "commandDeck" } as GameConfig;
   const noCards = { draw: [], hand: [], discard: [], bank: 0, offers: [], market: [], extraDraw: 0 };

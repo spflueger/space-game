@@ -74,6 +74,8 @@ link up into the known network of lanes, which then are the safe paths.
    **stranded** at that point and waits for a new target.
 4. **Stranded fleets** get a new target (any known planet or point) with a **Fly** order; it is
    free unless `strandedOrderCostsAction`. Fleets in flight cannot turn.
+   A player whose last units are in space (flying or stranded) is not eliminated; the elimination
+   check counts the fleets left after this round's supplies (owner feedback 2026-12-16).
 5. **Supplies:** at the end of every round a fleet is still in open space (flying off a lane or
    stranded), it uses one supply round. With none left it loses
    `max(1, n − ⌊n × (1 − p)⌋)` units of its n (p = `spaceAttrition` %; 0 % loses nothing):

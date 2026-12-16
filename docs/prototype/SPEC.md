@@ -73,7 +73,7 @@ Task progress: see [TASKS.md](./TASKS.md).
 - **DEV view** ([3.7](#37-dev-view-and-game-history)): reveals all forces and true owners across the galaxy.
 
 ### 3.5 Victory
-- **Elimination:** a player with no planets and no fleets in transit is eliminated. The last player standing wins. When a player is eliminated, a prominent tactical notification is displayed to all players and their status across commander rosters and HUD indicators reflects their elimination (💀).
+- **Elimination:** a player with no planets, no landed units in a siege and no fleets in space (in transit, or stranded in Deep Space, [DDR-010 §4.4](../decisions/domain/DDR-010-deep-space-mode.md#4-flights)) is eliminated; a last fleet lost to attrition counts as gone. The last player standing wins. When a player is eliminated, a prominent tactical notification is displayed to all players and their status across commander rosters and HUD indicators reflects their elimination (💀).
 - **Round limit:** at `maxRounds`, the winner is the player with the most planets. Ties are broken by total forces. If still tied, the game is a draw.
 
 ### 3.6 Battle Log

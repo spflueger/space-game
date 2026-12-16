@@ -1230,12 +1230,22 @@ export function resolveTurn(
   }
   const hillToWin = config.hillPointsToWin ?? 10;
 
+  // Deep Space (DDR-010 §4): supplies of the fleets in open space (flying or stranded) at the end of
+  // the round; events and the next state's fleets follow below, elimination counts the survivors
+  const settledFleets = space
+    ? [...inTransitFleets, ...strandedFleets].map((f) => ({ before: f, ...settleSupply(f, config) }))
+    : [];
+  /** Fleets that are still in space after this round (Deep Space: stranded ones too, DDR-010 §4.4) */
+  const fleetsInSpace: Fleet[] = space
+    ? settledFleets.flatMap((x) => (x.fleet ? [x.fleet] : []))
+    : inTransitFleets;
+
   // 8. Update player elimination and victory conditions
   const updatedPlayers: Record<string, Player> = {};
   for (const [pId, p] of Object.entries(state.players)) {
-    // Check if player owns any planets or has fleets in transit
+    // Check if player owns any planets or has fleets in space (flying or stranded)
     const ownedPlanets = Object.values(planetsAfterProduction).filter((pl) => pl.ownerId === pId);
-    const ownedFleets = inTransitFleets.filter((fl) => fl.ownerId === pId);
+    const ownedFleets = fleetsInSpace.filter((fl) => fl.ownerId === pId);
     const hasLandedForces = Object.values(sieges).some((sg) => (sg.landed[pId] ?? 0) > 0);
     const isAlive = ownedPlanets.length > 0 || ownedFleets.length > 0 || hasLandedForces;
 
@@ -1305,7 +1315,7 @@ export function resolveTurn(
     const scores: PlayerScore[] = activePlayers.map((p) => {
       const pPlanets = Object.values(planetsAfterProduction).filter((pl) => pl.ownerId === p.id);
       const planetForces = pPlanets.reduce((sum, pl) => sum + pl.forces, 0);
-      const fleetForces = inTransitFleets
+      const fleetForces = fleetsInSpace
         .filter((fl) => fl.ownerId === p.id)
         .reduce((sum, fl) => sum + fl.forces, 0);
       const landedForces = Object.values(sieges).reduce((sum, sg) => sum + (sg.landed[p.id] ?? 0), 0);
@@ -1390,10 +1400,8 @@ export function resolveTurn(
   let discoveredNext = state.discovered;
   let spottedNext: Record<string, SpottedFleet[]> | undefined;
   if (space) {
-    fleetsNext = [];
-    for (const f of [...inTransitFleets, ...strandedFleets]) {
-      const { fleet, lost } = settleSupply(f, config);
-      if (fleet) fleetsNext.push(fleet);
+    fleetsNext = fleetsInSpace;
+    for (const { before: f, fleet, lost } of settledFleets) {
       if (lost > 0) {
         events.push({
           type: fleet ? "FLEET_ATTRITION" : "FLEET_LOST_IN_SPACE",

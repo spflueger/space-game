@@ -946,3 +946,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/view.ts`, `src/server/http.ts`, `src/client/deepSpace.ts`, `src/client/components/DeepSpaceLayer.tsx`, `src/client/style.css`, DDR-010 §3.5, SPEC §3.8.1
   - Build: `revealView` (DEV and spectator views) clears `ownerUnknown` and lists every other player's fleet in `spottedFleets` with owner, units and `target`; the map draws a faint dashed line in the owner's colour to the target. Normal views unchanged.
   - Tests: `src/engine/deepSpace.test.ts` (god view, no leak in a normal view), `src/client/deepSpace.test.ts`.
+
+- [x] **T140. Stranded fleets keep a player alive**
+  - Files: `src/engine/index.ts`, DDR-010 §4.4, SPEC §3.5 (elimination)
+  - Build: elimination and the round-limit ranking count every fleet still in space after this round's supplies (flying and stranded); a last fleet lost to attrition still eliminates.
+  - Tests: `src/engine/deepSpace.test.ts`.
