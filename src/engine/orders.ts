@@ -73,6 +73,8 @@ export function validateOrders(
   const deep = config.deepSpace === true && state.space !== undefined;
   const known = deep ? knownPlanets({ planets: state.planets, discovered: state.discovered }, playerId) : null;
   const flown = new Set<string>();
+  /** Tags of the accepted sends (DDR-010 §7: card plays name them as `send:<tag>`) */
+  const sendTags = new Set<string>();
   const cardMode = (config.cardMode ?? "off") === "commandDeck";
   /** Card orders cost no action; they are checked after the other orders (DDR-004 §1, §5) */
   const cardOrders: Array<PlayCardOrder | BuyCardOrder | DiscardCardOrder> = [];
@@ -247,6 +249,11 @@ export function validateOrders(
         continue;
       }
 
+      if (sendOrder.tag !== undefined && (typeof sendOrder.tag !== "string" || sendOrder.tag === "" || sendTags.has(sendOrder.tag))) {
+        rejectedOrders.push({ order, reason: `The send tag '${String(sendOrder.tag)}' is empty or already used this round` });
+        continue;
+      }
+
       // Check available forces on origin planet
       const currentAllocated = allocatedForces[order.planetId] || 0;
       if (currentAllocated + sendOrder.forces > originPlanet.forces) {
@@ -258,6 +265,7 @@ export function validateOrders(
       }
 
       allocatedForces[order.planetId] = currentAllocated + sendOrder.forces;
+      if (sendOrder.tag) sendTags.add(sendOrder.tag);
       spent++;
       acceptedOrders.push(order);
     } else if (
@@ -302,7 +310,7 @@ export function validateOrders(
   }
 
   if (cardOrders.length > 0) {
-    validateCardOrders(state, playerId, cardOrders, config, generateCount, acceptedOrders, rejectedOrders);
+    validateCardOrders(state, playerId, cardOrders, config, generateCount, acceptedOrders, rejectedOrders, deep, sendTags);
   }
 
   return {
@@ -345,13 +353,15 @@ function retreatRejection(
  * Appends to `accepted` / `rejected`.
  */
 function validateCardOrders(
-  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment">>,
+  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "fleets">>,
   playerId: string,
   cardOrders: Array<PlayCardOrder | BuyCardOrder | DiscardCardOrder>,
   config: Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>,
   generateCount: Record<string, number>,
   accepted: Order[],
-  rejected: OrderRejection[]
+  rejected: OrderRejection[],
+  deepSpace: boolean,
+  sendTags: ReadonlySet<string>
 ): void {
   const cards = state.cards?.[playerId];
   if (!cards) {
@@ -366,6 +376,8 @@ function validateCardOrders(
     handLeft: countCards(cards.hand),
     credits: cards.bank,
     equipped: new Set<string>(),
+    deepSpace,
+    sendTags,
   };
   const acceptedPlays: PlayCardOrder[] = [];
 

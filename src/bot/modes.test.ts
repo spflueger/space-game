@@ -34,6 +34,44 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
     });
   }
 
+  it("Deep Space: plays Assault on the fleet of its biggest attack, never on a planet (DDR-010 §7)", () => {
+    const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Deep Space"], seed: 7, planetCount: 12 } as GameConfig;
+    let state = createInitialState(config);
+    const rng = createRng(1);
+    let fleetPlays = 0;
+    for (let r = 0; r < 25 && !state.isGameOver; r++) {
+      const orders: Record<string, Order[]> = {};
+      for (const p of Object.values(state.players)) {
+        if (!p.isAlive) continue;
+        const o = botOrders(getPlayerView(state, p.id, config), p.id, config, rng);
+        for (const x of o) {
+          if (x.type !== "PLAY_CARD" || !x.targets?.assault) continue;
+          expect(x.targets.assault).toMatch(/^send:b\d+$/);
+          const tag = x.targets.assault.slice("send:".length);
+          expect(o.some((y) => y.type === "SEND_FORCES" && y.tag === tag)).toBe(true);
+          fleetPlays++;
+        }
+        orders[p.id] = o;
+      }
+      state = resolveTurn(state, orders, config).nextState;
+    }
+    expect(fleetPlays).toBeGreaterThan(0);
+  });
+
+  it("Deep Space: an Assault card waits in the hand without a tagged attack", () => {
+    const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Deep Space"], seed: 3 } as GameConfig;
+    const state = createInitialState(config);
+    state.cards!["player-1"] = { draw: [], hand: ["strike"], discard: [], bank: 0, offers: [], market: [], extraDraw: 0 };
+    const view = getPlayerView(state, "player-1", config);
+    const none = botCardOrders(view, "player-1", config, [{ id: "p-x", forces: 5 }]);
+    expect(none.filter((o) => o.type === "PLAY_CARD")).toEqual([]);
+    const some = botCardOrders(view, "player-1", config, [
+      { id: "p-x", forces: 3, tag: "b1" },
+      { id: "p-y", forces: 6, tag: "b2" },
+    ]);
+    expect(some.find((o) => o.type === "PLAY_CARD")).toMatchObject({ cardId: "strike", targets: { assault: "send:b2" } });
+  });
+
   it("goes for the Hill when it is next door", () => {
     const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["King of the Hill"], seed: 3, hillStartForces: 2 } as GameConfig;
     const state = createInitialState(config);

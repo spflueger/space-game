@@ -1,6 +1,7 @@
 import type { Fleet, Order, Point } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import { findClosestPlanetAtPoint, type RenderMapModel } from "./render.js";
+import { fleetRef, queuedFleetAssault } from "./cards.js";
 
 /**
  * Deep Space on the map (DDR-010): a flight to a point in space is drafted with a target id
@@ -71,6 +72,8 @@ export interface FleetMarker {
   supply: number | null;
   /** Direction the ships point (degrees, 0 = right): the flight direction, for a stranded fleet the one it arrived in */
   heading: number;
+  /** Assault the fleet carries plus the Assault queued on it this round, combos included (DDR-010 §7) */
+  assault: number;
   tooltip: string;
   /** Lines of the info popup of a selected fleet */
   info: string[];
@@ -88,10 +91,19 @@ export function roundsLabel(rounds: number): string {
   return `${rounds} round${rounds === 1 ? "" : "s"}`;
 }
 
-/** Markers of the player's fleets in space (DDR-010 §4). */
-export function fleetMarkers(view: PlayerView, model: RenderMapModel): FleetMarker[] {
+/** "⚔−2": the defenders an Assault destroys before the battle, for a fleet badge or an arrow. */
+export function assaultChip(n: number): string | null {
+  return n > 0 ? `⚔−${n}` : null;
+}
+
+/**
+ * Markers of the player's fleets in space (DDR-010 §4); `orders` (the draft) add this round's
+ * Assault plays on a fleet to what it carries (§7).
+ */
+export function fleetMarkers(view: PlayerView, model: RenderMapModel, orders: readonly Order[] = []): FleetMarker[] {
   if (!view.deepSpace) return [];
   const out: FleetMarker[] = [];
+  const queued = queuedFleetAssault(orders);
   for (const f of view.fleets) {
     const at = fleetPoint(f);
     if (!at || f.ownerId !== view.playerId) continue;
@@ -110,6 +122,8 @@ export function fleetMarkers(view: PlayerView, model: RenderMapModel): FleetMark
         : supply > 0
           ? `supplies for ${supply} more round${supply === 1 ? "" : "s"}`
           : "out of supplies: it loses units every round";
+    const assault = (f.assault ?? 0) + (queued.get(fleetRef(f.id)) ?? 0);
+    const assaultLine = assault > 0 ? `⚔ Assault ${assault}: ${assault} defenders die before its battle` : null;
     out.push({
       id: f.id,
       x: w.x,
@@ -121,12 +135,16 @@ export function fleetMarkers(view: PlayerView, model: RenderMapModel): FleetMark
       roundsLeft: f.stranded ? 0 : f.remainingDistance,
       supply,
       heading,
-      tooltip: f.stranded
+      assault,
+      tooltip: (assaultLine ? `${assaultLine}. ` : "") + (f.stranded
         ? `${f.forces} units stranded in deep space, ${supplyText}. Drag it to a planet or a point to fly on.`
-        : `${f.forces} units flying to ${target}, ${left} left, ${supplyText}`,
-      info: f.stranded
-        ? [`${f.forces} units stranded`, supplyLine, "Drag it to a new target to fly on"]
-        : [`${f.forces} units → ${target}`, `Arrives in ${left}`, supplyLine],
+        : `${f.forces} units flying to ${target}, ${left} left, ${supplyText}`),
+      info: [
+        ...(f.stranded
+          ? [`${f.forces} units stranded`, supplyLine, "Drag it to a new target to fly on"]
+          : [`${f.forces} units → ${target}`, `Arrives in ${left}`, supplyLine]),
+        ...(assaultLine ? [assaultLine] : []),
+      ],
     });
   }
   return out;

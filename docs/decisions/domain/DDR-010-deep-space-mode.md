@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-12-16
-- **Deciders**: Owner (session answers Q7–Q13, Q16, Q17 of 2026-12-16), drafted by Agent
+- **Deciders**: Owner (session answers Q7–Q13, Q16, Q17, Q21 of 2026-12-16), drafted by Agent
 
 ## Game Mechanic / Balance Problem
 The owner wants real fog of war: space starts dark, planets must be found, fleets can be sent
@@ -82,7 +82,26 @@ preset's market, 0 in the default market.
 
 ### 6. Bots
 Bots never fly blind: they Survey when they know no target in reach, Scan before attacking, and
-send fleets only to known planets they reach within their supplies.
+send fleets only to known planets they reach within their supplies. They play Assault cards on the
+fleet of their biggest attack of the round (§7), never on a planet.
+
+### 7. Assault on fleets (owner Q21, 2026-12-16)
+In Deep Space only, an **Assault** card ([DDR-004 §4](./DDR-004-command-deck-cards.md#4-card-effects-keywords))
+is played on an own fleet instead of a planet; outside Deep Space nothing changes.
+1. **Target:** a send queued in the same orders (`send:<tag>`; every send carries a client-chosen
+   `tag`, unique among the player's orders of the round) or an own fleet already in space, in
+   flight or stranded (`fleet:<id>`). A planet is not a valid target in this mode.
+2. **Carried:** the fleet takes the amount when it starts moving that round (`Fleet.assault`);
+   plays on one fleet add up, also over several rounds. Colour combos (+1 Assault per ★ military
+   card when 2+ military cards are played, [DDR-007 §4](./DDR-007-equip-cards-and-colour-combos.md#4-colour-combos))
+   go to the same fleet.
+3. **Used:** when the fleet lands on a planet and fights there, its Assault destroys that many
+   defenders before the first exchange, exactly like a planet-targeted Assault (same `ASSAULT`
+   event). On an own planet, or one without defenders, it is wasted (`ASSAULT_WASTED`, owner only).
+4. **Lost:** a fleet that dies in space (attrition, skirmish) loses it with the fleet; a stranded
+   fleet keeps it until it lands.
+5. **Seen:** only the owner sees a fleet's Assault ("⚔−N" on its badge); spotted enemy fleets
+   never show it.
 
 ## Gameplay Implications
 - Early rounds are about finding planets: Survey first, then expand along new lanes.

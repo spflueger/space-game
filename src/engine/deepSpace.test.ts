@@ -293,3 +293,111 @@ describe("Deep Space flights (DDR-010 §4)", () => {
     expect(alone.spottedFleets!["player-1"]!.map((f) => f.id)).toEqual(["e1"]);
   });
 });
+
+describe("Deep Space Assault on fleets (DDR-010 §7)", () => {
+  const cardConfig = { ...config, cardMode: "commandDeck" } as GameConfig;
+  const noCards = { draw: [], hand: [], discard: [], bank: 0, offers: [], market: [], extraDraw: 0 };
+  /** c belongs to player-2 with 5 defenders, 2 rounds from a; player-1 holds `hand` */
+  function cardState(hand: string[]): GameState {
+    const s = state();
+    s.planets.c!.ownerId = "player-2";
+    s.planets.c!.forces = 5;
+    s.discovered!["player-1"] = ["a", "b", "c"];
+    s.cards = { "player-1": { ...noCards, hand }, "player-2": { ...noCards } };
+    return s;
+  }
+  const tagged = (to: string, forces: number, tag: string, toPoint?: { x: number; y: number }): Order => ({
+    ...(send(to, forces, toPoint) as Extract<Order, { type: "SEND_FORCES" }>),
+    tag,
+  });
+  const play = (cardId: string, target: string): Order => ({
+    type: "PLAY_CARD",
+    playerId: "player-1",
+    planetId: "",
+    cardId,
+    targets: { assault: target },
+  });
+
+  it("a play on this round's send goes with the fleet and kills defenders where it lands 2 rounds later", () => {
+    const s = cardState(["strike"]);
+    const orders = [tagged("c", 10, "s1"), play("strike", "send:s1")];
+    expect(validateOrders(s, "player-1", orders, cardConfig).rejectedOrders).toEqual([]);
+    const r1 = resolveTurn(s, { "player-1": orders }, cardConfig, 1);
+    const fleet = r1.nextState.fleets[0]!;
+    expect(fleet).toMatchObject({ to: "c", assault: 1, remainingDistance: 1 });
+    expect(r1.events.some((e) => e.type === "ASSAULT" || e.type === "ASSAULT_WASTED")).toBe(false);
+    expect(r1.events.find((e) => e.type === "CARD_PLAYED")!.description).toContain("Assault fleet → C");
+    // Only the owner sees what the fleet carries
+    expect(getPlayerView(r1.nextState, "player-1", cardConfig).fleets[0]!.assault).toBe(1);
+    const r2 = resolveTurn(r1.nextState, {}, cardConfig, 2);
+    const hit = r2.events.find((e) => e.type === "ASSAULT")!;
+    expect(hit).toMatchObject({ playerId: "player-1", planetId: "c", data: { assault: 1, destroyed: 1, defenderId: "player-2" } });
+    // Before the first exchange: the battle starts against 4 defenders (+0 production yet)
+    expect(r2.events.findIndex((e) => e.type === "ASSAULT")).toBeLessThan(r2.events.findIndex((e) => e.type === "BATTLE_RESOLVED"));
+  });
+
+  it("a play on a fleet in space adds to it, also with a colour combo", () => {
+    const s = cardState([]);
+    s.fleets = [
+      { id: "f1", ownerId: "player-1", from: "a", to: "c", forces: 10, remainingDistance: 1, fromPos: { x: 0.3, y: 0.5 }, toPos: { x: 0.5, y: 0.5 }, totalRounds: 2, supply: 1, assault: 1 },
+    ];
+    s.cards!["player-1"]!.hand = ["strikeStar", "strikeStar"];
+    const orders = [play("strikeStar", "fleet:f1"), play("strikeStar", "fleet:f1")];
+    expect(validateOrders(s, "player-1", orders, cardConfig).rejectedOrders).toEqual([]);
+    const r = resolveTurn(s, { "player-1": orders }, cardConfig, 1);
+    // 1 carried + 2 cards + 2 combo (+1 per ★ military card)
+    expect(r.events.find((e) => e.type === "ASSAULT")).toMatchObject({ planetId: "c", data: { assault: 5, destroyed: 5 } });
+  });
+
+  it("is wasted when the fleet lands on an own planet", () => {
+    const s = cardState(["strike"]);
+    s.planets.b!.ownerId = "player-1";
+    const r = resolveTurn(s, { "player-1": [tagged("b", 3, "s1"), play("strike", "send:s1")] }, cardConfig, 1);
+    expect(r.nextState.fleets).toEqual([]);
+    expect(r.events.some((e) => e.type === "ASSAULT")).toBe(false);
+    expect(r.events.find((e) => e.type === "ASSAULT_WASTED")).toMatchObject({ playerId: "player-1", planetId: "b", data: { assault: 1 } });
+  });
+
+  it("a stranded fleet keeps it; it is lost with the fleet in deep space", () => {
+    const s = cardState(["strike"]);
+    const out = resolveTurn(s, { "player-1": [tagged("", 4, "s1", { x: 0.33, y: 0.57 }), play("strike", "send:s1")] }, cardConfig, 1);
+    expect(out.nextState.fleets[0]).toMatchObject({ stranded: true, assault: 1 });
+    // Supplies 2: one more round waiting, then it is lost
+    let r = resolveTurn(out.nextState, {}, cardConfig, 2);
+    expect(r.nextState.fleets[0]).toMatchObject({ assault: 1, supply: 0 });
+    r = resolveTurn(r.nextState, {}, cardConfig, 3);
+    expect(r.nextState.fleets).toEqual([]);
+    expect(r.events.some((e) => e.type === "FLEET_LOST_IN_SPACE")).toBe(true);
+    expect([...out.events, ...r.events].some((e) => e.type === "ASSAULT" || e.type === "ASSAULT_WASTED")).toBe(false);
+  });
+
+  it("only fleets are targets in Deep Space, planets only outside it", () => {
+    const s = cardState(["strike", "strike"]);
+    s.fleets = [{ id: "e1", ownerId: "player-2", from: "d", to: "c", forces: 2, remainingDistance: 1, fromPos: { x: 0.7, y: 0.5 }, toPos: { x: 0.5, y: 0.5 }, totalRounds: 2, supply: 2 }];
+    const reasons = (orders: Order[], c: GameConfig) => validateOrders(s, "player-1", orders, c).rejectedOrders.map((x) => x.reason);
+    expect(reasons([tagged("c", 3, "s1"), play("strike", "c")], cardConfig)[0]).toContain("goes on one of your fleets");
+    expect(reasons([tagged("c", 3, "s1"), play("strike", "send:s2")], cardConfig)[0]).toContain("No send 's2'");
+    expect(reasons([play("strike", "fleet:e1")], cardConfig)[0]).toContain("No own fleet 'e1'");
+    // A tag is unique among the round's sends
+    expect(reasons([tagged("c", 3, "s1"), tagged("b", 3, "s1")], { ...cardConfig, actionsPerPlanet: 2 } as GameConfig)[0]).toContain("already used");
+    // Outside Deep Space: Assault targets the attacked planet as before, never a fleet
+    const plain = { ...cardConfig, deepSpace: false } as GameConfig;
+    expect(reasons([play("strike", "b")], plain)).toEqual([]);
+    expect(reasons([send("b", 3), play("strike", "send:s1")], plain)[0]).toContain("only in Deep Space");
+  });
+
+  it("an enemy who spots the fleet does not see its Assault", () => {
+    const s = cardState(["strike"]);
+    s.cards!["player-2"]!.hand = [];
+    const scan: Order = { type: "SCAN", playerId: "player-2", planetId: "d" };
+    const r = resolveTurn(
+      s,
+      { "player-1": [tagged("", 4, "s1", { x: 0.45, y: 0.6 }), play("strike", "send:s1")], "player-2": [scan] },
+      { ...cardConfig, scanRange: 4 } as GameConfig,
+      1
+    ).nextState;
+    const v2 = getPlayerView(r, "player-2", cardConfig);
+    expect(v2.spottedFleets?.map((f) => f.forces)).toEqual([4]);
+    expect(JSON.stringify(v2)).not.toContain("assault");
+  });
+});

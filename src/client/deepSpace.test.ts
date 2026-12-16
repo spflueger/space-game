@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  assaultChip,
   deepTargetAt,
   fleetMarkers,
   flightPreview,
@@ -16,7 +17,18 @@ import {
   toWorld,
   flightRoundsTo,
 } from "./deepSpace.js";
-import { addSendForcesOrder, createOrderDraftState, retargetSendOrders, setFlyOrder, toggleSurveyOrder } from "./orders.js";
+import {
+  addSendForcesOrder,
+  createOrderDraftState,
+  nextSendTag,
+  removeDraftOrder,
+  retargetSendOrders,
+  setFlyOrder,
+  toggleSurveyOrder,
+} from "./orders.js";
+import { addPlayCardOrder, cardMarkers, cardTargetError, nextTargetKind, queuedFleetAssault } from "./cards.js";
+import { cardRefAt, cardRefSpots, dropCardOnMap, queuedCardOrders, validCardTargets } from "./cardDrag.js";
+import { buildOrderMarkers } from "./feedback.js";
 import { getReachablePlanetIds, toRenderModel } from "./render.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -186,5 +198,91 @@ describe("Deep Space map helpers (DDR-010)", () => {
     expect(retargetSendOrders(draft, v, "a", p1, pointTargetId({ x: 1.5, y: 0.2 })).success).toBe(false);
     expect(retargetSendOrders(draft, v, "a", p2, p1).success).toBe(false);
     expect(retargetSendOrders(draft, { ...v, deepSpace: undefined }, "a", p1, p2).success).toBe(false);
+  });
+});
+
+describe("Deep Space Assault on fleets (DDR-010 §7)", () => {
+  function cardView(): PlayerView {
+    const v = view();
+    v.cardMode = "commandDeck";
+    v.actionBudget = 3;
+    v.fleets[1]!.assault = 2;
+    v.cards = { hand: ["strike", "strikeStar", "strikeStar", "supply"], bank: 0, offers: [] } as unknown as PlayerView["cards"];
+    return v;
+  }
+
+  it("tags every Deep Space send, keeping tags unique; no tags outside Deep Space", () => {
+    const v = cardView();
+    let draft = createOrderDraftState(v);
+    draft = addSendForcesOrder(draft, v, "a", "b", 2).nextState;
+    draft = addSendForcesOrder(draft, v, "a", pointTargetId({ x: 0.4, y: 0.4 }), 1).nextState;
+    expect(draft.orders.map((o) => (o.type === "SEND_FORCES" ? o.tag : null))).toEqual(["s1", "s2"]);
+    expect(nextSendTag(removeDraftOrder(draft, 0).orders)).toBe("s3");
+    const plain = { ...v, deepSpace: undefined, routes: [{ from: "a", to: "b", distance: 1 }] } as PlayerView;
+    const sent = addSendForcesOrder(createOrderDraftState(plain), plain, "a", "b", 2).nextState.orders[0];
+    expect(sent).not.toHaveProperty("tag");
+  });
+
+  it("takes own fleets and queued sends as targets, never planets", () => {
+    const v = cardView();
+    const draft = addSendForcesOrder(createOrderDraftState(v), v, "a", "b", 2).nextState;
+    const t = { cardId: "strike", targets: {} };
+    expect(nextTargetKind(v, t)).toBe("fleet");
+    expect([...validCardTargets(v, draft.orders, t)].sort()).toEqual(["fleet:f1", "fleet:f2", "send:s1"]);
+    expect(cardTargetError(v, draft.orders, t, "b")).toContain("goes on one of your fleets");
+    expect(cardTargetError(v, draft.orders, t, "send:s9")).not.toBeNull();
+    expect(dropCardOnMap(v, draft.orders, t, null)).toEqual({ ok: false, error: "Drop Strike on one of your fleets or a flight arrow" });
+    expect(dropCardOnMap(v, draft.orders, t, "send:s1")).toMatchObject({ ok: true, complete: true, targeting: { targets: { assault: "send:s1" } } });
+    // Outside Deep Space the planet rules stay
+    expect(nextTargetKind({ deepSpace: undefined }, t)).toBe("attackPlanet");
+  });
+
+  it("shows the Assault on the fleet badge and the arrow, combos included, and names the target", () => {
+    const v = cardView();
+    let draft = addSendForcesOrder(createOrderDraftState(v), v, "a", "b", 2).nextState;
+    draft = addPlayCardOrder(draft, v, { cardId: "strikeStar", targets: { assault: "send:s1" } }).nextState;
+    draft = addPlayCardOrder(draft, v, { cardId: "strikeStar", targets: { assault: "fleet:f2" } }).nextState;
+    draft = addPlayCardOrder(draft, v, { cardId: "strike", targets: { assault: "fleet:f1" } }).nextState;
+    // Two ★ military cards: +1 each on their own target
+    expect(Object.fromEntries(queuedFleetAssault(draft.orders))).toEqual({ "send:s1": 2, "fleet:f2": 2, "fleet:f1": 1 });
+    const model = toRenderModel(v, 800, 800);
+    const markers = fleetMarkers(v, model, draft.orders);
+    expect(markers.map((m) => [m.id, m.assault])).toEqual([
+      ["f1", 1],
+      ["f2", 4],
+    ]);
+    expect(assaultChip(4)).toBe("⚔−4");
+    expect(assaultChip(0)).toBeNull();
+    expect(markers[1]!.info.at(-1)).toContain("Assault 4");
+    const points = { a: { x: 0, y: 0, radius: 10 }, b: { x: 200, y: 0, radius: 10 } };
+    const arrow = buildOrderMarkers(draft.orders, v, points, 2).arrows[0]!;
+    expect(arrow).toMatchObject({ cardTarget: "send:s1", assault: 2 });
+    // No planet marker for a fleet's Assault
+    expect(cardMarkers(draft.orders, points)).toEqual([]);
+    expect(queuedCardOrders(v, draft.orders).map((q) => q.detail)).toEqual(["Assault fleet → B", "Assault fleet → B", "Assault fleet → deep space"]);
+  });
+
+  it("moves plays to the route's other send when a send goes, else back to the hand", () => {
+    const v = cardView();
+    let draft = addSendForcesOrder(createOrderDraftState(v), v, "a", "b", 2).nextState;
+    draft = addSendForcesOrder(draft, v, "a", "b", 1).nextState;
+    draft = addPlayCardOrder(draft, v, { cardId: "strike", targets: { assault: "send:s2" } }).nextState;
+    draft = removeDraftOrder(draft, 1);
+    expect(draft.orders.find((o) => o.type === "PLAY_CARD")).toMatchObject({ targets: { assault: "send:s1" } });
+    draft = removeDraftOrder(draft, 0);
+    expect(draft.orders).toEqual([]);
+  });
+
+  it("finds the fleet or arrow under a drop point", () => {
+    const spots = cardRefSpots([{ id: "f1", x: 0, y: 0 }], [{ cardTarget: "send:s1", labelX: 100, labelY: 0, x2: 200, y2: 0 }, { labelX: 50, labelY: 50, x2: 60, y2: 60 }], {
+      fleet: 20,
+      disc: 15,
+      end: 10,
+    });
+    expect(spots).toHaveLength(3);
+    expect(cardRefAt(spots, 5, 5)).toBe("fleet:f1");
+    expect(cardRefAt(spots, 108, 0)).toBe("send:s1");
+    expect(cardRefAt(spots, 195, 3)).toBe("send:s1");
+    expect(cardRefAt(spots, 150, 0)).toBeNull();
   });
 });

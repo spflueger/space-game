@@ -1,7 +1,20 @@
 import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, SurveyOrder, FlyOrder } from "../types.js";
 import { parsePointTarget, pointOnMap } from "./deepSpace.js";
 import type { PlayerView } from "../engine/view.js";
-import { dropUnpaidBuys } from "./cards.js";
+import { dropUnpaidBuys, sendRef } from "./cards.js";
+
+/**
+ * A new send tag for the draft (Deep Space, DDR-010 §7): "s1", "s2", …, one more than the highest
+ * in use, so it stays unique while sends are added and removed.
+ */
+export function nextSendTag(orders: readonly Order[]): string {
+  let max = 0;
+  for (const o of orders) {
+    const m = o.type === "SEND_FORCES" ? /^s(\d+)$/.exec(o.tag ?? "") : null;
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `s${max + 1}`;
+}
 
 export interface OrderDraftState {
   playerId: string;
@@ -141,6 +154,8 @@ export function addSendForcesOrder(
     planetId: originPlanetId,
     toPlanetId: targetPlanetId,
     forces,
+    // Deep Space: card plays (Assault) can name this send's fleet as `send:<tag>` (DDR-010 §7)
+    ...(view.deepSpace ? { tag: nextSendTag(state.orders) } : {}),
   };
 
   const nextState: OrderDraftState = {
@@ -325,6 +340,23 @@ export function removeDraftOrder(state: OrderDraftState, index: number): OrderDr
 
   const orderToRemove = state.orders[index]!;
   let newOrders = state.orders.filter((_, i) => i !== index);
+  // Deep Space (DDR-010 §7): cards played on this send's fleet move to another send on the same
+  // route, else they go back to the hand
+  const removedRef = sendRef(orderToRemove);
+  if (removedRef && orderToRemove.type === "SEND_FORCES") {
+    const twin = newOrders.find(
+      (o) => o.type === "SEND_FORCES" && o.planetId === orderToRemove.planetId && o.toPlanetId === orderToRemove.toPlanetId && sendRef(o)
+    );
+    const twinRef = twin ? sendRef(twin) : null;
+    const before = newOrders.length;
+    newOrders = newOrders.flatMap((o) => {
+      if (o.type !== "PLAY_CARD" || !Object.values(o.targets ?? {}).includes(removedRef)) return [o];
+      if (!twinRef) return [];
+      const targets = Object.fromEntries(Object.entries(o.targets ?? {}).map(([k, t]) => [k, t === removedRef ? twinRef : t]));
+      return [{ ...o, targets }];
+    });
+    if (newOrders.length < before) newOrders = dropUnpaidBuys(newOrders, state.bank ?? 0);
+  }
   if (orderToRemove.type === "PLAY_CARD") {
     // Scrap targets and buys paid by this card's Credits must go too (DDR-004)
     newOrders = dropUnpaidBuys(newOrders, state.bank ?? 0);

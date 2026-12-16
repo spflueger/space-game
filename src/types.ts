@@ -58,6 +58,11 @@ export interface Fleet {
   onLane?: boolean;
   /** Arrived at an empty point and waiting for a new target */
   stranded?: boolean;
+  /**
+   * Deep Space (DDR-010 §7): Assault carried by the fleet, from cards played on it or on its send;
+   * destroys that many defenders before the first exchange where it lands and fights
+   */
+  assault?: number;
 }
 
 export type OrderType =
@@ -84,6 +89,11 @@ export interface SendForcesOrder extends BaseOrder {
   forces: number;
   /** Deep Space (DDR-010 §4): fly to this point of the map instead of a planet */
   toPoint?: Point;
+  /**
+   * Client-chosen id, unique among the player's orders of the round (e.g. "s1"): a card play
+   * targets the fleet this send launches as `send:<tag>` (Deep Space Assault, DDR-010 §7)
+   */
+  tag?: string;
 }
 
 /** Deep Space (DDR-010 §3): finds every planet within `surveyRange` of an own planet. */
