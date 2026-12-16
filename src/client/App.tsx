@@ -30,6 +30,8 @@ import {
 import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
+import { SideDrawer } from "./components/SideDrawer.js";
+import { loadDrawerTab, saveDrawerTab, toggleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
 import { HowToPlay } from "./components/HowToPlay.js";
 import { CardGallery } from "./components/CardGallery.js";
 import { CardZoom, type CardZoomHandlers, type CardZoomState, type ZoomSource } from "./components/CardZoom.js";
@@ -277,6 +279,15 @@ export function App() {
   // Responsive layout: published as `html[data-layout]` (wide | sheet | side) for the CSS
   const layout = useLayoutMode();
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Left drawer with the battle log (SPEC §3.9), remembered in this browser
+  const [drawerTab, setDrawerTab] = useState<DrawerTabId | null>(() => loadDrawerTab(browserOptionsStorage()));
+  const toggleDrawer = useCallback((tab: DrawerTabId) => {
+    setDrawerTab((open) => {
+      const next = toggleDrawerTab(open, tab);
+      saveDrawerTab(browserOptionsStorage(), next);
+      return next;
+    });
+  }, []);
   const [helpOpen, setHelpOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
   // Personal display options (T93): this browser only, never sent to the server
@@ -1995,6 +2006,9 @@ export function App() {
       } else if (e.key.toLowerCase() === "e" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         toggleExpandAllArrows();
+      } else if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleDrawer("log");
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActiveHud(null);
@@ -2004,7 +2018,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows]);
+  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows, toggleDrawer]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -2308,11 +2322,11 @@ export function App() {
     lobbyData?.status === "lobby" ||
     !currentGameId;
 
-  // Badge on the collapsed dock for log events that arrived while the sheet was closed
+  // Badge on the log's drawer tab for log events that arrived while the drawer was closed
   const eventTotal = sessionState ? sessionState.eventLog.length : null;
-  const sidebarVisible = isLobbyMode || layout !== "sheet" || sheetOpen;
+  const logVisible = isLobbyMode || drawerTab === "log";
   const seenEvents =
-    eventTotal === null ? null : nextSeenEventCount(seenEventCount, eventTotal, sidebarVisible);
+    eventTotal === null ? null : nextSeenEventCount(seenEventCount, eventTotal, logVisible);
   useEffect(() => {
     if (seenEvents !== seenEventCount) setSeenEventCount(seenEvents);
   }, [seenEvents, seenEventCount]);
@@ -2753,6 +2767,19 @@ export function App() {
           </div>
 
           {!(sessionState?.roundInfo.isGameOver ?? false) && <ReadyRosterPanel roster={readyList} />}
+
+          <SideDrawer openTab={drawerTab} onToggleTab={toggleDrawer} badges={{ log: newLogEvents }}>
+            <BattleLog
+              rounds={logRounds}
+              revealAll={devView || sessionState?.spectating === true}
+              spectator={!devView && sessionState?.spectating === true}
+              openState={logOpenState}
+              onToggleSection={(key, open) => {
+                logOpenState.set(key, open);
+                setLogUpdateCount((c) => c + 1);
+              }}
+            />
+          </SideDrawer>
           {perfOpen && <PerfMeter fpsCap={fpsCap} onFpsCapChange={changeFpsCap} onClose={togglePerf} />}
 
           {/* DEV history: a past round is on the map, order input is off */}
@@ -2818,7 +2845,6 @@ export function App() {
             orderCount={orderDraft?.orders.length ?? 0}
             remainingBudget={orderDraft?.remainingBudget ?? 0}
             totalBudget={orderDraft?.totalBudget ?? 0}
-            newEvents={newLogEvents}
             open={sheetOpen}
             isReady={isReady}
             isGameOver={sessionState?.roundInfo.isGameOver ?? false}
@@ -2927,16 +2953,6 @@ export function App() {
               />
             )}
 
-            <BattleLog
-              rounds={logRounds}
-              revealAll={devView || sessionState?.spectating === true}
-              spectator={!devView && sessionState?.spectating === true}
-              openState={logOpenState}
-              onToggleSection={(key, open) => {
-                logOpenState.set(key, open);
-                setLogUpdateCount((c) => c + 1);
-              }}
-            />
           </div>
         </div>
       </main>

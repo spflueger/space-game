@@ -871,3 +871,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/index.ts`, DDR-003 §4, SPEC §3.4
   - Build: a SCAN is void only when its planet was lost this round or was already contested at the round start (owner decision Q94); before, a siege from this round's battles voided it too, which players saw as "scan shows nothing when I get attacked".
   - Tests: `src/engine/economy.test.ts` (new siege, scan performed and intel on the attacker's planet).
+
+- [x] **T125. Battle log in a left drawer**
+  - Files: `src/client/sideDrawer.ts`, `src/client/components/SideDrawer.tsx`, `src/client/components/SheetDock.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.9
+  - Build: the battle log moves out of the sidebar into a drawer over the left edge of the map, opened by a bookmark tab (📜 › / ‹) or the L key; new-entry badge moves from the sheet dock to the tab; open state kept in localStorage. Tabs are a list, so later panels add a tab.
+  - Tests: `src/client/sideDrawer.test.ts`.
