@@ -23,12 +23,16 @@ const MARKET_POOL = marketCardIds();
 import type { PlayerCards } from "../types.js";
 
 describe("Command Deck card data (DDR-004)", () => {
-  it("has a 20-card starting deck of 10 Supply, 6 Trade, 4 Strike and a 12-card market", () => {
+  it("has a 20-card starting deck of 10 Supply, 6 Trade, 4 Strike, half of them ★, and a market", () => {
     expect(STARTING_DECK).toHaveLength(20);
-    expect(STARTING_DECK.filter((c) => c === "supply")).toHaveLength(10);
-    expect(STARTING_DECK.filter((c) => c === "trade")).toHaveLength(6);
-    expect(STARTING_DECK.filter((c) => c === "strike")).toHaveLength(4);
-    expect(MARKET_POOL).toHaveLength(12);
+    expect(STARTING_DECK.filter((c) => c === "supply")).toHaveLength(5);
+    expect(STARTING_DECK.filter((c) => c === "supplyStar")).toHaveLength(5);
+    expect(STARTING_DECK.filter((c) => c === "trade")).toHaveLength(3);
+    expect(STARTING_DECK.filter((c) => c === "tradeStar")).toHaveLength(3);
+    expect(STARTING_DECK.filter((c) => c === "strike")).toHaveLength(2);
+    expect(STARTING_DECK.filter((c) => c === "strikeStar")).toHaveLength(2);
+    // 12 market cards, 10 of them also as ★ (Dreadnought and Mega Forge have 1 copy), and Blockade
+    expect(MARKET_POOL).toHaveLength(12 + 10 + 1);
     for (const id of [...STARTING_DECK, ...MARKET_POOL]) expect(cardDef(id)?.id).toBe(id);
     for (const id of MARKET_POOL) expect(CARDS[id]!.cost).toBeGreaterThanOrEqual(2);
   });
@@ -37,7 +41,7 @@ describe("Command Deck card data (DDR-004)", () => {
     for (const def of Object.values(CARDS)) {
       for (const key of Object.keys(def.effects)) expect(keywordHandler(key), `${def.id}.${key}`).toBeDefined();
     }
-    expect(KEYWORDS.map((k) => k.id)).toEqual(["produce", "assault", "credits", "draw", "scrap", "equip"]);
+    expect(KEYWORDS.map((k) => k.id)).toEqual(["produce", "assault", "blockade", "credits", "draw", "scrap", "equip"]);
     for (const id of Object.keys(marketDeck)) expect(cardDef(id)).toBeDefined();
     expect(deckList({ a: 2, b: 0, c: 1 })).toEqual(["a", "a", "c"]);
     expect(marketCardIds({ a: 2, b: 0 })).toEqual(["a"]);
@@ -118,10 +122,17 @@ describe("deck mechanics (DDR-004 §3)", () => {
 });
 
 describe("deck settings (DDR-004 §3, §5)", () => {
-  it("defaults: market counts by cost 3 / 2 / 1; equip cards 0 (DDR-007 §3)", () => {
+  it("defaults: market counts by cost 3 / 2 / 1 split plain / ★; equip cards 0 (DDR-007 §3, DDR-009 §2)", () => {
     for (const [id, n] of Object.entries(marketDeck)) {
-      const cost = CARDS[id]!.cost;
-      expect(n, id).toBe(CARDS[id]!.equip ? 0 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1);
+      const def = CARDS[id]!;
+      if (id === "blockade") {
+        expect(n).toBe(2);
+        continue;
+      }
+      const base = CARDS[def.baseId ?? id]!;
+      const total = base.equip ? 0 : base.cost <= 3 ? 3 : base.cost <= 5 ? 2 : 1;
+      expect(n, id).toBe(def.baseId ? Math.floor(total / 2) : Math.ceil(total / 2));
+      if (def.baseId) expect(def.cost, id).toBe(base.cost + 1);
     }
   });
 

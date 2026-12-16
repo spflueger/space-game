@@ -136,8 +136,10 @@ describe("client equip cards and colour combos (DDR-007)", () => {
   it("counts combo Credits and hints at the next combo", () => {
     const v = view();
     expect(creditsLeft(v, [order("trade")])).toBe(2);
-    // Trade + Recycler (both commerce): 1 + 1 + 1, and +1 combo each
-    expect(creditsLeft(v, [order("trade"), order("recycler", { scrap: "supply" })])).toBe(1 + 1 + 1 + 2);
+    // Trade + Recycler (both commerce): 1 + 1 + 1, and +1 combo each for the ★ versions (DDR-009 §2)
+    expect(creditsLeft(v, [order("tradeStar"), order("recyclerStar", { scrap: "supply" })])).toBe(1 + 1 + 1 + 2);
+    // A plain card counts toward the combo but adds nothing itself (owner decision Q15)
+    expect(creditsLeft(v, [order("trade"), order("recyclerStar", { scrap: "supply" })])).toBe(1 + 1 + 1 + 1);
     expect(comboHint([order("trade")])).toEqual({ active: [], oneMore: ["commerce"] });
     expect(comboHint([order("trade"), order("recycler", { scrap: "supply" }), order("supply", { produce: "a" })])).toEqual({
       active: ["commerce"],

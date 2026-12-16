@@ -33,9 +33,13 @@ describe("card gallery (DDR-004)", () => {
     expect(tabs.map((t) => t.id)).toEqual(["starting", "market", "all"]);
     expect(tabs[0]!.label).toBe("Starting deck (20)");
     expect(tabs[0]!.sections[0]!.entries).toEqual([
-      { cardId: "strike", count: 4 },
-      { cardId: "supply", count: 10 },
-      { cardId: "trade", count: 6 },
+      // By cost, then name: the ★ versions cost 1 more (DDR-009 §2)
+      { cardId: "strike", count: 2 },
+      { cardId: "supply", count: 5 },
+      { cardId: "trade", count: 3 },
+      { cardId: "strikeStar", count: 2 },
+      { cardId: "supplyStar", count: 5 },
+      { cardId: "tradeStar", count: 3 },
     ]);
     expect(tabs[1]!.sections[0]!.entries.some((e) => e.cardId === "megaForge")).toBe(false);
     expect(deckEntries({ supply: 2, unknown: 3 })).toEqual([{ cardId: "supply", count: 2 }]);
@@ -73,7 +77,7 @@ describe("card gallery (DDR-004)", () => {
   });
 
   it("explains every keyword of a card", () => {
-    const lines = cardEffectLines("battleCruiser");
+    const lines = cardEffectLines("battleCruiserStar");
     expect(lines.map((l) => [l.label, l.amount])).toEqual([
       ["Produce", 2],
       ["Assault", 2],

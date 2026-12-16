@@ -32,7 +32,7 @@ describe("game mode presets and deck settings (DDR-004, DDR-005)", () => {
       "Command Deck"
     );
     // The preset's market adds the equip cards at 1 copy each (DDR-007 §3)
-    expect(COMMAND_DECK_MARKET).toMatchObject({ longRangeScanner: 1, autoFactory: 1, laserTower: 1, courier: 3 });
+    expect(COMMAND_DECK_MARKET).toMatchObject({ longRangeScanner: 1, autoFactory: 1, laserTower: 1, courier: 2, courierStar: 1 });
   });
 
   it("saves the deck count tables with a custom preset and compares them by content", () => {

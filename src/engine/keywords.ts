@@ -25,7 +25,8 @@ import {
  * 4. `preBattle` before the first exchange of each planet battle, after crossing skirmishes; then
  *    `battle` hands the battle code its hooks for this battle (DDR-007 §2).
  * 5. `scanRadius` when the Scan orders are resolved: extra route steps from one planet.
- * 6. `endOfRound` after production and card buys, before the victory check and the refill.
+ * 6. `endOfRound` after production and card buys, before the victory check and the refill. It may
+ *    still set next round's production block on a planet (Blockade, DDR-009 §3).
  * Colour combos (DDR-007 §4, combos.ts) run `book` and `onPlay` once more with the combo amount.
  */
 
@@ -83,7 +84,7 @@ export interface KeywordHandler {
   /** Orders the production step applies (amount = units) */
   production?(ctx: RoundContext): GenerateOrder[];
   /** Before the first exchange of a battle on `planet` with these attacking colours; may change forces */
-  preBattle?(ctx: RoundContext, planet: Planet, colours: readonly string[]): void;
+  preBattle?(ctx: RoundContext, planet: Planet, colours: readonly string[], attackers?: Readonly<Record<string, number>>): void;
   /** Hooks for the exchanges of the battle on `planet` (after preBattle), if any */
   battle?(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks | undefined;
   /** Extra route steps of a Scan from `planetId` by `playerId` */
@@ -193,6 +194,80 @@ const assault: KeywordHandler = {
   },
 };
 
+/** Attacking units a Blockade needs on the planet (DDR-009 §3). */
+export const BLOCKADE_MIN_UNITS = 3;
+
+interface BlockadeScratch {
+  /** `${planetId}|${playerId}` → rounds of the play */
+  played: Map<string, number>;
+  /** Plays whose player attacked the planet with BLOCKADE_MIN_UNITS or more this round */
+  fought: Set<string>;
+}
+
+/**
+ * Blockade N (DDR-009 §3): played on a planet the player attacks this round. If the player attacked
+ * it with at least BLOCKADE_MIN_UNITS units and the planet is not theirs after the battles (the
+ * attack failed), the planet produces nothing for the next N rounds. Wasted otherwise.
+ */
+const blockade: KeywordHandler = {
+  id: "blockade",
+  label: "Blockade",
+  how: (n) =>
+    `Attack a planet with at least ${BLOCKADE_MIN_UNITS} units this round: if the attack fails, the planet produces nothing for the next ${n === 1 ? "round" : `${n} rounds`}.`,
+  target: "attackPlanet",
+  check(ctx, _n, target) {
+    const t = target ? ctx.state.planets[target] : undefined;
+    if (!t) return "Blockade needs a target planet";
+    if (t.ownerId === ctx.playerId) return "Blockade cannot target an own planet";
+    return null;
+  },
+  onPlay(ctx, n, play, target) {
+    const s = (ctx.scratch.blockade ??= { played: new Map<string, number>(), fought: new Set<string>() }) as BlockadeScratch;
+    const key = `${target!}|${play.playerId}`;
+    s.played.set(key, Math.max(n, s.played.get(key) ?? 0));
+  },
+  preBattle(ctx, planet, colours, attackers) {
+    const s = ctx.scratch.blockade as BlockadeScratch | undefined;
+    if (!s) return;
+    for (const c of colours) {
+      if ((attackers?.[c] ?? 0) >= BLOCKADE_MIN_UNITS && s.played.has(`${planet.id}|${c}`)) s.fought.add(`${planet.id}|${c}`);
+    }
+  },
+  endOfRound(ctx, planets) {
+    const s = ctx.scratch.blockade as BlockadeScratch | undefined;
+    if (!s) return;
+    for (const [key, n] of [...s.played.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      const [planetId, pId] = key.split("|") as [string, string];
+      const planet = planets[planetId];
+      if (!planet) continue;
+      const failed = s.fought.has(key) && planet.ownerId !== pId;
+      if (failed && planet.ownerId !== null) {
+        // The planets of the next state: the block starts with the next round
+        const until = ctx.round + n;
+        const p = planet as Planet;
+        p.productionBlockedUntilRound = Math.max(p.productionBlockedUntilRound ?? 0, until);
+        ctx.events.push({
+          type: "BLOCKADE",
+          round: ctx.round,
+          playerId: pId,
+          planetId,
+          description: `${ctx.playerName(pId)}'s blockade stops production on ${planet.name} next round`,
+          data: { rounds: n, defenderId: planet.ownerId, visibleTo: [pId, planet.ownerId] },
+        });
+      } else if (planet.ownerId !== pId) {
+        ctx.events.push({
+          type: "BLOCKADE_WASTED",
+          round: ctx.round,
+          playerId: pId,
+          planetId,
+          description: `${ctx.playerName(pId)}'s blockade of ${ctx.planetName(planetId)} was wasted: no attack of ${BLOCKADE_MIN_UNITS}+ units there this round`,
+          data: { rounds: n },
+        });
+      }
+    }
+  },
+};
+
 /** Credits N (DDR-004 §4): to the bank; they pay for buys in the same round. */
 const credits: KeywordHandler = {
   id: "credits",
@@ -266,7 +341,7 @@ const equip: KeywordHandler = {
  * Every keyword, in the order a card's targets are picked and its hooks run. The display name of
  * the Credits keyword comes from RESOURCE_NAME (cards.ts).
  */
-export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([produce, assault, credits, draw, scrap, equip]);
+export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([produce, assault, blockade, credits, draw, scrap, equip]);
 
 /** The battle hooks of all keywords for one planet battle (only one keyword gives any today). */
 export function keywordBattleHooks(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks {

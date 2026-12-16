@@ -3,7 +3,7 @@ import type { PlayerView } from "../engine/view.js";
 import type { Order, PlayCardOrder } from "../types.js";
 import { cardDef } from "../engine/cards.js";
 import { comboBonuses } from "../engine/combos.js";
-import { cardKeywords } from "../engine/keywords.js";
+import { BLOCKADE_MIN_UNITS, cardKeywords } from "../engine/keywords.js";
 import type { Rng } from "../utils/prng.js";
 
 /**
@@ -287,6 +287,10 @@ export function botCardOrders(
   const assaultTarget =
     [...attackTargets].sort((a, b) => b.forces - a.forces || a.id.localeCompare(b.id))[0]?.id ?? sieges[0]?.id ?? null;
 
+  // Blockade (DDR-009 §3): only worth it on an attack of enough units; the biggest one
+  const blockadeTarget =
+    [...attackTargets].filter((t) => t.forces >= BLOCKADE_MIN_UNITS).sort((a, b) => b.forces - a.forces || a.id.localeCompare(b.id))[0]?.id ?? null;
+
   const left = [...cards.hand].sort((a, b) => (cardDef(b)?.cost ?? 0) - (cardDef(a)?.cost ?? 0) || a.localeCompare(b));
   let credits = cards.bank;
   const scrapOrder = ["strike", "trade", "supply"];
@@ -303,6 +307,7 @@ export function botCardOrders(
       let target: string | null = null;
       if (handler.id === "equip") target = equipTarget();
       else if (handler.target === "ownPlanet") target = nextProducer();
+      else if (handler.id === "blockade") target = blockadeTarget;
       else if (handler.target === "attackPlanet") target = assaultTarget;
       else if (handler.target === "handCard") {
         target =

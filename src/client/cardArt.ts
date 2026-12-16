@@ -1,4 +1,4 @@
-import { CARDS, cardDef, type CardColour } from "../engine/cards.js";
+import { CARDS, baseCardId, cardDef, type CardColour } from "../engine/cards.js";
 
 /**
  * Card illustrations (DDR-004 card data): one small flat inline SVG per card id, with a fallback
@@ -206,6 +206,17 @@ const ART: Readonly<Record<string, string>> = {
       fighter(100, 16, 6),
     "industry"
   ),
+  blockade: frame(
+    // A planet with its factory smoke cut off by a ring of fighters (DDR-009 §3)
+    planet(64, 40, 18, "#3a4a6b") +
+      `<circle cx="64" cy="40" r="27" fill="none" stroke="#ff6b5e" stroke-width="2" stroke-dasharray="5 4" opacity="0.85"/>` +
+      fighter(28, 22, 7) +
+      fighter(100, 22, 7) +
+      fighter(28, 58, 7) +
+      fighter(100, 58, 7) +
+      `<path d="M56 32 L72 48 M72 32 L56 48" stroke="#ffd2c4" stroke-width="3" stroke-linecap="round"/>`,
+    "military"
+  ),
   laserTower: frame(
     // A tower on the planet's surface firing a beam at an incoming fighter
     planet(40, 92, 44, "#3a4a6b") +
@@ -238,7 +249,8 @@ const FALLBACK: Readonly<Record<CardColour, string>> = {
 
 /** The illustration of a card as an SVG string (its own, or its colour's fallback). */
 export function cardArt(cardId: string): string {
-  const own = ART[cardId];
+  // A ★ version (DDR-009 §2) shows the art of its plain card
+  const own = ART[cardId] ?? ART[baseCardId(cardId)];
   if (own) return own;
   const colour = cardDef(cardId)?.colour ?? "industry";
   return FALLBACK[colour];

@@ -31,7 +31,7 @@ preset is the default for new games.
 |---|---|---|---|
 | `combatModel` | `risk` | `duel` | Combat model, see 2 and 3 |
 | `dieSides` | `6` | `6` | Sides of the die in the Duel model (2 = coin flip) |
-| `exchangesPerRound` | `0` | `2` | Exchanges per planet per round; `0` = fight to the end |
+| `exchangesPerRound` | `0` | `0` (was `2` until 2026-12-16, [DDR-009 §1](./DDR-009-blockade-and-combo-versions.md#1-sieges-off-by-default)) | Exchanges per planet per round; `0` = fight to the end |
 | `retreatHitChance` | `0.25` | `0.25` | Hit chance of one retreat-fire shot, see 6 |
 | `retreatCostsAction` | `false` | `false` | Whether a RETREAT order uses one action |
 | `conquestProductionDelayRounds` | `0` | `1` | Rounds without production after a conquest, see 7 |

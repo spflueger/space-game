@@ -9,10 +9,13 @@ import type { GameState, Order, PlayerCards } from "../types.js";
 /** Colour combos (DDR-007 §4). */
 describe("colour combos (DDR-007 §4)", () => {
   it("has a default combo per colour; target keywords only with the card's own target", () => {
-    expect(comboText("strike")).toBe("Combo: +1 Assault");
-    expect(comboText("supply")).toBe("Combo: +1 Produce");
-    expect(comboText("trade")).toBe("Combo: +1 Credits");
-    expect(comboText("surveyDrone")).toBe("Combo: +1 Draw");
+    expect(comboText("strikeStar")).toBe("Combo: +1 Assault");
+    expect(comboText("supplyStar")).toBe("Combo: +1 Produce");
+    expect(comboText("tradeStar")).toBe("Combo: +1 Credits");
+    expect(comboText("surveyDroneStar")).toBe("Combo: +1 Draw");
+    // The plain versions have no combo (DDR-009 §2)
+    expect(comboText("strike")).toBe("");
+    expect(comboKeywords("trade")).toEqual([]);
     // Military without Assault, industry without Produce: no combo
     expect(comboKeywords("laserTower")).toEqual([]);
     expect(comboKeywords("autoFactory")).toEqual([]);
@@ -20,16 +23,22 @@ describe("colour combos (DDR-007 §4)", () => {
 
   it("triggers for 2+ plays of one colour, once per card, with the card's targets", () => {
     const plays: ComboPlay[] = [
-      { cardId: "strike", targets: { assault: "e" } },
-      { cardId: "supply", targets: { produce: "a" } },
-      { cardId: "raider", targets: { assault: "f" } },
+      { cardId: "strikeStar", targets: { assault: "e" } },
+      { cardId: "supplyStar", targets: { produce: "a" } },
+      { cardId: "raiderStar", targets: { assault: "f" } },
     ];
     expect(comboColours(plays)).toEqual(["military"]);
     expect(comboBonuses(plays).map((b) => [b.index, b.handler.id, b.amount, b.target])).toEqual([
       [0, "assault", 1, "e"],
       [2, "assault", 1, "f"],
     ]);
-    expect(comboBonuses([{ cardId: "strike", targets: { assault: "e" } }])).toEqual([]);
+    expect(comboBonuses([{ cardId: "strikeStar", targets: { assault: "e" } }])).toEqual([]);
+    // A plain card counts toward the 2 cards, but only the ★ card adds its combo (owner decision Q15)
+    const mixed: ComboPlay[] = [
+      { cardId: "strike", targets: { assault: "e" } },
+      { cardId: "raiderStar", targets: { assault: "f" } },
+    ];
+    expect(comboBonuses(mixed).map((b) => [b.index, b.handler.id])).toEqual([[1, "assault"]]);
   });
 
   const config: GameConfig = {
@@ -74,7 +83,7 @@ describe("colour combos (DDR-007 §4)", () => {
     isGameOver: false,
     winnerId: null,
     cards: {
-      "player-1": cards(["supply", "supply", "trade", "courier", "surveyDrone"]),
+      "player-1": cards(["supplyStar", "supplyStar", "tradeStar", "courierStar", "surveyDrone"]),
       "player-2": cards(["trade", "supply", "supply", "supply", "supply"]),
     },
   });
@@ -89,15 +98,17 @@ describe("colour combos (DDR-007 §4)", () => {
   it("books the combo Credits at validation, so they pay for this round's buys", () => {
     const buy: Order = { type: "BUY_CARD", playerId: "player-1", planetId: "", cardId: "industrialHub" };
     // Trade 1 + Courier 2 + combo 2 = 5 ≥ 4
-    expect(validateOrders(state(), "player-1", [play("trade"), play("courier"), buy], config).rejectedOrders).toEqual([]);
+    expect(validateOrders(state(), "player-1", [play("tradeStar"), play("courierStar"), buy], config).rejectedOrders).toEqual([]);
     // Without the combo 3 < 4
-    expect(validateOrders(state(), "player-1", [play("courier"), buy], config).rejectedOrders).toHaveLength(1);
+    expect(validateOrders(state(), "player-1", [play("courierStar"), buy], config).rejectedOrders).toHaveLength(1);
   });
 
   it("applies every combo in the round and logs CARD_COMBO for the owner only", () => {
     const r = resolveTurn(
       state(),
-      { "player-1": [play("supply", { produce: "a" }), play("supply", { produce: "a" }), play("trade"), play("courier")] },
+      {
+        "player-1": [play("supplyStar", { produce: "a" }), play("supplyStar", { produce: "a" }), play("tradeStar"), play("courierStar")],
+      },
       config
     );
     // 1 + 1 Produce, +1 each from the combo, + 1 passive
@@ -105,13 +116,13 @@ describe("colour combos (DDR-007 §4)", () => {
     expect(r.nextState.cards!["player-1"]!.bank).toBe(1 + 2 + 2);
     const combos = r.events.filter((e) => e.type === "CARD_COMBO");
     expect(combos.map((e) => e.data!.colour)).toEqual(["industry", "commerce"]);
-    expect(combos[0]!.description).toBe("P1's Industry combo: +2 Produce (Supply, Supply)");
+    expect(combos[0]!.description).toBe("P1's Industry combo: +2 Produce (Supply ★, Supply ★)");
     expect(filterEventsForPlayer(r.events, "player-2").some((e) => e.type === "CARD_COMBO")).toBe(false);
     expect(filterEventsForPlayer(r.events, "player-1").filter((e) => e.type === "CARD_COMBO")).toHaveLength(2);
   });
 
   it("does nothing for a single card of a colour", () => {
-    const r = resolveTurn(state(), { "player-1": [play("supply", { produce: "a" }), play("trade")] }, config);
+    const r = resolveTurn(state(), { "player-1": [play("supplyStar", { produce: "a" }), play("tradeStar")] }, config);
     expect(r.events.some((e) => e.type === "CARD_COMBO")).toBe(false);
     expect(r.nextState.planets.a!.forces).toBe(10 + 1 + 1);
   });

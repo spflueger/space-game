@@ -51,9 +51,15 @@ export interface CardDef {
    * round. Missing: the colour's default (comboEffects in combos.ts); `{}` = no combo.
    */
   combo?: CardEffects;
+  /** ★ versions only (DDR-009 §2): the plain card this one was made from */
+  baseId?: string;
 }
 
-export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
+/**
+ * The base cards. Every one without an `equip` and without an own `combo` comes in two versions
+ * (DDR-009 §2): the plain card (no combo) and a ★ version with its colour's combo that costs 1 more.
+ */
+const BASE_CARDS = {
   // Starting cards
   supply: { id: "supply", name: "Supply", cost: 0, colour: "industry", effects: { produce: 1 } },
   trade: { id: "trade", name: "Trade", cost: 0, colour: "commerce", effects: { credits: 1 } },
@@ -96,23 +102,74 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     effects: { equip: 1 },
     equip: { effect: "laserTower", lives: 5, rounds: 4 },
   },
-} satisfies Record<string, CardDef>);
+  // Blockade (DDR-009 §3): a failed attack of 3+ units stops the planet's production next round
+  blockade: { id: "blockade", name: "Blockade", cost: 2, colour: "military", effects: { blockade: 1 }, combo: {} },
+} satisfies Record<string, CardDef>;
+
+/** Id suffix of the ★ (combo) version of a card (DDR-009 §2). */
+export const COMBO_SUFFIX = "Star";
+
+/** Whether a base card comes in a plain and a ★ version: no equip and no own combo. */
+function hasComboVersion(def: CardDef): boolean {
+  return def.equip === undefined && def.combo === undefined;
+}
+
+function buildCards(base: Record<string, CardDef>): Record<string, CardDef> {
+  const all: Record<string, CardDef> = {};
+  for (const def of Object.values(base)) {
+    if (!hasComboVersion(def)) {
+      all[def.id] = def;
+      continue;
+    }
+    // Plain: explicitly no combo. ★: the colour's default combo (combos.ts), 1 credit more.
+    all[def.id] = { ...def, combo: {} };
+    const starId = `${def.id}${COMBO_SUFFIX}`;
+    all[starId] = { ...def, id: starId, name: `${def.name} ★`, cost: def.cost + 1, baseId: def.id };
+  }
+  return all;
+}
+
+export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze(buildCards(BASE_CARDS));
+
+/** The card a ★ version was made from (its art and family), or the card itself. */
+export function baseCardId(cardId: string): string {
+  return cardDef(cardId)?.baseId ?? cardId;
+}
+
+/**
+ * A count table split half plain, half ★ (DDR-009 §2): n copies of a card with a ★ version become
+ * ceil(n/2) plain and floor(n/2) ★. Cards without a ★ version keep their count.
+ */
+export function splitComboHalf(counts: Readonly<Record<string, number>>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, n] of Object.entries(counts)) {
+    const star = `${id}${COMBO_SUFFIX}`;
+    if (!CARDS[star]) {
+      out[id] = n;
+      continue;
+    }
+    out[id] = Math.ceil(n / 2);
+    out[star] = Math.floor(n / 2);
+  }
+  return out;
+}
 
 /** A deck composition: card id → number of copies. */
 export type DeckCounts = Readonly<Record<string, number>>;
 
 /**
- * Default starting deck of every player, 20 cards (DDR-004 §3). The room's deck is the lobby
+ * Default starting deck of every player, 20 cards (DDR-004 §3), half plain, half ★ (DDR-009 §2). The room's deck is the lobby
  * setting `startingDeck` (GameConfig); this is its default.
  */
-export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({ supply: 10, trade: 6, strike: 4 });
+export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze(splitComboHalf({ supply: 10, trade: 6, strike: 4 }));
 
 /**
  * Default market deck (DDR-004 §5), the lobby setting `marketDeck`: 3 copies of each card costing
- * 2–3, 2 of each costing 4–5, 1 of each costing 6. Every player gets an own copy that is used up.
+ * 2–3, 2 of each costing 4–5, 1 of each costing 6, split half plain, half ★ (DDR-009 §2), and
+ * 2 Blockades (DDR-009 §3). Every player gets an own copy that is used up.
  * The equip cards (DDR-007 §3) are listed with 0 copies: the host adds them in the deck setup.
  */
-export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
+export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze(splitComboHalf({
   assemblyLine: 3,
   courier: 3,
   raider: 3,
@@ -125,10 +182,11 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   battleCruiser: 2,
   dreadnought: 1,
   megaForge: 1,
+  blockade: 2,
   longRangeScanner: 0,
   autoFactory: 0,
   laserTower: 0,
-});
+}));
 
 /** Market deck of the "Command Deck" preset (DDR-007 §3): the default plus 1 copy of each equip card. */
 export const COMMAND_DECK_MARKET: DeckCounts = Object.freeze({

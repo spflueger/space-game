@@ -191,7 +191,8 @@ export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
 export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   combatModel: "duel",
   dieSides: 6,
-  exchangesPerRound: 2,
+  // Sieges are off by default (DDR-009 §1); 1+ brings them back as a lobby option
+  exchangesPerRound: 0,
   retreatHitChance: 0.25,
   retreatCostsAction: false,
   conquestProductionDelayRounds: 1,

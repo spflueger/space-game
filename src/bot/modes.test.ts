@@ -59,10 +59,10 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
     const orders = botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, []);
     // No attack this round: the Strike stays in the hand
     expect(orders.filter((o) => o.type === "PLAY_CARD").map((o) => (o as { cardId: string }).cardId).sort()).toEqual(["courier", "trade"]);
-    // 2 + 1 + 2 = 5 credits, + 2 from the Commerce combo of Trade and Courier (DDR-007 §4) = 7:
-    // Produce first while few planets is Mega Forge (6); the 1 left buys nothing
+    // 2 + 1 + 2 = 5 credits; plain Trade and Courier have no combo (DDR-009 §2): Mega Forge (6)
+    // is too dear, so the dearest affordable offer, Bombard Frigate (4); the 1 left buys nothing
     const buys = orders.filter((o) => o.type === "BUY_CARD").map((o) => (o as { cardId: string }).cardId);
-    expect(buys).toEqual(["megaForge"]);
+    expect(buys).toEqual(["bombardFrigate"]);
     expect(validateOrders(state, "player-1", orders, config).rejectedOrders).toEqual([]);
   });
 

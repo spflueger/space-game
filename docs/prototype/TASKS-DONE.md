@@ -876,3 +876,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/sideDrawer.ts`, `src/client/components/SideDrawer.tsx`, `src/client/components/SheetDock.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.9
   - Build: the battle log moves out of the sidebar into a drawer over the left edge of the map, opened by a bookmark tab (📜 › / ‹) or the L key; new-entry badge moves from the sheet dock to the tab; open state kept in localStorage. Tabs are a list, so later panels add a tab.
   - Tests: `src/client/sideDrawer.test.ts`.
+
+- [x] **T126. Sieges off by default, Blockade card, plain and ★ card versions**
+  - Files: `src/config.ts`, `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/engine/index.ts`, `src/bot/greedy-bot.ts`, `src/client/cardArt.ts`, DDR-009, DDR-003 §1, SPEC §3.8, §3.8.1
+  - Build: New rules `exchangesPerRound` 0; every non-equip card gets a ★ version (combo, +1 cost) and the plain one loses its combo; default decks split half/half; Blockade keyword (failed attack of 3+ units → no production next round) with art and bot use.
+  - Tests: `src/engine/blockade.test.ts`, updated combo, card, gallery, preset and bot tests.
