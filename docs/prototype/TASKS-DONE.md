@@ -916,3 +916,13 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/config.ts`, `src/engine/deepSpace.ts`, `src/map/index.ts`, `src/client/components/AdminPanel.tsx`, `src/client/deepSpace.ts`, `src/client/components/RangeOverlayLayer.tsx`, `src/client/playerOptions.ts`, `src/client/components/PlayerOptionsDialog.tsx`, `src/client/App.tsx`, `src/client/style.css`, DDR-010 §1–§2, SPEC §3.8.1
   - Build: `hitRadiusFactor` (0.5–3, default 1.1) sets the hit radius at game start; ⚙ "Show hit and vision ranges" (DEV view: always) draws hit circles and next round's vision bands. (T132 is reserved for Assault on fleets.)
   - Tests: `src/engine/hitRadius.test.ts`, `src/client/rangeOverlay.test.ts`.
+
+- [x] **T134. Range hints lobby toggle**
+  - Files: `src/config.ts`, `src/engine/view.ts`, `src/client/components/AdminPanel.tsx`, `src/client/App.tsx`, DDR-010 §1, SPEC §3.8.1
+  - Build: `rangeHints` (default on, display only): hit circles while dragging a flight or point target, vision band of a clicked fleet.
+  - Tests: covered by `src/client/rangeOverlay.test.ts` (overlay data) and the AdminPanel mapping test.
+
+- [x] **T135. Deep Space replay does not reveal where a multi-round attack came from**
+  - Files: `src/engine/index.ts`, `src/client/feedback.ts`, `src/client/deepSpace.ts`, `src/client/App.tsx`, DDR-010 §4.7, SPEC §3.8.1
+  - Build: departures carry `reach` (planet or "@x,y" reached this round), Fly departures `fromPoint`; battle and conquest `origins` use the start of the last leg for 2+ round flights; the replay resolves "@x,y" points on the map.
+  - Tests: `src/engine/replayOrigins.test.ts`, `src/client/feedback.test.ts`.

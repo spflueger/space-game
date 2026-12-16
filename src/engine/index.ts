@@ -442,15 +442,41 @@ export function resolveTurn(
       launchedFleets[i] = startFlight(fleet, fromPos, target, space, config.supplyRounds ?? 2, lane);
     });
   }
+  /**
+   * Deep Space replay (owner feedback 2026-12-16): a point as the client drafts it ("@x,y"), where a
+   * flight gets to this round, and where an arriving fleet came from on its last leg. A battle
+   * must not show the planet a multi-round flight started from: nobody saw that.
+   */
+  const pointId = (p: Point): string => `@${p.x.toFixed(4)},${p.y.toFixed(4)}`;
+  const reachThisRound = (f: Fleet): string | null => {
+    if (!space || !f.fromPos || !f.toPos) return null;
+    const total = Math.max(1, f.totalRounds ?? 1);
+    if (total <= 1) return f.to || pointId(f.toPos);
+    const at = fleetPosition({ ...f, stranded: false, remainingDistance: total - 1 });
+    return at ? pointId(at) : null;
+  };
+  const originKey = (f: Fleet): string => {
+    if (!space || !f.fromPos || !f.toPos) return f.from;
+    if (f.from && (f.totalRounds ?? 1) <= 1) return f.from;
+    const at = fleetPosition({ ...f, stranded: false, remainingDistance: 1 });
+    return at ? pointId(at) : f.from;
+  };
   for (const fleet of launchedFleets) {
     const toName = fleet.to ? planetName(fleet.to) : "a point in deep space";
+    const reach = reachThisRound(fleet);
     events.push({
       type: "FLEET_DEPARTED",
       round,
       playerId: fleet.ownerId,
       planetId: fleet.from,
       description: `${playerName(fleet.ownerId)} dispatched ${fleet.forces} forces from ${planetName(fleet.from)} to ${toName}`,
-      data: { fleetId: fleet.id, forces: fleet.forces, to: fleet.to, ...(fleet.toPos ? { toPos: fleet.toPos } : {}) },
+      data: {
+        fleetId: fleet.id,
+        forces: fleet.forces,
+        to: fleet.to,
+        ...(fleet.toPos ? { toPos: fleet.toPos } : {}),
+        ...(reach ? { reach } : {}),
+      },
     });
   }
   // Retreat fleets travel like any fleet, after this round's departures in the fleet list
@@ -484,13 +510,15 @@ export function resolveTurn(
         const target = toPlanet?.position ? { planetId: toPlanet.id, pos: toPlanet.position } : { planetId: "", pos: fly.toPoint! };
         const here = f.toPos ?? { x: 0.5, y: 0.5 };
         const { stranded: _was, onLane: _lane, ...rest } = f;
-        earlierFleets.push(startFlight({ ...rest, from: "" }, here, target, space, config.supplyRounds ?? 2, false, f.supply ?? 0));
+        const flight = startFlight({ ...rest, from: "" }, here, target, space, config.supplyRounds ?? 2, false, f.supply ?? 0);
+        earlierFleets.push(flight);
+        const reach = reachThisRound(flight);
         events.push({
           type: "FLEET_DEPARTED",
           round,
           playerId: f.ownerId,
           description: `${playerName(f.ownerId)}'s stranded fleet of ${f.forces} flies on to ${target.planetId ? planetName(target.planetId) : "a point in deep space"}`,
-          data: { fleetId: f.id, forces: f.forces, to: target.planetId, toPos: target.pos },
+          data: { fleetId: f.id, forces: f.forces, to: target.planetId, toPos: target.pos, fromPoint: pointId(here), ...(reach ? { reach } : {}) },
         });
       }
     }
@@ -664,7 +692,7 @@ export function resolveTurn(
         // Forces per origin planet, so clients can draw where the attack came from
         const origins: Record<string, number> = {};
         for (const fleet of arrival.hostileFleetsByPlayer[attackerId] ?? []) {
-          origins[fleet.from] = (origins[fleet.from] ?? 0) + fleet.forces;
+          origins[originKey(fleet)] = (origins[originKey(fleet)] ?? 0) + fleet.forces;
         }
 
         const previousOwnerId = planet.ownerId;
@@ -769,7 +797,7 @@ export function resolveTurn(
         for (const fleet of fleets) {
           siege.landed[attackerId] = (siege.landed[attackerId] ?? 0) + fleet.forces;
           const origins = (originsByColour[attackerId] ??= {});
-          origins[fleet.from] = (origins[fleet.from] ?? 0) + fleet.forces;
+          origins[originKey(fleet)] = (origins[originKey(fleet)] ?? 0) + fleet.forces;
         }
       }
       const colours = Object.keys(siege.landed).filter((c) => (siege.landed[c] ?? 0) > 0).sort();

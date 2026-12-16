@@ -402,12 +402,15 @@ export function buildRoundReplay(
   };
 
   for (const e of roundEvents) {
-    if (!e.playerId || !e.planetId) continue;
-    const to = str(e.data?.to);
+    // Deep Space (DDR-010): a flight animates only to where it gets this round ("reach", a planet
+    // or an "@x,y" point), and a stranded fleet flies on from its point
+    const from = e.planetId || str(e.data?.fromPoint);
+    if (!e.playerId || !from) continue;
+    const to = str(e.data?.reach) ?? str(e.data?.to);
     if (!to) continue;
-    if (e.type === "FLEET_DEPARTED") addFlight(e.playerId, e.planetId, to, num(e.data?.forces));
+    if (e.type === "FLEET_DEPARTED") addFlight(e.playerId, from, to, num(e.data?.forces));
     // Retreat (DDR-003 §6): the survivors leave the besieged planet
-    else if (e.type === "RETREAT" && num(e.data?.survivors) > 0) addFlight(e.playerId, e.planetId, to, num(e.data?.survivors));
+    else if (e.type === "RETREAT" && num(e.data?.survivors) > 0) addFlight(e.playerId, from, to, num(e.data?.survivors));
   }
   // Attacks on the viewer: their departures are hidden, the battle event says where they came from
   const departedKeys = new Set(flightsByKey.keys());

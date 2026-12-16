@@ -74,6 +74,10 @@ link up into the known network of lanes, which then are the safe paths.
    `max(1, n − ⌊n × (1 − p)⌋)` units of its n (p = `spaceAttrition` %; 0 % loses nothing):
    at 50 %, 5 units → 2 → 1 → 0. A fleet at 0 is lost. Arriving on a planet ends the trip.
 6. Crossing fleets fight only on lanes (DDR-003 §10 unchanged); free flights pass each other.
+7. **What the replay shows** (owner feedback 2026-12-16): a departure animates only to where the
+   fleet gets this round; a battle or conquest after a flight of 2+ rounds shows the attackers
+   coming from where they were at the start of that round (their last leg), never from the planet
+   they left: the defender must not learn the origin. A 1-round flight still comes from its planet.
 
 ### 5. Decoder card
 Intel card, cost 3, keyword `decoder`, target an own planet: a Scan from that planet in the same

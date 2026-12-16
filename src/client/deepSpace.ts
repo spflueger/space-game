@@ -323,3 +323,22 @@ export function rangeOverlay(view: PlayerView, model: RenderMapModel): RangeOver
   }
   return { hits, corridors };
 }
+
+/**
+ * The map points plus every "@x,y" id the given ids use (Deep Space replay: flights from and to
+ * points in space), so arrows and ships can find them.
+ */
+export function withPointIds<T extends { x: number; y: number; radius: number }>(
+  points: Readonly<Record<string, T>>,
+  ids: Iterable<string>,
+  model: RenderMapModel | null
+): Record<string, T | { x: number; y: number; radius: number }> {
+  const out: Record<string, T | { x: number; y: number; radius: number }> = { ...points };
+  if (!model) return out;
+  for (const id of ids) {
+    if (out[id]) continue;
+    const p = parsePointTarget(id);
+    if (p) out[id] = { ...toWorld(model, p), radius: 2 };
+  }
+  return out;
+}

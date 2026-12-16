@@ -288,6 +288,20 @@ describe("buildRoundReplay", () => {
     ]);
   });
 
+  it("animates Deep Space flights only to this round's point and from the last leg's start", () => {
+    const events: TurnEvent[] = [
+      { type: "FLEET_DEPARTED", round: 4, playerId: "player-1", planetId: "a", description: "", data: { forces: 5, to: "c", reach: "@0.4000,0.5000" } },
+      { type: "FLEET_DEPARTED", round: 4, playerId: "player-1", description: "", data: { forces: 2, to: "b", fromPoint: "@0.2000,0.2000", reach: "b" } },
+      { type: "BATTLE_RESOLVED", round: 4, playerId: "player-2", planetId: "a", description: "", data: { attackerId: "player-2", defenderId: "player-1", attackingForces: 3, attackerLosses: 3, defenderLosses: 0, winnerSide: "defender", origins: { "@0.6000,0.6000": 3 } } },
+    ];
+    const flights = buildRoundReplay(events, 4, "player-1", players).flights.map((f) => [f.fromId, f.toId]);
+    expect(flights).toEqual([
+      ["a", "@0.4000,0.5000"],
+      ["@0.2000,0.2000", "b"],
+      ["@0.6000,0.6000", "a"],
+    ]);
+  });
+
   it("shows a Deep Space Survey as wide waves with the number of new planets (DDR-010)", () => {
     const events: TurnEvent[] = [
       { type: "SURVEY", round: 3, playerId: "player-1", planetId: "a", description: "", data: { found: 2 } },

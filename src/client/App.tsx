@@ -40,6 +40,7 @@ import {
   isLaneFlight,
   spottedMarkers,
   rangeOverlay,
+  withPointIds,
   parsePointTarget,
   rangeRings,
   toServerOrders,
@@ -3113,7 +3114,11 @@ export function App() {
                   <RoundReplayLayer
                     key={replay.runId}
                     replay={replay.data}
-                    points={planetPoints}
+                    points={withPointIds(
+                      planetPoints,
+                      replay.data.flights.flatMap((f) => [f.fromId, f.toId]),
+                      model
+                    )}
                     scale={feedbackLabelScale}
                   />
                 )}
