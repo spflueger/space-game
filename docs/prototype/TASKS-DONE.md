@@ -901,3 +901,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/index.ts`, `src/engine/view.ts`, `src/types.ts`, `src/client/deepSpace.ts`, `src/client/components/DeepSpaceLayer.tsx`, `src/client/sound/variants.ts`, `src/client/sound/plan.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/CardMarkers.tsx`, `src/client/cards.ts`, `src/client/style.css`, SPEC §3.8.1
   - Build: enemy fleets in open space seen by Scan / Survey / fleet vision (`spottedFleets`); Survey plays scan variant B; hand cards one height, Larger shows the full cards; piles pinned to the bar's edges with the hand scrolling between; Produce / Assault markers show the final values with combos.
   - Tests: `src/engine/deepSpace.test.ts`, `src/client/deepSpace.test.ts`, `src/client/sound/plan.test.ts`, `src/client/cards.test.ts`.
+
+- [x] **T131. Deep Space playtest round 2: ships, drag flights, hit radius, vision, card bar layout**
+  - Files: `src/engine/deepSpace.ts`, `src/engine/index.ts`, `src/client/deepSpace.ts`, `src/client/components/DeepSpaceLayer.tsx`, `src/client/orders.ts`, `src/client/App.tsx`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/components/CardPanel.tsx`, `src/client/style.css`, DDR-010 §2–§4, SPEC §3.8.1
+  - Build: hit radius 1.1 × the drawn own planet; fleet vision along the flown path with units and owners; fleets drawn as three ships with a unit badge, clickable; flights into space by drag with an orange line and live rounds, movable point targets; empty-space click only closes popups; Survey waves in the replay; card bar piles left, played cards right.
+  - Tests: `src/engine/deepSpace.test.ts`, `src/client/deepSpace.test.ts`, `src/client/feedback.test.ts`.

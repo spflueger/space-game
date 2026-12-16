@@ -58,7 +58,8 @@ link up into the known network of lanes, which then are the safe paths.
 
 ### 4. Flights
 1. **Send:** from an own planet to any known planet or to any point of the map (inside its edge).
-   It costs an action as before.
+   It costs an action as before. On the map a point is picked by dragging from the planet into
+   empty space (a click on empty space only closes popups, owner feedback 2026-12-16).
 2. A flight along a shown lane (own planet → the known planet at its other end) is **on a lane**:
    it uses no supplies. Every other flight is in open space.
 3. **Arrival at a point:** if a planet's hit radius covers the point, the fleet lands there
