@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  HIT_RADIUS_SHARE,
+  DEFAULT_HIT_RADIUS,
   attritionLoss,
   distanceToSegment,
   flightRounds,
@@ -82,12 +82,12 @@ const send = (to: string, forces: number, toPoint?: { x: number; y: number }): O
 });
 
 describe("Deep Space distances (DDR-010 §2)", () => {
-  it("uses the median route length as unit and 1.1 × the drawn own-planet size as hit radius", () => {
+  it("uses the median route length as unit and the hit radius in units", () => {
     const g = state().space!;
     expect(g.unit).toBeCloseTo(0.1);
     expect(g.mapRadius).toBeCloseTo(0.2);
-    expect(HIT_RADIUS_SHARE).toBeCloseTo((1.1 * 24) / 340, 12);
-    expect(g.hitRadius).toBeCloseTo(0.2 * HIT_RADIUS_SHARE, 12);
+    expect(DEFAULT_HIT_RADIUS).toBe(0.15);
+    expect(g.hitRadius).toBeCloseTo(0.1 * DEFAULT_HIT_RADIUS, 12);
   });
 
   it("a point just beside the drawn planet is a hit; the nearest planet wins", () => {

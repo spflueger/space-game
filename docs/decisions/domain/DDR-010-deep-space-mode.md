@@ -26,7 +26,7 @@ link up into the known network of lanes, which then are the safe paths.
 | `supplyRounds` | `2` | Rounds a fleet away from the lanes survives in space without losses (0–5) |
 | `spaceAttrition` | `100` | % of a fleet lost per round once its supplies are used up (0 = never) |
 | `fleetVision` | `0.2` | Radius (in distance units) in which a fleet finds planets |
-| `hitRadiusFactor` | `1.1` | Planet hit radius as a multiple of the drawn planet size (0.5–3; owner Q23, 2026-12-16) |
+| `hitRadius` | `0.15` | Planet hit radius in distance units (0.05–1; owner Q23, 2026-12-16) |
 | `rangeHints` | `true` | Display only: hit circles while dragging a flight, vision band of a clicked fleet (owner Q24) |
 | `surveyRange` | `2` | Range of a Survey (distance units) |
 | `scanRange` | `1.5` | Range of a Scan in this mode (distance units) |
@@ -36,9 +36,11 @@ link up into the known network of lanes, which then are the safe paths.
 ### 2. Distance
 1. **One distance unit** is the map's typical neighbour distance: the median length of its routes
    (as generated for the normal map). A fleet flies **1 unit per round**.
-2. A planet's **hit radius** is `hitRadiusFactor` (default 1.1) × the drawn size of an own planet (1.1 × 24 of the 340 map
-   units from the centre to the outermost planet; owner rule 2026-12-16: "within 1.1 of the
-   radius counts as a hit", after a point right next to a planet missed it).
+2. A planet's **hit radius** is `hitRadius` distance units (default 0.15, about 1.1 × the drawn
+   planet on the generated maps; owner rule 2026-12-16: "within 1.1 of the radius counts as a hit",
+   after a point right next to a planet missed it). **Every range setting uses the distance unit**
+   (owner 2026-12-16): `fleetVision`, `hitRadius`, `surveyRange`, `scanRange`. The map shows a
+   ruler of 1 unit (bottom left) that grows and shrinks with the zoom.
 3. A flight to a planet takes ⌈(distance − hit radius) / 1⌉ rounds (at least 1): a planet 1.1
    units away is reached next round, one 1.5 away in 2 rounds. A flight to an empty point takes
    ⌈distance⌉ rounds.

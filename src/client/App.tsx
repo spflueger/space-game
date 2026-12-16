@@ -30,7 +30,7 @@ import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { SideDrawer } from "./components/SideDrawer.js";
-import { RangeOverlayLayer } from "./components/RangeOverlayLayer.js";
+import { RangeOverlayLayer, UnitRuler } from "./components/RangeOverlayLayer.js";
 import { DeepSpaceLayer, FleetInfoPopup, PointOrderHandles, fleetHitRadius, type PointOrderHandle } from "./components/DeepSpaceLayer.js";
 import {
   deepTargetAt,
@@ -3165,6 +3165,18 @@ export function App() {
                   />
                 )}
               </g>
+              {/* Deep Space ruler (owner 2026-12-16): 1 distance unit at the current zoom, bottom left */}
+              {view?.deepSpace && model?.projection && (() => {
+                const px = unitsPerPx(mapFrame);
+                return (
+                  <UnitRuler
+                    x={mapViewBox.x + 22 * px}
+                    y={mapViewBox.y + mapViewBox.h - 16 * px}
+                    length={view.deepSpace.unit * model.projection.scale * camera.zoom}
+                    px={px}
+                  />
+                );
+              })()}
             </svg>
           </div>
 

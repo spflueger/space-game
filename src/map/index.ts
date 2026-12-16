@@ -42,7 +42,7 @@ export function createInitialState(config: GameConfig): GameState {
   // Command Deck (DDR-004 §3): shuffled starting deck, first hand and offers, own seeded stream
   let cards: Record<string, PlayerCards> | undefined;
   if ((config.cardMode ?? "off") === "commandDeck") {
-    const rng = createRng((config.seed ^ 0x5bd1e995) >>> 0);
+    const rng = createRng(((config.playSeed ?? config.seed) ^ 0x5bd1e995) >>> 0);
     const size = handSize(1, config.baseHandSize ?? 5, config.maxHandSize ?? 9, config.handSizeSteps);
     cards = {};
     for (const id of Object.keys(players).sort()) {
@@ -56,7 +56,7 @@ export function createInitialState(config: GameConfig): GameState {
   // Deep Space (DDR-010): fixed distances, and each player knows only their own planets
   const deep = config.deepSpace === true;
   return {
-    ...(deep ? { space: spaceGeometry(planets, routes, config.hitRadiusFactor), discovered: initialDiscovered({ planets, players }) } : {}),
+    ...(deep ? { space: spaceGeometry(planets, routes, config.hitRadius), discovered: initialDiscovered({ planets, players }) } : {}),
     round: 1,
     turn: 1,
     planets,

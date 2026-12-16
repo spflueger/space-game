@@ -30,8 +30,14 @@ export type SpectatorView = "full" | "off";
 export type SectorBonusRotation = "announce" | "surprise" | "constant";
 
 export interface GameConfig {
-  /** Seeds map generation and combat dice */
+  /** Seeds map generation (and, without `playSeed`, the cards and dice) */
   seed: number;
+  /**
+   * Seeds the cards, dice and bots of one game (owner 2026-12-16: "the deck shuffles the same every
+   * time"). Not a lobby setting: the server draws a new one when a game starts and keeps it
+   * private; tests and simulations leave it out and use `seed`.
+   */
+  playSeed?: number;
   /** Players count (2–4) */
   playerCount: number;
   /** Total planets, must be divisible by playerCount */
@@ -150,8 +156,8 @@ export interface GameConfig {
   spaceAttrition: number;
   /** NEW (DDR-010 §3): radius (distance units) in which a fleet finds planets (0–1) */
   fleetVision: number;
-  /** NEW (DDR-010 §2, owner Q23): planet hit radius as a multiple of the drawn planet size (0.5–3) */
-  hitRadiusFactor: number;
+  /** NEW (DDR-010 §2, owner Q23): planet hit radius in distance units (0.05–1) */
+  hitRadius: number;
   /** NEW (DDR-010 §3): range of a Survey (distance units, 0.5–5) */
   surveyRange: number;
   /** NEW (DDR-010 §3): range of a Scan in Deep Space (distance units, 0.5–5) */
@@ -257,7 +263,7 @@ export const DEEP_SPACE_DEFAULTS = Object.freeze({
   supplyRounds: 2,
   spaceAttrition: 100,
   fleetVision: 0.2,
-  hitRadiusFactor: 1.1,
+  hitRadius: 0.15,
   surveyRange: 2,
   scanRange: 1.5,
   scanShowsOwner: false,
@@ -646,14 +652,14 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   }
   intIn("supplyRounds", 0, 5);
   intIn("spaceAttrition", 0, 100);
-  const numIn = (field: "fleetVision" | "surveyRange" | "scanRange" | "hitRadiusFactor", min: number, max: number) => {
+  const numIn = (field: "fleetVision" | "surveyRange" | "scanRange" | "hitRadius", min: number, max: number) => {
     const v = config[field] as unknown;
     if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)) {
       errors.push({ field, message: `${field} must be a number between ${min} and ${max}` });
     }
   };
   numIn("fleetVision", 0, 1);
-  numIn("hitRadiusFactor", 0.5, 3);
+  numIn("hitRadius", 0.05, 1);
   numIn("surveyRange", 0.5, 5);
   numIn("scanRange", 0.5, 5);
 

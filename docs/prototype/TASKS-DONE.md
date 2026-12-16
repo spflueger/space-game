@@ -926,3 +926,18 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/index.ts`, `src/client/feedback.ts`, `src/client/deepSpace.ts`, `src/client/App.tsx`, DDR-010 §4.7, SPEC §3.8.1
   - Build: departures carry `reach` (planet or "@x,y" reached this round), Fly departures `fromPoint`; battle and conquest `origins` use the start of the last leg for 2+ round flights; the replay resolves "@x,y" points on the map.
   - Tests: `src/engine/replayOrigins.test.ts`, `src/client/feedback.test.ts`.
+
+- [x] **T136. Deep Space: all ranges in distance units**
+  - Files: `src/config.ts`, `src/engine/deepSpace.ts`, `src/map/index.ts`, `src/client/components/AdminPanel.tsx`, DDR-010 §1–§2, SPEC §3.8.1
+  - Build: `hitRadiusFactor` (× planet size) becomes `hitRadius` in distance units (0.05–1, default 0.15 ≈ the old 1.1 × planet); the lobby labels Fleet Vision, Hit Radius, Survey and Scan Range "(units)".
+  - Tests: `src/engine/hitRadius.test.ts`, `src/engine/deepSpace.test.ts`.
+
+- [x] **T137. Deep Space ruler**
+  - Files: `src/client/components/RangeOverlayLayer.tsx`, `src/client/App.tsx`, `src/client/style.css`
+  - Build: a screen-fixed ruler at the map's bottom left shows 1 distance unit (= 1 round) at the current zoom, ticks every 0.1.
+  - Tests: visual check.
+
+- [x] **T138. A fresh seed for cards, dice and bots per started game**
+  - Files: `src/config.ts`, `src/server/session.ts`, `src/map/index.ts`, `src/engine/index.ts`, `src/engine/sectorBonus.ts`, SPEC §4
+  - Build: the session draws `playSeed` at each start (hrtime ns XOR random), keeps it private and passes it to the engine; the map still comes from `seed`.
+  - Tests: `src/server/playSeed.test.ts`.

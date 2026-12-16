@@ -166,7 +166,7 @@ export function sectorBonusHandler(id: string | undefined): SectorBonusHandler |
 }
 
 type SectorConfig = Partial<
-  Pick<GameConfig, "seed" | "sectorBonus" | "sectorBonusPool" | "sectorBonusRotation" | "sectorBonusEveryRounds" | "cardMode">
+  Pick<GameConfig, "seed" | "playSeed" | "sectorBonus" | "sectorBonusPool" | "sectorBonusRotation" | "sectorBonusEveryRounds" | "cardMode">
 >;
 
 /** The pool the game uses: the room's choice, without the card bonuses when the Command Deck is off. */
@@ -182,7 +182,7 @@ function rotates(config: SectorConfig): boolean {
 
 /** Own seeded stream per assignment, so the bonuses never shift the dice or the cards. */
 function assignmentRng(config: SectorConfig, round: number): Rng {
-  return createRng(((config.seed ?? 1) * 31 + round * 7919 + 0x2c1b3c6d) >>> 0);
+  return createRng(((config.playSeed ?? config.seed ?? 1) * 31 + round * 7919 + 0x2c1b3c6d) >>> 0);
 }
 
 function shuffle<T>(items: T[], rng: Rng): T[] {

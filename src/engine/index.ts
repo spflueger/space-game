@@ -82,7 +82,7 @@ export function resolveTurn(
 ): ResolveTurnResult {
   const round = state.round;
   const events: TurnEvent[] = [];
-  const seed = turnSeed ?? config.seed + round * 10007;
+  const seed = turnSeed ?? (config.playSeed ?? config.seed) + round * 10007;
   const rng = createRng(seed);
 
   // Human-readable names for event descriptions (never raw ids, never hidden counts)

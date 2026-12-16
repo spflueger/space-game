@@ -6,15 +6,11 @@ import type { Fleet, GameState, Planet, Point, Route, SpaceGeometry } from "../t
  * round code (index.ts) calls them only while `config.deepSpace` is on and the state has `space`.
  */
 
-/** The drawn radius of an own planet relative to the map radius (render.ts: 24 of 340). */
-export const PLANET_SIZE_SHARE = 24 / 340;
-/** Default hit radius: 1.1 × the drawn planet (owner playtest 2026-12-16; lobby `hitRadiusFactor`, Q23) */
-export const DEFAULT_HIT_RADIUS_FACTOR = 1.1;
 /**
- * A planet's hit radius relative to the distance from the map centre to the outermost planet at
- * the default factor, so a point just beside the drawn planet still counts as a hit.
+ * Default hit radius in distance units (lobby `hitRadius`, owner Q23 and 2026-12-16 "all ranges
+ * in the same unit"): about 1.1 × the drawn planet on the generated maps (0.13–0.18 units).
  */
-export const HIT_RADIUS_SHARE = DEFAULT_HIT_RADIUS_FACTOR * PLANET_SIZE_SHARE;
+export const DEFAULT_HIT_RADIUS = 0.15;
 /** Rounding slack for distances, so 1.0000001 units still take one round */
 const EPS = 1e-9;
 
@@ -33,7 +29,7 @@ function median(values: number[]): number {
 export function spaceGeometry(
   planets: Readonly<Record<string, Planet>>,
   routes: readonly Route[],
-  hitRadiusFactor = DEFAULT_HIT_RADIUS_FACTOR
+  hitRadiusUnits = DEFAULT_HIT_RADIUS
 ): SpaceGeometry {
   const seen = new Set<string>();
   const lengths: number[] = [];
@@ -51,7 +47,7 @@ export function spaceGeometry(
   }
   if (mapRadius <= 0) mapRadius = 0.5;
   const unit = median(lengths) || mapRadius / 3;
-  return { unit, hitRadius: mapRadius * hitRadiusFactor * PLANET_SIZE_SHARE, mapRadius };
+  return { unit, hitRadius: unit * hitRadiusUnits, mapRadius };
 }
 
 /** Distance in units (DDR-010 §2). */

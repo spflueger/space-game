@@ -119,7 +119,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     supplyRounds: config.supplyRounds ?? DEEP_SPACE_DEFAULTS.supplyRounds,
     spaceAttrition: config.spaceAttrition ?? DEEP_SPACE_DEFAULTS.spaceAttrition,
     fleetVision: config.fleetVision ?? DEEP_SPACE_DEFAULTS.fleetVision,
-    hitRadiusFactor: config.hitRadiusFactor ?? DEEP_SPACE_DEFAULTS.hitRadiusFactor,
+    hitRadius: config.hitRadius ?? DEEP_SPACE_DEFAULTS.hitRadius,
     surveyRange: config.surveyRange ?? DEEP_SPACE_DEFAULTS.surveyRange,
     scanRange: config.scanRange ?? DEEP_SPACE_DEFAULTS.scanRange,
     scanShowsOwner: config.scanShowsOwner ?? DEEP_SPACE_DEFAULTS.scanShowsOwner,
@@ -364,7 +364,7 @@ export function AdminPanel({
       supplyRounds: Number(formData.supplyRounds),
       spaceAttrition: Number(formData.spaceAttrition),
       fleetVision: Number(formData.fleetVision),
-      hitRadiusFactor: Number(formData.hitRadiusFactor),
+      hitRadius: Number(formData.hitRadius),
       surveyRange: Number(formData.surveyRange),
       scanRange: Number(formData.scanRange),
       scanShowsOwner: formData.scanShowsOwner === true,
@@ -952,20 +952,20 @@ export function AdminPanel({
                       <label htmlFor="cfg-spaceAttrition">Losses Without Supplies (%)</label>
                       <input type="number" id="cfg-spaceAttrition" name="spaceAttrition" min="0" max="100" value={formData.spaceAttrition ?? 100} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title="Radius in which a fleet finds planets, in neighbour distances (1 = the typical distance between neighbouring planets).">
-                      <label htmlFor="cfg-fleetVision">Fleet Vision</label>
+                    <div class="admin-form-group" title="Radius in which a fleet finds planets, in distance units (1 = one round of flight = the typical distance between neighbouring planets, see the ruler on the map).">
+                      <label htmlFor="cfg-fleetVision">Fleet Vision (units)</label>
                       <input type="number" id="cfg-fleetVision" name="fleetVision" min="0" max="1" step="0.05" value={formData.fleetVision ?? 0.2} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title="How close a flight to a point must end to a planet to land on it: a multiple of the drawn planet size (1 = exactly the planet, 1.1 = a little beside it counts too).">
-                      <label htmlFor="cfg-hitRadiusFactor">Hit Radius (× planet size)</label>
-                      <input type="number" id="cfg-hitRadiusFactor" name="hitRadiusFactor" min="0.5" max="3" step="0.1" value={formData.hitRadiusFactor ?? 1.1} onInput={handleChange} required />
+                    <div class="admin-form-group" title="How close a flight to a point must end to a planet to land on it, in distance units (1 = one round of flight, see the ruler on the map). 0.15 is about the drawn planet plus a little.">
+                      <label htmlFor="cfg-hitRadius">Hit Radius (units)</label>
+                      <input type="number" id="cfg-hitRadius" name="hitRadius" min="0.05" max="1" step="0.01" value={formData.hitRadius ?? 0.15} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title="Range of a Survey (finds planets) in neighbour distances.">
-                      <label htmlFor="cfg-surveyRange">Survey Range</label>
+                    <div class="admin-form-group" title="Range of a Survey (finds planets) in distance units (see the ruler on the map).">
+                      <label htmlFor="cfg-surveyRange">Survey Range (units)</label>
                       <input type="number" id="cfg-surveyRange" name="surveyRange" min="0.5" max="5" step="0.1" value={formData.surveyRange ?? 2} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title="Range of a Scan (planets and their units) in neighbour distances.">
-                      <label htmlFor="cfg-scanRange">Scan Range</label>
+                    <div class="admin-form-group" title="Range of a Scan (planets and their units) in distance units (see the ruler on the map).">
+                      <label htmlFor="cfg-scanRange">Scan Range (units)</label>
                       <input type="number" id="cfg-scanRange" name="scanRange" min="0.5" max="5" step="0.1" value={formData.scanRange ?? 1.5} onInput={handleChange} required />
                     </div>
                     <div class="admin-form-group" title="Whether a Scan also shows who owns the scanned planets. Off: only with the Decoder card.">

@@ -4211,3 +4211,20 @@ html[data-layout="sheet"] #map-column {
 .deep-vision line {
   stroke: rgba(56, 189, 248, 0.14);
 }
+
+/* Deep Space ruler: 1 distance unit at the current zoom (owner 2026-12-16) */
+.deep-unit-ruler-bg {
+  fill: rgba(8, 13, 28, 0.72);
+  stroke: rgba(148, 163, 184, 0.25);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.deep-unit-ruler-line {
+  stroke: #e2e8f0;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.deep-unit-ruler-text {
+  fill: #cbd5e1;
+  font-family: inherit;
+}
