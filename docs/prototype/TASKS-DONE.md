@@ -986,3 +986,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/cards.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/CardZoom.tsx`, `src/client/App.tsx`, SPEC §3.8.1
   - Build: `CardTargeting.slot` / `targetSlots` (index in `view.cards.hand`); `handLeftSlots` removes the copy a queued play or discard remembers (client-only `WeakMap`, never sent), else the first free one; highlight (`selectedHandSlot`), play flight start (`data-slot`), drag, Scrap target and zoom Discard use the clicked copy.
   - Tests: `src/client/cards.test.ts`, `src/client/cardDrag.test.ts`.
+
+- [x] **T148. Click a card, then the discard pile, to discard it**
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.8.1
+  - Build: while a hand card is selected the 🗑 pile is highlighted and clickable (also Enter/Space); a click queues the same `DISCARD_CARD` as a drop (`addDiscardCardOrder`, same errors) for the selected copy, and the card flies to the pile. Tooltips and the target prompt name the new way. No scrap-pile drop exists, so there is no click-to-scrap either.
+  - Tests: `src/client/cards.test.ts` (discard of the selected copy); visual check.

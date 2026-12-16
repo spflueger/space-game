@@ -1284,6 +1284,22 @@ export function App() {
     [orderDraft, view, cardTargeting, advanceCardPlay, handleOrderError, clearSelection]
   );
   /**
+   * The discard pile clicked while a hand card is selected (owner feedback 2026-12-16): discards
+   * that card like a drop on the pile (DDR-004 §3), and the card flies there.
+   */
+  const handleDiscardSelected = useCallback(() => {
+    if (!cardTargeting || !orderDraft || !view || viewingPastRef.current) return;
+    const t = cardTargeting;
+    setCardTargeting(null);
+    const res = addDiscardCardOrder(orderDraft, view, t.cardId, t.slot);
+    if (!res.success) return handleOrderError(res.error || "Discard failed");
+    const from =
+      (t.slot !== undefined ? centreOf(`#card-hand [data-slot="${t.slot}"][data-card="${t.cardId}"]`) : null) ??
+      centreOf(`#card-hand [data-card="${t.cardId}"]`);
+    handleOrdersChanged(res.nextState);
+    launchFlyer(t.cardId, from, centreOf("#card-discard-drop"), "play");
+  }, [cardTargeting, orderDraft, view, handleOrderError, handleOrdersChanged, launchFlyer]);
+  /**
    * Deep Space (DDR-010 §7): a click on a fleet or a flight arrow while a card waits for a fleet
    * target (Assault). True when the click was taken as the target.
    */
@@ -2810,6 +2826,7 @@ export function App() {
     onHandCard: handleHandCard,
     onBuy: handleBuyCard,
     onCancelTargeting: () => setCardTargeting(null),
+    onDiscardSelected: handleDiscardSelected,
     readOnly: !!pastRound || (sessionState?.roundInfo.isGameOver ?? false),
     onCardPointerDown: (cardId: string, slot: number, evt: PointerEvent) => startCardDrag("play", cardId, evt, slot),
     onUndo: (index: number) => {

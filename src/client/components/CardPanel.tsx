@@ -27,6 +27,8 @@ interface CardPanelProps {
   onHandCard: (cardId: string, slot: number) => void;
   onBuy: (cardId: string) => void;
   onCancelTargeting: () => void;
+  /** The discard pile was clicked while a hand card is selected: discard that card */
+  onDiscardSelected?: () => void;
   readOnly?: boolean;
   /** A press on a hand card: may become a drag to the map (SPEC §3.8.1) */
   onCardPointerDown?: (cardId: string, slot: number, evt: PointerEvent) => void;
@@ -184,6 +186,7 @@ export function CardTargetingPrompt({
     <div class={`card-targeting${banner ? " card-targeting-banner" : ""}`} id="card-targeting" role="status">
       <span class="card-targeting-text">
         {name}: {need.label}, {TARGET_PROMPT[nextTargetKind(view, targeting) ?? need.target!]}
+        <span class="card-targeting-alt"> · or click 🗑 to discard it</span>
       </span>
       <button type="button" class="btn btn-secondary card-cancel" onClick={onCancel}>
         Cancel
@@ -203,6 +206,7 @@ export function CardPanel({
   onHandCard,
   onBuy,
   onCancelTargeting,
+  onDiscardSelected,
   readOnly,
   onCardPointerDown,
   onUndo,
@@ -266,12 +270,29 @@ export function CardPanel({
         ))}
         </div>
   );
+  // Click a card, then the discard pile: the same as dropping it there (owner feedback 2026-12-16)
+  const discardTarget = !!targeting && !readOnly && !!onDiscardSelected;
   const discardPile = (
-
           <span
-            class="card-discard-drop card-pile card-pile-discard"
+            class={`card-discard-drop card-pile card-pile-discard${discardTarget ? " card-pile-target" : ""}`}
             id="card-discard-drop"
-            title={`Discard pile: ${cards.discardCount} cards. Drag a hand card here to discard it for free: the refill draws a replacement`}
+            title={
+              discardTarget
+                ? `Click to discard ${cardDef(targeting!.cardId)?.name ?? "the selected card"} for free: the refill draws a replacement`
+                : `Discard pile: ${cards.discardCount} cards. Drag a hand card here, or click a hand card and then this pile, to discard it for free: the refill draws a replacement`
+            }
+            role={discardTarget ? "button" : undefined}
+            tabIndex={discardTarget ? 0 : undefined}
+            onClick={discardTarget ? () => onDiscardSelected!() : undefined}
+            onKeyDown={
+              discardTarget
+                ? (e) => {
+                    if (e.key !== "Enter" && e.key !== " ") return;
+                    e.preventDefault();
+                    onDiscardSelected!();
+                  }
+                : undefined
+            }
           >
             🗑<span class="card-discard-drop-label">Discard</span>
             <span class="card-pile-count">

@@ -2966,6 +2966,9 @@ html[data-layout="side"] .lobby-container {
   font-size: 13px;
   pointer-events: none;
 }
+.card-targeting-alt {
+  color: #94a3b8;
+}
 .card-targeting-banner .card-cancel {
   flex: none;
   pointer-events: auto;
@@ -3297,6 +3300,18 @@ html[data-layout="side"] .lobby-container {
 }
 .card-discard-drop-label {
   font-size: 10px;
+}
+/* A hand card is selected: a click on the discard pile discards it (owner feedback 2026-12-16) */
+.card-discard-drop.card-pile-target {
+  border-color: #facc15;
+  color: #facc15;
+  background: rgba(250, 204, 21, 0.08);
+  cursor: pointer;
+}
+.card-discard-drop.card-pile-target:hover,
+.card-discard-drop.card-pile-target:focus-visible {
+  background: rgba(250, 204, 21, 0.18);
+  outline: none;
 }
 .card-queued-discard {
   border-color: #94a3b8;
