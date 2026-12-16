@@ -34,8 +34,9 @@ link up into the known network of lanes, which then are the safe paths.
 ### 2. Distance
 1. **One distance unit** is the map's typical neighbour distance: the median length of its routes
    (as generated for the normal map). A fleet flies **1 unit per round**.
-2. A planet's **hit radius** is its drawn size on the map today (20 of the 340 map units from the
-   centre to the outermost planet).
+2. A planet's **hit radius** is 1.1 × the drawn size of an own planet (1.1 × 24 of the 340 map
+   units from the centre to the outermost planet; owner rule 2026-12-16: "within 1.1 of the
+   radius counts as a hit", after a point right next to a planet missed it).
 3. A flight to a planet takes ⌈(distance − hit radius) / 1⌉ rounds (at least 1): a planet 1.1
    units away is reached next round, one 1.5 away in 2 rounds. A flight to an empty point takes
    ⌈distance⌉ rounds.
@@ -45,11 +46,14 @@ link up into the known network of lanes, which then are the safe paths.
    game (positions never change); unknown planets are not shown at all.
 2. Found by: **Survey** (action on an own planet: every planet within `surveyRange`), **Scan**
    (action: planets within `scanRange` with their units, as today's Scan, live for
-   `scanDuration` rounds), own fleets (planets within `fleetVision` of where a fleet is at the
-   end of a round, plus the planet it lands on), own planets, battles.
+   `scanDuration` rounds), own fleets (planets within `fleetVision` of the whole path a fleet
+   flew this round, or of its point while it waits, plus the planet it lands on), own planets,
+   battles. Fleet vision sees close up: those planets show their units **and owners** for
+   `scanDuration` rounds like a Scan, and enemy fleets near the path are seen with units and
+   owner (owner feedback 2026-12-16).
 3. **Owners** stay unknown (grey "?") unless seen: own planets, battles (the planet's owner after
    the battle), a Scan with the **Decoder** card played on the scanning planet in the same round,
-   or any Scan when `scanShowsOwner` is on. The last known owner stays as in SPEC §3.4.
+   or any Scan when `scanShowsOwner` is on, or an own fleet's vision (§3.2). The last known owner stays as in SPEC §3.4.
 4. **Lanes:** a route is shown to a player when they own one end and know the other.
 
 ### 4. Flights
