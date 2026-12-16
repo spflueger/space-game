@@ -866,3 +866,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/config.ts`, `src/server/http.ts`, `src/client/App.tsx`, `src/client/components/ReadyBar.tsx`, `src/client/components/SheetDock.tsx`, `src/client/components/StatusBar.tsx`, `src/client/components/BattleLog.tsx`, `src/client/components/AdminPanel.tsx`, SPEC §3.7.1
   - Build: `spectatorView` lobby setting (`full` default / `off`); `?spectate=true` on the state request gives an eliminated player the board and battle log of the DEV view, without cards and without DEV_MODE; switch in place of the Ready button, 👁 SPECTATING in the header.
   - Tests: `src/server/http.test.ts` (spectatorAllowed, living players stay fogged).
+
+- [x] **T124. Scans survive a siege that starts the same round**
+  - Files: `src/engine/index.ts`, DDR-003 §4, SPEC §3.4
+  - Build: a SCAN is void only when its planet was lost this round or was already contested at the round start (owner decision Q94); before, a siege from this round's battles voided it too, which players saw as "scan shows nothing when I get attacked".
+  - Tests: `src/engine/economy.test.ts` (new siege, scan performed and intel on the attacker's planet).

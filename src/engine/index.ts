@@ -21,7 +21,7 @@ import type {
 import { createRng } from "../utils/prng.js";
 import { resolveBattle, type CombatSide } from "./combat.js";
 import { advanceFleets, executeDepartures, groupArrivalsByPlanet } from "./movement.js";
-import { validateOrders } from "./orders.js";
+import { isContested, validateOrders } from "./orders.js";
 import { applyProduction, resolveScans } from "./production.js";
 import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
@@ -792,11 +792,16 @@ export function resolveTurn(
   /** Scan route steps from a planet: the setting plus keyword extras (DDR-007 §3, Long-range Scanner) */
   const scanRadiusOf = (planetId: string, playerId: string): number =>
     config.scanRadius + KEYWORDS.reduce((n, h) => n + (h.scanRadius?.(cardCtx, planetId, playerId) ?? 0), 0);
-  // SCAN actions: one event per order. Void if the scanning planet was lost this round.
+  // SCAN actions: one event per order. Void if the scanning planet was lost this round, or was
+  // already under siege at the start of the round (DDR-003 §4). A siege that starts in this round's
+  // battles does not void it (owner decision 2026-12-16, Q94): the player could not see it coming.
+  const scanBlockedIds = new Set<string>([
+    ...conqueredPlanetIds,
+    ...(siegeBlocks ? Object.keys(state.sieges ?? {}).filter((id) => isContested(state, id)) : []),
+  ]);
   for (const order of validScanOrders) {
     const isVoid =
-      conqueredPlanetIds.has(order.planetId) ||
-      (siegeBlocks && contestedPlanetIds.has(order.planetId)) ||
+      scanBlockedIds.has(order.planetId) ||
       planetsAfterProduction[order.planetId]?.ownerId !== order.playerId;
     events.push({
       type: isVoid ? "SCAN_VOID" : "SCAN_PERFORMED",
@@ -804,7 +809,7 @@ export function resolveTurn(
       playerId: order.playerId,
       planetId: order.planetId,
       description: isVoid
-        ? `${playerName(order.playerId)}'s scan from ${planetName(order.planetId)} was void: the planet was lost or is contested`
+        ? `${playerName(order.playerId)}'s scan from ${planetName(order.planetId)} was void: the planet was lost or was already under siege`
         : `${playerName(order.playerId)} scanned from ${planetName(order.planetId)} (radius ${scanRadiusOf(order.planetId, order.playerId)})`,
       data: { radius: isVoid ? config.scanRadius : scanRadiusOf(order.planetId, order.playerId) },
     });
@@ -840,7 +845,7 @@ export function resolveTurn(
     planetsAfterProduction,
     state.routes,
     validScanOrders,
-    new Set([...conqueredPlanetIds, ...(siegeBlocks ? contestedPlanetIds : [])]),
+    scanBlockedIds,
     round,
     config,
     (order) => scanRadiusOf(order.planetId, order.playerId)

@@ -69,7 +69,7 @@ Task progress: see [TASKS.md](./TASKS.md).
   - A player who loses a planet in combat sees its owner right after that round's battles, with forces hidden.
   - A last known owner never expires, even when it becomes stale (for example a third player takes the planet later). It is replaced only by newer knowledge: a `SCAN`, an attack, losing the planet, or owning it again. Once anything was known about a planet, it never falls back to unknown gray.
 - Fleets in transit are visible only to their owner.
-- A `SCAN` from a planet lost to combat that round is void.
+- A `SCAN` from a planet lost to combat that round is void. A siege that starts in that round's battles does not void it; only a siege from the start of the round blocks scans ([DDR-003 §4](../decisions/domain/DDR-003-combat-and-economy-options.md#4-sieges-exchangesperround-0)).
 - **DEV view** ([3.7](#37-dev-view-and-game-history)): reveals all forces and true owners across the galaxy.
 
 ### 3.5 Victory
