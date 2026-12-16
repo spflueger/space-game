@@ -956,3 +956,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/index.ts`, DDR-010 §4.7, SPEC §3.8.1
   - Build: a departure whose flight ends this round at a point inside a planet's hit radius gets that planet as `reach`, so the replay's departure and the battle origin share one key (before: two flights, to the point and to the planet).
   - Tests: `src/engine/replayOrigins.test.ts`, `src/client/feedback.test.ts`.
+
+- [x] **T142. Planets per player in the lobby**
+  - Files: `src/client/components/AdminPanel.tsx`, `src/client/settingsSummary.ts`, `src/client/style.css`, `src/server/session.ts`, SPEC §4–§5
+  - Build: the lobby input "Planets per player" (2–20) with "= N planets" in its label; the config keeps `planetCount` (total), so saved configs and presets work unchanged (old presets get their per-player value from the total). Changing the players in the form or adding/removing a bot keeps the per-player value (the old minimum of 3 is gone). The summary reads "6 planets each (12)".
+  - Tests: `src/client/components/AdminPanel.test.ts`, `src/server/session.test.ts`, `src/client/settingsSummary.test.ts`.

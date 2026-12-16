@@ -157,7 +157,7 @@ Client only. Every sound is synthesized in the browser with the Web Audio API (o
 
 ## 4. Map
 
-- Fixed planet count per game (`planetCount`), generated from `seed`.
+- Fixed planet count per game (`planetCount`), generated from `seed`. The lobby sets **Planets per player** (2–20, shown with the resulting total, e.g. "= 18 planets"); the config stores the total, `planetCount` = planets per player × `playerCount`. Adding or removing a player keeps the planets per player (owner 2026-12-16).
 - **Symmetry:** the map is generated for one player "sector" and replicated for each player by rotation, so every player gets the same planet layout, neutral garrisons, and route structure. `planetCount` must be divisible by `playerCount`.
 - Each player starts on one home planet with `startingForces`. All other planets are neutral with `neutralForces`.
 - The route graph must be **connected**, and every home planet must have an identical shortest-path profile to every other home.
@@ -176,7 +176,7 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 |---|---|---|
 | `seed` | `1` | Seeds map generation. Cards, dice and bots of a started game use a fresh private seed drawn by the server at each start (clock in ns mixed with random bits; owner 2026-12-16), so every game shuffles anew; the engine stays deterministic for a given seed ([ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md)) |
 | `playerCount` | `2` | Players (2–4) |
-| `planetCount` | `12` | Total planets, divisible by `playerCount` |
+| `planetCount` | `12` | Total planets, divisible by `playerCount`; the lobby edits it as planets per player (2–20) × `playerCount` |
 | `distribution` | `scatter` | `scatter` or `ring` |
 | `extraRoutes` | `0.3` | 0–1, share of additional routes beyond a connecting backbone |
 | `routeDistance` | `1` | Transit rounds per route (uniform in v1) |

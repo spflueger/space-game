@@ -499,8 +499,8 @@ export class GameSession {
       return { success: false, reason: "Maximum player count is 4" };
     }
     const newPlayerCount = this.config.playerCount + 1;
-    // Keep planetCount divisible by new player count
-    const planetsPerPlayer = Math.max(3, Math.round(this.config.planetCount / this.config.playerCount));
+    // Keep the planets per player (the lobby sets them, owner 2026-12-16); the total follows
+    const planetsPerPlayer = Math.max(1, Math.round(this.config.planetCount / this.config.playerCount));
     const newPlanetCount = planetsPerPlayer * newPlayerCount;
     this.updateConfig({
       playerCount: newPlayerCount,
@@ -523,7 +523,7 @@ export class GameSession {
       return { success: false, reason: `Cannot remove slot ${lastSeatId} because a human player occupies it` };
     }
     const newPlayerCount = this.config.playerCount - 1;
-    const planetsPerPlayer = Math.max(3, Math.round(this.config.planetCount / this.config.playerCount));
+    const planetsPerPlayer = Math.max(1, Math.round(this.config.planetCount / this.config.playerCount));
     const newPlanetCount = planetsPerPlayer * newPlayerCount;
     this.updateConfig({
       playerCount: newPlayerCount,

@@ -1478,6 +1478,13 @@ svg#game-map-overlay .interactive {
   opacity: 0.7;
 }
 
+/* "Planets per player" shows the resulting total (owner 2026-12-16) */
+.cfg-planet-total {
+  color: #cbd5e1;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .admin-form-group input,
 .admin-form-group select {
   background: #090e1a;

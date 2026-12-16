@@ -62,9 +62,46 @@ export function experimentalFormDefaults(): Record<string, any> {
   return { ...EXPERIMENTAL_DEFAULTS, handSizeSteps: formatSteps(EXPERIMENTAL_DEFAULTS.handSizeSteps) };
 }
 
+/** Lobby limits of "Planets per player" (owner 2026-12-16); the total is this × the players. */
+export const PLANETS_PER_PLAYER_MIN = 2;
+export const PLANETS_PER_PLAYER_MAX = 20;
+
+/**
+ * The lobby sets planets per player (owner 2026-12-16): the config keeps `planetCount` (the total,
+ * divisible by the players), the form shows `planetsPerPlayer` next to it. This derives the
+ * per-player value from the total, e.g. after a preset or a host update.
+ */
+export function withPlanetsPerPlayer(form: Record<string, any>): Record<string, any> {
+  const players = Number(form.playerCount) || 2;
+  const total = Number(form.planetCount);
+  return { ...form, planetsPerPlayer: total > 0 ? Math.max(1, Math.round(total / players)) : "" };
+}
+
+/**
+ * A form edit of the players or of the planets per player: the total follows, the per-player value
+ * stays (changing the players keeps the planets each player gets).
+ */
+export function applyPlanetEdit(form: Record<string, any>, name: "playerCount" | "planetsPerPlayer", value: number | ""): Record<string, any> {
+  const next = { ...form, [name]: value };
+  const players = Number(next.playerCount);
+  const perPlayer = Number(next.planetsPerPlayer);
+  if (Number.isInteger(players) && players >= 2 && players <= 4 && Number.isInteger(perPlayer) && perPlayer > 0) {
+    next.planetCount = perPlayer * players;
+  }
+  return next;
+}
+
+/** Error text when the planets per player are out of the lobby's range, else null. */
+export function planetsPerPlayerError(form: Record<string, any>): string | null {
+  const n = Number(form.planetsPerPlayer);
+  return Number.isInteger(n) && n >= PLANETS_PER_PLAYER_MIN && n <= PLANETS_PER_PLAYER_MAX
+    ? null
+    : `Planets per player must be a whole number from ${PLANETS_PER_PLAYER_MIN} to ${PLANETS_PER_PLAYER_MAX}`;
+}
+
 export function configToFormData(config: Record<string, any> | null): Record<string, any> {
   if (!config) return {};
-  return {
+  return withPlanetsPerPlayer({
     seed: config.seed ?? 1,
     playerCount: config.playerCount ?? 2,
     planetCount: config.planetCount ?? 12,
@@ -134,7 +171,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     riskTieRule: config.riskTieRule ?? EXPERIMENTAL_DEFAULTS.riskTieRule,
     handSizeSteps: formatSteps(config.handSizeSteps ?? EXPERIMENTAL_DEFAULTS.handSizeSteps),
     marketOffers: config.marketOffers ?? EXPERIMENTAL_DEFAULTS.marketOffers,
-  };
+  });
 }
 
 /** Boolean settings edited through a true/false select. */
@@ -201,6 +238,12 @@ export function AdminPanel({
     } else if (name === "sectorBonusEveryRounds") {
       val = Number(val);
     }
+    if (name === "playerCount" || name === "planetsPerPlayer") {
+      // The total follows the players and the planets per player (owner 2026-12-16)
+      setDirtyFields((prev) => new Set(prev).add(name).add("planetCount").add("planetsPerPlayer"));
+      setFormData((prev) => applyPlanetEdit(prev, name, val));
+      return;
+    }
     setDirtyFields((prev) => new Set(prev).add(name));
     setFormData((prev) => ({ ...prev, [name]: val }));
   };
@@ -244,9 +287,10 @@ export function AdminPanel({
     setDirtyFields((prev) => {
       const next = new Set(prev);
       for (const key of Object.keys(preset.values)) next.add(key);
+      if ("planetCount" in preset.values) next.add("planetsPerPlayer");
       return next;
     });
-    setFormData((prev) => ({ ...prev, ...preset.values }));
+    setFormData((prev) => withPlanetsPerPlayer({ ...prev, ...preset.values }));
     setPresetMessage(`Preset "${name}" loaded: press Apply Parameters to use it`);
   };
 
@@ -304,11 +348,16 @@ export function AdminPanel({
   const handleSubmit = async (e: Event) => {
     e.preventDefault();
     setErrorMessage(null);
+    const planetsError = planetsPerPlayerError(formData);
+    if (planetsError) {
+      setErrorMessage(planetsError);
+      return;
+    }
 
     const parsedConfig: Record<string, any> = {
       seed: Number(formData.seed) || 1,
       playerCount: Number(formData.playerCount) || 2,
-      planetCount: Number(formData.planetCount) || 12,
+      planetCount: Number(formData.planetCount) || (Number(formData.playerCount) || 2) * 6,
       distribution: formData.distribution || "scatter",
       extraRoutes: Number(formData.extraRoutes) ?? 0.3,
       routeDistance: Number(formData.routeDistance) ?? 1,
@@ -501,15 +550,20 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Total planets in the universe. Must be divisible by player count.">
-                  <label htmlFor="cfg-planetCount">Planets</label>
+                <div class="admin-form-group" title="Planets in each player's sector, the home planet included. The map has this many per player.">
+                  <label htmlFor="cfg-planetsPerPlayer">
+                    Planets per player{" "}
+                    <span class="cfg-planet-total" id="cfg-planetTotal">
+                      = {formData.planetCount || "?"} planets
+                    </span>
+                  </label>
                   <input
                     type="number"
-                    id="cfg-planetCount"
-                    name="planetCount"
-                    min="4"
-                    max="40"
-                    value={formData.planetCount ?? 12}
+                    id="cfg-planetsPerPlayer"
+                    name="planetsPerPlayer"
+                    min={PLANETS_PER_PLAYER_MIN}
+                    max={PLANETS_PER_PLAYER_MAX}
+                    value={formData.planetsPerPlayer ?? 6}
                     onInput={handleChange}
                     required
                   />

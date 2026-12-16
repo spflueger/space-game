@@ -8,7 +8,7 @@ describe("lobby settings layout", () => {
     expect(settingsSummary(null)).toEqual([]);
     expect(settingsSummary({ ...DEFAULT_CONFIG })).toEqual([
       "Rules: New rules",
-      "2 players · 12 planets · 30 rounds · 60 s per round",
+      "2 players · 6 planets each (12) · 30 rounds · 60 s per round",
       "Modes: none",
     ]);
     const deckHill = settingsSummary({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Deck + Hill"] });

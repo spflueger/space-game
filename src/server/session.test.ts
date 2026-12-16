@@ -611,12 +611,15 @@ describe("GameSession", () => {
       const addRes1 = session.addBot();
       expect(addRes1.success).toBe(true);
       expect(session.getConfig().playerCount).toBe(3);
+      // The planets per player stay (3 each), the total follows
+      expect(session.getConfig().planetCount).toBe(9);
       expect(session.getSeats()["player-3"]?.isBot).toBe(true);
 
       // Add another bot -> 4 players (max)
       const addRes2 = session.addBot();
       expect(addRes2.success).toBe(true);
       expect(session.getConfig().playerCount).toBe(4);
+      expect(session.getConfig().planetCount).toBe(12);
 
       // Cannot add beyond 4
       const addRes3 = session.addBot();
@@ -635,6 +638,12 @@ describe("GameSession", () => {
       // Cannot remove below 2
       const removeRes3 = session.removeBot();
       expect(removeRes3.success).toBe(false);
+    });
+
+    it("keeps 2 planets per player when a bot joins", () => {
+      const session = new GameSession({ ...testConfig, planetCount: 4 }, { clock: new FakeClock(), humanPlayerCount: 1, startInLobby: true });
+      session.addBot();
+      expect(session.getConfig().planetCount).toBe(6);
     });
 
     it("supports temporary quit and rejoin", () => {

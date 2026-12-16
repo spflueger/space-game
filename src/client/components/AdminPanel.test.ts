@@ -1,8 +1,47 @@
 import { CLASSIC_RULES, NEW_RULES } from "../../config.js";
 import { describe, it, expect } from "vitest";
-import { configToFormData, experimentalFormDefaults, formatSteps, parseSteps, syncFormDataWithConfig } from "./AdminPanel.js";
+import {
+  applyPlanetEdit,
+  configToFormData,
+  experimentalFormDefaults,
+  formatSteps,
+  parseSteps,
+  planetsPerPlayerError,
+  syncFormDataWithConfig,
+  withPlanetsPerPlayer,
+} from "./AdminPanel.js";
 import { DEFAULT_CONFIG } from "../../config.js";
 import { BUILT_IN_PRESETS, exportPresets, importPresets, loadCustomPresets, matchingPreset, saveCustomPreset } from "../presets.js";
+
+describe("AdminPanel planets per player (owner 2026-12-16)", () => {
+  it("shows the planets per player of a saved total", () => {
+    expect(configToFormData({ playerCount: 3, planetCount: 18 }).planetsPerPlayer).toBe(6);
+    expect(configToFormData({}).planetsPerPlayer).toBe(6);
+  });
+
+  it("sets the total from the planets per player", () => {
+    const form = applyPlanetEdit(configToFormData({ playerCount: 3, planetCount: 18 }), "planetsPerPlayer", 7);
+    expect(form).toMatchObject({ planetsPerPlayer: 7, planetCount: 21 });
+  });
+
+  it("keeps the planets per player when the players change", () => {
+    const form = applyPlanetEdit(configToFormData({ playerCount: 3, planetCount: 18 }), "playerCount", 4);
+    expect(form).toMatchObject({ playerCount: 4, planetsPerPlayer: 6, planetCount: 24 });
+    // While a field is empty (typing) the total stays
+    expect(applyPlanetEdit(form, "planetsPerPlayer", "").planetCount).toBe(24);
+  });
+
+  it("an old preset with a total gets its planets per player", () => {
+    expect(withPlanetsPerPlayer({ playerCount: 2, planetCount: 16 }).planetsPerPlayer).toBe(8);
+  });
+
+  it("checks the range", () => {
+    expect(planetsPerPlayerError({ planetsPerPlayer: 6 })).toBeNull();
+    expect(planetsPerPlayerError({ planetsPerPlayer: 1 })).toContain("2 to 20");
+    expect(planetsPerPlayerError({ planetsPerPlayer: 21 })).not.toBeNull();
+    expect(planetsPerPlayerError({ planetsPerPlayer: "" })).not.toBeNull();
+  });
+});
 
 describe("AdminPanel config synchronization", () => {
   it("converts raw config to complete form data with defaults", () => {
@@ -15,6 +54,7 @@ describe("AdminPanel config synchronization", () => {
     expect(form.seed).toBe(42);
     expect(form.playerCount).toBe(3);
     expect(form.planetCount).toBe(16);
+    expect(form.planetsPerPlayer).toBe(5);
     expect(form.distribution).toBe("scatter"); // default
     expect(form.roundDurationSeconds).toBe(60); // default
   });
