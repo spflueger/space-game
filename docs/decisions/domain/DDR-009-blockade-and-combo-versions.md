@@ -26,7 +26,7 @@ The New rules preset (and so every mode preset) sets `exchangesPerRound` to `0`:
 fought to the end in its round. Any value from 1 brings sieges back as before; nothing else of
 DDR-003 §4 changes.
 
-### 2. Plain and ★ card versions
+### 2. Plain and star card versions
 1. Every card without an equip effect and without an own combo exists twice: the **plain** card
    (no combo) and the **★ version** (id + `Star`, name + " ★") with its colour's default combo,
    costing **1 Credit more**. Both show the same art.
