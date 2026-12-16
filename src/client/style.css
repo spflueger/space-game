@@ -4177,3 +4177,15 @@ html[data-layout="sheet"] #map-column {
     animation: none;
   }
 }
+
+/* Deep Space ranges (owner Q23): hit circles and the fleets' vision bands */
+.deep-hit-circle {
+  fill: none;
+  stroke: rgba(250, 204, 21, 0.75);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.deep-vision line {
+  stroke: rgba(56, 189, 248, 0.14);
+}

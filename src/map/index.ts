@@ -56,7 +56,7 @@ export function createInitialState(config: GameConfig): GameState {
   // Deep Space (DDR-010): fixed distances, and each player knows only their own planets
   const deep = config.deepSpace === true;
   return {
-    ...(deep ? { space: spaceGeometry(planets, routes), discovered: initialDiscovered({ planets, players }) } : {}),
+    ...(deep ? { space: spaceGeometry(planets, routes, config.hitRadiusFactor), discovered: initialDiscovered({ planets, players }) } : {}),
     round: 1,
     turn: 1,
     planets,

@@ -273,3 +273,35 @@ export function spottedMarkers(view: PlayerView, model: RenderMapModel): Spotted
     };
   });
 }
+
+export interface RangeOverlay {
+  /** Hit circles of the found planets (map units) */
+  hits: Array<{ id: string; x: number; y: number; r: number }>;
+  /** Next round's vision corridor of each own fleet: from now to where it will be (a point when it waits) */
+  corridors: Array<{ id: string; x1: number; y1: number; x2: number; y2: number; r: number }>;
+}
+
+/**
+ * What the engine measures (DDR-010 §2–§3), to see it on the map (owner Q23): every found
+ * planet's hit circle (a point inside lands there) and, per own fleet, the band its vision sweeps
+ * next round (a planet is found when its hit circle touches the band).
+ */
+export function rangeOverlay(view: PlayerView, model: RenderMapModel): RangeOverlay | null {
+  const ds = view.deepSpace;
+  const scale = model.projection?.scale;
+  if (!ds || !scale) return null;
+  const hitR = ds.hitRadius * scale;
+  const hits = Object.values(view.planets)
+    .filter((p) => p.position)
+    .map((p) => ({ id: p.id, ...toWorld(model, p.position!), r: hitR }));
+  const corridors: RangeOverlay["corridors"] = [];
+  for (const f of view.fleets) {
+    const now = fleetPoint(f);
+    if (!now || f.ownerId !== view.playerId) continue;
+    const next = f.stranded ? now : (fleetPoint({ ...f, remainingDistance: Math.max(0, f.remainingDistance - 1) }) ?? now);
+    const a = toWorld(model, now);
+    const b = toWorld(model, next);
+    corridors.push({ id: f.id, x1: a.x, y1: a.y, x2: b.x, y2: b.y, r: ds.fleetVision * ds.unit * scale });
+  }
+  return { hits, corridors };
+}

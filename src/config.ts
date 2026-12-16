@@ -150,6 +150,8 @@ export interface GameConfig {
   spaceAttrition: number;
   /** NEW (DDR-010 §3): radius (distance units) in which a fleet finds planets (0–1) */
   fleetVision: number;
+  /** NEW (DDR-010 §2, owner Q23): planet hit radius as a multiple of the drawn planet size (0.5–3) */
+  hitRadiusFactor: number;
   /** NEW (DDR-010 §3): range of a Survey (distance units, 0.5–5) */
   surveyRange: number;
   /** NEW (DDR-010 §3): range of a Scan in Deep Space (distance units, 0.5–5) */
@@ -253,6 +255,7 @@ export const DEEP_SPACE_DEFAULTS = Object.freeze({
   supplyRounds: 2,
   spaceAttrition: 100,
   fleetVision: 0.2,
+  hitRadiusFactor: 1.1,
   surveyRange: 2,
   scanRange: 1.5,
   scanShowsOwner: false,
@@ -640,13 +643,14 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   }
   intIn("supplyRounds", 0, 5);
   intIn("spaceAttrition", 0, 100);
-  const numIn = (field: "fleetVision" | "surveyRange" | "scanRange", min: number, max: number) => {
+  const numIn = (field: "fleetVision" | "surveyRange" | "scanRange" | "hitRadiusFactor", min: number, max: number) => {
     const v = config[field] as unknown;
     if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)) {
       errors.push({ field, message: `${field} must be a number between ${min} and ${max}` });
     }
   };
   numIn("fleetVision", 0, 1);
+  numIn("hitRadiusFactor", 0.5, 3);
   numIn("surveyRange", 0.5, 5);
   numIn("scanRange", 0.5, 5);
 

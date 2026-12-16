@@ -119,6 +119,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     supplyRounds: config.supplyRounds ?? DEEP_SPACE_DEFAULTS.supplyRounds,
     spaceAttrition: config.spaceAttrition ?? DEEP_SPACE_DEFAULTS.spaceAttrition,
     fleetVision: config.fleetVision ?? DEEP_SPACE_DEFAULTS.fleetVision,
+    hitRadiusFactor: config.hitRadiusFactor ?? DEEP_SPACE_DEFAULTS.hitRadiusFactor,
     surveyRange: config.surveyRange ?? DEEP_SPACE_DEFAULTS.surveyRange,
     scanRange: config.scanRange ?? DEEP_SPACE_DEFAULTS.scanRange,
     scanShowsOwner: config.scanShowsOwner ?? DEEP_SPACE_DEFAULTS.scanShowsOwner,
@@ -361,6 +362,7 @@ export function AdminPanel({
       supplyRounds: Number(formData.supplyRounds),
       spaceAttrition: Number(formData.spaceAttrition),
       fleetVision: Number(formData.fleetVision),
+      hitRadiusFactor: Number(formData.hitRadiusFactor),
       surveyRange: Number(formData.surveyRange),
       scanRange: Number(formData.scanRange),
       scanShowsOwner: formData.scanShowsOwner === true,
@@ -950,6 +952,10 @@ export function AdminPanel({
                     <div class="admin-form-group" title="Radius in which a fleet finds planets, in neighbour distances (1 = the typical distance between neighbouring planets).">
                       <label htmlFor="cfg-fleetVision">Fleet Vision</label>
                       <input type="number" id="cfg-fleetVision" name="fleetVision" min="0" max="1" step="0.05" value={formData.fleetVision ?? 0.2} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title="How close a flight to a point must end to a planet to land on it: a multiple of the drawn planet size (1 = exactly the planet, 1.1 = a little beside it counts too).">
+                      <label htmlFor="cfg-hitRadiusFactor">Hit Radius (× planet size)</label>
+                      <input type="number" id="cfg-hitRadiusFactor" name="hitRadiusFactor" min="0.5" max="3" step="0.1" value={formData.hitRadiusFactor ?? 1.1} onInput={handleChange} required />
                     </div>
                     <div class="admin-form-group" title="Range of a Survey (finds planets) in neighbour distances.">
                       <label htmlFor="cfg-surveyRange">Survey Range</label>

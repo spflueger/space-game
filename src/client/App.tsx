@@ -30,6 +30,7 @@ import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { SideDrawer } from "./components/SideDrawer.js";
+import { RangeOverlayLayer } from "./components/RangeOverlayLayer.js";
 import { DeepSpaceLayer, FleetInfoPopup, PointOrderHandles, type PointOrderHandle } from "./components/DeepSpaceLayer.js";
 import {
   deepTargetAt,
@@ -38,6 +39,7 @@ import {
   flightPreview,
   isLaneFlight,
   spottedMarkers,
+  rangeOverlay,
   parsePointTarget,
   rangeRings,
   toServerOrders,
@@ -2910,6 +2912,12 @@ export function App() {
                   scale={feedbackLabelScale}
                   playerName={(id) => mapView?.players[id]?.name ?? id}
                 />
+
+                {/* Deep Space ranges (owner Q23): ⚙ option, always on in the DEV view */}
+                {view?.deepSpace && model && !pastRound && (playerOptions.showRanges || devView) && (() => {
+                  const overlay = rangeOverlay(view, model);
+                  return overlay ? <RangeOverlayLayer overlay={overlay} /> : null;
+                })()}
 
                 {/* Deep Space (DDR-010): range rings of the selected planet, own fleets in space */}
                 {view?.deepSpace && model && (

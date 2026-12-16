@@ -104,6 +104,24 @@ export function PlayerOptionsDialog({ options, onChange, onClose }: PlayerOption
           </section>
           <section class="howto-section">
             <h3 class="howto-section-title">
+              <span aria-hidden="true">🔭</span> Deep Space
+            </h3>
+            <label class="options-row options-check" for="opt-show-ranges">
+              <span>Show hit and vision ranges</span>
+              <input
+                id="opt-show-ranges"
+                type="checkbox"
+                checked={options.showRanges}
+                onChange={(e) => onChange({ ...options, showRanges: (e.target as HTMLInputElement).checked })}
+              />
+            </label>
+            <p class="options-hint">
+              Yellow dashed circles: a flight ending inside lands on that planet. Blue bands: what each of your fleets sees next
+              round. Always on in the DEV view.
+            </p>
+          </section>
+          <section class="howto-section">
+            <h3 class="howto-section-title">
               <span aria-hidden="true">🂠</span> Cards
             </h3>
             <label class="options-row" for="opt-card-zoom-delay">

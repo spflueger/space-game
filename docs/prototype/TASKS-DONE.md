@@ -906,3 +906,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/deepSpace.ts`, `src/engine/index.ts`, `src/client/deepSpace.ts`, `src/client/components/DeepSpaceLayer.tsx`, `src/client/orders.ts`, `src/client/App.tsx`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/components/CardPanel.tsx`, `src/client/style.css`, DDR-010 §2–§4, SPEC §3.8.1
   - Build: hit radius 1.1 × the drawn own planet; fleet vision along the flown path with units and owners; fleets drawn as three ships with a unit badge, clickable; flights into space by drag with an orange line and live rounds, movable point targets; empty-space click only closes popups; Survey waves in the replay; card bar piles left, played cards right.
   - Tests: `src/engine/deepSpace.test.ts`, `src/client/deepSpace.test.ts`, `src/client/feedback.test.ts`.
+
+- [x] **T133. Hit radius as a lobby setting, hit and vision ranges on the map**
+  - Files: `src/config.ts`, `src/engine/deepSpace.ts`, `src/map/index.ts`, `src/client/components/AdminPanel.tsx`, `src/client/deepSpace.ts`, `src/client/components/RangeOverlayLayer.tsx`, `src/client/playerOptions.ts`, `src/client/components/PlayerOptionsDialog.tsx`, `src/client/App.tsx`, `src/client/style.css`, DDR-010 §1–§2, SPEC §3.8.1
+  - Build: `hitRadiusFactor` (0.5–3, default 1.1) sets the hit radius at game start; ⚙ "Show hit and vision ranges" (DEV view: always) draws hit circles and next round's vision bands. (T132 is reserved for Assault on fleets.)
+  - Tests: `src/engine/hitRadius.test.ts`, `src/client/rangeOverlay.test.ts`.
