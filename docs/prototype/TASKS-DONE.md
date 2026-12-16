@@ -951,3 +951,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/index.ts`, DDR-010 §4.4, SPEC §3.5 (elimination)
   - Build: elimination and the round-limit ranking count every fleet still in space after this round's supplies (flying and stranded); a last fleet lost to attrition still eliminates.
   - Tests: `src/engine/deepSpace.test.ts`.
+
+- [x] **T141. One replay flight for a point order that lands on a planet**
+  - Files: `src/engine/index.ts`, DDR-010 §4.7, SPEC §3.8.1
+  - Build: a departure whose flight ends this round at a point inside a planet's hit radius gets that planet as `reach`, so the replay's departure and the battle origin share one key (before: two flights, to the point and to the planet).
+  - Tests: `src/engine/replayOrigins.test.ts`, `src/client/feedback.test.ts`.

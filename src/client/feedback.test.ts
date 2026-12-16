@@ -13,7 +13,10 @@ import {
   type PlanetPoint,
 } from "./feedback.js";
 import type { PlayerView } from "../engine/view.js";
-import type { Order, TurnEvent } from "../types.js";
+import type { GameState, Order, TurnEvent } from "../types.js";
+import { resolveTurn } from "../engine/index.js";
+import { spaceGeometry } from "../engine/deepSpace.js";
+import { DEFAULT_CONFIG, type GameConfig } from "../config.js";
 
 const view: PlayerView = {
   round: 3,
@@ -300,6 +303,36 @@ describe("buildRoundReplay", () => {
       ["@0.2000,0.2000", "b"],
       ["@0.6000,0.6000", "a"],
     ]);
+  });
+
+  it("plays one Deep Space flight for a point order that lands on a planet (owner feedback 2026-12-16)", () => {
+    // A 1-round flight from a to a point beside b: the engine names b as reach and a as the origin
+    const planets = {
+      a: { id: "a", name: "A", ownerId: "player-1", forces: 30, productionRate: 1, position: { x: 0.3, y: 0.5 } },
+      b: { id: "b", name: "B", ownerId: null, forces: 1, productionRate: 1, position: { x: 0.4, y: 0.5 } },
+    };
+    const routes = [
+      { from: "a", to: "b", distance: 1 },
+      { from: "b", to: "a", distance: 1 },
+    ];
+    const state: GameState = {
+      round: 1,
+      turn: 1,
+      planets,
+      routes,
+      players: { "player-1": { id: "player-1", name: "Ann", isAlive: true }, "player-2": { id: "player-2", name: "Bob", isAlive: true } },
+      fleets: [],
+      scanIntel: {},
+      isGameOver: false,
+      winnerId: null,
+      space: spaceGeometry(planets, routes),
+      discovered: { "player-1": ["a", "b"] },
+    };
+    const config = { ...DEFAULT_CONFIG, combatModel: "risk", exchangesPerRound: 0, autoGenerate: "off", deepSpace: true } as GameConfig;
+    const send: Order = { type: "SEND_FORCES", playerId: "player-1", planetId: "a", toPlanetId: "", toPoint: { x: 0.39, y: 0.505 }, forces: 10 };
+    const { events } = resolveTurn(state, { "player-1": [send] }, config, 1);
+    const flights = buildRoundReplay(events, 1, "player-1", players).flights;
+    expect(flights.map((f) => [f.fromId, f.toId, f.kind])).toEqual([["a", "b", "attack"]]);
   });
 
   it("shows a Deep Space Survey as wide waves with the number of new planets (DDR-010)", () => {

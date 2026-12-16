@@ -451,7 +451,9 @@ export function resolveTurn(
   const reachThisRound = (f: Fleet): string | null => {
     if (!space || !f.fromPos || !f.toPos) return null;
     const total = Math.max(1, f.totalRounds ?? 1);
-    if (total <= 1) return f.to || pointId(f.toPos);
+    // Ends this round: a point inside a planet's hit radius lands there, so the flight goes to that
+    // planet (one animation, the same key as its battle's origin; owner feedback 2026-12-16)
+    if (total <= 1) return f.to || planetAtPoint(state.planets, f.toPos, space) || pointId(f.toPos);
     const at = fleetPosition({ ...f, stranded: false, remainingDistance: total - 1 });
     return at ? pointId(at) : null;
   };

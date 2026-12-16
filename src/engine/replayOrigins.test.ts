@@ -74,4 +74,60 @@ describe("Deep Space replay origins", () => {
     expect(Object.keys(fight.data?.origins as Record<string, number>)).toEqual(["a"]);
     expect(r.events.find((e) => e.type === "FLEET_DEPARTED")!.data?.reach).toBe("b");
   });
+
+  /** A point order right next to a planet, inside its hit radius (0.015 here) */
+  const pointSend = (forces: number, toPoint: { x: number; y: number }) => ({
+    type: "SEND_FORCES" as const,
+    playerId: "player-1",
+    planetId: "a",
+    toPlanetId: "",
+    toPoint,
+    forces,
+  });
+
+  it("a one-round point order that lands on a planet departs to that planet, as its battle's origin says", () => {
+    const r = resolveTurn(state(), { "player-1": [pointSend(10, { x: 0.39, y: 0.505 })] }, config, 1);
+    const dep = r.events.find((e) => e.type === "FLEET_DEPARTED")!;
+    expect(dep.data?.reach).toBe("b");
+    const fight = r.events.find((e) => (e.type === "BATTLE_RESOLVED" || e.type === "PLANET_CONQUERED") && e.planetId === "b")!;
+    expect(Object.keys(fight.data?.origins as Record<string, number>)).toEqual(["a"]);
+  });
+
+  it("a one-round point order next to an own planet reinforces it and departs to it", () => {
+    const s = state();
+    s.planets.b!.ownerId = "player-1";
+    const r = resolveTurn(s, { "player-1": [pointSend(10, { x: 0.39, y: 0.505 })] }, config, 1);
+    expect(r.events.find((e) => e.type === "FLEET_DEPARTED")!.data?.reach).toBe("b");
+    expect(r.events.some((e) => e.type === "REINFORCEMENTS_ARRIVED" && e.planetId === "b")).toBe(true);
+  });
+
+  it("a point that hits no planet stays the reach of a one-round flight", () => {
+    const r = resolveTurn(state(), { "player-1": [pointSend(10, { x: 0.33, y: 0.56 })] }, config, 1);
+    expect(r.events.find((e) => e.type === "FLEET_DEPARTED")!.data?.reach).toBe("@0.3300,0.5600");
+  });
+
+  it("a stranded fleet's one-round Fly to a point beside a planet departs to the planet", () => {
+    const s = state();
+    s.fleets = [
+      { id: "f1", ownerId: "player-1", from: "", to: "", forces: 6, remainingDistance: 0, fromPos: { x: 0.3, y: 0.5 }, toPos: { x: 0.35, y: 0.55 }, totalRounds: 1, supply: 2, stranded: true },
+    ];
+    const fly = { type: "FLY" as const, playerId: "player-1", planetId: "", fleetId: "f1", toPlanetId: "", toPoint: { x: 0.39, y: 0.505 } };
+    const r = resolveTurn(s, { "player-1": [fly] }, config, 1);
+    const dep = r.events.find((e) => e.type === "FLEET_DEPARTED")!;
+    expect(dep.data?.reach).toBe("b");
+    const fight = r.events.find((e) => (e.type === "BATTLE_RESOLVED" || e.type === "PLANET_CONQUERED") && e.planetId === "b")!;
+    expect(Object.keys(fight.data?.origins as Record<string, number>)).toEqual([dep.data?.fromPoint]);
+  });
+
+  it("a multi-round point order beside a planet attacks from its last leg's start, with no second flight", () => {
+    let r = resolveTurn(state(), { "player-1": [pointSend(20, { x: 0.545, y: 0.505 })] }, config, 1);
+    let round = 1;
+    const isFight = (e: { type: string; planetId?: string }) => (e.type === "BATTLE_RESOLVED" || e.type === "PLANET_CONQUERED") && e.planetId === "d";
+    while (!r.events.some(isFight) && round < 5) r = resolveTurn(r.nextState, {}, config, ++round);
+    expect(round).toBeGreaterThan(1);
+    const origins = Object.keys(r.events.find(isFight)!.data?.origins as Record<string, number>);
+    expect(origins).toHaveLength(1);
+    expect(origins[0]).toMatch(/^@/);
+    expect(r.events.some((e) => e.type === "FLEET_DEPARTED")).toBe(false);
+  });
 });
