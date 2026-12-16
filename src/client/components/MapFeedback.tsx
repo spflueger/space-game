@@ -85,7 +85,24 @@ function MarkerButton({ x, y, label, title, kind, enabled, onActivate }: MarkerB
 }
 
 /** Radius (map units, before the counter-scale) of a compact arrow's number disc. */
-const COMPACT_R = 13;
+export const COMPACT_R = 13;
+
+/**
+ * Deep Space (DDR-010 §7): "⚔−N" next to an arrow's label, the defenders the Assault queued on
+ * this send's fleet destroys before its battle. Drawn in the label's scaled frame.
+ */
+function AssaultChip({ n, x, y }: { n: number; x: number; y: number }) {
+  const text = `⚔−${n}`;
+  const w = textWidth(text, 7) + 10;
+  return (
+    <g class="planned-assault-chip" style={{ pointerEvents: "none" }}>
+      <rect x={x} y={y - 8} width={w} height={16} rx={8} />
+      <text x={x + w / 2} y={y + 0.5}>
+        {text}
+      </text>
+    </g>
+  );
+}
 
 /**
  * Arrows for queued sends and badges for Generate and Scan (T95). An arrow is compact by default:
@@ -136,6 +153,7 @@ export function PlannedOrderMarkers({
               <g
                 transform={`translate(${a.labelX}, ${a.labelY}) scale(${tappable ? Math.max(scale, controlScale) : scale})`}
                 class={tappable ? "planned-compact-tap" : ""}
+                data-card-target={a.cardTarget}
                 style={{ pointerEvents: tappable ? "all" : "none" }}
                 onPointerDown={tappable ? stop : undefined}
                 onClick={tappable ? (e) => onToggleExpand(a.key, e) : undefined}
@@ -146,6 +164,7 @@ export function PlannedOrderMarkers({
                 <text class="planned-compact-text" y={1}>
                   {text}
                 </text>
+                {(a.assault ?? 0) > 0 && <AssaultChip n={a.assault!} x={r - 3} y={-r + 2} />}
               </g>
             </g>
           );
@@ -167,6 +186,7 @@ export function PlannedOrderMarkers({
               <text class="planned-pill-text" y={1} style={{ pointerEvents: "none" }}>
                 {label}
               </text>
+              {(a.assault ?? 0) > 0 && <AssaultChip n={a.assault!} x={-w / 2 + 14} y={-PILL_H / 2 - 8} />}
               {steppable && (
                 <>
                   <MarkerButton

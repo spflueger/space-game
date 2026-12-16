@@ -30,7 +30,7 @@ import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { SideDrawer } from "./components/SideDrawer.js";
-import { DeepSpaceLayer, FleetInfoPopup, PointOrderHandles, type PointOrderHandle } from "./components/DeepSpaceLayer.js";
+import { DeepSpaceLayer, FleetInfoPopup, PointOrderHandles, fleetHitRadius, type PointOrderHandle } from "./components/DeepSpaceLayer.js";
 import {
   deepTargetAt,
   fleetMarkers,
@@ -114,7 +114,7 @@ import {
   type RoundReplay,
   type OrderArrowKind,
 } from "./feedback.js";
-import { PlannedOrderMarkers, RoundReplayLayer, SiegeMarkers, MARKER_BUTTON_HIT_DIAMETER } from "./components/MapFeedback.js";
+import { PlannedOrderMarkers, RoundReplayLayer, SiegeMarkers, MARKER_BUTTON_HIT_DIAMETER, COMPACT_R } from "./components/MapFeedback.js";
 import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
@@ -122,7 +122,16 @@ import { canTogglePause, pausedByLabel } from "./pause.js";
 import { CardPanel } from "./components/CardPanel.js";
 import { SubSectorLabels, subSectorLabels } from "./components/SubSectorLabels.js";
 import { CardDropHighlights, CardMarkers, EquipmentBadges, HillMarker } from "./components/CardMarkers.js";
-import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTargets } from "./cardDrag.js";
+import {
+  cardRefAt,
+  cardRefSpots,
+  dropCardOnMap,
+  isDrag,
+  lastPlayOnPlanet,
+  undoCardOrder,
+  validCardTargets,
+  type CardRefSpot,
+} from "./cardDrag.js";
 import {
   addBuyCardOrder,
   addDiscardCardOrder,
@@ -133,7 +142,10 @@ import {
   cardTargetError,
   equipmentBadges,
   creditsLeft,
+  fleetRef,
   nextCardTarget,
+  nextTargetKind,
+  sendRef,
   type CardTargeting,
 } from "./cards.js";
 import {
@@ -153,7 +165,7 @@ import { HistoryPanel } from "./components/HistoryPanel.js";
 import { devViewerLabels } from "./devViewers.js";
 import { forgetSeat, recallSeat, rememberSeat, seatToOffer, type RememberedSeat } from "./seatMemory.js";
 import type { PlayerView } from "../engine/view.js";
-import type { TurnEvent } from "../types.js";
+import type { Order, TurnEvent } from "../types.js";
 
 interface GameSessionState {
   seat: { id: string; name: string; ready: boolean };
@@ -269,6 +281,15 @@ function clearStoredAuth() {
   } catch {
     // storage not available
   }
+}
+
+/** The fleet card target (`send:<tag>`) of the newest tagged send on a route (DDR-010 §7). */
+function lastSendRef(orders: readonly Order[], from: string, to: string): string | undefined {
+  for (let i = orders.length - 1; i >= 0; i--) {
+    const o = orders[i]!;
+    if (o.type === "SEND_FORCES" && o.planetId === from && o.toPlanetId === to && o.tag) return sendRef(o) ?? undefined;
+  }
+  return undefined;
 }
 
 /** A pointer position in map units (inside the camera world group), or null before the map exists. */
@@ -1252,6 +1273,21 @@ export function App() {
     },
     [orderDraft, view, cardTargeting, advanceCardPlay, handleOrderError, clearSelection]
   );
+  /**
+   * Deep Space (DDR-010 §7): a click on a fleet or a flight arrow while a card waits for a fleet
+   * target (Assault). True when the click was taken as the target.
+   */
+  const pickCardFleet = useCallback(
+    (ref: string | null | undefined): boolean => {
+      if (!cardTargeting || !view || !orderDraft || nextTargetKind(view, cardTargeting) !== "fleet") return false;
+      const need = nextCardTarget(cardTargeting)!;
+      const err = ref ? cardTargetError(view, orderDraft.orders, cardTargeting, ref) : "Pick one of your fleets or a flight arrow";
+      if (err || !ref) handleOrderError(err ?? "");
+      else advanceCardPlay({ ...cardTargeting, targets: { ...cardTargeting.targets, [need.id]: ref } });
+      return true;
+    },
+    [cardTargeting, view, orderDraft, advanceCardPlay, handleOrderError]
+  );
   const handleBuyCard = useCallback(
     (cardId: string) => {
       if (!orderDraft || !view || viewingPastRef.current) return;
@@ -1298,6 +1334,8 @@ export function App() {
   } | null>(null);
   /** The map's planets for the drop hit test (the model is built further down) */
   const cardDragModelRef = useRef<ReturnType<typeof toRenderModel> | null>(null);
+  /** Deep Space: fleets and flight arrows a card can be dropped on (DDR-010 §7), set while rendering */
+  const cardSpotsRef = useRef<CardRefSpot[]>([]);
   /** The click that ends a drag must not also play the card */
   const suppressCardClickRef = useRef(false);
   /** The latest values the window listeners need (they outlive a render) */
@@ -1349,7 +1387,7 @@ export function App() {
 
   /** Whether a screen point is on the map, and the planet there */
   const planetAtClientPoint = useCallback(
-    (x: number, y: number): { onMap: boolean; planetId: string | null } => {
+    (x: number, y: number): { onMap: boolean; planetId: string | null; world?: { x: number; y: number } } => {
       const container = document.getElementById("map-container");
       const el = document.elementFromPoint(x, y);
       if (!container || !el || !container.contains(el)) return { onMap: false, planetId: null };
@@ -1364,7 +1402,7 @@ export function App() {
       const worldPt = pt.matrixTransform(ctm.inverse());
       const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
       const hit = findClosestPlanetAtPoint(model.planets, worldPt.x, worldPt.y, mapViewportSize, camera.zoom, coarse);
-      return { onMap: true, planetId: hit?.id ?? null };
+      return { onMap: true, planetId: hit?.id ?? null, world: { x: worldPt.x, y: worldPt.y } };
     },
     [mapViewportSize, camera.zoom]
   );
@@ -1438,7 +1476,10 @@ export function App() {
         }
         const hit = planetAtClientPoint(e.clientX, e.clientY);
         if (!hit.onMap) return snapBackCardDrag();
-        const outcome = dropCardOnMap(v, draft.orders, { cardId: key, targets: {} }, hit.planetId);
+        // Deep Space (DDR-010 §7): an Assault is dropped on a fleet or a flight arrow instead
+        const fleetDrop = nextTargetKind(v, { cardId: key, targets: {} }) === "fleet";
+        const target = fleetDrop ? (hit.world ? cardRefAt(cardSpotsRef.current, hit.world.x, hit.world.y) : null) : hit.planetId;
+        const outcome = dropCardOnMap(v, draft.orders, { cardId: key, targets: {} }, target);
         if (!outcome.ok) {
           handleOrderError(outcome.error);
           return snapBackCardDrag();
@@ -1775,6 +1816,12 @@ export function App() {
       // A card play waiting for a planet target takes the click (DDR-004)
       if (cardTargeting && view && orderDraft) {
         const need = nextCardTarget(cardTargeting);
+        // Deep Space: the end of a flight arrow lies on the target planet (DDR-010 §7)
+        if (nextTargetKind(view, cardTargeting) === "fleet") {
+          const world = eventToWorld(evt);
+          pickCardFleet(world ? cardRefAt(cardSpotsRef.current, world.x, world.y) : null);
+          return;
+        }
         if (need && need.target !== "handCard") {
           const err = cardTargetError(view, orderDraft.orders, cardTargeting, resolvedPlanetId);
           if (err) handleOrderError(err);
@@ -1834,6 +1881,7 @@ export function App() {
       handleOrderError,
       selectedFleetId,
       handleOrdersChanged,
+      pickCardFleet,
     ]
   );
 
@@ -2284,11 +2332,13 @@ export function App() {
     (evt: MouseEvent, fleetId: string) => {
       evt.stopPropagation();
       if (viewingPastRef.current || justFinishedPinchRef.current || justFinishedDragRef.current) return;
+      // An Assault card waiting for its fleet (DDR-010 §7)
+      if (pickCardFleet(fleetRef(fleetId))) return;
       setActiveHud(null);
       setSelectedPlanetId(null);
       setSelectedFleetId((prev) => (prev === fleetId ? null : fleetId));
     },
-    []
+    [pickCardFleet]
   );
 
   const handleQuickSurvey = useCallback(
@@ -2518,7 +2568,7 @@ export function App() {
     // The end being dragged follows the pointer, so its arrow does too
     if (pointDrag && planetPoints[pointDrag.oldTarget]) planetPoints[pointDrag.oldTarget] = { x: pointDrag.x, y: pointDrag.y, radius: 4 };
   }
-  const deepFleets = view && model && !pastRound ? fleetMarkers(view, model) : [];
+  const deepFleets = view && model && !pastRound ? fleetMarkers(view, model, orderDraft?.orders ?? []) : [];
   labelScaleRef.current = feedbackLabelScale;
   const deepFlyTargets = (orderDraft?.orders ?? []).flatMap((o) => {
     if (o.type !== "FLY") return [];
@@ -2555,6 +2605,7 @@ export function App() {
         label: live && !live.onMap ? "off the map" : (preview?.label ?? ""),
         warn: live ? !live.onMap || (preview?.outOfSupplies ?? false) : (preview?.outOfSupplies ?? false),
         draggable: !!point,
+        ...(fly ? {} : { cardTarget: lastSendRef(orderDraft.orders, o.planetId, o.toPlanetId) }),
       });
     }
   }
@@ -2580,6 +2631,16 @@ export function App() {
       : { arrows: [], badges: [] };
   const isCoarse =
     typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  // Deep Space (DDR-010 §7): own fleets and flight arrows (disc and end) take Assault cards
+  const cardSpots: CardRefSpot[] =
+    view?.deepSpace && !pastRound
+      ? cardRefSpots(deepFleets, plannedMarkers.arrows, {
+          fleet: fleetHitRadius(feedbackLabelScale),
+          disc: (COMPACT_R + 6) * feedbackLabelScale,
+          end: 12 * feedbackLabelScale,
+        })
+      : [];
+  cardSpotsRef.current = cardSpots;
 
   const selectedRenderPlanet = model?.planets.find((p) => p.id === selectedPlanetId);
   const actionBubbles =
@@ -2977,6 +3038,15 @@ export function App() {
                 {!pastRound && orderDraft && dropHighlights && (
                   <CardDropHighlights points={planetPoints} valid={dropHighlights} />
                 )}
+                {!pastRound && dropHighlights && cardSpots.some((sp) => dropHighlights.has(sp.ref)) && (
+                  <g class="card-fleet-targets" style={{ pointerEvents: "none" }}>
+                    {cardSpots.map((sp, i) =>
+                      dropHighlights.has(sp.ref) ? (
+                        <circle key={i} class="card-fleet-target" data-drop-target={sp.ref} cx={sp.x} cy={sp.y} r={sp.r} />
+                      ) : null
+                    )}
+                  </g>
+                )}
                 {!pastRound && orderDraft && (
                   <CardMarkers
                     markers={cardMarkers(orderDraft.orders, planetPoints)}
@@ -2991,7 +3061,14 @@ export function App() {
                   onRemove={handleRemoveSend}
                   mode={pastRound ? "readOnly" : expandAllArrows ? "all" : "single"}
                   expandedKey={keepExpandedArrow(expandedArrowKey, plannedMarkers.arrows)}
-                  onToggleExpand={handleToggleArrow}
+                  onToggleExpand={(key, e) => {
+                    // An Assault card waiting for its fleet takes a tap on a flight arrow (DDR-010 §7)
+                    if (key && pickCardFleet(plannedMarkers.arrows.find((a) => a.key === key)?.cardTarget)) {
+                      e.stopPropagation();
+                      return;
+                    }
+                    handleToggleArrow(key, e);
+                  }}
                   controlScale={touchMinScale(
                     mapViewportSize,
                     camera.zoom,
@@ -3004,6 +3081,7 @@ export function App() {
                   scale={feedbackLabelScale}
                   activeKey={pointDrag?.key ?? null}
                   onHandlePointerDown={handlePointOrderPointerDown}
+                  onHandleClick={(h) => pickCardFleet(h.cardTarget)}
                 />
                 <FleetInfoPopup
                   fleet={deepFleets.find((f) => f.id === selectedFleetId) ?? null}

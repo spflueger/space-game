@@ -1,4 +1,5 @@
-import { headingDeg, shipFormation, type FleetMarker, type SpottedMarker } from "../deepSpace.js";
+import { assaultChip, headingDeg, shipFormation, type FleetMarker, type SpottedMarker } from "../deepSpace.js";
+import { fleetRef } from "../cards.js";
 import { PLAYER_COLORS, UNKNOWN_OWNER_COLOR } from "../render.js";
 
 /** The replay's ship shape (MapFeedback `replay-ship`), pointing right. */
@@ -50,7 +51,7 @@ interface FleetBadgeProps {
   /** Scale of the badge (map units per unit) */
   s: number;
   stroke: string;
-  /** Room for a later chip of card bonuses on the fleet, e.g. "⚔−2" (Assault); not used yet */
+  /** Chip of card bonuses on the fleet, e.g. "⚔−2" (Assault it carries, DDR-010 §7) */
   bonus?: string | null;
 }
 
@@ -73,6 +74,11 @@ export function FleetBadge({ x, y, label, s, stroke, bonus }: FleetBadgeProps) {
       )}
     </g>
   );
+}
+
+/** Radius (map units) of an own fleet's hit area at this label scale: click, drag and card drops. */
+export function fleetHitRadius(scale: number): number {
+  return 11 * 1.3 * Math.max(1, scale) * 1.3;
 }
 
 /** Where a fleet's badge sits: behind the formation, so it never covers the path ahead. */
@@ -191,6 +197,7 @@ export function DeepSpaceLayer({
             key={f.id}
             class={cls}
             data-fleet-id={f.id}
+            data-card-target={fleetRef(f.id)}
             style={{ pointerEvents: "all", cursor: f.stranded ? "grab" : "pointer" }}
             onPointerDown={f.stranded ? (e) => onFleetPointerDown(e as unknown as PointerEvent, f.id) : undefined}
             onClick={(e) => onFleetClick(e as unknown as MouseEvent, f.id)}
@@ -200,7 +207,7 @@ export function DeepSpaceLayer({
             <circle cx={f.x} cy={f.y} r={11 * size} fill="rgba(0,0,0,0.001)" />
             {isSelected && <circle cx={f.x} cy={f.y} r={13 * size} class="deep-fleet-ring" />}
             <FleetShips x={f.x} y={f.y} heading={heading} size={size} color={ownColor} outline={f.stranded ? STRANDED_ACCENT : undefined} />
-            <FleetBadge x={badge.x} y={badge.y} label={label} s={s} stroke={badgeStroke} />
+            <FleetBadge x={badge.x} y={badge.y} label={label} s={s} stroke={badgeStroke} bonus={assaultChip(f.assault)} />
             {f.supply !== null && (
               // On the far side of the badge from the ships, so it never covers them
               <text
@@ -233,6 +240,8 @@ export interface PointOrderHandle {
   warn: boolean;
   /** A point target can be dragged; a planet target only shows its rounds */
   draggable: boolean;
+  /** The send's fleet as a card target (`send:<tag>`, DDR-010 §7) */
+  cardTarget?: string;
 }
 
 interface HandleProps {
@@ -241,13 +250,15 @@ interface HandleProps {
   /** The handle being dragged */
   activeKey: string | null;
   onHandlePointerDown: (evt: PointerEvent, key: string) => void;
+  /** A click on a handle (an Assault card waiting for its fleet takes it, DDR-010 §7) */
+  onHandleClick?: (handle: PointOrderHandle) => void;
 }
 
 /**
  * Ends of queued Deep Space flights to points (DDR-010 §4): a handle to drag the target around,
  * and the flight's rounds next to it.
  */
-export function PointOrderHandles({ handles, scale, activeKey, onHandlePointerDown }: HandleProps) {
+export function PointOrderHandles({ handles, scale, activeKey, onHandlePointerDown, onHandleClick }: HandleProps) {
   if (handles.length === 0) return null;
   const s = Math.max(1, scale) * 1.2;
   return (
@@ -258,7 +269,11 @@ export function PointOrderHandles({ handles, scale, activeKey, onHandlePointerDo
           class={`point-handle${h.key === activeKey ? " point-handle-active" : ""}${h.warn ? " point-handle-warn" : ""}`}
           style={{ pointerEvents: h.draggable ? "all" : "none", cursor: h.draggable ? "grab" : "default" }}
           onPointerDown={h.draggable ? (e) => onHandlePointerDown(e as unknown as PointerEvent, h.key) : undefined}
-          onClick={(e) => e.stopPropagation()}
+          data-card-target={h.cardTarget}
+          onClick={(e) => {
+            e.stopPropagation();
+            onHandleClick?.(h);
+          }}
         >
           {h.draggable && (
             <>

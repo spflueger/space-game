@@ -3,7 +3,7 @@ import type { PlayerView } from "../engine/view.js";
 import { cardDef } from "../engine/cards.js";
 import { keywordHandler } from "../engine/keywords.js";
 import { removeDraftOrder, type OrderDraftState } from "./orders.js";
-import { cardTargetError, nextCardTarget, type CardTargeting } from "./cards.js";
+import { cardTargetError, fleetRef, fleetRefLabel, nextCardTarget, nextTargetKind, sendRef, type CardTargeting } from "./cards.js";
 
 /**
  * Drag and drop of hand cards (DDR-004, SPEC §3.8.1): the pure part. A card dragged from the hand
@@ -20,11 +20,23 @@ export function isDrag(dx: number, dy: number, threshold = DRAG_THRESHOLD_PX): b
   return Math.hypot(dx, dy) >= threshold;
 }
 
-/** The planets that are valid for the next target of the play (empty when it needs no planet). */
+/**
+ * The planets that are valid for the next target of the play (empty when it needs no planet). In
+ * Deep Space an Assault takes fleets instead (DDR-010 §7): `fleet:<id>` of the own fleets in space
+ * and `send:<tag>` of the queued sends.
+ */
 export function validCardTargets(view: PlayerView, orders: readonly Order[], t: CardTargeting): Set<string> {
   const need = nextCardTarget(t);
   const result = new Set<string>();
   if (!need || need.target === "handCard") return result;
+  if (nextTargetKind(view, t) === "fleet") {
+    const refs = [
+      ...view.fleets.filter((f) => f.ownerId === view.playerId).map((f) => fleetRef(f.id)),
+      ...orders.map(sendRef).filter((r): r is string => r !== null),
+    ];
+    for (const ref of refs) if (cardTargetError(view, orders, t, ref) === null) result.add(ref);
+    return result;
+  }
   for (const id of Object.keys(view.planets)) {
     if (cardTargetError(view, orders, t, id) === null) result.add(id);
   }
@@ -37,8 +49,9 @@ export type DropOutcome =
   | { ok: true; targeting: CardTargeting; complete: boolean };
 
 /**
- * A drop of the dragged play on the map: on `planetId`, or on empty map space (null). Outside the
- * map the caller snaps the card back without calling this.
+ * A drop of the dragged play on the map: on `planetId` (in Deep Space also a fleet reference,
+ * `fleet:<id>` or `send:<tag>`), or on empty map space (null). Outside the map the caller snaps
+ * the card back without calling this.
  */
 export function dropCardOnMap(
   view: PlayerView,
@@ -49,7 +62,10 @@ export function dropCardOnMap(
   const need = nextCardTarget(t);
   if (!need) return { ok: true, targeting: t, complete: true };
   if (need.target === "handCard") return { ok: true, targeting: t, complete: false };
-  if (!planetId) return { ok: false, error: `Drop ${cardDef(t.cardId)?.name ?? "the card"} on a planet` };
+  if (!planetId) {
+    const where = nextTargetKind(view, t) === "fleet" ? "one of your fleets or a flight arrow" : "a planet";
+    return { ok: false, error: `Drop ${cardDef(t.cardId)?.name ?? "the card"} on ${where}` };
+  }
   const error = cardTargetError(view, orders, t, planetId);
   if (error) return { ok: false, error };
   const next: CardTargeting = { ...t, targets: { ...t.targets, [need.id]: planetId } };
@@ -66,7 +82,10 @@ export interface QueuedCard {
   detail: string;
 }
 
-export function queuedCardOrders(view: Pick<PlayerView, "planets">, orders: readonly Order[]): QueuedCard[] {
+export function queuedCardOrders(
+  view: Pick<PlayerView, "planets"> & Partial<Pick<PlayerView, "fleets">>,
+  orders: readonly Order[]
+): QueuedCard[] {
   const result: QueuedCard[] = [];
   orders.forEach((o, index) => {
     if (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD" && o.type !== "DISCARD_CARD") return;
@@ -77,7 +96,10 @@ export function queuedCardOrders(view: Pick<PlayerView, "planets">, orders: read
         : o.type === "DISCARD_CARD"
         ? "discard"
         : Object.entries(o.targets ?? {})
-            .map(([k, target]) => `${keywordHandler(k)?.label ?? k} ${view.planets[target]?.name ?? cardDef(target)?.name ?? target}`)
+            .map(
+              ([k, target]) =>
+                `${keywordHandler(k)?.label ?? k} ${fleetRefLabel(view, orders, target) ?? view.planets[target]?.name ?? cardDef(target)?.name ?? target}`
+            )
             .join(", ") || "played";
     result.push({ index, type: o.type, cardId: o.cardId, name, detail });
   });
@@ -101,4 +123,40 @@ export function lastPlayOnPlanet(orders: readonly Order[], planetId: string): nu
     if (o.type === "PLAY_CARD" && Object.values(o.targets ?? {}).includes(planetId)) return i;
   }
   return -1;
+}
+
+/**
+ * Deep Space (DDR-010 §7): a spot on the map that names a fleet for a card target, in map units:
+ * an own fleet's formation (`fleet:<id>`), or a queued send's arrow disc or end point (`send:<tag>`).
+ */
+export interface CardRefSpot {
+  ref: string;
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** The spots of the own fleets and of the queued sends' arrows (disc and end) with a card target. */
+export function cardRefSpots(
+  fleets: ReadonlyArray<{ id: string; x: number; y: number }>,
+  arrows: ReadonlyArray<{ cardTarget?: string; labelX: number; labelY: number; x2: number; y2: number }>,
+  radius: { fleet: number; disc: number; end: number }
+): CardRefSpot[] {
+  const spots: CardRefSpot[] = fleets.map((f) => ({ ref: fleetRef(f.id), x: f.x, y: f.y, r: radius.fleet }));
+  for (const a of arrows) {
+    if (!a.cardTarget) continue;
+    spots.push({ ref: a.cardTarget, x: a.labelX, y: a.labelY, r: radius.disc });
+    spots.push({ ref: a.cardTarget, x: a.x2, y: a.y2, r: radius.end });
+  }
+  return spots;
+}
+
+/** The card target of the closest spot that covers the map point (x, y), or null. */
+export function cardRefAt(spots: readonly CardRefSpot[], x: number, y: number): string | null {
+  let best: { ref: string; d: number } | null = null;
+  for (const s of spots) {
+    const d = Math.hypot(s.x - x, s.y - y);
+    if (d <= s.r && (!best || d < best.d)) best = { ref: s.ref, d };
+  }
+  return best?.ref ?? null;
 }

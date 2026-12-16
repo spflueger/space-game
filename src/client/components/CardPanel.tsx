@@ -3,7 +3,7 @@ import type { Order } from "../../types.js";
 import { CARD_COLOUR_NAMES, RESOURCE_NAME, cardDef, cardText, type CardColour } from "../../engine/cards.js";
 import { DEFAULT_COMBOS, comboText } from "../../engine/combos.js";
 import { keywordHandler } from "../../engine/keywords.js";
-import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
+import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, nextCardTarget, nextTargetKind, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { GalleryCard } from "./CardGallery.js";
@@ -312,7 +312,7 @@ export function CardPanel({
       </h3>
       {targeting && need && (
         <div class="card-targeting" id="card-targeting">
-          {targetingName}: {need.label}, {TARGET_PROMPT[need.target!]}
+          {targetingName}: {need.label}, {TARGET_PROMPT[nextTargetKind(view, targeting) ?? need.target!]}
           <button type="button" class="btn btn-secondary card-cancel" onClick={onCancelTargeting}>
             Cancel
           </button>

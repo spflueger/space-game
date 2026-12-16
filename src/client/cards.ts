@@ -3,7 +3,16 @@ import type { PlayerView } from "../engine/view.js";
 import type { OrderDraftState } from "./orders.js";
 import { cardDef, countCards, type CardColour } from "../engine/cards.js";
 import { comboBonuses, comboColours } from "../engine/combos.js";
-import { cardKeywords, keywordHandler, type KeywordHandler, type TargetKind } from "../engine/keywords.js";
+import {
+  FLEET_REF,
+  SEND_REF,
+  cardKeywords,
+  keywordHandler,
+  parseFleetRef,
+  targetKindOf,
+  type KeywordHandler,
+  type TargetKind,
+} from "../engine/keywords.js";
 
 /**
  * Client side of the Command Deck (DDR-004): which cards are still in the hand while orders are
@@ -32,7 +41,63 @@ export const TARGET_PROMPT: Readonly<Record<TargetKind, string>> = {
   ownPlanet: "click one of your planets",
   attackPlanet: "click the planet you attack",
   handCard: "click another card in your hand",
+  fleet: "click one of your fleets or a flight arrow",
 };
+
+/** The kind of target the next keyword of the play needs in this view's mode (DDR-010 §7), or null. */
+export function nextTargetKind(view: Pick<PlayerView, "deepSpace">, t: CardTargeting): TargetKind | null {
+  const need = nextCardTarget(t);
+  return need ? (targetKindOf(need, !!view.deepSpace) ?? null) : null;
+}
+
+/** The fleet target of a queued send (Deep Space): `send:<tag>`, or null for an untagged send. */
+export function sendRef(order: Order): string | null {
+  return order.type === "SEND_FORCES" && order.tag ? `${SEND_REF}${order.tag}` : null;
+}
+
+/** The fleet target of an own fleet in space: `fleet:<id>`. */
+export function fleetRef(fleetId: string): string {
+  return `${FLEET_REF}${fleetId}`;
+}
+
+/**
+ * Where a fleet a card targets flies (DDR-010 §7), e.g. "fleet → Sector 1-2" or "fleet → deep
+ * space"; null when `ref` is no fleet reference.
+ */
+export function fleetRefLabel(
+  view: Pick<PlayerView, "planets"> & Partial<Pick<PlayerView, "fleets">>,
+  orders: readonly Order[],
+  ref: string
+): string | null {
+  const r = parseFleetRef(ref);
+  if (!r) return null;
+  let to = "";
+  if (r.kind === "send") {
+    const send = orders.find((o) => o.type === "SEND_FORCES" && o.tag === r.id);
+    to = send?.type === "SEND_FORCES" ? send.toPlanetId : "";
+  } else {
+    const fly = orders.find((o) => o.type === "FLY" && o.fleetId === r.id);
+    to = fly?.type === "FLY" ? fly.toPlanetId : (view.fleets?.find((f) => f.id === r.id)?.to ?? "");
+  }
+  const planet = to ? view.planets[to] : undefined;
+  return `fleet → ${planet ? planet.name : "deep space"}`;
+}
+
+/**
+ * Queued Assault per fleet reference (`send:<tag>`, `fleet:<id>`), colour combos included
+ * (DDR-007 §4, DDR-010 §7): what the fleet will destroy before its battle, not how many cards.
+ */
+export function queuedFleetAssault(orders: readonly Order[]): Map<string, number> {
+  const result = new Map<string, number>();
+  const add = (ref: string | undefined, n: number) => {
+    if (n > 0 && ref && parseFleetRef(ref)) result.set(ref, (result.get(ref) ?? 0) + n);
+  };
+  for (const o of orders) {
+    if (o.type === "PLAY_CARD") add(o.targets?.assault, cardDef(o.cardId)?.effects.assault ?? 0);
+  }
+  for (const b of comboBonuses(draftedPlays(orders))) if (b.handler.id === "assault") add(b.target, b.amount);
+  return result;
+}
 
 /** The hand minus the cards already played or named for Scrap in the draft. */
 export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): string[] {
@@ -102,6 +167,14 @@ export function cardTargetError(
   planetId: string
 ): string | null {
   const need = nextCardTarget(t);
+  // Deep Space (DDR-010 §7): Assault goes on an own fleet or a queued send, never on a planet
+  if (need && targetKindOf(need, !!view.deepSpace) === "fleet") {
+    const ref = parseFleetRef(planetId);
+    const hint = `In Deep Space, ${need.label} goes on one of your fleets or a flight arrow`;
+    if (!ref) return hint;
+    if (ref.kind === "send") return orders.some((o) => o.type === "SEND_FORCES" && o.tag === ref.id) ? null : hint;
+    return view.fleets.some((f) => f.id === ref.id && f.ownerId === view.playerId) ? null : hint;
+  }
   const planet = view.planets[planetId];
   if (!need || need.target === "handCard") return "Pick a card from your hand, not a planet";
   if (!planet) return "Unknown planet";

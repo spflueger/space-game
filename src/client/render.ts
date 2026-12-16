@@ -1,6 +1,8 @@
 import type { PlayerView, PlanetView } from "../engine/view.js";
+import type { Order } from "../types.js";
 import { cardDef } from "../engine/cards.js";
 import { keywordHandler } from "../engine/keywords.js";
+import { fleetRefLabel } from "./cards.js";
 
 export interface RenderPlanet {
   id: string;
@@ -64,15 +66,20 @@ export function getPlanetDisplayName(view: PlayerView | null, planetId: string):
 
 /**
  * Formats an order for display using clear, human-readable planet names matching the map.
+ * `orders` (the whole draft) lets a card play on a send's fleet name where it flies (DDR-010 §7).
  */
-export function formatOrderDisplay(view: PlayerView | null, order: {
-  type: string;
-  planetId: string;
-  toPlanetId?: string;
-  forces?: number;
-  cardId?: string;
-  targets?: Record<string, string>;
-}): string {
+export function formatOrderDisplay(
+  view: PlayerView | null,
+  order: {
+    type: string;
+    planetId: string;
+    toPlanetId?: string;
+    forces?: number;
+    cardId?: string;
+    targets?: Record<string, string>;
+  },
+  orders: readonly Order[] = []
+): string {
   // Command Deck orders (DDR-004)
   if (order.type === "PLAY_CARD" || order.type === "BUY_CARD" || order.type === "DISCARD_CARD") {
     const def = order.cardId ? cardDef(order.cardId) : undefined;
@@ -81,7 +88,8 @@ export function formatOrderDisplay(view: PlayerView | null, order: {
     if (order.type === "DISCARD_CARD") return `DISCARD ${name}`;
     const parts = Object.entries(order.targets ?? {}).map(([k, t]) => {
       const label = (keywordHandler(k)?.label ?? k).toLowerCase();
-      return `${label} ${view?.planets[t] ? getPlanetDisplayName(view, t) : (cardDef(t)?.name ?? t)}`;
+      const fleet = view ? fleetRefLabel(view, orders, t) : null;
+      return `${label} ${fleet ?? (view?.planets[t] ? getPlanetDisplayName(view, t) : (cardDef(t)?.name ?? t))}`;
     });
     return `PLAY ${name}${parts.length > 0 ? `: ${parts.join(", ")}` : ""}`;
   }
