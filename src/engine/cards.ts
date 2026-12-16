@@ -328,6 +328,7 @@ export function clonePlayerCards(c: PlayerCards): PlayerCards {
     offers: [...c.offers],
     market: [...(c.market ?? [])],
     extraDraw: c.extraDraw,
+    ...(c.scrapped ? { scrapped: [...c.scrapped] } : {}),
   };
 }
 

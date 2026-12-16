@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useRef, useMemo } from "preact/hooks"
 import { StatusBar } from "./components/StatusBar.js";
 import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
-import { ReadyBar } from "./components/ReadyBar.js";
 import { ReadyRosterPanel } from "./components/ReadyRosterPanel.js";
 import { readyRoster } from "./readiness.js";
 import { BattleLog } from "./components/BattleLog.js";
@@ -31,6 +30,7 @@ import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { SideDrawer } from "./components/SideDrawer.js";
+import { loadCardBarTall, saveCardBarTall } from "./cardBar.js";
 import { loadDrawerTab, saveDrawerTab, toggleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
 import { HowToPlay } from "./components/HowToPlay.js";
 import { CardGallery } from "./components/CardGallery.js";
@@ -279,6 +279,14 @@ export function App() {
   // Responsive layout: published as `html[data-layout]` (wide | sheet | side) for the CSS
   const layout = useLayoutMode();
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Card bar size (SPEC §3.8.1): compact or tall cards, remembered in this browser
+  const [cardBarTall, setCardBarTall] = useState(() => loadCardBarTall(browserOptionsStorage()));
+  const toggleCardBarTall = useCallback(() => {
+    setCardBarTall((tall) => {
+      saveCardBarTall(browserOptionsStorage(), !tall);
+      return !tall;
+    });
+  }, []);
   // Left drawer with the battle log (SPEC §3.9), remembered in this browser
   const [drawerTab, setDrawerTab] = useState<DrawerTabId | null>(() => loadDrawerTab(browserOptionsStorage()));
   const toggleDrawer = useCallback((tab: DrawerTabId) => {
@@ -2407,6 +2415,25 @@ export function App() {
     );
   }
 
+  // Card bar under the map on wide screens (SPEC §3.8.1); phones keep the cards in the sidebar
+  const cardBarOn = layout === "wide";
+  const cardPanelProps = (v: PlayerView, draft: NonNullable<typeof orderDraft>) => ({
+    view: v,
+    orders: draft.orders,
+    targeting: cardTargeting,
+    onHandCard: handleHandCard,
+    onBuy: handleBuyCard,
+    onCancelTargeting: () => setCardTargeting(null),
+    readOnly: !!pastRound || (sessionState?.roundInfo.isGameOver ?? false),
+    onCardPointerDown: (cardId: string, evt: PointerEvent) => startCardDrag("play", cardId, evt),
+    onUndo: (index: number) => {
+      if (orderDraft && !isReady) handleOrdersChanged(undoCardOrder(orderDraft, index));
+    },
+    locked: isReady,
+    zoom: zoomHandlers,
+    motion: cardMotion,
+  });
+
   return (
     <>
       <StatusBar
@@ -2449,6 +2476,15 @@ export function App() {
         devViewers={devViewerLabels(lobbyData?.seats, sessionState?.seat.id ?? currentSeatId)}
         credits={view?.cards ? creditsLeft(view, orderDraft?.orders ?? []) : undefined}
         hillScore={view?.hill ? `${view.hill.points[playerId] ?? 0}/${view.hill.pointsToWin}` : undefined}
+        ready={{
+          isReady,
+          isGameOver: sessionState?.roundInfo.isGameOver ?? false,
+          isEliminated,
+          canSpectate,
+          spectating: sessionState?.spectating === true,
+          onToggleReady: handleToggleReady,
+          onToggleSpectate: () => setSpectate((on) => !on),
+        }}
       />
       {helpDialog}
       {galleryDialog}
@@ -2474,6 +2510,7 @@ export function App() {
         </div>
       )}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
+        <div id="map-column">
         <div id="map-container" ref={attachMapContainer}>
           <div
             id="map-viewport-wrapper"
@@ -2839,6 +2876,16 @@ export function App() {
             />
           )}
         </div>
+          {cardBarOn && view?.cards && orderDraft && (
+            <div id="card-bar">
+              <CardPanel
+                {...cardPanelProps(view, orderDraft)}
+                part="hand"
+                bar={{ tall: cardBarTall, onToggleTall: toggleCardBarTall }}
+              />
+            </div>
+          )}
+        </div>
 
         <div id="sidebar">
           <SheetDock
@@ -2856,32 +2903,8 @@ export function App() {
           />
 
           <div class="sheet-body" id="sheet-body">
-            <ReadyBar
-              isReady={isReady}
-              isGameOver={sessionState?.roundInfo.isGameOver ?? false}
-              isEliminated={isEliminated}
-              canSpectate={canSpectate}
-              spectating={sessionState?.spectating === true}
-              onToggleReady={handleToggleReady}
-              onToggleSpectate={() => setSpectate((on) => !on)}
-            />
             {view?.cards && orderDraft && (
-              <CardPanel
-                view={view}
-                orders={orderDraft.orders}
-                targeting={cardTargeting}
-                onHandCard={handleHandCard}
-                onBuy={handleBuyCard}
-                onCancelTargeting={() => setCardTargeting(null)}
-                readOnly={!!pastRound || (sessionState?.roundInfo.isGameOver ?? false)}
-                onCardPointerDown={(cardId, evt) => startCardDrag("play", cardId, evt)}
-                onUndo={(index) => {
-                  if (orderDraft && !isReady) handleOrdersChanged(undoCardOrder(orderDraft, index));
-                }}
-                locked={isReady}
-                zoom={zoomHandlers}
-                motion={cardMotion}
-              />
+              <CardPanel {...cardPanelProps(view, orderDraft)} part={cardBarOn ? "market" : "all"} />
             )}
             <PlanetActionPanel
               selectedPlanetId={selectedPlanetId}

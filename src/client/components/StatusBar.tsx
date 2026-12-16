@@ -3,6 +3,7 @@ import { RESOURCE_NAME } from "../../engine/cards.js";
 import { useState, useEffect } from "preact/hooks";
 import { HelpButton } from "./HowToPlay.js";
 import { OptionsButton } from "./PlayerOptionsDialog.js";
+import { HeaderReady } from "./HeaderReady.js";
 
 interface StatusBarProps {
   seatName: string;
@@ -53,6 +54,8 @@ interface StatusBarProps {
   credits?: number;
   /** King of the Hill: "own points / points to win" (DDR-005); hidden when undefined */
   hillScore?: string;
+  /** The Ready button next to the round (SPEC §3.9); hidden without it */
+  ready?: Parameters<typeof HeaderReady>[0];
 }
 
 export function StatusBar({
@@ -87,6 +90,7 @@ export function StatusBar({
   onTogglePause,
   devView = false,
   onToggleDevView,
+  ready,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [budgetShaking, setBudgetShaking] = useState(false);
@@ -126,13 +130,7 @@ export function StatusBar({
       ? `R${round}`
       : `ROUND ${round}`;
 
-  const budgetPips = Array.from({ length: Math.max(1, totalBudget) }).map((_, i) => (
-    <span
-      key={i}
-      class={`budget-pip ${i < remainingBudget ? "pip-active" : "pip-spent"}`}
-      title={i < remainingBudget ? "Available Action Token" : "Allocated Action Token"}
-    />
-  ));
+  const readyButton = ready && <HeaderReady {...ready} />;
 
   const pausedTitle = paused ? `Game paused${pausedBy ? ` by ${pausedBy}` : ""}: the round timer is stopped` : undefined;
   const pauseButton = onTogglePause && (
@@ -208,6 +206,7 @@ export function StatusBar({
           <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info">
             <span class="pill-value">{roundText}</span>
           </div>
+          {readyButton}
 
           <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info" title={pausedTitle}>
             {paused && <span class="pill-icon">⏸</span>}
@@ -312,6 +311,8 @@ export function StatusBar({
     );
   }
 
+  // Wide header (owner feedback 2026-12-16): one row of equally sized pills, icon + value with the
+  // meaning in the tooltip; the Ready button sits next to the round in every game mode.
   return (
     <header class="tactical-header">
       <div class="brand-section">
@@ -323,54 +324,48 @@ export function StatusBar({
       </div>
 
       <div class="status-bar">
-        {/* Commander Seat Identity */}
         <div
           class={`hud-pill pill-commander ${isEliminated ? "commander-eliminated" : ""}`}
           id="seat-info"
+          title={`Commander ${seatName || "unassigned"} (${seatId || "-"})`}
         >
           <span class={`status-dot ${isEliminated ? "dot-eliminated" : "dot-active"}`} />
-          <span class="pill-label">COMMANDER:</span>
-          <span class="pill-value">{seatName ? `${seatName}` : "Unassigned"}</span>
-          <span class="pill-sub">({seatId || "-"})</span>
+          <span class="pill-value pill-ellipsis">{seatName || "Unassigned"}</span>
           {isEliminated && <span class="pill-eliminated-badge">💀 DEFEATED</span>}
-            {spectating && <span class="pill-spectating-badge" title="Spectator view: you see the whole board">👁 SPECTATING</span>}
+          {spectating && <span class="pill-spectating-badge" title="Spectator view: you see the whole board">👁 SPECTATING</span>}
         </div>
 
-        {/* Round Counter */}
-        <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info">
+        <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info" title="Round">
           <span class="pill-icon">⬡</span>
           <span class="pill-value">{roundText}</span>
         </div>
 
-        {/* Turn Countdown Timer */}
-        <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info" title={pausedTitle}>
+        {readyButton}
+
+        <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info" title={pausedTitle ?? "Time left in this round"}>
           <span class="pill-icon">{paused ? "⏸" : "⏱"}</span>
-          <span class="pill-label">{paused ? "PAUSED:" : "TIME:"}</span>
           <span class="pill-value">00:{formatSecs}</span>
           {paused && pausedBy && <span class="pill-sub">by {pausedBy}</span>}
         </div>
 
-        {/* Action Budget Gauge */}
         <div
           class={`hud-pill pill-budget ${budgetShaking ? "budget-exhausted-shake" : ""}`}
           id="budget-info"
+          title={autoGenerateHint ? `Actions left this round. ${autoGenerateHint}` : "Actions left this round"}
         >
           <span class="pill-icon">⚡</span>
-          <span class="pill-label">BUDGET:</span>
           <span class="pill-value">
-            {remainingBudget} / {totalBudget}
+            {remainingBudget}/{totalBudget}
           </span>
-          <div class="budget-pips-container">{budgetPips}</div>
           {autoGenerateHint && (
-            <span class="pill-sub budget-auto-hint" id="budget-auto-hint" title={autoGenerateHint}>
-              {autoGenerateHint}
+            <span class="pill-sub budget-auto-hint" id="budget-auto-hint">
+              ➕auto
             </span>
           )}
         </div>
         {credits !== undefined && (
           <div class="hud-pill pill-credits" id="credits-info" title={`${RESOURCE_NAME} left this round`}>
             <span class="pill-icon">◈</span>
-              <span class="pill-label">{RESOURCE_NAME.toUpperCase()}:</span>
             <span class="pill-value">{credits}</span>
           </div>
         )}
@@ -381,56 +376,49 @@ export function StatusBar({
           </div>
         )}
 
-        {/* Replay Last Round Pill */}
         {canReplay && onReplayLastRound && (
           <button
             type="button"
             class={`hud-pill pill-btn pill-replay ${isReplaying ? "replay-active" : ""}`}
             id="btn-header-replay"
-            title={`Replay round ${lastReplayRound ?? ""} movements, battles and outcomes on the map`}
+            title={`Replay round ${lastReplayRound ?? ""}: movements, battles and outcomes on the map`}
             onClick={onReplayLastRound}
           >
             <span class="pill-icon">↺</span>
-            <span class="pill-label">REPLAY:</span>
-            <span class="pill-value">{lastReplayRound ? `Round ${lastReplayRound}` : "Last Round"}</span>
+            <span class="pill-value">{lastReplayRound ? `R${lastReplayRound}` : "Replay"}</span>
           </button>
         )}
 
-        {/* Pause / Resume the round timer for everyone */}
         {pauseButton}
-
-        {/* USER / DEV view toggle (DEV_MODE servers only) */}
         {devButton}
         {devViewersPill}
 
-        <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
-          {onShowCards && <CardsButton class="btn-sm help-btn-header" onClick={onShowCards} />}
-          {onShowOptions && <OptionsButton class="btn-sm help-btn-header" onClick={onShowOptions} />}
-          {onShowHelp && <HelpButton class="btn-sm help-btn-header" onClick={onShowHelp} />}
+        <div class="status-actions">
+          {onShowCards && <CardsButton class="hud-icon-btn" onClick={onShowCards} />}
+          {onShowOptions && <OptionsButton class="hud-icon-btn" onClick={onShowOptions} />}
+          {onShowHelp && <HelpButton class="hud-icon-btn" onClick={onShowHelp} />}
 
-          {/* Creator / Host Cancel & Return All to Lobby Button */}
           {isCreator && onResetMatch && (
             <button
               type="button"
-              class="btn btn-warning btn-sm"
-              style={{ fontSize: "11px", padding: "4px 8px" }}
-              title="Cancel current match and return all players to lobby"
+              class="hud-pill pill-btn pill-warn"
+              title="Cancel the current match and return all players to the lobby"
               onClick={onResetMatch}
             >
-              🔄 End & Return to Lobby
+              <span class="pill-icon">⏹</span>
+              <span class="pill-value">End match</span>
             </button>
           )}
 
-          {/* Quit / Return to Lobby Button */}
           {onQuit && (
             <button
               type="button"
-              class="btn btn-secondary btn-sm"
-              style={{ fontSize: "11px", padding: "4px 8px" }}
+              class="hud-pill pill-btn"
               title="Resign from this match and return to the game lobby"
               onClick={onQuit}
             >
-              🚪 Quit Game
+              <span class="pill-icon">🚪</span>
+              <span class="pill-value">Quit</span>
             </button>
           )}
         </div>

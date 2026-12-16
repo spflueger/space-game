@@ -13,7 +13,7 @@ export function PendingOrders({
   view,
   onRemoveOrder,
 }: PendingOrdersProps) {
-  // The Ready button sits at the top of the sidebar (ReadyBar, SPEC §3.9)
+  // The Ready button sits in the top bar next to the round (HeaderReady, SPEC §3.9)
 
   return (
     <div class="panel">

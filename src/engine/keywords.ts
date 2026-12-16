@@ -309,7 +309,10 @@ const scrap: KeywordHandler = {
   onPlay(ctx, _n, play, target) {
     const pc = ctx.cards[play.playerId];
     const i = pc?.hand.indexOf(target!) ?? -1;
-    if (pc && i >= 0) pc.hand.splice(i, 1);
+    if (pc && i >= 0) {
+      pc.hand.splice(i, 1);
+      (pc.scrapped ??= []).push(target!);
+    }
   },
 };
 

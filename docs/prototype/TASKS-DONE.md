@@ -881,3 +881,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/config.ts`, `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/engine/index.ts`, `src/bot/greedy-bot.ts`, `src/client/cardArt.ts`, DDR-009, DDR-003 §1, SPEC §3.8, §3.8.1
   - Build: New rules `exchangesPerRound` 0; every non-equip card gets a ★ version (combo, +1 cost) and the plain one loses its combo; default decks split half/half; Blockade keyword (failed attack of 3+ units → no production next round) with art and bot use.
   - Tests: `src/engine/blockade.test.ts`, updated combo, card, gallery, preset and bot tests.
+
+- [x] **T127. Ready in the top bar, tidy top bar, card bar under the map with a scrap pile**
+  - Files: `src/client/components/HeaderReady.tsx`, `src/client/components/StatusBar.tsx`, `src/client/components/CardPanel.tsx`, `src/client/cardBar.ts`, `src/client/readiness.ts`, `src/client/App.tsx`, `src/client/style.css`, `src/engine/keywords.ts` (scrapped cards), `src/engine/view.ts`, SPEC §3.8.1, §3.9
+  - Build: padlock Ready button next to the round (grey → green with a lock animation, click again to undo), uniform pills, budget as `1/5`; hand bar under the map (draw, hand, discard, scrap) in compact or tall size; scrapped cards tracked per player and shown on the scrap pile with a burn animation.
+  - Tests: `src/client/readiness.test.ts`, `src/client/cardBar.test.ts`, `src/engine/commandDeck.test.ts` (scrap pile).

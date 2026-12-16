@@ -22,6 +22,8 @@ export interface CardsView {
   discardSorted: string[];
   /** The own market deck besides the offers, sorted by card name (its order stays secret) */
   marketSorted: string[];
+  /** Cards that left the game by Scrap, sorted by card name (the scrap pile) */
+  scrapSorted?: string[];
   /** The own equip cards lying on planets (DDR-007 §1), by planet id; out of hand, draw and discard */
   equipped?: EquipmentView[];
 }
@@ -56,6 +58,7 @@ export function toCardsView(cards: PlayerCards, size: number, equipped: Equipmen
     drawSorted: sortedByName(cards.draw),
     discardSorted: sortedByName(cards.discard),
     marketSorted: sortedByName(cards.market ?? []),
+    scrapSorted: sortedByName(cards.scrapped ?? []),
     hand: [...cards.hand],
     drawCount: cards.draw.length,
     discardCount: cards.discard.length,

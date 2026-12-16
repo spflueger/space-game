@@ -64,3 +64,23 @@ export function readyButtonState(isReady: boolean, isGameOver: boolean): ReadyBu
   if (isReady) return { text: "✓ Ready · click to undo", short: "✓ Ready", className: "btn btn-ready-on", disabled: false };
   return { text: "Mark Ready (end turn)", short: "Ready?", className: "btn btn-ready-off", disabled: false };
 }
+
+export interface HeaderReadyState {
+  label: string;
+  /** Closed lock and green once ready */
+  locked: boolean;
+  disabled: boolean;
+  title: string;
+}
+
+/**
+ * The Ready button in the top bar (SPEC §3.9, owner feedback 2026-12-16): grey with an open lock
+ * while planning, green with a closed lock once ready; a second click undoes it.
+ */
+export function headerReadyState(isReady: boolean, isGameOver: boolean): HeaderReadyState {
+  if (isGameOver) return { label: "Game over", locked: false, disabled: true, title: "The game is over" };
+  if (isReady) {
+    return { label: "Ready", locked: true, disabled: false, title: "You are ready: the round ends when everyone is. Click to undo and keep planning." };
+  }
+  return { label: "Ready", locked: false, disabled: false, title: "End your turn early: click when your orders are done (click again to undo)" };
+}

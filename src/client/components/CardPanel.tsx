@@ -8,6 +8,7 @@ import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
 import { drawStaggerMs } from "../cardMotion.js";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
 const COLOUR: Readonly<Record<CardColour, string>> = {
@@ -36,6 +37,46 @@ interface CardPanelProps {
   zoom?: CardZoomHandlers;
   /** This round's refill animation: the last `drawn` hand cards fly in from the draw pile */
   motion?: { key: number; drawn: number; reshuffled: boolean } | null;
+  /**
+   * Which part to show (SPEC §3.8.1): the card bar under the map shows the hand with its piles,
+   * the sidebar the market; "all" (phones) shows both in the sidebar.
+   */
+  part?: "all" | "hand" | "market";
+  /** The card bar's size toggle: compact (hover enlarges) or tall (full cards) */
+  bar?: { tall: boolean; onToggleTall: () => void };
+}
+
+/**
+ * The scrap pile (SPEC §3.8.1): cards that left the game by Scrap. When its count grows, a card
+ * burns into it (not on the first render, so rejoining a game shows no animation).
+ */
+function ScrapPile({ ids }: { ids: readonly string[] }) {
+  const count = ids.length;
+  const seen = useRef<number | null>(null);
+  const [burn, setBurn] = useState<{ key: number; cardId: string } | null>(null);
+  useEffect(() => {
+    if (seen.current !== null && count > seen.current) setBurn({ key: Date.now(), cardId: ids[ids.length - 1] ?? "" });
+    seen.current = count;
+  }, [count]);
+  const names = ids.map((id) => cardDef(id)?.name ?? id);
+  return (
+    <span
+      class="card-pile card-pile-scrap"
+      id="card-scrap-pile"
+      title={count === 0 ? "Scrap pile: cards scrapped with a Scrap card leave the game here" : `Scrap pile (out of the game): ${names.join(", ")}`}
+    >
+      <span class="card-pile-scrap-icon" aria-hidden="true">
+        ♻
+      </span>
+      <span class="card-discard-drop-label">Scrap</span>
+      <span class="card-pile-count">{count}</span>
+      {burn && (
+        <span key={burn.key} class="card-scrap-burn" aria-hidden="true" onAnimationEnd={() => setBurn(null)}>
+          {cardDef(burn.cardId)?.name ?? ""}
+        </span>
+      )}
+    </span>
+  );
 }
 
 function CardTile({
@@ -121,9 +162,13 @@ export function CardPanel({
   locked,
   zoom,
   motion,
+  part = "all",
+  bar,
 }: CardPanelProps) {
   const cards = view.cards;
   if (!cards) return null;
+  const showHand = part !== "market";
+  const showMarket = part !== "hand";
   const hand = handLeft(view, orders);
   const offers = offersLeft(view, orders);
   const credits = creditsLeft(view, orders);
@@ -141,14 +186,27 @@ export function CardPanel({
       .join(", ");
   const equipped = cards.equipped ?? [];
 
-  return (
-    <div class="card-panel" id="card-panel">
+  const handPart = (
+    <>
       <h3 class="card-panel-title">
         Hand{" "}
         <span class="card-panel-meta">
           {hand.length} cards · draw {cards.drawCount} · discard {cards.discardCount}
+          {(cards.scrapSorted?.length ?? 0) > 0 ? ` · scrapped ${cards.scrapSorted!.length}` : ""}
           {equipped.length > 0 ? ` · equipped ${equipped.length}` : ""}
         </span>
+        {bar && (
+          <button
+            type="button"
+            class="card-bar-toggle"
+            id="btn-card-bar-size"
+            aria-pressed={bar.tall}
+            title={bar.tall ? "Smaller cards (hover a card to enlarge it)" : "Larger cards with every detail"}
+            onClick={bar.onToggleTall}
+          >
+            {bar.tall ? "▾ Smaller" : "▴ Larger"}
+          </button>
+        )}
       </h3>
       {targeting && need && (
         <div class="card-targeting" id="card-targeting">
@@ -196,6 +254,7 @@ export function CardPanel({
             </span>
           </span>
         )}
+        <ScrapPile ids={cards.scrapSorted ?? []} />
       </div>
       {(combos.active.length > 0 || combos.oneMore.length > 0) && (
         <div class="card-combo-hint" id="card-combo-hint">
@@ -237,6 +296,11 @@ export function CardPanel({
           ))}
         </div>
       )}
+    </>
+  );
+
+  const marketPart = (
+    <>
       <h3 class="card-panel-title">
         Market{" "}
         <span class="card-panel-meta">
@@ -262,6 +326,16 @@ export function CardPanel({
           );
         })}
       </div>
+    </>
+  );
+
+  return (
+    <div
+      class={`card-panel card-panel-${part}${bar?.tall ? " card-bar-tall" : ""}`}
+      id={part === "market" ? "card-market-panel" : "card-panel"}
+    >
+      {showHand && handPart}
+      {showMarket && marketPart}
     </div>
   );
 }

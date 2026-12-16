@@ -181,6 +181,8 @@ export interface PlayerCards {
   market: string[];
   /** Extra cards for the next refill (Draw effect) */
   extraDraw: number;
+  /** Cards that left the game by Scrap (DDR-004 §4), for the scrap pile; missing = none */
+  scrapped?: string[];
 }
 
 /** A named group of 3–5 neighbouring planets of one player's sector, or the Core (DDR-006). */

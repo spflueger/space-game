@@ -195,6 +195,9 @@ describe("Command Deck (DDR-004)", () => {
     expect(c.hand).toHaveLength(7);
     const all = [...c.hand, ...c.draw, ...c.discard];
     expect(all.filter((x) => x === "strike")).toHaveLength(0);
+    // It lies on the scrap pile, which the owner's view shows (SPEC §3.8.1)
+    expect(c.scrapped).toEqual(["strike"]);
+    expect(getPlayerView(nextState, "player-1", config).cards?.scrapSorted).toEqual(["strike"]);
     expect(c.extraDraw).toBe(0);
   });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readyButtonState, readyRoster } from "./readiness.js";
+import { headerReadyState, readyButtonState, readyRoster } from "./readiness.js";
 
 describe("readyRoster (SPEC §3.9 ready list)", () => {
   const seats = {
@@ -48,5 +48,16 @@ describe("readyButtonState", () => {
 
   it("is disabled once the game is over", () => {
     expect(readyButtonState(true, true)).toMatchObject({ text: "Game Over", disabled: true });
+  });
+});
+
+describe("headerReadyState (top bar Ready button)", () => {
+  it("shows an open lock while planning and a closed lock once ready, both clickable", () => {
+    expect(headerReadyState(false, false)).toMatchObject({ label: "Ready", locked: false, disabled: false });
+    expect(headerReadyState(true, false)).toMatchObject({ label: "Ready", locked: true, disabled: false });
+  });
+
+  it("is disabled once the game is over", () => {
+    expect(headerReadyState(true, true)).toMatchObject({ locked: false, disabled: true });
   });
 });

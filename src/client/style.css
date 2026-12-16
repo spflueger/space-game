@@ -90,21 +90,138 @@ header.tactical-header {
 .status-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  margin-left: 18px;
 }
 
-.hud-pill {
+/* Every pill and button of the top bar has the same height, border and radius (owner feedback
+   2026-12-16: one coherent bar instead of differently sized buttons). */
+.hud-pill,
+.status-actions .hud-icon-btn {
+  box-sizing: border-box;
+  height: 32px;
   background: rgba(15, 23, 42, 0.85);
   border: 1px solid rgba(51, 65, 85, 0.9);
-  padding: 4px 12px;
+  padding: 0 10px;
   border-radius: 8px;
   display: flex;
   align-items: center;
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   transition: all 0.2s ease;
+}
+
+.status-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.status-actions .hud-icon-btn {
+  width: auto;
+  min-width: 32px;
+  justify-content: center;
+  color: #cbd5e1;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.status-actions .hud-icon-btn:hover {
+  border-color: #38bdf8;
+  color: #f1f5f9;
+  background: rgba(30, 41, 59, 0.95);
+}
+
+.hud-pill.pill-btn.pill-warn {
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+.hud-pill.pill-btn.pill-warn:hover {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.15);
+}
+
+/* Ready button in the top bar (SPEC §3.9): grey + open lock, then green + closed lock */
+.hud-pill.pill-btn.pill-ready {
+  min-width: 84px;
+  justify-content: center;
+  border-color: rgba(148, 163, 184, 0.45);
+  background: rgba(51, 65, 85, 0.55);
+  color: #cbd5e1;
+}
+
+.hud-pill.pill-btn.pill-ready:hover:not(:disabled) {
+  border-color: #cbd5e1;
+  background: rgba(71, 85, 105, 0.7);
+}
+
+.hud-pill.pill-btn.pill-ready.is-ready {
+  border-color: #22c55e;
+  background: rgba(22, 163, 74, 0.85);
+  color: #f0fdf4;
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.45);
+}
+
+.hud-pill.pill-btn.pill-ready.is-ready:hover {
+  background: rgba(22, 163, 74, 1);
+  border-color: #4ade80;
+}
+
+.hud-pill.pill-btn.pill-ready:disabled {
+  opacity: 0.6;
+  cursor: default;
+  transform: none;
+}
+
+.pill-ready .pill-value {
+  color: inherit;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.ready-lock {
+  flex: none;
+  overflow: visible;
+}
+
+/* Open: the shackle is lifted and swung to the side; locking drops it shut with a small bounce */
+.ready-lock .lock-shackle {
+  transform-box: fill-box;
+  transform-origin: 100% 100%;
+  transform: translateY(-3px) rotate(25deg);
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ready-lock.is-locked .lock-shackle {
+  transform: none;
+}
+
+.ready-lock.is-locked {
+  animation: lock-snap 0.4s ease-out;
+}
+
+@keyframes lock-snap {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ready-lock .lock-shackle {
+    transition: none;
+  }
+  .ready-lock.is-locked {
+    animation: none;
+  }
 }
 
 .pill-label {
@@ -220,7 +337,7 @@ header.tactical-header {
 
 /* Timer pill warning states */
 .pill-timer {
-  min-width: 90px;
+  min-width: 76px;
   justify-content: center;
 }
 
@@ -242,31 +359,6 @@ header.tactical-header {
 @keyframes urgent-pulse {
   from { filter: brightness(1); }
   to { filter: brightness(1.3); }
-}
-
-/* Budget pips */
-.budget-pips-container {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: 4px;
-}
-
-.budget-pip {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
-  transition: all 0.2s;
-}
-
-.pip-active {
-  background: #38bdf8;
-  box-shadow: 0 0 6px #38bdf8;
-}
-
-.pip-spent {
-  background: #334155;
 }
 
 /* Action Budget Exhaustion Pulse & Shake */
@@ -1754,6 +1846,15 @@ header.header-compact {
 
 .header-compact .pill-timer {
   min-width: 0;
+}
+
+.pill-commander .pill-ellipsis {
+  max-width: 160px;
+}
+
+/* The portrait phone dock has its own Ready button */
+html[data-layout="sheet"] .pill-ready {
+  display: none;
 }
 
 .pill-ellipsis {
@@ -3487,40 +3588,6 @@ html[data-layout="side"] .lobby-container {
   text-decoration: underline;
 }
 
-/* Ready bar at the top of the sidebar (SPEC §3.9): stays in view while the sidebar scrolls */
-.ready-bar {
-  position: sticky;
-  top: -16px;
-  z-index: 6;
-  margin: -16px -16px 0;
-  padding: 12px 16px 10px;
-  background: linear-gradient(180deg, #0d1322 85%, rgba(13, 19, 34, 0));
-}
-
-.ready-bar .btn {
-  width: 100%;
-  padding: 11px;
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.ready-bar-note {
-  font-size: 12px;
-  color: #fca5a5;
-  text-align: center;
-  padding: 6px;
-}
-
-html[data-layout="side"] .ready-bar {
-  top: -8px;
-  margin: -8px -8px 0;
-  padding: 8px 8px 6px;
-}
-
-html[data-layout="sheet"] .ready-bar {
-  display: none;
-}
-
 /* Who is ready this round, top right of the map (SPEC §3.9) */
 .ready-roster {
   position: absolute;
@@ -3597,4 +3664,172 @@ html[data-layout="sheet"] .ready-roster {
   min-width: 0;
   padding: 4px 8px 6px;
   font-size: 11px;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Card bar under the map (SPEC §3.8.1, owner feedback 2026-12-16): deck,     */
+/* hand, discard and scrap pile, centred; compact or tall cards               */
+/* ------------------------------------------------------------------------- */
+#map-column {
+  flex: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+#map-column > #map-container {
+  flex: 1 1 0;
+}
+
+html[data-layout="sheet"] #map-column {
+  flex: 1 1 0;
+}
+
+#card-bar {
+  flex: none;
+  background: #0d1322;
+  border-top: 1px solid rgba(56, 189, 248, 0.25);
+  padding: 4px 12px 8px;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+#card-bar .card-panel {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#card-bar .card-panel-title {
+  width: 100%;
+  justify-content: center;
+  margin: 2px 0 4px;
+  font-size: 12px;
+}
+
+#card-bar #card-hand {
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  align-items: flex-end;
+  max-width: 100%;
+  overflow-x: auto;
+  /* Room for the hover lift and the pile counts */
+  padding: 6px 6px 6px;
+}
+
+.card-bar-toggle {
+  margin-left: 12px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(15, 23, 42, 0.9);
+  color: #93c5fd;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.card-bar-toggle:hover {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+/* Tall: the cards in their detailed size, readable without hovering */
+.card-bar-tall .card-tile {
+  width: 132px;
+  min-height: 176px;
+  padding: 6px 8px;
+}
+
+.card-bar-tall .card-name {
+  font-size: 13px;
+}
+
+.card-bar-tall .card-effects {
+  font-size: 11px;
+}
+
+.card-bar-tall .card-combo {
+  font-size: 10px;
+}
+
+.card-bar-tall .card-pile {
+  width: 64px;
+  min-height: 92px;
+}
+
+/* Scrap pile: cards out of the game; a scrapped card burns into it */
+.card-pile-scrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  min-height: 58px;
+  border: 2px solid rgba(239, 68, 68, 0.35);
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 70%, rgba(239, 68, 68, 0.12), transparent 70%);
+  color: #fca5a5;
+}
+
+.card-pile-scrap-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.card-pile-scrap .card-pile-count {
+  border-color: #ef4444;
+}
+
+.card-scrap-burn {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  z-index: 5;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #ef4444;
+  background: linear-gradient(#3b0d0d, #1c0a0a);
+  color: #fecaca;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: card-scrap-burn 900ms ease-in forwards;
+}
+
+@keyframes card-scrap-burn {
+  0% {
+    transform: translate(-50%, -30px) rotate(-6deg) scale(1);
+    opacity: 0;
+    filter: none;
+  }
+  25% {
+    transform: translate(-50%, -18px) rotate(-3deg) scale(1);
+    opacity: 1;
+    box-shadow: 0 0 0 rgba(249, 115, 22, 0);
+  }
+  70% {
+    transform: translate(-50%, 20px) rotate(4deg) scale(0.75);
+    opacity: 0.9;
+    filter: brightness(1.6) saturate(1.4);
+    box-shadow: 0 0 18px rgba(249, 115, 22, 0.9);
+  }
+  100% {
+    transform: translate(-50%, 46px) scale(0.2);
+    opacity: 0;
+    filter: brightness(2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-scrap-burn {
+    animation: none;
+    display: none;
+  }
 }
