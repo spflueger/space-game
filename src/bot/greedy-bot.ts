@@ -3,7 +3,7 @@ import type { PlayerView } from "../engine/view.js";
 import type { Order, PlayCardOrder } from "../types.js";
 import { cardDef } from "../engine/cards.js";
 import { comboBonuses } from "../engine/combos.js";
-import { BLOCKADE_MIN_UNITS, cardKeywords } from "../engine/keywords.js";
+import { BLOCKADE_MIN_UNITS, SEND_REF, cardKeywords, targetKindOf } from "../engine/keywords.js";
 import type { Rng } from "../utils/prng.js";
 
 /**
@@ -179,12 +179,18 @@ export function botOrders(
     }
   }
 
+  // Deep Space (DDR-010 §7): every send gets a tag, so an Assault card can go on its fleet
+  if (deep) {
+    let n = 0;
+    for (const o of orders) if (o.type === "SEND_FORCES") o.tag = `b${++n}`;
+  }
+
   // Command Deck (DDR-004 §8): no GENERATE, play and buy cards instead
   if (cardMode) {
     const attackTargets = orders
       .filter((o): o is Extract<Order, { type: "SEND_FORCES" }> => o.type === "SEND_FORCES")
       .filter((o) => view.planets[o.toPlanetId]?.ownerId !== playerId)
-      .map((o) => ({ id: o.toPlanetId, forces: o.forces }));
+      .map((o) => ({ id: o.toPlanetId, forces: o.forces, ...(o.tag ? { tag: o.tag } : {}) }));
     return [...retreats, ...orders, ...botCardOrders(view, playerId, config, attackTargets)];
   }
 
@@ -242,7 +248,8 @@ export function sectorBonusPriority(view: PlayerView, playerId: string): Record<
  * - Produce on the own planet nearest to a planet that is not ours (fewest route hops),
  *   respecting the per-planet production cap and blocked planets.
  * - Assault on the planet the bot attacks with the most units this round, else on a planet where
- *   it has landed units.
+ *   it has landed units. Deep Space (DDR-010 §7): on the fleet of that biggest attack (its send's
+ *   tag), never on a planet.
  * - Credits and Draw cards are always played; Scrap removes the cheapest other card in the hand.
  * - Equip cards (DDR-007 §6) go on the most threatened own border planet without equipment: the
  *   most visible enemy units next door (unknown counts as 1) and landed attackers, fewest own units.
@@ -254,7 +261,7 @@ export function botCardOrders(
   view: PlayerView,
   playerId: string,
   config: GameConfig,
-  attackTargets: ReadonlyArray<{ id: string; forces: number }>
+  attackTargets: ReadonlyArray<{ id: string; forces: number; tag?: string }>
 ): Order[] {
   const cards = view.cards;
   if (!cards) return [];
@@ -313,6 +320,9 @@ export function botCardOrders(
   const sieges = Object.values(view.planets).filter((p) => p.ownerId !== playerId && (p.landed?.[playerId] ?? 0) > 0);
   const assaultTarget =
     [...attackTargets].sort((a, b) => b.forces - a.forces || a.id.localeCompare(b.id))[0]?.id ?? sieges[0]?.id ?? null;
+  const biggestTagged = [...attackTargets].filter((a) => a.tag).sort((a, b) => b.forces - a.forces || a.id.localeCompare(b.id))[0];
+  const fleetTarget = biggestTagged ? `${SEND_REF}${biggestTagged.tag}` : null;
+  const deep = !!view.deepSpace;
 
   // Blockade (DDR-009 §3): only worth it on an attack of enough units; the biggest one
   const blockadeTarget =
@@ -332,7 +342,8 @@ export function botCardOrders(
     for (const { handler } of cardKeywords(e)) {
       if (!handler.target) continue;
       let target: string | null = null;
-      if (handler.id === "equip") target = equipTarget();
+      if (targetKindOf(handler, deep) === "fleet") target = fleetTarget;
+      else if (handler.id === "equip") target = equipTarget();
       else if (handler.target === "ownPlanet") target = nextProducer();
       else if (handler.id === "blockade") target = blockadeTarget;
       else if (handler.target === "attackPlanet") target = assaultTarget;

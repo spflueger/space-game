@@ -43,7 +43,7 @@ import {
 } from "./deepSpace.js";
 import type { Siege } from "../types.js";
 import { CARD_COLOUR_NAMES, cardDef, clonePlayerCards, handSize, refillHand, removeOne, renewOffers } from "./cards.js";
-import { KEYWORDS, cardKeywords, keywordBattleHooks, keywordHandler, type RoundContext } from "./keywords.js";
+import { FLEET_REF, KEYWORDS, SEND_REF, cardKeywords, keywordBattleHooks, keywordHandler, parseFleetRef, type RoundContext } from "./keywords.js";
 import { comboBonuses } from "./combos.js";
 import type { BattleHooks } from "./combat.js";
 import { sectorPreBattle, sectorProductionOrders, settleSectors, type SectorBattleContext } from "./sectorBonus.js";
@@ -174,6 +174,16 @@ export function resolveTurn(
   };
   /** Each player's resolved plays in order, for the colour combos */
   const playsByPlayer: Record<string, PlayCardOrder[]> = {};
+  /** A card target for the log: a planet, a card, or a fleet with its destination (DDR-010 §7) */
+  const targetText = (playerId: string, t: string): string => {
+    const ref = parseFleetRef(t);
+    if (!ref) return state.planets[t] ? planetName(t) : (cardDef(t)?.name ?? t);
+    const send = ref.kind === "send" ? validSendOrders.find((o) => o.playerId === playerId && o.tag === ref.id) : undefined;
+    const fleet = ref.kind === "fleet" ? state.fleets.find((f) => f.id === ref.id) : undefined;
+    const fly = fleet ? validFlyOrders.find((o) => o.fleetId === fleet.id) : undefined;
+    const to = send?.toPlanetId ?? fly?.toPlanetId ?? fleet?.to ?? "";
+    return `fleet → ${to && state.planets[to] ? planetName(to) : "deep space"}`;
+  };
   for (const order of validPlayOrders) {
     const def = cardDef(order.cardId);
     const pc = cardsNext[order.playerId];
@@ -190,7 +200,7 @@ export function resolveTurn(
       description:
         `${playerName(order.playerId)} played ${def.name}` +
         Object.entries(targets)
-          .map(([k, t]) => `, ${keywordHandler(k)?.label ?? k} ${state.planets[t] ? planetName(t) : (cardDef(t)?.name ?? t)}`)
+          .map(([k, t]) => `, ${keywordHandler(k)?.label ?? k} ${targetText(order.playerId, t)}`)
           .join(""),
       data: { cardId: def.id, targets: { ...targets } },
     });
@@ -486,6 +496,18 @@ export function resolveTurn(
     }
   }
   let allActiveFleets = [...earlierFleets, ...launchedFleets];
+  // Deep Space (DDR-010 §7): cards played on a fleet or on this round's send go with the fleet
+  if (space && KEYWORDS.some((h) => h.fleetCarry)) {
+    const refsOf = new Map<string, string[]>();
+    launchedFleets.forEach((f, i) => {
+      const tag = i < validSendOrders.length ? validSendOrders[i]!.tag : undefined;
+      refsOf.set(f.id, tag ? [`${SEND_REF}${tag}`] : []);
+    });
+    const carry = (f: Fleet): Fleet =>
+      KEYWORDS.reduce((x, h) => h.fleetCarry?.(cardCtx, x, refsOf.get(f.id) ?? [`${FLEET_REF}${f.id}`]) ?? x, f);
+    allActiveFleets = allActiveFleets.map(carry);
+    strandedFleets.splice(0, strandedFleets.length, ...strandedFleets.map(carry));
+  }
 
   // 4a. Enemy fleets crossing on one route fight in space first (DDR-003 §10); survivors fly on
   if ((config.crossingFleets ?? "pass") === "skirmish") {
@@ -573,6 +595,14 @@ export function resolveTurn(
 
   // 5. Resolve arrivals & battles on contested planets
   const planetsWorking = { ...planetsBeforeBattles };
+  // Deep Space (DDR-010 §7): what a landing fleet carries (Assault) joins the battle there
+  if (space) {
+    for (const f of arrivingFleets) {
+      const planet = planetsWorking[f.to];
+      if (!planet) continue;
+      for (const h of KEYWORDS) h.fleetLands?.(cardCtx, f, planet, planet.ownerId !== f.ownerId);
+    }
+  }
   const arrivalsByPlanet = groupArrivalsByPlanet(planetsWorking, arrivingFleets);
   const conqueredPlanetIds = new Set<string>();
   const combatAttackersByPlanet: Record<string, Set<string>> = {};

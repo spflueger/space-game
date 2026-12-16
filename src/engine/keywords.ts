@@ -1,5 +1,5 @@
 import type { GameConfig } from "../config.js";
-import type { Equipment, GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, TurnEvent } from "../types.js";
+import type { Equipment, Fleet, GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, TurnEvent } from "../types.js";
 import type { BattleHooks } from "./combat.js";
 import {
   equipCheck,
@@ -27,15 +27,33 @@ import {
  * 5. `scanRadius` when the Scan orders are resolved: extra route steps from one planet.
  * 6. `endOfRound` after production and card buys, before the victory check and the refill. It may
  *    still set next round's production block on a planet (Blockade, DDR-009 §3).
+ * Deep Space only (DDR-010 §7): `fleetCarry` when the fleets start moving (after departures and Fly
+ * orders, before skirmishes), `fleetLands` when a fleet lands on a planet, before the battles.
  * Colour combos (DDR-007 §4, combos.ts) run `book` and `onPlay` once more with the combo amount.
  */
 
-/** What a keyword targets; the client and bots pick targets by kind. */
-export type TargetKind = "ownPlanet" | "attackPlanet" | "handCard";
+/**
+ * What a keyword targets; the client and bots pick targets by kind. `fleet` (Deep Space, DDR-010
+ * §7): an own fleet, as a fleet reference (`send:<tag>` or `fleet:<id>`, see parseFleetRef).
+ */
+export type TargetKind = "ownPlanet" | "attackPlanet" | "handCard" | "fleet";
+
+/** Prefix of a card target naming the fleet a send of the same orders launches (`send:<tag>`). */
+export const SEND_REF = "send:";
+/** Prefix of a card target naming an own fleet already in space (`fleet:<id>`). */
+export const FLEET_REF = "fleet:";
+
+/** The fleet a card target names (DDR-010 §7), or null for a planet or card id. */
+export function parseFleetRef(target: string | undefined): { kind: "send" | "fleet"; id: string } | null {
+  if (!target) return null;
+  if (target.startsWith(SEND_REF) && target.length > SEND_REF.length) return { kind: "send", id: target.slice(SEND_REF.length) };
+  if (target.startsWith(FLEET_REF) && target.length > FLEET_REF.length) return { kind: "fleet", id: target.slice(FLEET_REF.length) };
+  return null;
+}
 
 /** Validation state of one player's card plays in one round. */
 export interface ValidateContext {
-  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment">>;
+  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "fleets">>;
   playerId: string;
   config: Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>;
   /** GENERATE and production uses per planet so far (shared with GENERATE, DDR-004 §4) */
@@ -46,6 +64,10 @@ export interface ValidateContext {
   credits: number;
   /** Planets that got an equip card in this round's plays so far (DDR-007 §1) */
   equipped: Set<string>;
+  /** Deep Space is on (DDR-010): keywords with a `deepSpaceTarget` take that kind of target */
+  deepSpace?: boolean;
+  /** Tags of the player's accepted SEND_FORCES orders of this round (`send:<tag>` targets) */
+  sendTags?: ReadonlySet<string>;
 }
 
 /** Shared round state the resolution hooks work on. */
@@ -73,6 +95,8 @@ export interface KeywordHandler {
   how(n: number): string;
   /** The target the keyword needs, if any; stored in `PlayCardOrder.targets[id]` */
   target?: TargetKind;
+  /** The target in Deep Space, when it differs (Assault: a fleet, DDR-010 §7) */
+  deepSpaceTarget?: TargetKind;
   /** Why this play cannot be accepted, or null. Pure. */
   check?(ctx: ValidateContext, amount: number, target: string | undefined): string | null;
   /** Books an accepted play in the validation state */
@@ -93,6 +117,19 @@ export interface KeywordHandler {
   scanShowsOwner?(ctx: RoundContext, planetId: string, playerId: string): boolean;
   /** After production and buys; `planets` = the planets after this round's battles and production */
   endOfRound?(ctx: RoundContext, planets: Readonly<Record<string, Planet>>): void;
+  /**
+   * Deep Space: a fleet starts this round's movement; `refs` are the card targets that name it
+   * (`send:<tag>` for a fleet launched this round, `fleet:<id>` for one already in space). Returns
+   * the fleet with what this round's plays put on it.
+   */
+  fleetCarry?(ctx: RoundContext, fleet: Fleet, refs: readonly string[]): Fleet;
+  /** Deep Space: a fleet lands on `planet`, before the battles; `hostile` when it attacks there */
+  fleetLands?(ctx: RoundContext, fleet: Fleet, planet: Planet, hostile: boolean): void;
+}
+
+/** The kind of target a keyword takes in this mode (DDR-010 §7). */
+export function targetKindOf(handler: KeywordHandler, deepSpace: boolean): TargetKind | undefined {
+  return deepSpace && handler.deepSpaceTarget ? handler.deepSpaceTarget : handler.target;
 }
 
 /** Produce N (DDR-004 §4): +N units on an own planet, blocked like production. */
@@ -131,15 +168,37 @@ interface AssaultScratch {
   /** planet → player → amount */
   byPlanet: Record<string, Record<string, number>>;
   used: Set<string>;
+  /** Deep Space: `${playerId}|${fleet ref}` → amount, until the fleet takes it (fleetCarry) */
+  byRef: Record<string, number>;
+  /** `${planetId}|${playerId}` of amounts a landing fleet brought (DDR-010 §7) */
+  fromFleet: Set<string>;
 }
 
-/** Assault N (DDR-004 §4): N defenders destroyed before the first exchange; wasted without a battle. */
+function assaultScratch(ctx: RoundContext): AssaultScratch {
+  return (ctx.scratch.assault ??= { byPlanet: {}, used: new Set<string>(), byRef: {}, fromFleet: new Set<string>() }) as AssaultScratch;
+}
+
+/**
+ * Assault N (DDR-004 §4): N defenders destroyed before the first exchange; wasted without a battle.
+ * Deep Space (DDR-010 §7): played on an own fleet (or this round's send) instead; the fleet carries
+ * it and uses it where it lands and fights, wasted on an own planet or one without defenders, lost
+ * with the fleet.
+ */
 const assault: KeywordHandler = {
   id: "assault",
   label: "Assault",
   how: (n) => `${n} defenders of a planet you attack this round are destroyed before the first exchange; wasted without a battle there.`,
   target: "attackPlanet",
+  deepSpaceTarget: "fleet",
   check(ctx, _n, target) {
+    const ref = parseFleetRef(target);
+    if (ctx.deepSpace) {
+      if (!ref) return "In Deep Space, Assault goes on one of your fleets or a send of this round";
+      if (ref.kind === "send") return ctx.sendTags?.has(ref.id) ? null : `No send '${ref.id}' among this round's orders`;
+      const fleet = ctx.state.fleets?.find((f) => f.id === ref.id);
+      return fleet && fleet.ownerId === ctx.playerId ? null : `No own fleet '${ref.id}' in space`;
+    }
+    if (ref) return "Assault goes on a fleet only in Deep Space";
     const t = target ? ctx.state.planets[target] : undefined;
     if (!t) return "Assault needs a target planet";
     const landed = ctx.state.sieges?.[t.id]?.landed[ctx.playerId] ?? 0;
@@ -147,9 +206,44 @@ const assault: KeywordHandler = {
     return null;
   },
   onPlay(ctx, n, play, target) {
-    const s = (ctx.scratch.assault ??= { byPlanet: {}, used: new Set<string>() }) as AssaultScratch;
+    const s = assaultScratch(ctx);
+    if (parseFleetRef(target)) {
+      const key = `${play.playerId}|${target!}`;
+      s.byRef[key] = (s.byRef[key] ?? 0) + n;
+      return;
+    }
     const byPlayer = (s.byPlanet[target!] ??= {});
     byPlayer[play.playerId] = (byPlayer[play.playerId] ?? 0) + n;
+  },
+  fleetCarry(ctx, fleet, refs) {
+    const s = ctx.scratch.assault as AssaultScratch | undefined;
+    if (!s) return fleet;
+    let n = 0;
+    for (const ref of refs) {
+      const key = `${fleet.ownerId}|${ref}`;
+      n += s.byRef[key] ?? 0;
+      delete s.byRef[key];
+    }
+    return n > 0 ? { ...fleet, assault: (fleet.assault ?? 0) + n } : fleet;
+  },
+  fleetLands(ctx, fleet, planet, hostile) {
+    const n = fleet.assault ?? 0;
+    if (n <= 0) return;
+    if (!hostile) {
+      ctx.events.push({
+        type: "ASSAULT_WASTED",
+        round: ctx.round,
+        playerId: fleet.ownerId,
+        planetId: planet.id,
+        description: `${ctx.playerName(fleet.ownerId)}'s fleet assault was wasted: the fleet landed on their own planet ${planet.name}`,
+        data: { assault: n, fleetId: fleet.id },
+      });
+      return;
+    }
+    const s = assaultScratch(ctx);
+    const byPlayer = (s.byPlanet[planet.id] ??= {});
+    byPlayer[fleet.ownerId] = (byPlayer[fleet.ownerId] ?? 0) + n;
+    s.fromFleet.add(`${planet.id}|${fleet.ownerId}`);
   },
   preBattle(ctx, planet, colours) {
     const s = ctx.scratch.assault as AssaultScratch | undefined;
@@ -158,6 +252,8 @@ const assault: KeywordHandler = {
     for (const c of [...colours].sort()) {
       const n = byPlayer[c] ?? 0;
       if (n <= 0 || c === planet.ownerId || s.used.has(`${planet.id}|${c}`)) continue;
+      // A fleet's assault needs defenders to fight (DDR-010 §7); else it is wasted at the round's end
+      if (planet.forces <= 0 && s.fromFleet.has(`${planet.id}|${c}`)) continue;
       s.used.add(`${planet.id}|${c}`);
       const destroyed = Math.min(n, Math.max(0, planet.forces));
       planet.forces -= destroyed;
@@ -183,12 +279,15 @@ const assault: KeywordHandler = {
     for (const [planetId, byPlayer] of Object.entries(s.byPlanet)) {
       for (const [pId, n] of Object.entries(byPlayer)) {
         if (n <= 0 || s.used.has(`${planetId}|${pId}`)) continue;
+        const fleet = s.fromFleet.has(`${planetId}|${pId}`);
         ctx.events.push({
           type: "ASSAULT_WASTED",
           round: ctx.round,
           playerId: pId,
           planetId,
-          description: `${ctx.playerName(pId)}'s assault on ${ctx.planetName(planetId)} was wasted: no battle there this round`,
+          description: fleet
+            ? `${ctx.playerName(pId)}'s fleet assault on ${ctx.planetName(planetId)} was wasted: no defenders to fight there`
+            : `${ctx.playerName(pId)}'s assault on ${ctx.planetName(planetId)} was wasted: no battle there this round`,
           data: { assault: n },
         });
       }
