@@ -991,3 +991,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/CardPanel.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.8.1
   - Build: while a hand card is selected the 🗑 pile is highlighted and clickable (also Enter/Space); a click queues the same `DISCARD_CARD` as a drop (`addDiscardCardOrder`, same errors) for the selected copy, and the card flies to the pile. Tooltips and the target prompt name the new way. No scrap-pile drop exists, so there is no click-to-scrap either.
   - Tests: `src/client/cards.test.ts` (discard of the selected copy); visual check.
+
+- [x] **T149. Hover lifts the card in place**
+  - Files: `src/client/cardZoom.ts`, `src/client/components/CardZoom.tsx`, `src/client/style.css`, SPEC §3.8.1
+  - Build: the mouse hover zoom is centred on the hovered card (`liftPosition`: raised 12 px, clamped to the viewport) and grows out of it in 150 ms (fixed overlay, so nothing clips it and the bar keeps its layout); the pinned "i" zoom on touch stays beside the card.
+  - Tests: `src/client/cardZoom.test.ts`.

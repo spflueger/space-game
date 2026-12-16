@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { zoomPosition } from "./cardZoom.js";
+import { liftPosition, zoomPosition } from "./cardZoom.js";
 
 const size = { width: 200, height: 280 };
 
@@ -29,5 +29,16 @@ describe("card zoom position", () => {
         expect(p.top + size.height).toBeLessThanOrEqual(732);
       }
     }
+  });
+});
+
+describe("card hover lift", () => {
+  it("grows out of the card itself, raised and inside the viewport", () => {
+    // Mid screen: centred on the card, a little higher
+    expect(liftPosition({ left: 500, top: 300, right: 600, bottom: 440 }, size, { width: 1200, height: 800 })).toEqual({ left: 450, top: 218 });
+    // In the bottom bar: pushed up from the bottom edge, still centred over the card
+    expect(liftPosition({ left: 500, top: 690, right: 600, bottom: 790 }, size, { width: 1200, height: 800 })).toEqual({ left: 450, top: 512 });
+    // At the left edge: clamped
+    expect(liftPosition({ left: 0, top: 690, right: 90, bottom: 790 }, size, { width: 1200, height: 800 }).left).toBe(8);
   });
 });

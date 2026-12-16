@@ -3333,6 +3333,26 @@ html[data-layout="side"] .lobby-container {
 .card-zoom-pinned {
   pointer-events: auto;
 }
+/* Hover lift (owner feedback 2026-12-16): the card grows out of the hovered card, like picking
+   it up to read it; a short, smooth transition */
+.card-zoom-lift {
+  animation: card-zoom-lift 150ms ease-out both;
+}
+@keyframes card-zoom-lift {
+  from {
+    transform: var(--lift-from);
+    opacity: 0.6;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-zoom-lift {
+    animation: none;
+  }
+}
 .gallery-card-large .gallery-card-name {
   font-size: 16px;
 }
