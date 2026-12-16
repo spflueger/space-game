@@ -196,6 +196,98 @@ export function CardPanel({
       .join(", ");
   const equipped = cards.equipped ?? [];
 
+  const drawPile = (
+        <span
+          key={`draw-${motion?.reshuffled ? motion.key : 0}`}
+          class={`card-pile card-pile-draw${motion?.reshuffled ? " card-pile-reshuffle" : ""}`}
+          id="card-draw-pile"
+          title={`Draw pile: ${cards.drawCount} cards (order secret)`}
+        >
+          <span class="card-pile-layer" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARD_BACK_SVG }} />
+          <span class="card-pile-layer" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARD_BACK_SVG }} />
+          <span class="card-pile-count">{cards.drawCount}</span>
+        </span>
+  );
+  // The hand scrolls on its own, the piles stay in view (owner feedback 2026-12-16)
+  const handCards = (
+        <div class="card-hand-cards">
+        {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
+        {hand.map((id, i) => (
+          <CardTile
+            key={i >= hand.length - drawn ? `${id}-${i}-${motion?.key}` : `${id}-${i}`}
+            drawDelayMs={i >= hand.length - drawn ? drawStaggerMs(i - (hand.length - drawn), drawn) : undefined}
+            cardId={id}
+            active={targeting?.cardId === id && i === hand.indexOf(id)}
+            disabled={readOnly}
+            onClick={() => onHandCard(id)}
+            onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
+            zoom={zoom}
+            full={bar?.tall === true}
+            comboReady={!readOnly && comboColours.has(cardDef(id)!.colour) && comboText(id) !== ""}
+          />
+        ))}
+        </div>
+  );
+  const discardPile = (
+
+          <span
+            class="card-discard-drop card-pile card-pile-discard"
+            id="card-discard-drop"
+            title={`Discard pile: ${cards.discardCount} cards. Drag a hand card here to discard it for free: the refill draws a replacement`}
+          >
+            🗑<span class="card-discard-drop-label">Discard</span>
+            <span class="card-pile-count">
+              {cards.discardCount}
+              {queuedDiscards > 0 ? `+${queuedDiscards}` : ""}
+            </span>
+          </span>
+  );
+  const scrapPile = <ScrapPile ids={cards.scrapSorted ?? []} />;
+  const comboBlock = (combos.active.length > 0 || combos.oneMore.length > 0) ? (
+
+        <div class="card-combo-hint" id="card-combo-hint">
+          {combos.active.map((c) => (
+            <span key={c} class="card-combo-on">
+              ✚ {CARD_COLOUR_NAMES[c]} combo on: each {CARD_COLOUR_NAMES[c]} card played adds {comboLine(c)}
+            </span>
+          ))}
+          {combos.oneMore.map((c) => (
+            <span key={c} class="card-combo-next">
+              ✚ One more {CARD_COLOUR_NAMES[c]} card: each {CARD_COLOUR_NAMES[c]} card played adds {comboLine(c)}
+            </span>
+          ))}
+        </div>
+      
+  ) : null;
+  const queuedBlock = queued.length > 0 ? (
+
+        <div class="card-queued-row" id="card-queued">
+          {queued.map((q) => (
+            <span
+              key={q.index}
+              class={`card-queued card-queued-${q.type === "BUY_CARD" ? "buy" : q.type === "DISCARD_CARD" ? "discard" : "play"}`}
+              data-card={q.cardId}
+            >
+              <span class="card-queued-name">{q.name}</span>
+              <span class="card-queued-detail">{q.detail}</span>
+              {onUndo && (
+                <button
+                  type="button"
+                  class="card-queued-undo"
+                  disabled={readOnly || locked}
+                  title={locked ? "Orders are locked (Ready)" : q.type === "BUY_CARD" ? "Cancel the buy" : "Take the card back into the hand"}
+                  aria-label={`Undo ${q.name}`}
+                  onClick={() => onUndo(q.index)}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      
+  ) : null;
+
   const handPart = (
     <>
       <h3 class="card-panel-title">
@@ -226,89 +318,35 @@ export function CardPanel({
           </button>
         </div>
       )}
-      <div class="card-row" id="card-hand">
-        <span
-          key={`draw-${motion?.reshuffled ? motion.key : 0}`}
-          class={`card-pile card-pile-draw${motion?.reshuffled ? " card-pile-reshuffle" : ""}`}
-          id="card-draw-pile"
-          title={`Draw pile: ${cards.drawCount} cards (order secret)`}
-        >
-          <span class="card-pile-layer" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARD_BACK_SVG }} />
-          <span class="card-pile-layer" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARD_BACK_SVG }} />
-          <span class="card-pile-count">{cards.drawCount}</span>
-        </span>
-        {/* The hand scrolls between the piles, which stay at the edges (owner feedback 2026-12-16) */}
-        <div class="card-hand-cards">
-        {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
-        {hand.map((id, i) => (
-          <CardTile
-            key={i >= hand.length - drawn ? `${id}-${i}-${motion?.key}` : `${id}-${i}`}
-            drawDelayMs={i >= hand.length - drawn ? drawStaggerMs(i - (hand.length - drawn), drawn) : undefined}
-            cardId={id}
-            active={targeting?.cardId === id && i === hand.indexOf(id)}
-            disabled={readOnly}
-            onClick={() => onHandCard(id)}
-            onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
-            zoom={zoom}
-            full={bar?.tall === true}
-            comboReady={!readOnly && comboColours.has(cardDef(id)!.colour) && comboText(id) !== ""}
-          />
-        ))}
+      {bar ? (
+        // Card bar (owner feedback 2026-12-16): the three piles side by side on the left, the hand
+        // in the middle, played cards and combos stacked on the right (scrolls, never taller)
+        <div class="card-row card-bar-row" id="card-hand">
+          <div class="card-piles">
+            {drawPile}
+            {discardPile}
+            {scrapPile}
+          </div>
+          {handCards}
+          <div class="card-bar-info">
+            <div class="card-bar-info-inner">
+              {comboBlock}
+              {queuedBlock}
+              {!comboBlock && !queuedBlock && <span class="card-bar-info-empty">Played cards and combos show here</span>}
+            </div>
+          </div>
         </div>
-        {(
-          <span
-            class="card-discard-drop card-pile card-pile-discard"
-            id="card-discard-drop"
-            title={`Discard pile: ${cards.discardCount} cards. Drag a hand card here to discard it for free: the refill draws a replacement`}
-          >
-            🗑<span class="card-discard-drop-label">Discard</span>
-            <span class="card-pile-count">
-              {cards.discardCount}
-              {queuedDiscards > 0 ? `+${queuedDiscards}` : ""}
-            </span>
-          </span>
-        )}
-        <ScrapPile ids={cards.scrapSorted ?? []} />
-      </div>
-      {(combos.active.length > 0 || combos.oneMore.length > 0) && (
-        <div class="card-combo-hint" id="card-combo-hint">
-          {combos.active.map((c) => (
-            <span key={c} class="card-combo-on">
-              ✚ {CARD_COLOUR_NAMES[c]} combo on: each {CARD_COLOUR_NAMES[c]} card played adds {comboLine(c)}
-            </span>
-          ))}
-          {combos.oneMore.map((c) => (
-            <span key={c} class="card-combo-next">
-              ✚ One more {CARD_COLOUR_NAMES[c]} card: each {CARD_COLOUR_NAMES[c]} card played adds {comboLine(c)}
-            </span>
-          ))}
-        </div>
-      )}
-      {queued.length > 0 && (
-        <div class="card-queued-row" id="card-queued">
-          {queued.map((q) => (
-            <span
-              key={q.index}
-              class={`card-queued card-queued-${q.type === "BUY_CARD" ? "buy" : q.type === "DISCARD_CARD" ? "discard" : "play"}`}
-              data-card={q.cardId}
-            >
-              <span class="card-queued-name">{q.name}</span>
-              <span class="card-queued-detail">{q.detail}</span>
-              {onUndo && (
-                <button
-                  type="button"
-                  class="card-queued-undo"
-                  disabled={readOnly || locked}
-                  title={locked ? "Orders are locked (Ready)" : q.type === "BUY_CARD" ? "Cancel the buy" : "Take the card back into the hand"}
-                  aria-label={`Undo ${q.name}`}
-                  onClick={() => onUndo(q.index)}
-                >
-                  ×
-                </button>
-              )}
-            </span>
-          ))}
-        </div>
+      ) : (
+        <>
+          <div class="card-row" id="card-hand">
+            {drawPile}
+            {handCards}
+            {discardPile}
+            {scrapPile}
+          </div>
+          {comboBlock}
+          {queuedBlock}
+        </>
       )}
     </>
   );

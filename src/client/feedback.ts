@@ -257,7 +257,13 @@ export interface ReplayFlight {
   kind: OrderArrowKind;
 }
 
-export type ReplayEffectKind = "clash" | "scan" | "generate" | "capture";
+/** "2 new planets" under SURVEYED, or nothing when the count is unknown. */
+function surveySub(found: unknown): string | undefined {
+  if (typeof found !== "number") return undefined;
+  return found === 0 ? "nothing new" : `${found} new planet${found === 1 ? "" : "s"}`;
+}
+
+export type ReplayEffectKind = "clash" | "scan" | "survey" | "generate" | "capture";
 
 export interface ReplayEffect {
   key: string;
@@ -557,6 +563,11 @@ export function buildRoundReplay(
       case "SCAN_PERFORMED":
         effects.push({ key: `scan-${planetId}-${effects.length}`, planetId, kind: "scan", color: playerColor(actor) });
         pushResult({ planetId, text: "SCANNED", color: playerColor(actor), tone: "info" });
+        break;
+      case "SURVEY":
+        // Deep Space (DDR-010): wider, slower waves than a Scan
+        effects.push({ key: `survey-${planetId}-${effects.length}`, planetId, kind: "survey", color: playerColor(actor) });
+        pushResult({ planetId, text: "SURVEYED", sub: surveySub(e.data?.found), color: playerColor(actor), tone: "info" });
         break;
       case "GENERATE_VOID":
       case "SCAN_VOID":

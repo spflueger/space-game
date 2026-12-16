@@ -367,6 +367,15 @@ export function RoundReplayLayer({ replay, points, scale }: RoundReplayLayerProp
             </g>
           );
         }
+        if (e.kind === "survey") {
+          return (
+            <g key={e.key} transform={`translate(${p.x}, ${p.y})`} class="replay-effect replay-survey">
+              {[0, 1, 2].map((i) => (
+                <circle key={i} r={p.radius} fill="none" stroke={e.color} stroke-width={1.6} stroke-dasharray="4 3" style={{ "--delay": ms(150 + i * 450) }} />
+              ))}
+            </g>
+          );
+        }
         if (e.kind === "generate") {
           return (
             <g key={e.key} transform={`translate(${p.x}, ${p.y})`} class="replay-effect replay-generate">
