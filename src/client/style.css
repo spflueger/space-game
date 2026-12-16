@@ -4026,10 +4026,14 @@ html[data-layout="sheet"] #map-column {
   font-weight: 700;
   font-family: system-ui, sans-serif;
 }
-.deep-fleet polygon {
+.deep-ship {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 0.6;
+  filter: drop-shadow(0 0 2px rgba(56, 189, 248, 0.55));
+}
+.deep-fleet-badge circle {
   fill: #0f172a;
-  stroke: #38bdf8;
-  stroke-width: 1.5;
+  stroke-width: 1.8;
 }
 .deep-fleet text {
   fill: #e0f2fe;
@@ -4040,16 +4044,38 @@ html[data-layout="sheet"] #map-column {
   fill: #fbbf24;
   font-weight: 600;
 }
-.deep-fleet-stranded polygon {
-  stroke: #f59e0b;
+.deep-fleet-bonus rect {
+  fill: #7c2d12;
+  stroke: #fb923c;
+  stroke-width: 1;
+}
+.deep-fleet-stranded .deep-fleet-ships {
   animation: deep-fleet-pulse 1.6s ease-in-out infinite;
 }
-.deep-fleet-starving polygon {
-  stroke: #ef4444;
+.deep-fleet-stranded .deep-ship {
+  stroke-width: 1.2;
+  filter: drop-shadow(0 0 3px rgba(245, 158, 11, 0.8));
 }
-.deep-fleet-selected polygon {
+.deep-fleet-ring {
+  fill: rgba(253, 224, 71, 0.08);
   stroke: #fde047;
-  stroke-width: 3;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.deep-fleet-info rect {
+  fill: rgba(15, 23, 42, 0.92);
+  stroke: rgba(148, 163, 184, 0.7);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.deep-fleet-info text {
+  fill: #cbd5e1;
+  font-family: system-ui, sans-serif;
+}
+.deep-fleet-info .deep-fleet-info-title {
+  fill: #f8fafc;
+  font-weight: 700;
 }
 .deep-fleet-path {
   stroke: rgba(56, 189, 248, 0.45);
@@ -4073,13 +4099,81 @@ html[data-layout="sheet"] #map-column {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .deep-fleet-stranded polygon {
+  .deep-fleet-stranded .deep-fleet-ships {
     animation: none;
   }
 }
 
 /* Deep Space: enemy fleets seen by Scan, Survey or fleet vision (owner Q20) */
-.deep-fleet-enemy polygon {
+.deep-fleet-enemy .deep-fleet-badge circle {
   fill: #1c0f14;
   stroke-dasharray: 3 2;
+}
+.deep-fleet-enemy .deep-ship {
+  stroke: rgba(255, 255, 255, 0.5);
+  filter: none;
+}
+
+/* Deep Space: dragging a flight (owner 2026-12-16): the orange marching line of a planned attack,
+   thicker, with the flight's rounds next to the pointer */
+#drag-trajectory-group.drag-deep #drag-line-glow {
+  stroke: #f97316;
+  stroke-width: 11;
+  opacity: 0.28;
+}
+#drag-trajectory-group.drag-deep #drag-line {
+  stroke: #fb923c;
+  stroke-width: 3.5;
+  stroke-dasharray: 10 6;
+  animation: drag-deep-march 0.7s linear infinite;
+}
+#drag-trajectory-group.drag-deep #drag-target-indicator {
+  stroke: #fb923c;
+}
+@keyframes drag-deep-march {
+  to { stroke-dashoffset: -16; }
+}
+.drag-rounds-label {
+  fill: #fed7aa;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: rgba(2, 6, 23, 0.9);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.drag-rounds-label.drag-rounds-warn {
+  fill: #f87171;
+}
+
+/* Deep Space: the end of a queued flight to a point, draggable, with its rounds */
+.point-handle-knob {
+  fill: #0f172a;
+  stroke: #fb923c;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.point-handle:hover .point-handle-knob,
+.point-handle-active .point-handle-knob {
+  fill: #fb923c;
+}
+.point-handle-label {
+  fill: #fed7aa;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: rgba(2, 6, 23, 0.9);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.point-handle-warn .point-handle-label {
+  fill: #f87171;
+}
+.point-handle-warn .point-handle-knob {
+  stroke: #f87171;
+}
+@media (prefers-reduced-motion: reduce) {
+  #drag-trajectory-group.drag-deep #drag-line {
+    animation: none;
+  }
 }

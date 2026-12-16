@@ -1,6 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { fleetMarkers, spottedMarkers, parsePointTarget, pointTargetId, rangeRings, toNormalized, toServerOrders, toWorld, flightRoundsTo } from "./deepSpace.js";
-import { addSendForcesOrder, createOrderDraftState, setFlyOrder, toggleSurveyOrder } from "./orders.js";
+import {
+  deepTargetAt,
+  fleetMarkers,
+  flightPreview,
+  headingDeg,
+  isLaneFlight,
+  roundsLabel,
+  shipFormation,
+  spottedMarkers,
+  parsePointTarget,
+  pointTargetId,
+  rangeRings,
+  toNormalized,
+  toServerOrders,
+  toWorld,
+  flightRoundsTo,
+} from "./deepSpace.js";
+import { addSendForcesOrder, createOrderDraftState, retargetSendOrders, setFlyOrder, toggleSurveyOrder } from "./orders.js";
 import { getReachablePlanetIds, toRenderModel } from "./render.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -88,5 +104,87 @@ describe("Deep Space map helpers (DDR-010)", () => {
     expect(setFlyOrder(draft, v, "f2", "a").success).toBe(false);
     // Toggling the Survey again removes it
     expect(toggleSurveyOrder(draft, v, "a").nextState.orders.some((o) => o.type === "SURVEY")).toBe(false);
+  });
+
+  it("points fleets along their flight and gives a selected fleet its info lines", () => {
+    const m = fleetMarkers(view(), toRenderModel(view(), 800, 800));
+    // f1 arrived going down (stranded: keeps that heading), f2 flies right
+    expect(m[0]!.heading).toBeCloseTo(90);
+    expect(m[1]!.heading).toBeCloseTo(0);
+    expect(m[1]!.info).toEqual(["3 units → B", "Arrives in 1 round", "Supplies: 1 round"]);
+    expect(m[0]!.info[0]).toBe("4 units stranded");
+  });
+
+  it("draws a fleet as three ships in a wedge pointing along the heading", () => {
+    const right = shipFormation(100, 100, 0, 1);
+    expect(right).toHaveLength(3);
+    expect(right[0]).toMatchObject({ x: 104.5, y: 100, angle: 0 });
+    // The wingmen sit behind the leader, one on each side
+    expect(right[1]!.x).toBeLessThan(100);
+    expect(right[1]!.y).toBeCloseTo(94.5);
+    expect(right[2]!.y).toBeCloseTo(105.5);
+    const down = shipFormation(0, 0, 90, 2);
+    expect(down[0]!.x).toBeCloseTo(0);
+    expect(down[0]!.y).toBeCloseTo(9);
+    expect(down.every((p) => p.angle === 90)).toBe(true);
+    expect(headingDeg(0, 0, 0, -5)).toBeCloseTo(-90);
+    expect(headingDeg(1, 1, 1, 1, 45)).toBe(45);
+  });
+
+  it("labels a flight's rounds and warns when the supplies run out on the way", () => {
+    const v = view();
+    expect(roundsLabel(1)).toBe("1 round");
+    expect(roundsLabel(3)).toBe("3 rounds");
+    // unit 0.1, supplies 2: a planet 3 rounds away is fine (2 rounds in space), a point 3 rounds away is not
+    const from = { x: 0.5, y: 0.5 };
+    expect(flightPreview(v, from, { x: 0.8, y: 0.5 }, true)).toEqual({ rounds: 3, label: "3 rounds", outOfSupplies: false });
+    expect(flightPreview(v, from, { x: 0.8, y: 0.5 }, false)).toEqual({
+      rounds: 3,
+      label: "3 rounds · supplies run out",
+      outOfSupplies: true,
+    });
+    // A lane needs no supplies; a stranded fleet counts with what it has left
+    expect(flightPreview(v, from, { x: 0.9, y: 0.5 }, true, { onLane: true })!.outOfSupplies).toBe(false);
+    expect(flightPreview(v, from, { x: 0.62, y: 0.5 }, false, { supply: 1 })!.outOfSupplies).toBe(true);
+    expect(flightPreview({ ...v, deepSpace: undefined }, from, from, false)).toBeNull();
+    expect(isLaneFlight({ ...v, routes: [{ from: "b", to: "a" }] } as unknown as typeof v, "a", "b")).toBe(true);
+    expect(isLaneFlight(v, "a", "b")).toBe(false);
+  });
+
+  it("finds the drop target: a planet under or right next to the pointer, else the point", () => {
+    const v = view();
+    const model = toRenderModel(v, 800, 800);
+    const b = model.planets.find((p) => p.id === "b")!;
+    const onB = deepTargetAt(v, model, b.x + b.radius + 4, b.y, 800, 1, false);
+    expect(onB).toMatchObject({ id: "b", toPlanet: true, point: { x: 0.6, y: 0.5 }, onMap: true });
+    const empty = toWorld(model, { x: 0.3, y: 0.3 });
+    const point = deepTargetAt(v, model, empty.x, empty.y, 800, 1, false);
+    expect(point.toPlanet).toBe(false);
+    expect(parsePointTarget(point.id)!.x).toBeCloseTo(0.3);
+    const off = toWorld(model, { x: 1.3, y: 0.3 });
+    expect(deepTargetAt(v, model, off.x, off.y, 800, 1, false).onMap).toBe(false);
+  });
+
+  it("moves a queued flight to a point to another point or a planet, keeping its units", () => {
+    const v = view();
+    const p1 = pointTargetId({ x: 0.4, y: 0.4 });
+    const p2 = pointTargetId({ x: 0.3, y: 0.2 });
+    let draft = createOrderDraftState({ ...v, actionBudget: 3 });
+    draft = addSendForcesOrder(draft, v, "a", p1, 2).nextState;
+    draft = addSendForcesOrder(draft, v, "a", p1, 3).nextState;
+    const moved = retargetSendOrders(draft, v, "a", p1, p2);
+    expect(moved.success).toBe(true);
+    expect(moved.nextState.orders.map((o) => (o.type === "SEND_FORCES" ? [o.toPlanetId, o.forces] : null))).toEqual([
+      [p2, 2],
+      [p2, 3],
+    ]);
+    expect(moved.nextState.allocatedForcesByPlanet.a).toBe(5);
+    expect(moved.nextState.remainingBudget).toBe(draft.remainingBudget);
+    expect(retargetSendOrders(draft, v, "a", p1, "b").nextState.orders.every((o) => o.type !== "SEND_FORCES" || o.toPlanetId === "b")).toBe(true);
+    // Not onto the origin, off the map, a route without orders, or outside Deep Space
+    expect(retargetSendOrders(draft, v, "a", p1, "a").success).toBe(false);
+    expect(retargetSendOrders(draft, v, "a", p1, pointTargetId({ x: 1.5, y: 0.2 })).success).toBe(false);
+    expect(retargetSendOrders(draft, v, "a", p2, p1).success).toBe(false);
+    expect(retargetSendOrders(draft, { ...v, deepSpace: undefined }, "a", p1, p2).success).toBe(false);
   });
 });

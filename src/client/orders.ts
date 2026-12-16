@@ -645,6 +645,29 @@ export function adjustSendForces(
   };
 }
 
+/**
+ * Deep Space (DDR-010 §4): moves the queued sends from `originPlanetId` to `oldTarget` (a point in
+ * space) to a new target, a known planet or another point on the map (dragging the arrow's end).
+ * Units, allocations and actions stay as they are.
+ */
+export function retargetSendOrders(
+  state: OrderDraftState,
+  view: PlayerView,
+  originPlanetId: string,
+  oldTarget: string,
+  newTarget: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  if (!view.deepSpace) return { success: false, error: "Only Deep Space flights can be moved", nextState: state };
+  const indexes = sendOrderIndexes(state, originPlanetId, oldTarget);
+  if (indexes.length === 0) return { success: false, error: "No queued send on this route", nextState: state };
+  if (newTarget === oldTarget) return { success: true, nextState: state };
+  const point = parsePointTarget(newTarget);
+  const valid = point ? pointOnMap(point) : newTarget !== originPlanetId && view.planets[newTarget] !== undefined;
+  if (!valid) return { success: false, error: "Pick a known planet or a point on the map", nextState: state };
+  const orders = state.orders.map((o, i) => (indexes.includes(i) ? { ...(o as SendForcesOrder), toPlanetId: newTarget } : o));
+  return { success: true, nextState: { ...state, orders } };
+}
+
 /** Removes every queued send from `originPlanetId` to `targetPlanetId` (the × on a planned-order arrow). */
 export function removeSendRoute(
   state: OrderDraftState,
