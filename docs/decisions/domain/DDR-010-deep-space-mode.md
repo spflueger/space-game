@@ -27,6 +27,7 @@ link up into the known network of lanes, which then are the safe paths.
 | `spaceAttrition` | `100` | % of a fleet lost per round once its supplies are used up (0 = never) |
 | `fleetVision` | `0.2` | Radius (in distance units) in which a fleet finds planets |
 | `hitRadiusFactor` | `1.1` | Planet hit radius as a multiple of the drawn planet size (0.5–3; owner Q23, 2026-12-16) |
+| `rangeHints` | `true` | Display only: hit circles while dragging a flight, vision band of a clicked fleet (owner Q24) |
 | `surveyRange` | `2` | Range of a Survey (distance units) |
 | `scanRange` | `1.5` | Range of a Scan in this mode (distance units) |
 | `scanShowsOwner` | `false` | A Scan also shows owners without the Decoder card |

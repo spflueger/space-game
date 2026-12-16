@@ -2521,6 +2521,7 @@ export function App() {
     if (pointDrag && planetPoints[pointDrag.oldTarget]) planetPoints[pointDrag.oldTarget] = { x: pointDrag.x, y: pointDrag.y, radius: 4 };
   }
   const deepFleets = view && model && !pastRound ? fleetMarkers(view, model) : [];
+  const rangeHintOverlay = view?.deepSpace && model && !pastRound ? rangeOverlay(view, model) : null;
   labelScaleRef.current = feedbackLabelScale;
   const deepFlyTargets = (orderDraft?.orders ?? []).flatMap((o) => {
     if (o.type !== "FLY") return [];
@@ -2871,6 +2872,10 @@ export function App() {
                   class={view?.deepSpace ? "drag-deep" : undefined}
                   style={{ display: "none", pointerEvents: "none" }}
                 >
+                  {/* Range hints (owner Q24): the hit circles show while a flight is dragged */}
+                  {rangeHintOverlay && view?.deepSpace?.rangeHints && !(playerOptions.showRanges || devView) && (
+                    <RangeOverlayLayer overlay={{ hits: rangeHintOverlay.hits, corridors: [] }} />
+                  )}
                   <line
                     id="drag-line-glow"
                     x1="0"
@@ -2913,11 +2918,19 @@ export function App() {
                   playerName={(id) => mapView?.players[id]?.name ?? id}
                 />
 
-                {/* Deep Space ranges (owner Q23): ⚙ option, always on in the DEV view */}
-                {view?.deepSpace && model && !pastRound && (playerOptions.showRanges || devView) && (() => {
-                  const overlay = rangeOverlay(view, model);
-                  return overlay ? <RangeOverlayLayer overlay={overlay} /> : null;
-                })()}
+                {/* Deep Space ranges (owner Q23): ⚙ option, always on in the DEV view; with the range
+                    hints (Q24) the hit circles while a point target is dragged and the vision of a
+                    clicked fleet */}
+                {rangeHintOverlay && (playerOptions.showRanges || devView) ? (
+                  <RangeOverlayLayer overlay={rangeHintOverlay} />
+                ) : rangeHintOverlay && view?.deepSpace?.rangeHints ? (
+                  <RangeOverlayLayer
+                    overlay={{
+                      hits: pointDrag ? rangeHintOverlay.hits : [],
+                      corridors: rangeHintOverlay.corridors.filter((c) => c.id === selectedFleetId),
+                    }}
+                  />
+                ) : null}
 
                 {/* Deep Space (DDR-010): range rings of the selected planet, own fleets in space */}
                 {view?.deepSpace && model && (
