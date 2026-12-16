@@ -30,6 +30,17 @@ import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { SideDrawer } from "./components/SideDrawer.js";
+import { DeepSpaceLayer } from "./components/DeepSpaceLayer.js";
+import {
+  fleetMarkers,
+  parsePointTarget,
+  pointOnMap,
+  pointTargetId,
+  rangeRings,
+  toNormalized,
+  toServerOrders,
+  toWorld,
+} from "./deepSpace.js";
 import { loadCardBarTall, saveCardBarTall } from "./cardBar.js";
 import { loadDrawerTab, saveDrawerTab, toggleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
 import { HowToPlay } from "./components/HowToPlay.js";
@@ -55,6 +66,7 @@ import {
   calculateActionBubbles,
   actionPopupCloseAnchor,
   getReachablePlanetIds,
+  surveyBubble,
   fitMapArea,
   mapBubbleScale,
   mapLabelScale,
@@ -81,6 +93,8 @@ import {
   removeSendRoute,
   removeRetreatOrder,
   type OrderDraftState,
+  toggleSurveyOrder,
+  setFlyOrder,
 } from "./orders.js";
 import { buildEventLog, type LogRound } from "./log.js";
 import {
@@ -267,6 +281,8 @@ export function App() {
   const [sessionState, setSessionState] = useState<GameSessionState | null>(null);
   const [orderDraft, setOrderDraft] = useState<OrderDraftState | null>(null);
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(null);
+  /** Deep Space: the stranded fleet waiting for a new target (DDR-010 §4) */
+  const [selectedFleetId, setSelectedFleetId] = useState<string | null>(null);
   // DEV view (SPEC §3.7): god mode plus the game history. Only offered on a DEV_MODE server.
   const [devView, setDevView] = useState(false);
   const [historyRecord, setHistoryRecord] = useState<GameRecord | null>(null);
@@ -723,7 +739,7 @@ export function App() {
             "Content-Type": "application/json",
             "x-player-token": token,
           },
-          body: JSON.stringify({ orders: draft.orders }),
+          body: JSON.stringify({ orders: toServerOrders(draft.orders) }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -1102,6 +1118,7 @@ export function App() {
 
   const clearSelection = useCallback(() => {
     setSelectedPlanetId(null);
+    setSelectedFleetId(null);
     setActiveHud(null);
     setExpandedArrowKey(null);
   }, []);
@@ -1559,8 +1576,21 @@ export function App() {
   );
 
   const openHud = useCallback(
-    (originId: string, targetId: string, available: number) => {
+    (originId: string, targetId: string, available: number, evt?: MouseEvent | PointerEvent) => {
       if (!view || !mapContainerRef.current) return;
+      // Deep Space: a point in space has no planet node; the HUD opens at the click (DDR-010 §4)
+      if (parsePointTarget(targetId)) {
+        if (!evt) return;
+        setActiveHud({
+          originId,
+          targetId,
+          targetName: "deep space",
+          availableForces: available,
+          targetNodeRect: new DOMRect(evt.clientX - 10, evt.clientY - 10, 20, 20),
+          mapContainerRect: mapContainerRef.current.getBoundingClientRect(),
+        });
+        return;
+      }
       const targetPlanet = view.planets[targetId];
       const targetNode = document.querySelector(`[data-planet-id="${targetId}"]`);
       if (!targetPlanet || !targetNode) return;
@@ -1608,7 +1638,7 @@ export function App() {
         return;
       }
 
-      openHud(originId, targetId, available);
+      openHud(originId, targetId, available, evt);
     },
     [
       view,
@@ -1706,6 +1736,15 @@ export function App() {
         }
       }
 
+      // Deep Space: a stranded fleet waits for its new target (DDR-010 §4)
+      if (selectedFleetId && view && orderDraft) {
+        const res = setFlyOrder(orderDraft, view, selectedFleetId, resolvedPlanetId);
+        if (res.success) handleOrdersChanged(res.nextState);
+        else handleOrderError(res.error || "Fly order failed");
+        clearSelection();
+        return;
+      }
+
       // A click on a planet also folds an expanded order arrow (T95)
       setExpandedArrowKey(null);
       if (selectedPlanetId === resolvedPlanetId) {
@@ -1742,6 +1781,8 @@ export function App() {
       orderDraft,
       advanceCardPlay,
       handleOrderError,
+      selectedFleetId,
+      handleOrdersChanged,
     ]
   );
 
@@ -2051,10 +2092,64 @@ export function App() {
     [trackPointerDown]
   );
 
-  const handleBackgroundClick = useCallback(() => {
-    if (justFinishedPinchRef.current || panMovedRef.current) return;
-    clearSelection();
-  }, [clearSelection]);
+  const handleBackgroundClick = useCallback(
+    (evt: MouseEvent) => {
+      if (justFinishedPinchRef.current || panMovedRef.current) return;
+      // Deep Space (DDR-010 §4): with an own planet or a stranded fleet selected, a click into
+      // empty space sends the fleet to that point
+      const origin = selectedPlanetId && view?.planets[selectedPlanetId]?.ownerId === playerId ? selectedPlanetId : null;
+      if (view?.deepSpace && model && orderDraft && !viewingPastRef.current && (origin || selectedFleetId)) {
+        const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
+        const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
+        const ctm = worldG?.getScreenCTM();
+        if (svg && ctm) {
+          const pt = svg.createSVGPoint();
+          pt.x = evt.clientX;
+          pt.y = evt.clientY;
+          const w = pt.matrixTransform(ctm.inverse());
+          const point = toNormalized(model, w.x, w.y);
+          if (!pointOnMap(point)) {
+            handleOrderError("That point is off the map");
+            return;
+          }
+          const target = pointTargetId(point);
+          if (selectedFleetId) {
+            const res = setFlyOrder(orderDraft, view, selectedFleetId, target);
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Fly order failed");
+            clearSelection();
+          } else if (origin) {
+            dispatchMove(origin, target, evt);
+          }
+          return;
+        }
+      }
+      clearSelection();
+    },
+    [clearSelection, selectedPlanetId, selectedFleetId, view, playerId, model, orderDraft, dispatchMove, handleOrdersChanged, handleOrderError]
+  );
+
+  const handleFleetClick = useCallback(
+    (evt: MouseEvent, fleetId: string) => {
+      evt.stopPropagation();
+      if (viewingPastRef.current || justFinishedPinchRef.current) return;
+      setActiveHud(null);
+      setSelectedPlanetId(null);
+      setSelectedFleetId((prev) => (prev === fleetId ? null : fleetId));
+    },
+    []
+  );
+
+  const handleQuickSurvey = useCallback(
+    (evt: MouseEvent, planetId: string) => {
+      evt.stopPropagation();
+      if (!orderDraft || !view) return;
+      const res = toggleSurveyOrder(orderDraft, view, planetId);
+      if (res.success) handleOrdersChanged(res.nextState);
+      else handleOrderError(res.error || "Survey order failed");
+    },
+    [orderDraft, view, handleOrdersChanged, handleOrderError]
+  );
 
   // Quick Action Bubbles
   const handleQuickGenerate = useCallback(
@@ -2262,6 +2357,16 @@ export function App() {
   const feedbackLabelScale = mapLabelScale(mapViewportSize, camera.zoom) * iconScale;
   const planetPoints: Record<string, PlanetPoint> = {};
   for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
+  // Deep Space: drafted flights to points in space get a point too, so their arrows show (DDR-010 §4)
+  if (model && view?.deepSpace) {
+    for (const o of orderDraft?.orders ?? []) {
+      if (o.type !== "SEND_FORCES" && o.type !== "FLY") continue;
+      const point = parsePointTarget(o.toPlanetId);
+      if (point) planetPoints[o.toPlanetId] = { ...toWorld(model, point), radius: 4 };
+    }
+  }
+  const deepFleets = view && model && !pastRound ? fleetMarkers(view, model) : [];
+  const deepRings = view && model && selectedPlanetId && view.planets[selectedPlanetId]?.ownerId === playerId ? rangeRings(view, model) : null;
   // Valid drop / target planets while a card is dragged or waits for a planet (SPEC §3.8.1)
   const highlightTargeting =
     cardDrag?.mode === "play" && !cardDrag.returning
@@ -2310,6 +2415,12 @@ export function App() {
           return reason ? { ...bubble, disabled: true, tooltip: reason } : bubble;
         })
       : [];
+  if (view?.deepSpace && selectedRenderPlanet && orderDraft && actionBubbles.length > 0) {
+    const active = orderDraft.orders.some((o) => o.type === "SURVEY" && o.planetId === selectedPlanetId);
+    const survey = surveyBubble(actionBubbles, selectedRenderPlanet.y, active, currentBubbleScale);
+    const reason = active ? null : scanBlockedReason(view, selectedPlanetId!);
+    if (survey) actionBubbles.push(reason ? { ...survey, disabled: true, tooltip: reason.replace("scan", "survey") } : survey);
+  }
 
   const actionPopupClose =
     selectedRenderPlanet && actionBubbles.length > 0
@@ -2603,6 +2714,23 @@ export function App() {
                   playerName={(id) => mapView?.players[id]?.name ?? id}
                 />
 
+                {/* Deep Space (DDR-010): range rings of the selected planet, own fleets in space */}
+                {view?.deepSpace && model && (
+                  <DeepSpaceLayer
+                    fleets={deepFleets}
+                    rings={deepRings && selectedRenderPlanet ? { x: selectedRenderPlanet.x, y: selectedRenderPlanet.y, ...deepRings } : null}
+                    unknownOwners={model.planets.filter((p) => p.ownerUnknown)}
+                    flyTargets={(orderDraft?.orders ?? []).flatMap((o) => {
+                      if (o.type !== "FLY") return [];
+                      const to = planetPoints[o.toPlanetId];
+                      return to ? [{ fleetId: o.fleetId, x: to.x, y: to.y }] : [];
+                    })}
+                    selectedFleetId={selectedFleetId}
+                    scale={feedbackLabelScale}
+                    onFleetClick={handleFleetClick}
+                  />
+                )}
+
                 {/* Interactive hit areas for planets */}
                 {model?.planets.map((p) => {
                   const isReachable = reachableIds.has(p.id);
@@ -2693,9 +2821,15 @@ export function App() {
                     onActivate={(e) =>
                       b.type === "GENERATE"
                         ? handleQuickGenerate(e, selectedPlanetId!)
-                        : handleQuickScan(e, selectedPlanetId!)
+                        : b.type === "SURVEY"
+                          ? handleQuickSurvey(e, selectedPlanetId!)
+                          : handleQuickScan(e, selectedPlanetId!)
                     }
-                    onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!, b.type)}
+                    onContextMenu={(e) =>
+                      b.type === "SURVEY"
+                        ? handleQuickSurvey(e, selectedPlanetId!)
+                        : handleQuickBubbleContextMenu(e, selectedPlanetId!, b.type)
+                    }
                     onWheel={
                       b.type === "GENERATE"
                         ? (e) => handleQuickBubbleWheel(e, selectedPlanetId!)

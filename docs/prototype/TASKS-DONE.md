@@ -886,3 +886,13 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/HeaderReady.tsx`, `src/client/components/StatusBar.tsx`, `src/client/components/CardPanel.tsx`, `src/client/cardBar.ts`, `src/client/readiness.ts`, `src/client/App.tsx`, `src/client/style.css`, `src/engine/keywords.ts` (scrapped cards), `src/engine/view.ts`, SPEC §3.8.1, §3.9
   - Build: padlock Ready button next to the round (grey → green with a lock animation, click again to undo), uniform pills, budget as `1/5`; hand bar under the map (draw, hand, discard, scrap) in compact or tall size; scrapped cards tracked per player and shown on the scrap pile with a burn animation.
   - Tests: `src/client/readiness.test.ts`, `src/client/cardBar.test.ts`, `src/engine/commandDeck.test.ts` (scrap pile).
+
+- [x] **T128. Deep Space mode: engine, lobby settings, bots**
+  - Files: `src/engine/deepSpace.ts`, `src/engine/index.ts`, `src/engine/orders.ts`, `src/engine/view.ts`, `src/engine/keywords.ts` (Decoder), `src/engine/cards.ts`, `src/map/index.ts`, `src/config.ts`, `src/types.ts`, `src/server/http.ts`, `src/server/session.ts`, `src/bot/greedy-bot.ts`, `src/client/components/AdminPanel.tsx`, `src/client/settingsSummary.ts`, DDR-010
+  - Build: hidden planets found by Survey / Scan / fleet vision; flights by distance to known planets or points, stranded fleets and `FLY`; supplies and attrition off the lanes; owners hidden unless seen (Decoder card, `scanShowsOwner`); DEV and spectator views reveal the map; Deep Space preset and lobby section; bots survey, scan and attack known planets in reach.
+  - Tests: `src/engine/deepSpace.test.ts`, bot validation over 20 rounds for the new preset.
+
+- [x] **T129. Deep Space on the map**
+  - Files: `src/client/deepSpace.ts`, `src/client/components/DeepSpaceLayer.tsx`, `src/client/orders.ts`, `src/client/render.ts`, `src/client/App.tsx`, `src/client/howToPlay.ts`, `src/client/style.css`, SPEC §3.8.1
+  - Build: fixed map scale, Survey bubble, sends to any known planet or (click into empty space) to a point, range rings, own fleets with supplies, stranded fleets clickable for a Fly order, "?" for unknown owners, How to play section.
+  - Tests: `src/client/deepSpace.test.ts`.

@@ -1,4 +1,5 @@
-import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder } from "../types.js";
+import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, SurveyOrder, FlyOrder } from "../types.js";
+import { parsePointTarget, pointOnMap } from "./deepSpace.js";
 import type { PlayerView } from "../engine/view.js";
 import { dropUnpaidBuys } from "./cards.js";
 
@@ -13,6 +14,8 @@ export interface OrderDraftState {
   retreatCostsAction?: boolean;
   /** Credits in the bank at round start (Command Deck, DDR-004) */
   bank?: number;
+  /** Deep Space: whether a Fly order of a stranded fleet uses an action (DDR-010 §4) */
+  flyCostsAction?: boolean;
 }
 
 export function createOrderDraftState(view: PlayerView): OrderDraftState {
@@ -26,6 +29,7 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
     totalBudget: view.actionBudget,
     spentBudget: 0,
     remainingBudget: view.actionBudget,
+    ...(view.deepSpace ? { flyCostsAction: view.deepSpace.strandedOrderCostsAction } : {}),
     allocatedForcesByPlanet: allocatedForces,
     orders: [],
     retreatCostsAction: view.retreatCostsAction ?? false,
@@ -39,6 +43,7 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
  */
 function costsAction(state: OrderDraftState, order: Order): boolean {
   if (order.type === "PLAY_CARD" || order.type === "BUY_CARD" || order.type === "DISCARD_CARD") return false;
+  if (order.type === "FLY") return state.flyCostsAction ?? false;
   return order.type !== "RETREAT" || (state.retreatCostsAction ?? false);
 }
 
@@ -118,11 +123,15 @@ export function addSendForcesOrder(
     };
   }
 
-  // Check route adjacency
-  const hasRoute = view.routes.some(
-    (r) => r.from === originPlanetId && r.to === targetPlanetId
-  );
+  // Check route adjacency; Deep Space: any known planet or a point on the map (DDR-010 §4)
+  const point = parsePointTarget(targetPlanetId);
+  const hasRoute = view.deepSpace
+    ? point
+      ? pointOnMap(point)
+      : targetPlanetId !== originPlanetId && view.planets[targetPlanetId] !== undefined
+    : view.routes.some((r) => r.from === originPlanetId && r.to === targetPlanetId);
   if (!hasRoute) {
+    if (view.deepSpace) return { success: false, error: "Pick a known planet or a point on the map", nextState: state };
     return { success: false, error: "No direct route between planets", nextState: state };
   }
 
@@ -212,6 +221,68 @@ export function addGenerateOrder(
   };
 
   return { success: true, nextState };
+}
+
+/**
+ * Deep Space Survey (DDR-010 §3): toggles a SURVEY on an own planet (1 action); it finds the
+ * planets around it, without units or owners.
+ */
+export function toggleSurveyOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  planetId: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const existing = state.orders.findIndex((o) => o.type === "SURVEY" && o.planetId === planetId);
+  if (existing !== -1) return { success: true, nextState: removeDraftOrder(state, existing) };
+  if (!view.deepSpace) return { success: false, error: "Survey exists only in Deep Space", nextState: state };
+  if (state.remainingBudget <= 0) return { success: false, error: "Action budget reached", nextState: state };
+  if (view.planets[planetId]?.ownerId !== state.playerId) {
+    return { success: false, error: "Planet is not owned by player", nextState: state };
+  }
+  const blocked = scanBlockedReason(view, planetId);
+  if (blocked) return { success: false, error: blocked.replace("scan", "survey"), nextState: state };
+  const order: SurveyOrder = { type: "SURVEY", playerId: state.playerId, planetId };
+  return {
+    success: true,
+    nextState: {
+      ...state,
+      spentBudget: state.spentBudget + 1,
+      remainingBudget: state.remainingBudget - 1,
+      orders: [...state.orders, order],
+    },
+  };
+}
+
+/**
+ * Deep Space: a stranded fleet flies on to a known planet or a point (DDR-010 §4). A new order for
+ * the same fleet replaces the old one; free unless the room says otherwise.
+ */
+export function setFlyOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  fleetId: string,
+  target: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const fleet = view.fleets.find((f) => f.id === fleetId);
+  if (!view.deepSpace || !fleet?.stranded) return { success: false, error: "Only a stranded fleet takes a Fly order", nextState: state };
+  const point = parsePointTarget(target);
+  if (point ? !pointOnMap(point) : !view.planets[target]) {
+    return { success: false, error: "Pick a known planet or a point on the map", nextState: state };
+  }
+  const existing = state.orders.findIndex((o) => o.type === "FLY" && o.fleetId === fleetId);
+  const base = existing === -1 ? state : removeDraftOrder(state, existing);
+  const order: FlyOrder = { type: "FLY", playerId: state.playerId, planetId: "", fleetId, toPlanetId: target };
+  const cost = costsAction(base, order) ? 1 : 0;
+  if (cost > 0 && base.remainingBudget <= 0) return { success: false, error: "Action budget reached", nextState: state };
+  return {
+    success: true,
+    nextState: {
+      ...base,
+      spentBudget: base.spentBudget + cost,
+      remainingBudget: base.remainingBudget - cost,
+      orders: [...base.orders, order],
+    },
+  };
 }
 
 export function addScanOrder(

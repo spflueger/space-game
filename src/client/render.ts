@@ -12,7 +12,12 @@ export interface RenderPlanet {
   x: number; // pixel coord
   y: number; // pixel coord
   radius: number;
+  /** Deep Space (DDR-010 §3): a found planet whose owner the player has not seen */
+  ownerUnknown?: boolean;
 }
+
+/** Colour of a Deep Space planet whose owner is unknown (DDR-010 §3) */
+export const UNKNOWN_OWNER_COLOR = "#3f4a5a";
 
 /**
  * Calculates quick force presets given available forces.
@@ -36,6 +41,8 @@ export function calculateForcePresets(availableForces: number): {
  * Returns reachable planet IDs directly connected by a route from the origin planet.
  */
 export function getReachablePlanetIds(view: PlayerView, originPlanetId: string): string[] {
+  // Deep Space (DDR-010 §4): every known planet is a target, lanes or not
+  if (view.deepSpace) return Object.keys(view.planets).filter((id) => id !== originPlanetId);
   const targetIds = new Set<string>();
   for (const r of view.routes) {
     if (r.from === originPlanetId && r.to !== originPlanetId) {
@@ -49,6 +56,7 @@ export function getReachablePlanetIds(view: PlayerView, originPlanetId: string):
  * Returns the human-readable display name for a planet, falling back to planetId.
  */
 export function getPlanetDisplayName(view: PlayerView | null, planetId: string): string {
+  if (planetId.startsWith("@")) return "deep space";
   if (!view) return planetId;
   const p = view.planets[planetId];
   return p?.name || planetId;
@@ -89,6 +97,12 @@ export function formatOrderDisplay(view: PlayerView | null, order: {
   } else if (order.type === "RETREAT") {
     const targetName = order.toPlanetId ? getPlanetDisplayName(view, order.toPlanetId) : "?";
     return `RETREAT from ${originName} → ${targetName}`;
+  } else if (order.type === "SURVEY") {
+    return `SURVEY from ${originName}`;
+  } else if (order.type === "FLY") {
+    // Deep Space (DDR-010 §4): a stranded fleet flies on
+    const targetName = order.toPlanetId ? getPlanetDisplayName(view, order.toPlanetId) : "?";
+    return `FLY stranded fleet → ${targetName}`;
   }
 
   return `${order.type} on ${originName}`;
@@ -235,7 +249,7 @@ export interface MiniStepper {
 }
 
 export interface ActionBubble {
-  type: "GENERATE" | "SCAN";
+  type: "GENERATE" | "SCAN" | "SURVEY";
   x: number;
   y: number;
   label: string;
@@ -405,6 +419,38 @@ export interface RenderMapModel {
   height: number;
   planets: RenderPlanet[];
   routes: RenderRoute[];
+  /** Normalized map position → map units: x = cx + (nx − 0.5) × scale (Deep Space needs it for points) */
+  projection?: { cx: number; cy: number; scale: number };
+}
+
+/**
+ * The Survey bubble of Deep Space (DDR-010 §3), centred below (or above) the Generate and Scan
+ * bubbles, one bubble further away from the planet.
+ */
+export function surveyBubble(
+  bubbles: readonly ActionBubble[],
+  planetY: number,
+  isActive: boolean,
+  scale = 1
+): ActionBubble | null {
+  if (bubbles.length === 0) return null;
+  const x = bubbles.reduce((sum, b) => sum + b.x, 0) / bubbles.length;
+  const y0 = bubbles.reduce((sum, b) => sum + b.y, 0) / bubbles.length;
+  const dir = y0 >= planetY ? 1 : -1;
+  return {
+    type: "SURVEY",
+    x,
+    y: y0 + dir * (BUBBLE_GEOMETRY.radius * 2 + 10) * scale,
+    label: "Survey",
+    sublabel: "Find",
+    icon: "🔭",
+    tooltip: isActive
+      ? "Survey (Active - click to cancel): finds the planets around this planet, without units or owners"
+      : "Survey: find the planets around this planet (1 action); no units or owners",
+    isActive,
+    stackCount: isActive ? 1 : 0,
+    steppers: [],
+  };
 }
 
 export const PLAYER_COLORS: Record<string, string> = {
@@ -467,9 +513,10 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
   const cy = height / 2;
   const targetRadius = Math.max(50, Math.min(width, height) / 2 - MAP_EDGE_MARGIN);
 
-  // Find max distance of any planet from center (0.5, 0.5) in normalized coordinates
-  let maxNormRadius = 0;
-  for (const planet of Object.values(view.planets)) {
+  // Find max distance of any planet from center (0.5, 0.5) in normalized coordinates. Deep Space
+  // (DDR-010): the whole map's radius, so finding planets never rescales the board.
+  let maxNormRadius = view.deepSpace?.mapRadius ?? 0;
+  for (const planet of view.deepSpace ? [] : Object.values(view.planets)) {
     const nx = (planet.position?.x ?? 0.5) - 0.5;
     const ny = (planet.position?.y ?? 0.5) - 0.5;
     const dist = Math.hypot(nx, ny);
@@ -493,7 +540,11 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     planetPositions[planet.id] = { x, y };
 
     const isOwned = planet.ownerId === view.playerId;
-    const color = planet.ownerId ? PLAYER_COLORS[planet.ownerId] || "#9b59b6" : PLAYER_COLORS.neutral!;
+    const color = planet.ownerUnknown
+      ? UNKNOWN_OWNER_COLOR
+      : planet.ownerId
+        ? PLAYER_COLORS[planet.ownerId] || "#9b59b6"
+        : PLAYER_COLORS.neutral!;
     const forcesDisplay = planet.forces !== null ? String(planet.forces) : "?";
 
     renderPlanets.push({
@@ -506,6 +557,7 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
       x,
       y,
       radius: isOwned ? 24 : 20,
+      ...(planet.ownerUnknown ? { ownerUnknown: true } : {}),
     });
   }
 
@@ -537,5 +589,6 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     height,
     planets: renderPlanets,
     routes: renderRoutes,
+    projection: { cx, cy, scale },
   };
 }

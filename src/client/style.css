@@ -3833,3 +3833,83 @@ html[data-layout="sheet"] #map-column {
     display: none;
   }
 }
+
+/* Deep Space (DDR-010): range rings, unknown owners, own fleets in space */
+.deep-ring {
+  fill: none;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+.deep-ring-one {
+  stroke: rgba(56, 189, 248, 0.55);
+  stroke-dasharray: 5 4;
+}
+.deep-ring-supply {
+  stroke: rgba(251, 191, 36, 0.45);
+  stroke-dasharray: 2 5;
+}
+.deep-ring-label {
+  fill: rgba(203, 213, 225, 0.75);
+  font-family: system-ui, sans-serif;
+}
+.deep-unknown-owner circle {
+  fill: #1f2937;
+  stroke: #94a3b8;
+  stroke-width: 1;
+}
+.deep-unknown-owner text {
+  fill: #e2e8f0;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+}
+.deep-fleet polygon {
+  fill: #0f172a;
+  stroke: #38bdf8;
+  stroke-width: 1.5;
+}
+.deep-fleet text {
+  fill: #e0f2fe;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+}
+.deep-fleet .deep-fleet-supply {
+  fill: #fbbf24;
+  font-weight: 600;
+}
+.deep-fleet-stranded polygon {
+  stroke: #f59e0b;
+  animation: deep-fleet-pulse 1.6s ease-in-out infinite;
+}
+.deep-fleet-starving polygon {
+  stroke: #ef4444;
+}
+.deep-fleet-selected polygon {
+  stroke: #fde047;
+  stroke-width: 3;
+}
+.deep-fleet-path {
+  stroke: rgba(56, 189, 248, 0.45);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+.deep-fly-path {
+  stroke: #fde047;
+  stroke-width: 1.6;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+@keyframes deep-fleet-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deep-fleet-stranded polygon {
+    animation: none;
+  }
+}
