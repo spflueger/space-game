@@ -57,6 +57,9 @@ crossing skirmishes in space and the retreat fire. The kills credited to an atta
 count only units, not lives.
 
 ### 3. The starting set (market cards)
+> **Changed by [DDR-009](./DDR-009-command-deck-overhaul.md#8-autofactory) on 2026-12-17:** the Autofactory makes 1 unit at once and 1
+> in each of the next 3 rounds (no coin flip) and is in the starting deck.
+
 | Card | Colour | Cost | Lives | Rounds | Effect |
 |---|---|---|---|---|---|
 | Long-range Scanner | intel | 4 | 4 | 3 | The own Scan from this planet reaches 1 route step further |

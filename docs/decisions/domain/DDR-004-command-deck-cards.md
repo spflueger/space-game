@@ -36,6 +36,10 @@ are wanted later and are out of scope here (see "Later").
   simultaneous rounds, where a player cannot react to what the others buy.
 
 ### 3. Deck, hand and draw
+> **Changed by [DDR-009](./DDR-009-command-deck-overhaul.md#3-hand) on 2026-12-17:** a 16-card starting deck of two-effect cards,
+> draw 5 each round, keep up to 2 chosen cards, hand limit 7, a Supply in the first hand. The
+> table and refill rule below are the history of the first version.
+
 - **Starting deck, 20 cards:** 10× *Supply* (Produce 1), 6× *Trade* (Credits 1), 4× *Strike*
   (Assault 1). Shuffled with the game's seeded rng.
 - **Deck composition is a lobby setting** (owner, 2026-12-15): `startingDeck` and `marketDeck` are
@@ -88,6 +92,9 @@ Equip cards (planet passives) and colour combos are such handlers:
 [DDR-007](./DDR-007-equip-cards-and-colour-combos.md).
 
 ### 5. Market
+> **Changed by [DDR-009](./DDR-009-command-deck-overhaul.md#10-market) on 2026-12-17:** consumables stay in the market deck after a
+> buy, an emptied market deck is restocked with consumables, and offers can be rerolled.
+
 - **Each player's market deck is used up (owner decision Q71, 2026-12-15).** At game start every
   player gets an own copy of the room's `marketDeck` counts, shuffled with the seeded rng. Each
   round **3 personal offers** are drawn from it. Bought cards leave it; unbought offers go back and
