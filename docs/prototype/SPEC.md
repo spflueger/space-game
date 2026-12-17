@@ -75,6 +75,8 @@ Task progress: see [TASKS.md](./TASKS.md).
 ### 3.5 Victory
 - **Elimination:** a player with no planets and no fleets in transit is eliminated. The last player standing wins. When a player is eliminated, a prominent tactical notification is displayed to all players and their status across commander rosters and HUD indicators reflects their elimination (💀).
 - **Round limit:** at `maxRounds`, the winner is the player with the most planets. Ties are broken by total forces. If still tied, the game is a draw.
+- **Surrender** (🏳 in the sidebar's Ready bar, with a confirmation): the player is out at once: their queued orders are dropped, they no longer hold up the round and can no longer order, mark ready, pause or resume. Their surrender takes effect at the start of the next resolution, before every order of that round (`applySurrender` in `src/engine/surrender.ts`), so the round stays simultaneous and replayable: every planet they own turns **neutral and keeps its units** (and a running production block), their fleets in flight and landed besiegers are withdrawn (a siege without besiegers ends), and their equip cards are removed. The public log says who surrendered, not how many planets turned neutral. The round's elimination check does not report them again; when at most one player is left, the round resolves at once and the usual victory rules end the game. The round record names the surrendered players and starts from the state after the surrender.
+- **Spectating:** a player who surrendered or was eliminated stays in the room as a spectator. With `matchType: casual` (default) the server sends them the whole map (true owners, forces, sieges, equipment) and the full log, never other players' cards; with `competitive` they keep their fog, so they cannot pass hidden information to a player still in the game. Spectators cannot act: the server rejects their orders, ready, pause and resume.
 
 ### 3.6 Battle Log
 - Every round's [events](../glossary.md#event-log) are kept for the whole game and grouped by round. Each event has one **actor** (the player who took the action) or none (game-level events).
@@ -129,6 +131,7 @@ Added after the 2026-12 playtest feedback; client only, nothing changes in the r
 - **Planet popup** (Generate / Scan bubbles of a selected own planet): a ✓ closes it, as do a click on empty map, a second click on the planet and Esc. Near an edge of the visible map the bubbles move inwards together (or below the planet near the top) instead of being squeezed.
 - **Planned moves** are compact: a thin arrow with the units in a small disc (↩ for a retreat). Tapping the disc expands that one arrow to its pill with − / + / × and a ✓ to fold it; a click on empty map or a planet folds it too. The **E** key (map control button) expands all arrows at once. The DEV history shows the compact arrows without controls.
 - **Zoom:** popups, order badges, planned-move arrows with their numbers and buttons, siege rings and replay labels grow and shrink together with the map. Limits keep them readable: an 11-unit label stays between 7 and 17 px on screen, an action bubble between 30 (touch: 44) and 64 px, and arrow buttons keep a 44 px touch target on touch screens. Planet names and unit counts keep their own minimum size.
+- **Sidebar and log** (owner request, 2026-12-17): on desktop the battle log is a collapsible panel on the **left** of the map (state kept per browser); on phones it stays in the sheet. The sidebar's panels scroll on their own while the **Ready bar** stays fixed at the sidebar's foot, whatever the length of the order list: the Ready toggle (**green = Ready, neutral grey = Not ready**, one wording and colour for the sidebar and the phone dock), who is ready (`Ready 1/3` with a chip per present human still in the game, from the server's ready ticks) and 🏳 Surrender. On phones the dock carries the Ready toggle and the sheet shows the roster and Surrender. The order list no longer holds a Ready button; its × is locked while ready.
 - **Player options** (⚙ in the status header): personal settings saved in this browser only (`localStorage`), never a lobby setting. **Map icon size** 50–200 % (default 70 %) scales the action popups, order badges, planned-move arrows with their numbers and buttons, and the replay labels. The sound settings of [3.10](#310-sound) live in the same dialog.
 
 ### 3.10 Sound
@@ -144,6 +147,7 @@ Client only. Every sound is synthesized in the browser with the Web Audio API (o
 
 - Fixed planet count per game (`planetCount`), generated from `seed`.
 - **Symmetry:** the map is generated for one player "sector" and replicated for each player by rotation, so every player gets the same planet layout, neutral garrisons, and route structure. `planetCount` must be divisible by `playerCount`.
+- **Planet count limits:** 2 to 100 planets per map, at least 2 per player: a multiple of `playerCount` from `2 × playerCount` up to 100 (2 players: 4, 6 … 100; 3 players: 6, 9 … 99; 4 players: 8, 12 … 20, 24, 28 … 100). The lobby offers only these values (`planetCountOptions`) and moves the planet count to the closest valid one when the player count changes (`normalizePlanetCount`); the server rejects any other value (`validateConfig`). Adding or removing a bot seat keeps the planets per player and snaps to a valid count. Generation stays fair, symmetric and fast (< 15 ms) up to 100 planets for 2–4 players, both distributions, with and without the Hill (tested).
 - Each player starts on one home planet with `startingForces`. All other planets are neutral with `neutralForces`.
 - The route graph must be **connected**, and every home planet must have an identical shortest-path profile to every other home.
 - `distribution` controls how planets are placed within a sector (the universe is a circle, and the other sectors are rotations of sector 0):
@@ -161,7 +165,7 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 |---|---|---|
 | `seed` | `1` | Seeds map generation and combat dice |
 | `playerCount` | `2` | Players (2–4) |
-| `planetCount` | `12` | Total planets, divisible by `playerCount` |
+| `planetCount` | `12` | Total planets, a multiple of `playerCount`, 2 per player up to 100 ([4](#4-map)) |
 | `distribution` | `scatter` | `scatter` or `ring` |
 | `extraRoutes` | `0.3` | 0–1, share of additional routes beyond a connecting backbone |
 | `routeDistance` | `1` | Transit rounds per route (uniform in v1) |
@@ -213,6 +217,9 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `riskTieRule` | `defender` | NEW, experimental. Risk: `defender` or `attacker` wins equal dice |
 | `handSizeSteps` | `7, 10, 14, 19, 25` | NEW, experimental. Planet counts where the hand grows by one card (increasing) |
 | `marketOffers` | `3` | NEW, experimental. Personal market offers per round (1–6) |
+| `matchType` | `casual` | `casual` or `competitive`: whether players who are out spectate with the whole map ([3.5](#35-victory)) |
+
+Every setting in the lobby has a `?` help (and the same text as a tooltip) with examples of what different values do (`src/client/settingHelp.ts`).
 
 ## 6. Round Loop
 
@@ -238,7 +245,8 @@ Players who submit nothing simply do nothing that round (planets still produce).
 **Presence, host handover and seat memory** (added after a 2026-12 playtest: a host who closed their tab kept the host role, and nobody could change the lobby until the host found the old tab again):
 - **Online:** a human seat counts as online while its client has made an authenticated request in the last 10 s (clients poll every 1.5 s). The lobby shows an **Offline** badge on human seats that are not online. Bots are never online.
 - **Host handover:** when the host's seat has not been seen for 30 s, or has become a bot (resigned, kicked), the host role moves to the online human with the lowest seat number, in the lobby and during a game. Without an online human the host stays. The former host is a normal player afterwards; the new host can kick them, and nothing hands the role back automatically.
-- **Seat memory:** a tab keeps its login in `sessionStorage`, so testing with several tabs stays possible. In addition each browser remembers its seat per game in `localStorage` (key `space_game_my_seats`, newest 10 games). A tab without its own login that opens a game in which this browser held a human seat shows **Welcome back · Continue as <name> / Not me** instead of locking the player out. "Not me" forgets the seat. A token the server rejects (kicked, game recreated) logs the tab out and forgets the seat.
+- **Seat memory:** superseded by the browser profile identity below: every tab of a browser profile is the same player, so a new tab continues as that player by itself. The per-browser seat list in `localStorage` (key `space_game_my_seats`) and its **Welcome back** offer remain only as a fallback for seats from before the identity cookie. A token the server rejects (kicked, game recreated) logs the tab out and forgets the seat. Testing several players on one machine needs several browser profiles (or private windows).
+- **AFK hosts:** a host who is away never blocks anyone: the room list is always reachable and anyone can create their own room. Waiting rooms hand the host role over (above) and are deleted after the usual inactivity time ([7.1](#71-deployment)); a running game is never ended because its creator left.
 
 ## 7. Technical Constraints
 
@@ -305,10 +313,15 @@ The game is delivered continuously as a container image.
         }
     }
     ```
+- **Identity and rooms** (owner request, 2026-12-17):
+  - **Browser profile identity:** the server sets one HttpOnly, `SameSite=Lax` cookie (`sg_profile`, a random 256-bit secret, one year, renewed on use, `Secure` behind HTTPS) and keeps only its SHA-256 hash, mapped to a server-generated profile id (`src/server/identity.ts`, in memory, forgotten after 30 days unused). Seats are bound to the profile when it creates, joins or switches a seat. Every tab, reload and browser restart of that browser profile is therefore the same player; another browser profile has its own cookie and is another player. A profile holds at most one seat per room, so joining again returns the same seat.
+  - **Server-validated:** the client never states who it is. A player id, seat id or profile id in a request is never accepted as identity; requests act as the seat of their seat token or of their validated profile cookie only. Seat tokens stay per-seat capabilities; the server hands them only to the bound profile (`GET /api/session`, the lobby's `you`). Kicking, turning a seat into a bot or resigning drops the binding. The commander name belongs to the profile (`POST /api/session`), so it is the same in every tab.
+  - **Tab sync:** all tabs poll the same server state (orders queued on the server come back as `pendingOrders`, the seats' ready ticks as `seats`). In addition a `BroadcastChannel` makes the other tabs fetch at once after an order, ready, seat, surrender or name change in one tab. A tab's own fresh edit (the last 2.5 s) is never overwritten by an older server draft.
+  - **Rooms:** any number of rooms run side by side (at most `maxRooms`, default 50, of `createHttpServer`), each with its own state, timer, orders, seats and tokens. The room list (`GET /api/games`) shows every room as **waiting**, **active** (with the round) or **completed**, with host (and whether the host is away), commanders, open seats and the player's own seat; own rooms first. Waiting rooms with an open seat can be joined; the host can **close** a waiting room (`POST /api/games/:id/close`), never a running one. Nothing picks a room automatically: a tab without a room shows the room list and the create form, and the lobby has a 🛰 Rooms button that leaves the page but keeps the seat.
 - **Multiplayer Lobby & Sessions:**
   - Games start in a `lobby` phase where players choose call-signs, slots are allocated (human or bot), and game parameters can be configured.
   - When started, the match transitions to `in_progress`.
-  - Rejoining is supported via stored player tokens in local storage. Players who quit can relinquish their slot to a bot.
+  - Rejoining is supported through the browser profile identity (above). Players who quit can relinquish their slot to a bot.
   - A game is deleted, whatever its status, once no seated human has made a request for 5 of its rounds (`roundDurationSeconds`), at most 15 minutes (`inactivityRounds` and `maxInactivityTimeoutMs` of `createHttpServer`). With the default 60 s rounds that is 5 minutes. Public lobby polling, resigned seats and bot play do not count. Humans keep a game alive just by having it open, since the client polls with its token.
 - **State is in memory in v1.** A redeploy or restart ends running games. This is accepted for the prototype. State is serializable ([ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md)), so persistence can be added later.
 - **Access:** GHCR packages are private by default. The pulling host needs a token with `read:packages`, or the package must be made public. Tokens are never committed.
