@@ -30,7 +30,7 @@ To force a version (e.g. the 1.0 cut), add a `Release-As: 1.0.0` footer to a com
 ## One-time GitHub setup
 
 - **Settings → General → Pull Requests**: default squash commit message = *Pull request title*. Prefer squash over rebase merging.
-- **Settings → Actions → General → Workflow permissions**: *Read and write permissions* and *Allow GitHub Actions to create and approve pull requests*.
+- **Settings → Actions → General → Workflow permissions**: nothing required with the PAT below. Keep the read-only default; the workflows declare their own `permissions:`. Only if running without the PAT, tick *Allow GitHub Actions to create and approve pull requests*.
 - **Secret `RELEASE_PLEASE_TOKEN`**: a fine-grained PAT limited to this repo with Contents, Pull requests and Issues read & write. Without it the workflow falls back to `GITHUB_TOKEN`, but then the Release PR gets no CI checks and the tag does **not** trigger the Docker publish. The PAT expires; renew it before then.
 - **Rulesets** (`main`): the Release PR must be mergeable by the maintainer. Optionally add the `Conventional PR Title` check as required.
 
