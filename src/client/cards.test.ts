@@ -52,7 +52,7 @@ describe("client card drafting (DDR-004)", () => {
     d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" } }).nextState;
     expect(d.remainingBudget).toBe(2);
     expect(handLeft(v, d.orders)).toEqual(["recycler", "battleCruiser", "supply"]);
-    expect(creditsLeft(v, d.orders)).toBe(2);
+    expect(creditsLeft(v, d.orders)).toBe(3);
     const buy = addBuyCardOrder(d, v, "courier");
     expect(buy.success).toBe(true);
     expect(offersLeft(v, buy.nextState.orders)).toEqual(["foundry", "dreadnought"]);
@@ -135,9 +135,9 @@ describe("client equip cards and colour combos (DDR-007)", () => {
 
   it("counts combo Credits and hints at the next combo", () => {
     const v = view();
-    expect(creditsLeft(v, [order("trade")])).toBe(2);
-    // Trade + Recycler (both commerce): 1 + 1 + 1, and +1 combo each
-    expect(creditsLeft(v, [order("trade"), order("recycler", { scrap: "supply" })])).toBe(1 + 1 + 1 + 2);
+    expect(creditsLeft(v, [order("trade")])).toBe(3);
+    // Trade + Recycler (both commerce): bank 1 + 2 + 1, and +1 combo each
+    expect(creditsLeft(v, [order("trade"), order("recycler", { scrap: "supply" })])).toBe(1 + 2 + 1 + 2);
     expect(comboHint([order("trade")])).toEqual({ active: [], oneMore: ["commerce"] });
     expect(comboHint([order("trade"), order("recycler", { scrap: "supply" }), order("supply", { produce: "a" })])).toEqual({
       active: ["commerce"],

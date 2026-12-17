@@ -77,13 +77,14 @@ describe("experimental settings in the form (DDR-008)", () => {
   it("shows the defaults, keeps the hand size steps as a comma list and parses it back", () => {
     const form = configToFormData({ ...DEFAULT_CONFIG });
     expect(form).toMatchObject({ duelMaxRatio: 2, duelTieRule: "coin", riskAttackerDice: 3, riskDefenderDice: 2, riskDieSides: 6 });
-    expect(form).toMatchObject({ riskTieRule: "defender", handSizeSteps: "7, 10, 14, 19, 25", marketOffers: 3 });
-    expect(configToFormData({ seed: 1 }).handSizeSteps).toBe("7, 10, 14, 19, 25");
+    // DDR-009 §3: no planet steps by default, a flat draw every round
+    expect(form).toMatchObject({ riskTieRule: "defender", handSizeSteps: "", marketOffers: 3 });
+    expect(configToFormData({ seed: 1 }).handSizeSteps).toBe("");
     expect(parseSteps("6,9 12;  20")).toEqual([6, 9, 12, 20]);
     expect(parseSteps("")).toEqual([]);
     expect(parseSteps("5, x")[1]).toBeNaN();
     expect(formatSteps([3, 4])).toBe("3, 4");
-    expect(experimentalFormDefaults()).toMatchObject({ duelMaxRatio: 2, handSizeSteps: "7, 10, 14, 19, 25" });
+    expect(experimentalFormDefaults()).toMatchObject({ duelMaxRatio: 2, handSizeSteps: "" });
   });
 
   it("saves, exports and imports them with a custom preset", () => {

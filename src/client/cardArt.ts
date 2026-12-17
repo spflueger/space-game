@@ -104,6 +104,47 @@ const ART: Readonly<Record<string, string>> = {
     coin(44, 36, 14) + coin(76, 36, 14) + `<path d="M56 24 q4 -6 8 0 M64 48 q-4 6 -8 0" stroke="#e2e8f0" stroke-width="2" fill="none" stroke-linecap="round"/>`,
     "commerce"
   ),
+  recycle: frame(
+    // Three arrows chasing each other round a card
+    `<rect x="50" y="24" width="20" height="26" rx="2" fill="${HULL.base}"/><rect x="50" y="24" width="20" height="6" fill="${HULL.lit}"/>` +
+      `<path d="M38 36 A22 22 0 0 1 60 14 M82 36 A22 22 0 0 1 60 58 M60 58 A22 22 0 0 1 38 36" stroke="#eab308" stroke-width="3" fill="none" stroke-linecap="round"/>` +
+      `<path d="M60 10 L66 14 L60 18 Z M60 54 L54 58 L60 62 Z" fill="#eab308"/>`,
+    "commerce"
+  ),
+  recon: frame(
+    // A probe sweeping a planet with a scan cone
+    planet(84, 40, 13, "#6aa7ff") +
+      `<path d="M30 30 L72 26 L72 54 Z" fill="#6aa7ff" opacity="0.25"/>` +
+      `<rect x="22" y="26" width="12" height="8" rx="2" fill="${HULL.base}"/><rect x="22" y="26" width="12" height="3" fill="${HULL.lit}"/>`,
+    "intel"
+  ),
+  stealth: frame(
+    // A dim fighter half hidden in a dark cloud
+    `<ellipse cx="60" cy="38" rx="40" ry="16" fill="#0c1330" opacity="0.9"/>` +
+      `<g opacity="0.45">${fighter(58, 36, 16)}</g>` +
+      `<path d="M24 30 H40 M20 38 H38 M26 46 H40" stroke="#6aa7ff" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>`,
+    "intel"
+  ),
+  fortify: frame(
+    // A shield dome over a planet
+    planet(60, 46, 12, "#46c38a") +
+      `<path d="M34 50 A26 26 0 0 1 86 50" stroke="#ff6b5e" stroke-width="3" fill="none"/>` +
+      `<path d="M38 50 A22 22 0 0 1 82 50" stroke="#ffd2c4" stroke-width="1" fill="none" opacity="0.6"/>`,
+    "military"
+  ),
+  productionBeacon: frame(
+    // A beacon tower with rings around a planet
+    planet(36, 44, 10, "#46c38a") +
+      `<rect x="70" y="24" width="6" height="30" fill="${HULL.base}"/><circle cx="73" cy="22" r="4" fill="#46c38a"/>` +
+      `<circle cx="73" cy="22" r="12" stroke="#46c38a" stroke-width="1.5" fill="none" opacity="0.6"/>` +
+      `<circle cx="73" cy="22" r="20" stroke="#46c38a" stroke-width="1" fill="none" opacity="0.35"/>`,
+    "industry"
+  ),
+  mercenaryContract: frame(
+    // Two hired fighters and a coin
+    fighter(40, 28, 12) + fighter(40, 46, 12) + coin(84, 37, 13),
+    "commerce"
+  ),
   strike: frame(
     fighter(46, 36, 16) + `<path d="M64 36 H100" stroke="#ff6b5e" stroke-width="3" stroke-linecap="round"/><circle cx="102" cy="36" r="4" fill="#ffd2c4"/>`,
     "military"

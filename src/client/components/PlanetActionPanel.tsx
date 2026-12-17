@@ -9,6 +9,10 @@ interface PlanetActionPanelProps {
   playerId: string;
   availableForces: number;
   onGenerate: () => void;
+  /** Command Deck: queue or take back a Muster on the selected planet (DDR-009 §6) */
+  onMuster?: () => void;
+  /** Whether a Muster is queued on the selected planet */
+  musterQueued?: boolean;
   onScan: () => void;
   onSendForces: (targetPlanetId: string, amount: number) => void;
   /** Queue a RETREAT of the landed force from the selected contested planet (DDR-003 §6) */
@@ -18,11 +22,22 @@ interface PlanetActionPanelProps {
 }
 
 /**
- * The quick action buttons of an own planet: Generate and Scan, Scan only in the Command Deck
- * mode, where GENERATE does not exist (DDR-004 §1) and the server would reject it.
+ * The quick action buttons of an own planet: Generate and Scan; in the Command Deck mode, where
+ * GENERATE does not exist (DDR-004 §1), Muster and Scan (DDR-009 §6).
  */
-export function planetQuickActions(view: Pick<PlayerView, "cardMode">): Array<"generate" | "scan"> {
-  return view.cardMode === "commandDeck" ? ["scan"] : ["generate", "scan"];
+export function planetQuickActions(view: Pick<PlayerView, "cardMode">): Array<"generate" | "muster" | "scan"> {
+  return view.cardMode === "commandDeck" ? ["muster", "scan"] : ["generate", "scan"];
+}
+
+/**
+ * Whether an own planet gets passive production this round (DDR-009 §5): "capital" network,
+ * "beacon" (added by the Production Beacon), "none", or null when every own planet produces.
+ */
+export function planetNetworkStatus(view: Pick<PlayerView, "network">, planetId: string): "capital" | "beacon" | "none" | null {
+  if (!view.network) return null;
+  if (view.network.base.includes(planetId)) return "capital";
+  if (view.network.beacon.includes(planetId)) return "beacon";
+  return "none";
 }
 
 /** The equip card on a planet (DDR-007 §5): card, lives, rounds left, effect. */
@@ -44,6 +59,8 @@ export function PlanetActionPanel({
   playerId,
   availableForces,
   onGenerate,
+  onMuster,
+  musterQueued = false,
   onScan,
   onSendForces,
   onRetreat,
@@ -84,6 +101,21 @@ export function PlanetActionPanel({
           Your {landedHere} landed units fight {planet.forces ?? "?"} defenders. The battle continues next round.
         </p>
         {planet.equipment && <EquipmentLine eq={planet.equipment} view={view} />}
+        {(() => {
+          const net = planetNetworkStatus(view, planet.id);
+          if (net === null) return null;
+          const text =
+            net === "capital"
+              ? "⚙ In your capital's production network: +1 unit per round"
+              : net === "beacon"
+              ? "⚙ Powered by your Production Beacon: +1 unit per round"
+              : "⚙ Outside your production network: no passive units (Muster, cards and equipment still work)";
+          return (
+            <p class="network-line" id="planet-network" style={{ fontSize: "11px", color: net === "none" ? "#f59e0b" : "#94a3b8", margin: "0 0 8px" }}>
+              {text}
+            </p>
+          );
+        })()}
         {retreatQueued ? (
           <p id="retreat-queued" style={{ fontSize: "12px", color: "#f59e0b" }}>
             Retreat queued (see pending orders).
@@ -175,12 +207,38 @@ export function PlanetActionPanel({
         </div>
 
         {planet.equipment && <EquipmentLine eq={planet.equipment} view={view} />}
+        {(() => {
+          const net = planetNetworkStatus(view, planet.id);
+          if (net === null) return null;
+          const text =
+            net === "capital"
+              ? "⚙ In your capital's production network: +1 unit per round"
+              : net === "beacon"
+              ? "⚙ Powered by your Production Beacon: +1 unit per round"
+              : "⚙ Outside your production network: no passive units (Muster, cards and equipment still work)";
+          return (
+            <p class="network-line" id="planet-network" style={{ fontSize: "11px", color: net === "none" ? "#f59e0b" : "#94a3b8", margin: "0 0 8px" }}>
+              {text}
+            </p>
+          );
+        })()}
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px", marginBottom: "10px" }}>
           {/* GENERATE does not exist in the Command Deck mode (DDR-004 §1): cards produce instead */}
           {planetQuickActions(view).includes("generate") && (
             <button type="button" class="btn btn-secondary btn-sm" id="btn-generate" onClick={onGenerate}>
               ⚡ Generate
+            </button>
+          )}
+          {planetQuickActions(view).includes("muster") && onMuster && (
+            <button
+              type="button"
+              class={`btn btn-secondary btn-sm${musterQueued ? " btn-active" : ""}`}
+              id="btn-muster"
+              onClick={onMuster}
+              title={`Muster: 1 action, +${view.musterUnits ?? 1} unit${(view.musterUnits ?? 1) === 1 ? "" : "s"} here. Once per planet per round; works after two production cards and outside the production network.`}
+            >
+              🛠 {musterQueued ? "Muster ✓" : "Muster"}
             </button>
           )}
           <button type="button" class="btn btn-secondary btn-sm" id="btn-scan" onClick={onScan}>
