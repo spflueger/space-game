@@ -1,5 +1,5 @@
 import type { GameConfig } from "../config.js";
-import type { Equipment, GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, TurnEvent } from "../types.js";
+import type { Beacon, Equipment, Fleet, GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, TurnEvent } from "../types.js";
 import type { BattleHooks } from "./combat.js";
 import {
   equipCheck,
@@ -29,16 +29,38 @@ import {
  * Colour combos (DDR-007 §4, combos.ts) run `book` and `onPlay` once more with the combo amount.
  */
 
-/** What a keyword targets; the client and bots pick targets by kind. */
-export type TargetKind = "ownPlanet" | "attackPlanet" | "handCard";
+/**
+ * What a keyword targets; the client and bots pick targets by kind. `otherPlanet`: any planet that
+ * is not the player's; `adjacentPlanet`: a planet next to one of the player's; `move`: one of the
+ * player's Move orders of this round, as "from>to".
+ */
+export type TargetKind = "ownPlanet" | "attackPlanet" | "handCard" | "otherPlanet" | "adjacentPlanet" | "move";
+
+/** The target value of a Move order for the `move` target kind. */
+export function moveKey(from: string, to: string): string {
+  return `${from}>${to}`;
+}
 
 /** Validation state of one player's card plays in one round. */
 export interface ValidateContext {
-  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment">>;
+  state: Pick<GameState, "planets"> &
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "routes" | "players" | "beacons">>;
   playerId: string;
-  config: Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>;
+  config: Partial<
+    Pick<GameConfig, "maxGeneratePerPlanet" | "siegeBlocksPlanet" | "cardProductionPerPlanet" | "capitalProductionRadius">
+  >;
   /** GENERATE and production uses per planet so far (shared with GENERATE, DDR-004 §4) */
   generateCount: Record<string, number>;
+  /** Ordinary card production effects per planet so far (DDR-009 §4); Muster, Hire and equipment do not count */
+  cardProduction: Record<string, number>;
+  /** Actions left after the other orders and the card plays so far (DDR-009 §4) */
+  actionsLeft: number;
+  /** The player's accepted Move orders of this round, as moveKey(from, to) */
+  moves: Set<string>;
+  /** Moves that already got a Stealth card */
+  stealthed: Set<string>;
+  /** A Production Beacon was played in this round's plays so far */
+  beaconPlayed: boolean;
   /** Cards still in the hand after the plays so far */
   handLeft: Map<string, number>;
   /** Credits for this round's buys: bank plus the Credits of the plays so far */
@@ -62,6 +84,10 @@ export interface RoundContext {
   seed: number;
   /** Next round's equipment by planet id (mutable, DDR-007) */
   equipment: Record<string, Equipment>;
+  /** Next round's Production Beacons by player id (mutable, DDR-009 §7) */
+  beacons: Record<string, Beacon>;
+  /** Each player's capital (original home planet) by player id */
+  capitals: Record<string, string>;
 }
 
 export interface KeywordHandler {
@@ -78,6 +104,8 @@ export interface KeywordHandler {
   book?(ctx: ValidateContext, amount: number, target: string | undefined): void;
   /** The played card does not go to the discard pile (an equip card stays on its planet) */
   keepsCard?: boolean;
+  /** The played card leaves the game (Scrap itself, DDR-009 §1) */
+  removesCard?: boolean;
   /** At the start of resolution, once per accepted play */
   onPlay?(ctx: RoundContext, amount: number, play: PlayCardOrder, target: string | undefined): void;
   /** Orders the production step applies (amount = units) */
@@ -90,6 +118,25 @@ export interface KeywordHandler {
   scanRadius?(ctx: RoundContext, planetId: string, playerId: string): number;
   /** After production and buys; `planets` = the planets after this round's battles and production */
   endOfRound?(ctx: RoundContext, planets: Readonly<Record<string, Planet>>): void;
+  /** Right after this round's fleets launched (before skirmishes); may mark them (Stealth) */
+  onLaunch?(ctx: RoundContext, fleets: Fleet[]): void;
+  /** Planets each player sees live next round from this keyword (Recon, Scout), by player id */
+  revealed?(ctx: RoundContext): Record<string, string[]>;
+}
+
+/** Why a planet cannot get card production now (contested, recently conquered), or null. */
+function productionBlockReason(ctx: ValidateContext, t: Planet): string | null {
+  const contested = Object.values(ctx.state.sieges?.[t.id]?.landed ?? {}).some((n) => n > 0);
+  if ((ctx.config.siegeBlocksPlanet ?? true) && contested) return `${t.name} is contested and cannot produce`;
+  if (t.productionBlockedUntilRound !== undefined && (ctx.state.round ?? 0) <= t.productionBlockedUntilRound) {
+    return `${t.name} cannot produce until round ${t.productionBlockedUntilRound + 1} (recently conquered)`;
+  }
+  return null;
+}
+
+/** Queues a production order of a card play for the production step. */
+function queueProduction(ctx: RoundContext, key: string, order: GenerateOrder): void {
+  ((ctx.scratch[key] ??= []) as GenerateOrder[]).push(order);
 }
 
 /** Produce N (DDR-004 §4): +N units on an own planet, blocked like production. */
@@ -101,26 +148,75 @@ const produce: KeywordHandler = {
   check(ctx, _n, target) {
     const t = target ? ctx.state.planets[target] : undefined;
     if (!t || t.ownerId !== ctx.playerId) return "Produce needs an own planet as target";
-    const contested = Object.values(ctx.state.sieges?.[t.id]?.landed ?? {}).some((n) => n > 0);
-    if ((ctx.config.siegeBlocksPlanet ?? true) && contested) {
-      return `${t.name} is contested and cannot produce`;
+    const blocked = productionBlockReason(ctx, t);
+    if (blocked) return blocked;
+    // Card production has its own counter (DDR-009 §4): Muster, Hire and equipment are not in it
+    const max = ctx.config.cardProductionPerPlanet ?? ctx.config.maxGeneratePerPlanet ?? 0;
+    if (max > 0 && (ctx.cardProduction[t.id] ?? 0) >= max) {
+      return `at most ${max} production card${max === 1 ? "" : "s"} per planet per round`;
     }
-    if (t.productionBlockedUntilRound !== undefined && (ctx.state.round ?? 0) <= t.productionBlockedUntilRound) {
-      return `${t.name} cannot produce until round ${t.productionBlockedUntilRound + 1} (recently conquered)`;
-    }
-    const max = ctx.config.maxGeneratePerPlanet ?? 0;
-    if (max > 0 && (ctx.generateCount[t.id] ?? 0) >= max) return `at most ${max} production per planet per round`;
     return null;
   },
   book(ctx, _n, target) {
-    ctx.generateCount[target!] = (ctx.generateCount[target!] ?? 0) + 1;
+    ctx.cardProduction[target!] = (ctx.cardProduction[target!] ?? 0) + 1;
   },
   onPlay(ctx, n, play, target) {
-    const queued = (ctx.scratch.produce ??= []) as GenerateOrder[];
-    queued.push({ type: "GENERATE", playerId: play.playerId, planetId: target!, amount: n, cardId: play.cardId });
+    queueProduction(ctx, "produce", { type: "GENERATE", playerId: play.playerId, planetId: target!, amount: n, cardId: play.cardId });
   },
   production(ctx) {
     return (ctx.scratch.produce as GenerateOrder[] | undefined) ?? [];
+  },
+};
+
+/**
+ * Hire N (Mercenary Contract, DDR-009 §11): +N units on an own planet in the production step.
+ * Blocked like production, but outside the card-production limit and the Muster limit.
+ */
+const hire: KeywordHandler = {
+  id: "hire",
+  label: "Hire",
+  how: (n) => `+${n} units on one of your planets in the production step; ignores the limit of production cards per planet.`,
+  target: "ownPlanet",
+  check(ctx, _n, target) {
+    const t = target ? ctx.state.planets[target] : undefined;
+    if (!t || t.ownerId !== ctx.playerId) return "Hire needs an own planet as target";
+    return productionBlockReason(ctx, t);
+  },
+  onPlay(ctx, n, play, target) {
+    queueProduction(ctx, "hire", { type: "GENERATE", playerId: play.playerId, planetId: target!, amount: n, cardId: play.cardId });
+  },
+  production(ctx) {
+    return (ctx.scratch.hire as GenerateOrder[] | undefined) ?? [];
+  },
+};
+
+/** Pay N (DDR-009 §11): the play costs N Credits from the bank (Credits played earlier this round count). */
+const pay: KeywordHandler = {
+  id: "pay",
+  label: "Pay",
+  how: (n) => `Costs ${n} Credits when played (Credits from cards played before it this round count).`,
+  check(ctx, n) {
+    return ctx.credits >= n ? null : `needs ${n} Credits, only ${ctx.credits} available`;
+  },
+  book(ctx, n) {
+    ctx.credits -= n;
+  },
+  onPlay(ctx, n, play) {
+    const pc = ctx.cards[play.playerId];
+    if (pc) pc.bank = Math.max(0, pc.bank - n);
+  },
+};
+
+/** Action N (DDR-009 §4): the play uses N actions of the round's action budget. */
+const action: KeywordHandler = {
+  id: "action",
+  label: "Action",
+  how: (n) => `Uses ${n} action${n === 1 ? "" : "s"} of this round's budget.`,
+  check(ctx, n) {
+    return ctx.actionsLeft >= n ? null : `needs ${n} action${n === 1 ? "" : "s"}, ${ctx.actionsLeft} left`;
+  },
+  book(ctx, n) {
+    ctx.actionsLeft -= n;
   },
 };
 
@@ -238,6 +334,242 @@ const scrap: KeywordHandler = {
   },
 };
 
+/** Cycle N (DDR-009 §1): another hand card goes to the discard pile, +N cards at the next refill. */
+const cycle: KeywordHandler = {
+  id: "cycle",
+  label: "Cycle",
+  how: (n) => `Another card of your hand goes to the discard pile; draw ${n} extra card${n === 1 ? "" : "s"} at the next refill.`,
+  target: "handCard",
+  check(ctx, _n, target) {
+    if (!target || (ctx.handLeft.get(target) ?? 0) <= 0) return "Cycle needs another card from the hand";
+    return null;
+  },
+  book(ctx, _n, target) {
+    ctx.handLeft.set(target!, (ctx.handLeft.get(target!) ?? 0) - 1);
+  },
+  onPlay(ctx, n, play, target) {
+    const pc = ctx.cards[play.playerId];
+    const i = pc?.hand.indexOf(target!) ?? -1;
+    if (!pc || i < 0) return;
+    pc.hand.splice(i, 1);
+    pc.discard.push(target!);
+    pc.extraDraw += n;
+  },
+};
+
+/** Scrap itself (DDR-009 §1): the played card leaves the game instead of going to the discard pile. */
+const scrapSelf: KeywordHandler = {
+  id: "scrapSelf",
+  label: "Scrap this card",
+  how: () => "This card leaves the game for good after the play.",
+  removesCard: true,
+};
+
+/** Planets revealed by Recon and Scout this round, by player id. */
+function revealScratch(ctx: RoundContext): Record<string, string[]> {
+  return (ctx.scratch.reveal ??= {}) as Record<string, string[]>;
+}
+
+/** Reveal (Recon, DDR-009 §1): a planet that is not yours is seen live next round, like a Scan. */
+const reveal: KeywordHandler = {
+  id: "reveal",
+  label: "Reveal",
+  how: () => "Shows the units and owner of a planet that is not yours, live like a Scan.",
+  target: "otherPlanet",
+  check(ctx, _n, target) {
+    const t = target ? ctx.state.planets[target] : undefined;
+    if (!t) return "Reveal needs a planet";
+    if (t.ownerId === ctx.playerId) return "Reveal needs a planet that is not yours";
+    return null;
+  },
+  onPlay(ctx, _n, play, target) {
+    (revealScratch(ctx)[play.playerId] ??= []).push(target!);
+  },
+  revealed: (ctx) => revealScratch(ctx),
+};
+
+/** Scout (Stealth's alternative, DDR-009 §1): a planet next to one of yours is seen live next round. */
+const scout: KeywordHandler = {
+  id: "scout",
+  label: "Scout",
+  how: () => "Shows the units and owner of one planet next to one of yours, live like a Scan.",
+  target: "adjacentPlanet",
+  check(ctx, _n, target) {
+    const t = target ? ctx.state.planets[target] : undefined;
+    if (!t) return "Scout needs a planet";
+    const next = (ctx.state.routes ?? []).some(
+      (r) => r.to === t.id && ctx.state.planets[r.from]?.ownerId === ctx.playerId
+    );
+    return next ? null : "Scout needs a planet next to one of yours";
+  },
+  onPlay(ctx, _n, play, target) {
+    (revealScratch(ctx)[play.playerId] ??= []).push(target!);
+  },
+  // The Reveal handler hands out the shared list
+};
+
+/**
+ * Stealth (DDR-009 §2): attaches to one of this round's Move orders. The fleet flies its normal
+ * route and distance but takes part in no crossing-fleet skirmish; it fights at its destination.
+ */
+const stealth: KeywordHandler = {
+  id: "stealth",
+  label: "Stealth",
+  how: () => "Attach to one of your Move orders this round: the fleet avoids fleet skirmishes on its route (it still fights at its destination).",
+  target: "move",
+  check(ctx, _n, target) {
+    if (!target || !ctx.moves.has(target)) return "Stealth needs one of your Move orders of this round";
+    if (ctx.stealthed.has(target)) return "That Move already has Stealth";
+    return null;
+  },
+  book(ctx, _n, target) {
+    ctx.stealthed.add(target!);
+  },
+  onPlay(ctx, _n, play, target) {
+    ((ctx.scratch.stealth ??= []) as string[]).push(`${play.playerId}|${target}`);
+  },
+  onLaunch(ctx, fleets) {
+    const marked = new Set((ctx.scratch.stealth as string[] | undefined) ?? []);
+    if (marked.size === 0) return;
+    for (const f of fleets) {
+      if (marked.has(`${f.ownerId}|${moveKey(f.from, f.to)}`)) f.stealth = true;
+    }
+  },
+};
+
+interface FortifyScratch {
+  /** planet → player → casualties still prevented this round */
+  left: Record<string, Record<string, number>>;
+}
+
+/**
+ * Fortify N (DDR-009 §1): in this round's battles on an own planet, the first N hits on the
+ * defending units are prevented. Costs no action; wasted without a battle.
+ */
+const fortify: KeywordHandler = {
+  id: "fortify",
+  label: "Fortify",
+  how: (n) => `Prevents up to ${n} casualties of your defenders on one of your planets in this round's battles.`,
+  target: "ownPlanet",
+  check(ctx, _n, target) {
+    const t = target ? ctx.state.planets[target] : undefined;
+    return t && t.ownerId === ctx.playerId ? null : "Fortify needs an own planet as target";
+  },
+  onPlay(ctx, n, play, target) {
+    const s = (ctx.scratch.fortify ??= { left: {} }) as FortifyScratch;
+    const byPlayer = (s.left[target!] ??= {});
+    byPlayer[play.playerId] = (byPlayer[play.playerId] ?? 0) + n;
+  },
+  battle(ctx, planet) {
+    const s = ctx.scratch.fortify as FortifyScratch | undefined;
+    const owner = planet.ownerId;
+    if (!s || !owner || (s.left[planet.id]?.[owner] ?? 0) <= 0) return undefined;
+    return {
+      absorbDefenderHits(hits: number): number {
+        const byPlayer = s.left[planet.id]!;
+        const left = byPlayer[owner] ?? 0;
+        const prevented = Math.min(left, Math.max(0, hits));
+        if (prevented <= 0) return hits;
+        byPlayer[owner] = left - prevented;
+        ctx.events.push({
+          type: "FORTIFY",
+          round: ctx.round,
+          playerId: owner,
+          planetId: planet.id,
+          description: `${ctx.playerName(owner)}'s fortifications on ${planet.name} prevented ${prevented} casualt${prevented === 1 ? "y" : "ies"}`,
+          data: { prevented },
+        });
+        return hits - prevented;
+      },
+    };
+  },
+};
+
+/** Beacon equipment state while validating: the player's capital, if they hold it. */
+function heldCapital(ctx: ValidateContext): string | null {
+  const capital = ctx.state.players?.[ctx.playerId]?.homePlanetId;
+  return capital && ctx.state.planets[capital]?.ownerId === ctx.playerId ? capital : null;
+}
+
+function beaconCheck(ctx: ValidateContext): string | null {
+  if (ctx.state.beacons?.[ctx.playerId] || ctx.beaconPlayed) return "You already have an active Production Beacon (at most 1)";
+  return null;
+}
+
+function placeBeacon(ctx: RoundContext, play: PlayCardOrder, mode: "capital" | "outpost", planetId: string): void {
+  ctx.beacons[play.playerId] = { cardId: play.cardId, mode, planetId, roundsLeft: ctx.config.beaconRounds ?? 2 };
+}
+
+/**
+ * End of round for the Production Beacons (DDR-009 §7): a Beacon whose planet changed owner leaves
+ * at once; every other one loses a round and leaves at 0. Leaving = to the owner's discard pile.
+ */
+function settleBeacons(ctx: RoundContext, planets: Readonly<Record<string, Planet>>): void {
+  for (const pId of Object.keys(ctx.beacons).sort()) {
+    const b = ctx.beacons[pId]!;
+    const lost = planets[b.planetId]?.ownerId !== pId;
+    const next = { ...b, roundsLeft: b.roundsLeft - 1 };
+    if (!lost && next.roundsLeft > 0) {
+      ctx.beacons[pId] = next;
+      continue;
+    }
+    delete ctx.beacons[pId];
+    ctx.cards[pId]?.discard.push(b.cardId);
+    ctx.events.push({
+      type: "BEACON_REMOVED",
+      round: ctx.round,
+      playerId: pId,
+      planetId: b.planetId,
+      description: lost
+        ? `${ctx.playerName(pId)}'s Production Beacon at ${ctx.planetName(b.planetId)} shut down: the planet was lost (to the discard pile)`
+        : `${ctx.playerName(pId)}'s Production Beacon at ${ctx.planetName(b.planetId)} ran out (to the discard pile)`,
+      data: { cardId: b.cardId, reason: lost ? "owner" : "rounds" },
+    });
+  }
+}
+
+/** Beacon, Capital Boost (DDR-009 §7): the capital's production network reaches further for a while. */
+const beacon: KeywordHandler = {
+  id: "beacon",
+  label: "Capital Boost",
+  how: () => "Equipment: your capital's production network reaches 2 route steps instead of 1 for 2 production rounds (at most 3 extra planets). One Beacon at a time.",
+  keepsCard: true,
+  check(ctx) {
+    if (!heldCapital(ctx)) return "Capital Boost needs your capital";
+    return beaconCheck(ctx);
+  },
+  book(ctx) {
+    ctx.beaconPlayed = true;
+  },
+  onPlay(ctx, _n, play) {
+    // Validation made sure the capital was held at the start of the round
+    const capital = ctx.capitals[play.playerId];
+    if (capital) placeBeacon(ctx, play, "capital", capital);
+  },
+  endOfRound: (ctx, planets) => settleBeacons(ctx, planets),
+};
+
+/** Beacon, Forward Outpost (DDR-009 §7): a temporary radius-1 network around another own planet. */
+const outpost: KeywordHandler = {
+  id: "outpost",
+  label: "Forward Outpost",
+  how: () => "Equipment: a temporary production network (radius 1) around one of your planets other than the capital, for 2 production rounds (at most 3 extra planets). One Beacon at a time.",
+  target: "ownPlanet",
+  keepsCard: true,
+  check(ctx, _n, target) {
+    const t = target ? ctx.state.planets[target] : undefined;
+    if (!t || t.ownerId !== ctx.playerId) return "Forward Outpost needs an own planet";
+    if (t.id === ctx.state.players?.[ctx.playerId]?.homePlanetId) return "Forward Outpost needs a planet other than your capital";
+    return beaconCheck(ctx);
+  },
+  book(ctx) {
+    ctx.beaconPlayed = true;
+  },
+  onPlay(ctx, _n, play, target) {
+    placeBeacon(ctx, play, "outpost", target!);
+  },
+};
+
 /**
  * Equip (DDR-007 §1): the card lies on an own planet (at most one per planet) instead of going to
  * the discard pile. Its effect, lives and rounds live in equip.ts; this handler only forwards the
@@ -266,7 +598,26 @@ const equip: KeywordHandler = {
  * Every keyword, in the order a card's targets are picked and its hooks run. The display name of
  * the Credits keyword comes from RESOURCE_NAME (cards.ts).
  */
-export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([produce, assault, credits, draw, scrap, equip]);
+export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([
+  action,
+  pay,
+  produce,
+  hire,
+  assault,
+  credits,
+  draw,
+  scrap,
+  cycle,
+  scrapSelf,
+  reveal,
+  scout,
+  stealth,
+  equip,
+  beacon,
+  outpost,
+  // After equip: equipment lives take the hits first, then Fortify protects the units
+  fortify,
+]);
 
 /** The battle hooks of all keywords for one planet battle (only one keyword gives any today). */
 export function keywordBattleHooks(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks {

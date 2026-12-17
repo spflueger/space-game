@@ -42,6 +42,8 @@ describe("colour combos (DDR-007 §4)", () => {
     productionTiming: "afterBattles",
     autoGenerate: "off",
     crossingFleets: "pass",
+    // No capitals in this fixture: every own planet produces (DDR-009 §5 network off)
+    capitalProductionRadius: -1,
     sectorBonus: false,
   } as GameConfig;
   const cards = (hand: string[], extra: Partial<PlayerCards> = {}): PlayerCards => ({
@@ -88,7 +90,7 @@ describe("colour combos (DDR-007 §4)", () => {
 
   it("books the combo Credits at validation, so they pay for this round's buys", () => {
     const buy: Order = { type: "BUY_CARD", playerId: "player-1", planetId: "", cardId: "industrialHub" };
-    // Trade 1 + Courier 2 + combo 2 = 5 ≥ 4
+    // Trade 2 + Courier 2 + combo 2 = 6 ≥ 4
     expect(validateOrders(state(), "player-1", [play("trade"), play("courier"), buy], config).rejectedOrders).toEqual([]);
     // Without the combo 3 < 4
     expect(validateOrders(state(), "player-1", [play("courier"), buy], config).rejectedOrders).toHaveLength(1);
@@ -100,9 +102,9 @@ describe("colour combos (DDR-007 §4)", () => {
       { "player-1": [play("supply", { produce: "a" }), play("supply", { produce: "a" }), play("trade"), play("courier")] },
       config
     );
-    // 1 + 1 Produce, +1 each from the combo, + 1 passive
-    expect(r.nextState.planets.a!.forces).toBe(10 + 2 + 2 + 1);
-    expect(r.nextState.cards!["player-1"]!.bank).toBe(1 + 2 + 2);
+    // 2 + 2 Produce, +1 each from the combo, + 1 passive
+    expect(r.nextState.planets.a!.forces).toBe(10 + 4 + 2 + 1);
+    expect(r.nextState.cards!["player-1"]!.bank).toBe(2 + 2 + 2);
     const combos = r.events.filter((e) => e.type === "CARD_COMBO");
     expect(combos.map((e) => e.data!.colour)).toEqual(["industry", "commerce"]);
     expect(combos[0]!.description).toBe("P1's Industry combo: +2 Produce (Supply, Supply)");
@@ -113,6 +115,6 @@ describe("colour combos (DDR-007 §4)", () => {
   it("does nothing for a single card of a colour", () => {
     const r = resolveTurn(state(), { "player-1": [play("supply", { produce: "a" }), play("trade")] }, config);
     expect(r.events.some((e) => e.type === "CARD_COMBO")).toBe(false);
-    expect(r.nextState.planets.a!.forces).toBe(10 + 1 + 1);
+    expect(r.nextState.planets.a!.forces).toBe(10 + 2 + 1);
   });
 });

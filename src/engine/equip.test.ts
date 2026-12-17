@@ -23,6 +23,8 @@ describe("equip cards (DDR-007)", () => {
     productionTiming: "afterBattles",
     autoGenerate: "off",
     crossingFleets: "pass",
+    // No capitals in this fixture: every own planet produces (DDR-009 §5 network off)
+    capitalProductionRadius: -1,
     scanRadius: 1,
     sectorBonus: false,
   } as GameConfig;
@@ -104,7 +106,7 @@ describe("equip cards (DDR-007)", () => {
     const v = validateOrders(s, "player-1", [equip("laserTower", "a"), equip("autoFactory", "a"), equip("longRangeScanner", "c")], config);
     expect(v.acceptedOrders).toHaveLength(1);
     expect(v.rejectedOrders.map((r) => r.reason)).toEqual([
-      "Auto Factory: A already has equipment (at most 1 per planet)",
+      "Autofactory: A already has equipment (at most 1 per planet)",
       "Long-range Scanner: Equip needs one of your planets",
     ]);
     s.equipment = { b: { cardId: "autoFactory", ownerId: "player-1", lives: 3, roundsLeft: 2 } };
@@ -204,22 +206,15 @@ describe("equip cards (DDR-007)", () => {
     expect(Object.keys(plain.nextState.scanIntel["player-1"]!.planets!).sort()).toEqual(["a", "b", "c"]);
   });
 
-  it("Auto Factory: about half the rounds +1 unit, seeded, and nothing while the planet cannot produce", () => {
-    let gained = 0;
-    for (let round = 1; round <= 40; round++) {
+  it("Autofactory: +1 unit every round while installed (DDR-009 §8), nothing while the planet cannot produce", () => {
+    for (let round = 1; round <= 10; round++) {
       const s = { ...state(), round };
       s.equipment = { a: { cardId: "autoFactory", ownerId: "player-1", lives: 3, roundsLeft: 3 } };
       const r = resolveTurn(s, {}, config);
-      const again = resolveTurn(s, {}, config);
-      expect(again.nextState.planets.a!.forces).toBe(r.nextState.planets.a!.forces);
-      const extra = r.nextState.planets.a!.forces - 10 - 1;
-      expect([0, 1]).toContain(extra);
-      gained += extra;
-      if (extra === 1) expect(r.events.some((e) => e.type === "GENERATE_APPLIED" && e.description.includes("Auto Factory"))).toBe(true);
+      expect(r.nextState.planets.a!.forces).toBe(10 + 1 + 1);
+      expect(r.events.some((e) => e.type === "GENERATE_APPLIED" && e.description.includes("Autofactory"))).toBe(true);
     }
-    expect(gained).toBeGreaterThan(8);
-    expect(gained).toBeLessThan(32);
-    // Recently conquered: blocked like production (GENERATE_VOID when the roll hit)
+    // Recently conquered: blocked like production
     for (let round = 1; round <= 10; round++) {
       const s = { ...state(), round };
       s.planets.a = { ...s.planets.a!, productionBlockedUntilRound: round };

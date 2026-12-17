@@ -1,7 +1,9 @@
-import type { Fleet, GameState, Player, PlayerCards, Route } from "../types.js";
+import type { Beacon, Fleet, GameState, Player, PlayerCards, Route } from "../types.js";
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
 import { cardDef, handSize } from "./cards.js";
+import { rerollInfo, type RerollInfo } from "./market.js";
+import { playerNetwork } from "./network.js";
 
 /** A player's own cards as the client sees them (DDR-004 §7): never another player's. */
 export interface CardsView {
@@ -24,7 +26,31 @@ export interface CardsView {
   marketSorted: string[];
   /** The own equip cards lying on planets (DDR-007 §1), by planet id; out of hand, draw and discard */
   equipped?: EquipmentView[];
+  /** The own active Production Beacon (DDR-009 §7) */
+  beacon?: Beacon;
+  /** Market reroll prices this round (DDR-009 §10) */
+  reroll?: RerollInfo;
+  /** Most cards that can be kept for the next round (DDR-009 §3) */
+  maxRetained?: number;
+  /** Most extra cards from Draw/Cycle at one refill (DDR-009 §3) */
+  maxExtraDraws?: number;
+  /** Normal hand limit after the refill (DDR-009 §3) */
+  maxHandSize?: number;
 }
+
+/** Command Deck settings a CardsView carries. */
+type CardsViewConfig = Partial<
+  Pick<
+    GameConfig,
+    | "baseHandSize"
+    | "maxHandSize"
+    | "handSizeSteps"
+    | "maxRetainedCards"
+    | "maxExtraDraws"
+    | "freeRerollRounds"
+    | "rerollCosts"
+  >
+>;
 
 /** An equip card on a planet as a view shows it (DDR-007 §5). */
 export interface EquipmentView {
@@ -50,8 +76,14 @@ export function sortedByName(ids: readonly string[]): string[] {
 }
 
 /** A PlayerCards record as a CardsView (also used by the DEV views). */
-export function toCardsView(cards: PlayerCards, size: number, equipped: EquipmentView[] = []): CardsView {
+export function toCardsView(
+  cards: PlayerCards,
+  size: number,
+  equipped: EquipmentView[] = [],
+  extra: Pick<CardsView, "beacon" | "reroll" | "maxRetained" | "maxExtraDraws" | "maxHandSize"> = {}
+): CardsView {
   return {
+    ...extra,
     equipped,
     drawSorted: sortedByName(cards.draw),
     discardSorted: sortedByName(cards.discard),
@@ -117,6 +149,15 @@ export interface PlayerView {
   allCards?: Record<string, CardsView>;
   /** King of the Hill (DDR-005 §2), public */
   hill?: { planetId: string; points: Record<string, number>; pointsToWin: number };
+  /** Command Deck: production cards per planet per round (DDR-009 §4, 0 = unlimited) */
+  cardProductionPerPlanet?: number;
+  /** Command Deck: units of one Muster action (DDR-009 §6) */
+  musterUnits?: number;
+  /**
+   * Command Deck: the viewer's own production network this round (DDR-009 §5): the capital's
+   * planets and the Beacon's extra planets. Absent when every own planet produces.
+   */
+  network?: { base: string[]; beacon: string[] };
   /** Victory condition (DDR-005 §1) */
   victoryCondition?: GameConfig["victoryCondition"];
   /** Named sub-sectors of the map (DDR-006), public */
@@ -197,6 +238,16 @@ export function getPlayerView(
       | "victoryCondition"
       | "sectorBonusRotation"
       | "sectorBonusEveryRounds"
+      | "maxRetainedCards"
+      | "maxExtraDraws"
+      | "freeRerollRounds"
+      | "rerollCosts"
+      | "cardProductionPerPlanet"
+      | "musterUnits"
+      | "capitalProductionRadius"
+      | "beaconCapitalRadius"
+      | "beaconOutpostRadius"
+      | "beaconMaxExtraPlanets"
     >
   >
 ): PlayerView {
@@ -282,6 +333,11 @@ export function getPlayerView(
   });
   const ownCards = state.cards?.[playerId];
   const ownedCount = Object.values(state.planets).filter((p) => p.ownerId === playerId).length;
+  const cardMode = config?.cardMode === "commandDeck";
+  const ownNetwork =
+    cardMode && (config?.capitalProductionRadius ?? 1) >= 0
+      ? playerNetwork(state.planets, state.routes, playerId, state.players[playerId]?.homePlanetId, state.beacons?.[playerId], config ?? {})
+      : null;
 
   return {
     round: state.round,
@@ -307,15 +363,11 @@ export function getPlayerView(
     siegeBlocksPlanet: config?.siegeBlocksPlanet ?? true,
     cardMode: config?.cardMode ?? "off",
     victoryCondition: config?.victoryCondition ?? "elimination",
-    ...(ownCards
-      ? {
-          cards: toCardsView(
-            ownCards,
-            handSize(ownedCount, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9, config?.handSizeSteps),
-            equipmentViews(state, playerId)
-          ),
-        }
+    ...(ownCards ? { cards: cardsViewOf(state, playerId, ownCards, ownedCount, config) } : {}),
+    ...(cardMode
+      ? { cardProductionPerPlanet: config?.cardProductionPerPlanet ?? 2, musterUnits: config?.musterUnits ?? 1 }
       : {}),
+    ...(ownNetwork ? { network: { base: ownNetwork.base, beacon: ownNetwork.beacon } } : {}),
     ...(state.subSectors
       ? { subSectors: state.subSectors.map((ss) => ({ id: ss.id, name: ss.name, planetIds: [...ss.planetIds] })) }
       : {}),
@@ -332,16 +384,29 @@ export function getPlayerView(
   };
 }
 
+/** One player's cards as a view, with the Command Deck limits and reroll prices. */
+function cardsViewOf(state: GameState, playerId: string, cards: PlayerCards, owned: number, config?: CardsViewConfig): CardsView {
+  return toCardsView(
+    cards,
+    handSize(owned, config?.baseHandSize ?? 5, config?.maxHandSize ?? 7, config?.handSizeSteps ?? []),
+    equipmentViews(state, playerId),
+    {
+      ...(state.beacons?.[playerId] ? { beacon: { ...state.beacons[playerId]! } } : {}),
+      reroll: rerollInfo(state, playerId, config ?? {}),
+      maxRetained: config?.maxRetainedCards ?? 2,
+      maxExtraDraws: config?.maxExtraDraws ?? 2,
+      maxHandSize: config?.maxHandSize ?? 7,
+    }
+  );
+}
+
 /** Every player's cards for the gated DEV views (SPEC §3.7). Never part of a normal view. */
-export function allCardsView(
-  state: GameState,
-  config?: Partial<Pick<GameConfig, "baseHandSize" | "maxHandSize" | "handSizeSteps">>
-): Record<string, CardsView> | undefined {
+export function allCardsView(state: GameState, config?: CardsViewConfig): Record<string, CardsView> | undefined {
   if (!state.cards) return undefined;
   const result: Record<string, CardsView> = {};
   for (const [pId, c] of Object.entries(state.cards)) {
     const owned = Object.values(state.planets).filter((p) => p.ownerId === pId).length;
-    result[pId] = toCardsView(c, handSize(owned, config?.baseHandSize ?? 5, config?.maxHandSize ?? 9, config?.handSizeSteps), equipmentViews(state, pId));
+    result[pId] = cardsViewOf(state, pId, c, owned, config);
   }
   return result;
 }

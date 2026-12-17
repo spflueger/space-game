@@ -37,12 +37,15 @@ const scanner: EquipEffect = {
   scanRadius: 1,
 };
 
-/** Auto Factory: 50% chance of +1 unit in the production step. */
+/**
+ * Autofactory (DDR-009 §8): +1 unit in every production step while installed, the install round
+ * included (4 rounds = 1 at once + 1 in each of the next 3). Outside the card-production limit.
+ */
 const autoFactory: EquipEffect = {
   id: "autoFactory",
-  short: "50%: +1 unit",
-  how: "50% chance of +1 unit on this planet in the production step; not while the planet cannot produce.",
-  production: (rng) => (rng.next() < 0.5 ? 1 : 0),
+  short: "+1 unit per round",
+  how: "+1 unit on this planet in each production step while installed, the install round included; not while the planet cannot produce. Not counted toward the production-card limit.",
+  production: () => 1,
 };
 
 /** Laser Tower: ties go to the defender (Duel); the defender rolls one extra die (Risk). */

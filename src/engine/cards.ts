@@ -1,4 +1,4 @@
-import type { GameState, PlayerCards } from "../types.js";
+import type { CardPlayMode, GameState, PlayerCards } from "../types.js";
 import type { Rng } from "../utils/prng.js";
 import { equipText } from "./equip.js";
 import { KEYWORDS } from "./keywords.js";
@@ -37,13 +37,41 @@ export interface EquipSpec {
   rounds: number;
 }
 
+/**
+ * Card lifecycle (DDR-009 §9): a permanent card goes to the discard pile after a play and comes
+ * back; a consumable leaves the game when played (buy it again); equipment lies on the map while
+ * active and then returns to the discard pile.
+ */
+export type CardCategory = "permanent" | "consumable" | "equipment";
+
+export const CARD_CATEGORY_NAMES: Readonly<Record<CardCategory, string>> = Object.freeze({
+  permanent: "Permanent",
+  consumable: "Consumable",
+  equipment: "Equipment",
+});
+
+/** One line per category for card tooltips and the gallery. */
+export const CARD_CATEGORY_HELP: Readonly<Record<CardCategory, string>> = Object.freeze({
+  permanent: "Permanent: back to your discard pile after a play, so it comes round again.",
+  consumable: "Consumable: leaves the game when played. Buy it again for another copy.",
+  equipment: "Equipment: installed on the map; it leaves your deck while active and returns to your discard pile when it ends.",
+});
+
 export interface CardDef {
   id: string;
   name: string;
   /** Price on the market in credits (starting cards: 0) */
   cost: number;
   colour: CardColour;
+  /** The primary effect */
   effects: CardEffects;
+  /** The alternative effect (DDR-009 §1): a play uses one or the other, never both */
+  secondary?: CardEffects;
+  /** Short names of the two effects, e.g. "Capital Boost" / "Forward Outpost" */
+  primaryLabel?: string;
+  secondaryLabel?: string;
+  /** Lifecycle (DDR-009 §9). Missing: equipment for equip cards, else permanent */
+  category?: CardCategory;
   /** Equip cards only (keyword `equip`): what lies on the planet (DDR-007 §1) */
   equip?: EquipSpec;
   /**
@@ -54,10 +82,14 @@ export interface CardDef {
 }
 
 export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
-  // Starting cards
-  supply: { id: "supply", name: "Supply", cost: 0, colour: "industry", effects: { produce: 1 } },
-  trade: { id: "trade", name: "Trade", cost: 0, colour: "commerce", effects: { credits: 1 } },
-  strike: { id: "strike", name: "Strike", cost: 0, colour: "military", effects: { assault: 1 } },
+  // Starting cards (DDR-009 §1): each has a primary effect and an alternative
+  supply: { id: "supply", name: "Supply", cost: 0, colour: "industry", effects: { produce: 2 }, secondary: { credits: 1 } },
+  trade: { id: "trade", name: "Trade", cost: 0, colour: "commerce", effects: { credits: 2 }, secondary: { credits: 1, cycle: 1 } },
+  recycle: { id: "recycle", name: "Recycle", cost: 0, colour: "commerce", effects: { scrap: 1, draw: 1 }, secondary: { scrapSelf: 1, draw: 1 } },
+  recon: { id: "recon", name: "Recon", cost: 0, colour: "intel", effects: { reveal: 1 }, secondary: { cycle: 1 } },
+  stealth: { id: "stealth", name: "Stealth", cost: 0, colour: "intel", effects: { stealth: 1 }, secondary: { scout: 1 } },
+  strike: { id: "strike", name: "Strike", cost: 0, colour: "military", effects: { assault: 1 }, secondary: { produce: 1 } },
+  fortify: { id: "fortify", name: "Fortify", cost: 0, colour: "military", effects: { fortify: 2 }, secondary: { produce: 1 } },
   // Market pool, first version (DDR-004 §5)
   assemblyLine: { id: "assemblyLine", name: "Assembly Line", cost: 2, colour: "industry", effects: { produce: 2 } },
   courier: { id: "courier", name: "Courier", cost: 2, colour: "commerce", effects: { credits: 2 } },
@@ -82,11 +114,35 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   },
   autoFactory: {
     id: "autoFactory",
-    name: "Auto Factory",
+    name: "Autofactory",
     cost: 3,
     colour: "industry",
     effects: { equip: 1 },
-    equip: { effect: "autoFactory", lives: 3, rounds: 3 },
+    // Rounds count the install round: 1 unit at once, then 1 in each of the next 3 rounds (DDR-009 §8)
+    equip: { effect: "autoFactory", lives: 3, rounds: 4 },
+    secondary: { scrapSelf: 1, produce: 2 },
+    secondaryLabel: "Scrap to produce",
+  },
+  // Production Beacon (DDR-009 §7): equipment of the production network, one active per player
+  productionBeacon: {
+    id: "productionBeacon",
+    name: "Production Beacon",
+    cost: 4,
+    colour: "industry",
+    category: "equipment",
+    effects: { beacon: 1 },
+    primaryLabel: "Capital Boost",
+    secondary: { outpost: 1 },
+    secondaryLabel: "Forward Outpost",
+  },
+  // Mercenary Contract (DDR-009 §11): a consumable Credit sink, outside the card-production limit
+  mercenaryContract: {
+    id: "mercenaryContract",
+    name: "Mercenary Contract",
+    cost: 2,
+    colour: "commerce",
+    category: "consumable",
+    effects: { action: 1, pay: 4, hire: 3 },
   },
   laserTower: {
     id: "laserTower",
@@ -102,10 +158,22 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
 export type DeckCounts = Readonly<Record<string, number>>;
 
 /**
- * Default starting deck of every player, 20 cards (DDR-004 §3). The room's deck is the lobby
+ * Default starting deck of every player, 16 cards (DDR-009 §1). The room's deck is the lobby
  * setting `startingDeck` (GameConfig); this is its default.
  */
-export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({ supply: 10, trade: 6, strike: 4 });
+export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({
+  supply: 4,
+  autoFactory: 1,
+  trade: 2,
+  recycle: 1,
+  recon: 2,
+  stealth: 2,
+  strike: 2,
+  fortify: 2,
+});
+
+/** The first hand holds at least one of this card when the starting deck has it (DDR-009 §3). */
+export const GUARANTEED_FIRST_HAND_CARD = "supply";
 
 /**
  * Default market deck (DDR-004 §5), the lobby setting `marketDeck`: 3 copies of each card costing
@@ -125,6 +193,8 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   battleCruiser: 2,
   dreadnought: 1,
   megaForge: 1,
+  productionBeacon: 2,
+  mercenaryContract: 1,
   longRangeScanner: 0,
   autoFactory: 0,
   laserTower: 0,
@@ -162,6 +232,32 @@ export function cardDef(cardId: string): CardDef | undefined {
   return Object.prototype.hasOwnProperty.call(CARDS, cardId) ? CARDS[cardId] : undefined;
 }
 
+/** A card's lifecycle category (DDR-009 §9). */
+export function cardCategory(cardId: string): CardCategory {
+  const def = cardDef(cardId);
+  if (!def) return "permanent";
+  return def.category ?? ((def.effects.equip ?? 0) > 0 ? "equipment" : "permanent");
+}
+
+/** The effects a play uses: the primary ones, or the alternative for mode "secondary". */
+export function playEffects(cardId: string, mode: CardPlayMode | undefined): CardEffects {
+  const def = cardDef(cardId);
+  if (!def) return {};
+  return mode === "secondary" ? (def.secondary ?? {}) : def.effects;
+}
+
+/** Whether a card has an alternative effect. */
+export function hasSecondary(cardId: string): boolean {
+  return !!cardDef(cardId)?.secondary;
+}
+
+/** Display name of one effect of a card, e.g. "Capital Boost", or "Primary" / "Alternative". */
+export function modeLabel(cardId: string, mode: CardPlayMode): string {
+  const def = cardDef(cardId);
+  if (mode === "secondary") return def?.secondaryLabel ?? "Alternative";
+  return def?.primaryLabel ?? "Primary";
+}
+
 /** Short effect text, e.g. "Produce 2 · Credits 1". The `equip` keyword is told by cardText. */
 export function effectText(effects: CardEffects): string {
   const parts: string[] = [];
@@ -172,11 +268,21 @@ export function effectText(effects: CardEffects): string {
   return parts.join(" · ");
 }
 
-/** A card's text: its keywords, or for an equip card its effect, lives and rounds. */
+/** The text of one effect of a card: its keywords, for the equip effect also lives and rounds. */
+export function modeText(cardId: string, mode: CardPlayMode = "primary"): string {
+  const def = cardDef(cardId);
+  if (!def) return "";
+  const effects = playEffects(cardId, mode);
+  return [effectText(effects), (effects.equip ?? 0) > 0 ? equipText(cardId) : ""].filter((t) => t !== "").join(" · ");
+}
+
+/** A card's text: its primary effect, and "or …" its alternative (DDR-009 §1). */
 export function cardText(cardId: string): string {
   const def = cardDef(cardId);
   if (!def) return "";
-  return [effectText(def.effects), equipText(cardId)].filter((t) => t !== "").join(" · ");
+  const primary = modeText(cardId, "primary");
+  if (!def.secondary) return primary;
+  return `${primary} — or — ${modeText(cardId, "secondary")}`;
 }
 
 /**
@@ -213,12 +319,26 @@ export function shuffle<T>(items: readonly T[], rng: Pick<Rng, "int">): T[] {
 }
 
 /**
- * New offers from the player's own market deck (DDR-004 §5): this round's unbought offers go back,
- * the market deck is reshuffled and up to `count` offers are drawn from it. An empty market deck
- * gives no offers. Mutates and returns `cards`.
+ * Consumable cards of a room's market deck, sorted (DDR-009 §10): they restock a player's market
+ * deck that has fewer cards left than offer slots, so the market never runs dry.
  */
-export function renewOffers(cards: PlayerCards, rng: Pick<Rng, "int">, count = OFFERS_PER_ROUND): PlayerCards {
-  cards.market = shuffle([...cards.market, ...cards.offers], rng);
+export function restockCards(market: DeckCounts = DEFAULT_MARKET_DECK): string[] {
+  return Object.keys(market)
+    .filter((id) => (market[id] ?? 0) > 0 && cardCategory(id) === "consumable")
+    .sort();
+}
+
+/**
+ * New offers from the player's own market deck (DDR-004 §5): this round's unbought offers go back,
+ * the market deck is reshuffled and up to `count` offers are drawn from it. When fewer than `count`
+ * cards are left, copies of the `restock` cards (consumables, DDR-009 §10) fill the market deck up
+ * first, so every slot has an offer; permanent cards stay limited to their copies. Without restock
+ * cards an empty market deck gives no offers. Mutates and returns `cards`.
+ */
+export function renewOffers(cards: PlayerCards, rng: Pick<Rng, "int">, count = OFFERS_PER_ROUND, restock: readonly string[] = []): PlayerCards {
+  const pool = [...cards.market, ...cards.offers];
+  for (let i = 0; pool.length < count && restock.length > 0; i++) pool.push(restock[i % restock.length]!);
+  cards.market = shuffle(pool, rng);
   cards.offers = cards.market.splice(0, count);
   return cards;
 }
@@ -257,8 +377,55 @@ export function newPlayerCards(
     extraDraw: 0,
   };
   refillHand(cards, size, rng);
-  renewOffers(cards, rng, offers);
+  guaranteeFirstHandCard(cards);
+  renewOffers(cards, rng, offers, restockCards(market));
   return cards;
+}
+
+/**
+ * Makes sure the first hand holds a GUARANTEED_FIRST_HAND_CARD (DDR-009 §3) when the deck has one:
+ * the first such card of the draw pile swaps places with the last hand card. Deterministic.
+ */
+export function guaranteeFirstHandCard(cards: PlayerCards, cardId = GUARANTEED_FIRST_HAND_CARD): PlayerCards {
+  if (cards.hand.length === 0 || cards.hand.includes(cardId)) return cards;
+  const i = cards.draw.indexOf(cardId);
+  if (i < 0) return cards;
+  const last = cards.hand.length - 1;
+  [cards.hand[last], cards.draw[i]] = [cards.draw[i]!, cards.hand[last]!];
+  return cards;
+}
+
+/**
+ * The refill of the Command Deck hand management (DDR-009 §3), at the end of a round. `kept` are
+ * the hand cards the player keeps (at most `maxRetained`, in hand order); every other card still
+ * in the hand goes to the discard pile. Then `draws` new cards are drawn, but the normal hand stops
+ * at `maxHand`; Draw/Cycle extras (`extraDraw`, at most `maxExtra`) come on top. Cards are never
+ * lost: what is not drawn stays in the draw pile. Mutates and returns `cards`.
+ */
+export function endOfRoundHand(
+  cards: PlayerCards,
+  kept: readonly string[],
+  opts: { draws: number; maxHand: number; maxRetained: number; maxExtra: number },
+  rng: Pick<Rng, "int">
+): { cards: PlayerCards; drawn: number; reshuffled: boolean } {
+  const keep: string[] = [];
+  const rest = [...cards.hand];
+  for (const id of kept) {
+    if (keep.length >= opts.maxRetained) break;
+    const i = rest.indexOf(id);
+    if (i < 0) continue;
+    keep.push(id);
+    rest.splice(i, 1);
+  }
+  cards.discard.push(...rest);
+  cards.hand = keep;
+  const normal = Math.max(0, Math.min(opts.draws, opts.maxHand - keep.length));
+  const extra = Math.max(0, Math.min(cards.extraDraw, opts.maxExtra));
+  cards.extraDraw = 0;
+  const before = cards.hand.length;
+  const discardBefore = cards.discard.length;
+  refillHand(cards, before + normal + extra, rng);
+  return { cards, drawn: cards.hand.length - before, reshuffled: cards.discard.length < discardBefore };
 }
 
 export function clonePlayerCards(c: PlayerCards): PlayerCards {
@@ -270,7 +437,26 @@ export function clonePlayerCards(c: PlayerCards): PlayerCards {
     offers: [...c.offers],
     market: [...(c.market ?? [])],
     extraDraw: c.extraDraw,
+    ...(c.rerolls ? { rerolls: c.rerolls } : {}),
   };
+}
+
+/**
+ * Price of the next market reroll (DDR-009 §10): in rounds 1..freeRerollRounds the first reroll
+ * of a round is free; every other reroll is paid along `costs` (the last price repeats). The
+ * count restarts each round.
+ */
+export function rerollCost(round: number, rerollsThisRound: number, freeRerollRounds: number, costs: readonly number[]): number {
+  const free = round <= freeRerollRounds ? 1 : 0;
+  if (rerollsThisRound < free) return 0;
+  const paid = rerollsThisRound - free;
+  if (costs.length === 0) return 0;
+  return costs[Math.min(paid, costs.length - 1)]!;
+}
+
+/** Free rerolls left this round (0 or 1). */
+export function freeRerollsLeft(round: number, rerollsThisRound: number, freeRerollRounds: number): number {
+  return round <= freeRerollRounds && rerollsThisRound === 0 ? 1 : 0;
 }
 
 /** Owned planets of a player in a state, for the hand size. */

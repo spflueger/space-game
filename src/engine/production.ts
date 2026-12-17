@@ -24,7 +24,12 @@ export function applyProduction(
   conqueredPlanetIds: Set<string>,
   config: Pick<GameConfig, "passiveProduction" | "generateBonus">,
   /** Planets that produce nothing this round: after a conquest or while contested (DDR-003) */
-  blockedPlanetIds: ReadonlySet<string> = new Set()
+  blockedPlanetIds: ReadonlySet<string> = new Set(),
+  /**
+   * Planets that get passive production (DDR-009 §5 production network); null = every owned
+   * planet. GENERATE and card production are not affected.
+   */
+  passiveEligible: ReadonlySet<string> | null = null
 ): ProductionResult {
   const updatedPlanets: Record<string, Planet> = {};
   const productionGainedByPlanet: Record<string, number> = {};
@@ -36,7 +41,7 @@ export function applyProduction(
 
   // 1. Passive production for current owners
   for (const planet of Object.values(updatedPlanets)) {
-    if (planet.ownerId !== null && !blockedPlanetIds.has(planet.id)) {
+    if (planet.ownerId !== null && !blockedPlanetIds.has(planet.id) && (passiveEligible === null || passiveEligible.has(planet.id))) {
       const rate = planet.productionRate ?? config.passiveProduction;
       planet.forces += rate;
       productionGainedByPlanet[planet.id] = (productionGainedByPlanet[planet.id] || 0) + rate;
