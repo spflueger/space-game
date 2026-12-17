@@ -1,6 +1,7 @@
 import { botOrders } from "../bot/greedy-bot.js";
-import type { GameConfig } from "../config.js";
+import { MAX_PLAYERS, MIN_PLAYERS, normalizePlanetCount, type GameConfig } from "../config.js";
 import { resolveTurn } from "../engine/index.js";
+import { applySurrender } from "../engine/surrender.js";
 import { getPlayerView, type PlayerView } from "../engine/view.js";
 import { createInitialState } from "../map/index.js";
 import type { GameState, Order, RoundRecord, TurnEvent } from "../types.js";
@@ -40,6 +41,18 @@ export interface PlayerSeat {
   token: string;
   ready: boolean;
   isAway?: boolean;
+  /**
+   * Server-side browser profile that holds this seat (identity.ts). Never sent to clients and never
+   * taken from a request body: it is set from the validated profile cookie only.
+   */
+  profileId?: string;
+  /** The player surrendered (SPEC §3.5): they may watch, never act */
+  surrendered?: boolean;
+}
+
+export interface SurrenderResult {
+  success: boolean;
+  error?: string;
 }
 
 export interface RoundInfo {
@@ -85,6 +98,8 @@ export class GameSession {
   private readonly devViewAt = new Map<string, number>();
   /** Last authenticated request per human seat (presence, host handover) */
   private readonly lastSeenAt: Record<string, number> = {};
+  /** Surrenders that take effect at the start of the next resolution, in request order (SPEC §3.5) */
+  private pendingSurrenders: string[] = [];
 
   constructor(
     config: GameConfig,
@@ -168,6 +183,42 @@ export class GameSession {
     return Object.values(this.seats).find((s) => s.token === token);
   }
 
+  /** The human seat held by a browser profile in this room, if any (one seat per profile). */
+  public getSeatByProfile(profileId: string): PlayerSeat | undefined {
+    if (!profileId) return undefined;
+    return Object.values(this.seats).find((s) => !s.isBot && s.profileId === profileId);
+  }
+
+  /**
+   * Binds a human seat to a browser profile, so every tab of that browser profile acts as this
+   * seat. A profile holds at most one seat per room: an older binding in this room is dropped.
+   */
+  public bindProfile(seatId: string, profileId: string): boolean {
+    const seat = this.seats[seatId];
+    if (!seat || seat.isBot || !profileId) return false;
+    for (const other of Object.values(this.seats)) {
+      if (other !== seat && other.profileId === profileId) delete other.profileId;
+    }
+    seat.profileId = profileId;
+    return true;
+  }
+
+  /**
+   * Whether a seat only watches (SPEC §3.5): its player surrendered or was eliminated. Spectators
+   * never submit orders, mark ready, pause or resume.
+   */
+  public isSpectator(seatId: string): boolean {
+    const seat = this.seats[seatId];
+    if (!seat) return false;
+    if (seat.surrendered) return true;
+    return this.status !== "lobby" && this.state.players[seatId]?.isAlive === false;
+  }
+
+  /** The orders this seat has queued for the current round (shared by all tabs of the player). */
+  public getPendingOrders(seatId: string): Order[] {
+    return this.pendingOrders[seatId] ?? [];
+  }
+
   public getLastEvents(): readonly TurnEvent[] {
     return this.lastEvents;
   }
@@ -236,6 +287,7 @@ export class GameSession {
     seat.isBot = isBot;
     seat.ready = false;
     seat.token = this.tokenGen(seatId);
+    delete seat.profileId;
     if (isBot && !seat.name.startsWith("Bot")) {
       const idx = seatId.replace("player-", "");
       seat.name = `Bot ${idx}`;
@@ -262,6 +314,7 @@ export class GameSession {
     seat.isBot = false;
     seat.ready = false;
     seat.token = this.tokenGen(seatId);
+    delete seat.profileId;
     if (name?.trim()) {
       seat.name = name.trim();
     }
@@ -297,6 +350,8 @@ export class GameSession {
     // Vacate previous seat back to a bot
     const fromIdx = fromSeatId.replace("player-", "");
     const playerName = fromSeat.name;
+    const profileId = fromSeat.profileId;
+    delete fromSeat.profileId;
     fromSeat.isBot = true;
     fromSeat.name = `Bot ${fromIdx}`;
     fromSeat.ready = false;
@@ -307,6 +362,8 @@ export class GameSession {
     toSeat.name = playerName;
     toSeat.ready = false;
     toSeat.token = this.tokenGen(toSeatId);
+    if (profileId) toSeat.profileId = profileId;
+    else delete toSeat.profileId;
 
     // If the room creator moved, keep creator seat in sync
     if (this.creatorSeatId === fromSeatId) {
@@ -410,6 +467,7 @@ export class GameSession {
     this.status = "lobby";
     this.clearPause();
     this.pendingOrders = {};
+    this.pendingSurrenders = [];
     this.lastEvents = [];
     this.eventHistory.length = 0;
     this.roundHistory.length = 0;
@@ -418,9 +476,10 @@ export class GameSession {
     this.rng = createRng(this.config.seed);
     this.state = createInitialState(this.config);
 
-    // Reset ready flags on all seats
+    // Reset ready flags and surrenders on all seats
     for (const seat of Object.values(this.seats)) {
       seat.ready = false;
+      delete seat.surrendered;
     }
 
     this.syncPlayerNames();
@@ -462,8 +521,9 @@ export class GameSession {
     seat.isBot = true;
     seat.name = `Bot ${idx}`;
     seat.ready = false;
-    // Issue a new token so kicked player can no longer authenticate to this seat
+    // Issue a new token and drop the profile so the kicked player can no longer act as this seat
     seat.token = this.tokenGen(seatId);
+    delete seat.profileId;
     this.syncPlayerNames();
     this.touchActivity();
     return true;
@@ -473,13 +533,11 @@ export class GameSession {
     if (this.status !== "lobby") {
       return { success: false, reason: "Can only add bots while in lobby" };
     }
-    if (this.config.playerCount >= 4) {
-      return { success: false, reason: "Maximum player count is 4" };
+    if (this.config.playerCount >= MAX_PLAYERS) {
+      return { success: false, reason: `Maximum player count is ${MAX_PLAYERS}` };
     }
     const newPlayerCount = this.config.playerCount + 1;
-    // Keep planetCount divisible by new player count
-    const planetsPerPlayer = Math.max(3, Math.round(this.config.planetCount / this.config.playerCount));
-    const newPlanetCount = planetsPerPlayer * newPlayerCount;
+    const newPlanetCount = this.planetCountFor(newPlayerCount);
     this.updateConfig({
       playerCount: newPlayerCount,
       planetCount: newPlanetCount,
@@ -491,8 +549,8 @@ export class GameSession {
     if (this.status !== "lobby") {
       return { success: false, reason: "Can only remove bots while in lobby" };
     }
-    if (this.config.playerCount <= 2) {
-      return { success: false, reason: "Minimum player count is 2" };
+    if (this.config.playerCount <= MIN_PLAYERS) {
+      return { success: false, reason: `Minimum player count is ${MIN_PLAYERS}` };
     }
     // Check if the last seat is a bot
     const lastSeatId = `player-${this.config.playerCount}`;
@@ -501,13 +559,21 @@ export class GameSession {
       return { success: false, reason: `Cannot remove slot ${lastSeatId} because a human player occupies it` };
     }
     const newPlayerCount = this.config.playerCount - 1;
-    const planetsPerPlayer = Math.max(3, Math.round(this.config.planetCount / this.config.playerCount));
-    const newPlanetCount = planetsPerPlayer * newPlayerCount;
+    const newPlanetCount = this.planetCountFor(newPlayerCount);
     this.updateConfig({
       playerCount: newPlayerCount,
       planetCount: newPlanetCount,
     });
     return { success: true };
+  }
+
+  /**
+   * Planet count after a seat is added or removed: the same planets per player (at least 3), then
+   * the closest valid count for the new player count (divisible by it, within the map limits).
+   */
+  private planetCountFor(newPlayerCount: number): number {
+    const planetsPerPlayer = Math.max(3, Math.round(this.config.planetCount / this.config.playerCount));
+    return normalizePlanetCount(planetsPerPlayer * newPlayerCount, newPlayerCount);
   }
 
   public getHumanCount(): number {
@@ -524,8 +590,10 @@ export class GameSession {
     this.roundHistory.length = 0;
     this.status = "in_progress";
     // Ready ticks from the lobby must not count as "round done" in round 1
+    this.pendingSurrenders = [];
     for (const seat of Object.values(this.seats)) {
       seat.ready = false;
+      delete seat.surrendered;
     }
     this.touchActivity();
     this.startRound();
@@ -545,6 +613,7 @@ export class GameSession {
       seat.isAway = false;
       const idx = seatId.replace("player-", "");
       seat.name = `Bot ${idx} (Resigned)`;
+      delete seat.profileId;
       this.syncPlayerNames();
     } else {
       // Temporarily away: bot plays on their behalf, but player can rejoin with same token
@@ -576,7 +645,7 @@ export class GameSession {
     }
 
     const seat = this.seats[playerId];
-    if (!seat || seat.isBot) {
+    if (!seat || seat.isBot || this.isSpectator(playerId)) {
       return false;
     }
 
@@ -594,7 +663,7 @@ export class GameSession {
     }
 
     const seat = this.seats[playerId];
-    if (!seat || seat.isBot) {
+    if (!seat || seat.isBot || this.isSpectator(playerId)) {
       return false;
     }
 
@@ -631,6 +700,9 @@ export class GameSession {
     if (!seat) return { success: false, error: `Seat '${seatId}' not found` };
     if (seat.isBot || seat.isAway) {
       return { success: false, error: "Only a present human player can pause or resume the game" };
+    }
+    if (this.isSpectator(seatId)) {
+      return { success: false, error: "Spectators cannot pause or resume the game" };
     }
     if (this.status !== "in_progress" || this.state.isGameOver) {
       return { success: false, error: "Game is not in progress" };
@@ -681,7 +753,39 @@ export class GameSession {
   }
 
   private hasActiveHuman(): boolean {
-    return Object.values(this.seats).some((s) => !s.isBot && !s.isAway);
+    return Object.values(this.seats).some((s) => !s.isBot && !s.isAway && !this.isSpectator(s.id));
+  }
+
+  /**
+   * Surrender (SPEC §3.5). The player becomes a spectator at once: their queued orders are dropped
+   * and they no longer hold up the round. Their planets turn neutral, keeping their units, at the
+   * start of the next resolution (`applySurrender`), so the round stays simultaneous and
+   * replayable. When at most one player is left in the game, the round resolves right away.
+   */
+  public surrender(seatId: string): SurrenderResult {
+    const seat = this.seats[seatId];
+    if (!seat) return { success: false, error: `Seat '${seatId}' not found` };
+    if (seat.isBot) return { success: false, error: "Bots cannot surrender" };
+    if (this.status !== "in_progress" || this.state.isGameOver) {
+      return { success: false, error: "Game is not in progress" };
+    }
+    if (this.isSpectator(seatId)) return { success: false, error: "You are already out of the game" };
+
+    seat.surrendered = true;
+    seat.ready = false;
+    seat.isAway = false;
+    delete this.pendingOrders[seatId];
+    this.pendingSurrenders.push(seatId);
+    this.touchActivity();
+
+    if (this.isPaused() && !this.hasActiveHuman()) this.resumeTimer();
+    const stillIn = Object.keys(this.state.players).filter((id) => !this.isSpectator(id));
+    if (stillIn.length <= 1 && !this.isPaused()) {
+      this.advanceRound();
+    } else {
+      this.checkAllReady();
+    }
+    return { success: true };
   }
 
   public advanceRound(): void {
@@ -694,8 +798,23 @@ export class GameSession {
       this.currentTimeoutId = null;
     }
 
-    // Auto-fill bot orders (also for players temporarily away)
+    // Surrenders take effect first, before any order of the round (SPEC §3.5)
+    const surrendered = [...this.pendingSurrenders];
+    this.pendingSurrenders = [];
+    const surrenderEvents: TurnEvent[] = [];
+    for (const seatId of surrendered) {
+      const applied = applySurrender(this.state, seatId);
+      this.state = applied.nextState;
+      surrenderEvents.push(...applied.events);
+      delete this.pendingOrders[seatId];
+    }
+
+    // Auto-fill bot orders (also for players temporarily away); spectators have nothing to order
     for (const seat of Object.values(this.seats)) {
+      if (this.isSpectator(seat.id)) {
+        delete this.pendingOrders[seat.id];
+        continue;
+      }
       if (seat.isBot || seat.isAway) {
         const view = getPlayerView(this.state, seat.id, this.config);
         this.pendingOrders[seat.id] = botOrders(view, seat.id, this.config, this.rng);
@@ -716,15 +835,17 @@ export class GameSession {
       this.config
     );
 
+    const roundEvents = [...surrenderEvents, ...events];
     this.roundHistory.push({
       round: stateBefore.round,
       stateBefore,
       orders: submittedOrders,
-      events: structuredClone(events),
+      events: structuredClone(roundEvents),
+      ...(surrendered.length > 0 ? { surrendered } : {}),
     });
     this.state = nextState;
-    this.lastEvents = events;
-    this.eventHistory.push(...events);
+    this.lastEvents = roundEvents;
+    this.eventHistory.push(...roundEvents);
     this.pendingOrders = {};
 
     // Reset ready status
@@ -773,7 +894,7 @@ export class GameSession {
     if (this.isPaused()) return;
     // Eliminated players have nothing left to order, so they never hold up the round
     const activeHumanSeats = Object.values(this.seats).filter(
-      (s) => !s.isBot && !s.isAway && this.state.players[s.id]?.isAlive !== false
+      (s) => !s.isBot && !s.isAway && !this.isSpectator(s.id)
     );
     const allHumansReady = activeHumanSeats.length > 0 && activeHumanSeats.every((s) => s.ready);
 
