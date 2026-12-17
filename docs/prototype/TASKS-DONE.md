@@ -996,3 +996,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/cardZoom.ts`, `src/client/components/CardZoom.tsx`, `src/client/style.css`, SPEC §3.8.1
   - Build: the mouse hover zoom is centred on the hovered card (`liftPosition`: raised 12 px, clamped to the viewport) and grows out of it in 150 ms (fixed overlay, so nothing clips it and the bar keeps its layout); the pinned "i" zoom on touch stays beside the card.
   - Tests: `src/client/cardZoom.test.ts`.
+
+- [x] **T150. One card shape for every full card**
+  - Files: `src/client/cardFit.ts`, `src/client/components/CardGallery.tsx`, `src/client/components/CardPanel.tsx`, `src/client/style.css`, SPEC §3.8.1
+  - Build: `.gallery-card` is 63:88 at `--card-w` (220 px; 165 px for the bar's large cards), sizes inside in em; `fitCard` + `useCardFit` shrink the font (≥ 9 px) and then grow the card until the text fits; the bar's large cards take the row's largest growth (`equalizeCardRow`); the art is cropped to a band of the card.
+  - Tests: `src/client/cardFit.test.ts`.

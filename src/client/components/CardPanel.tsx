@@ -6,10 +6,10 @@ import { keywordHandler } from "../../engine/keywords.js";
 import { TARGET_PROMPT, comboHint, creditsLeft, handLeftSlots, nextCardTarget, selectedHandSlot, nextTargetKind, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
-import { GalleryCard } from "./CardGallery.js";
+import { GalleryCard, equalizeCardRow } from "./CardGallery.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
 import { drawStaggerMs } from "../cardMotion.js";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
 const COLOUR: Readonly<Record<CardColour, string>> = {
@@ -216,6 +216,11 @@ export function CardPanel({
   part = "all",
   bar,
 }: CardPanelProps) {
+  // The bar's large cards share one size (one card shape, cardFit.ts)
+  const handRowRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (bar?.tall) equalizeCardRow(handRowRef.current);
+  });
   const cards = view.cards;
   if (!cards) return null;
   const showHand = part !== "market";
@@ -251,7 +256,7 @@ export function CardPanel({
   );
   // The hand scrolls on its own, the piles stay in view (owner feedback 2026-12-16)
   const handCards = (
-        <div class="card-hand-cards">
+        <div class="card-hand-cards" ref={handRowRef}>
         {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
         {handSlots.map(({ id, slot }, i) => (
           <CardTile

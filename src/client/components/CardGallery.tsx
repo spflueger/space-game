@@ -1,7 +1,45 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { cardDef } from "../../engine/cards.js";
 import { CARD_COLOURS, cardEffectLines, type GalleryTab } from "../cardGallery.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers } from "./CardZoom.js";
+import { fitCard } from "../cardFit.js";
+
+/**
+ * One card shape (cardFit.ts): measures the card at its fixed 63:88 size and shrinks the font,
+ * then grows the card, until the text fits. Sets `--card-fs` and `--card-grow` on the element.
+ */
+function useCardFit(ref: { current: HTMLElement | null }, key: string) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const set = (f: number, g: number) => {
+      el.style.setProperty("--card-fs", String(f));
+      el.style.setProperty("--card-grow", String(g));
+    };
+    set(1, 1);
+    const baseFontPx = parseFloat(getComputedStyle(el).fontSize) || 13;
+    const fit = fitCard(
+      (f, g) => {
+        set(f, g);
+        return el.scrollHeight <= el.clientHeight + 1;
+      },
+      { baseFontPx }
+    );
+    set(fit.fontScale, fit.sizeScale);
+    el.dataset.fitGrow = String(fit.sizeScale);
+  }, [key]);
+}
+
+/**
+ * Cards in one row (the bar's large cards) share one size: every card takes the largest growth a
+ * card of the row needed (`data-fit-grow`), so they stay alike. Call after the row rendered.
+ */
+export function equalizeCardRow(row: Element | null): void {
+  if (!row) return;
+  const cards = Array.from(row.querySelectorAll<HTMLElement>(".gallery-card"));
+  const grow = Math.max(1, ...cards.map((c) => Number(c.dataset.fitGrow) || 1));
+  for (const c of cards) c.style.setProperty("--card-grow", String(grow));
+}
 
 /** Keyword icons of the card tiles. */
 const KEYWORD_ICON: Readonly<Record<string, string>> = {
@@ -46,11 +84,14 @@ export function GalleryCard({
   /** Hover / "i" zoom (gallery thumbnails) */
   zoom?: CardZoomHandlers;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useCardFit(ref, `${cardId}|${count}|${note}`);
   const def = cardDef(cardId);
   if (!def) return null;
   const colour = CARD_COLOURS[def.colour];
   return (
     <div
+      ref={ref}
       class={`gallery-card${large ? " gallery-card-large" : ""}`}
       data-card={cardId}
       style={{ "--c": colour.colour } as Record<string, string>}
