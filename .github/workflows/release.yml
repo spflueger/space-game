@@ -1,0 +1,30 @@
+name: Release
+
+# Maintains a "Release PR" from Conventional Commits on main. Merging that PR
+# bumps package.json, updates CHANGELOG.md, tags vX.Y.Z and publishes the
+# GitHub Release. See docs/releasing.md.
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  release-please:
+    name: Release Please
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run release-please
+        uses: googleapis/release-please-action@v4
+        with:
+          # A PAT (RELEASE_PLEASE_TOKEN) is needed so the Release PR runs CI and
+          # the created v*.*.* tag triggers the Docker publish in ci.yml.
+          # Falls back to GITHUB_TOKEN, which works but triggers neither.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json

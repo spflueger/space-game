@@ -32,6 +32,8 @@ The project documentation is organized into clear domain and architectural categ
   - [Shaped Tickets & Epics](docs/tickets/README.md): Version-controlled specifications for autonomous agents.
 - **AI Development Workflow & Methodology**:
   - [AI Development Workflow](docs/ai-workflow.md): End-to-end lifecycle from feature planning and ticket shaping to autonomous PR delivery.
+- **Releases**:
+  - [Releasing](docs/releasing.md): Automated versioning, changelog and GitHub Releases via release-please.
 - **Agent & Contribution Constitution**:
   - [AGENTS.md](AGENTS.md): Coding agent prime directives, decision boundaries, commit conventions, and skill definitions.
 
