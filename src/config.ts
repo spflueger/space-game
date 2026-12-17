@@ -134,9 +134,9 @@ export interface GameConfig {
   crossingFleets: CrossingFleetsMode;
   /** NEW (DDR-004 §1): Command Deck card mode; GENERATE does not exist while it is on */
   cardMode: CardMode;
-  /** NEW (DDR-004 §3): minimum hand size, also the planet count where the hand starts to grow */
+  /** NEW (DDR-004 §3, DDR-009 §3): new cards drawn each round (more at the handSizeSteps planet counts, if set) */
   baseHandSize: number;
-  /** NEW (DDR-004 §3): largest hand size from planets */
+  /** NEW (DDR-004 §3, DDR-009 §3): normal hand limit, kept cards plus new draws; extra draws come on top */
   maxHandSize: number;
   /** NEW (DDR-004 §3): the room's starting deck, card id → copies (same for every player) */
   startingDeck: Readonly<Record<string, number>>;
@@ -179,6 +179,29 @@ export interface GameConfig {
   marketOffers: number;
   /** Casual: players who are out spectate with full map visibility; competitive: they keep their fog (SPEC §3.5) */
   matchType: MatchType;
+  // Command Deck balance (DDR-009). Card amounts and prices live in the card table (cards.ts).
+  /** NEW (DDR-009 §3): unplayed cards a player may keep for the next round (0–7) */
+  maxRetainedCards: number;
+  /** NEW (DDR-009 §3): extra cards from Draw/Cycle effects per refill, above the normal hand size (0–10) */
+  maxExtraDraws: number;
+  /** NEW (DDR-009 §4): ordinary card production effects per planet per round (0 = unlimited) */
+  cardProductionPerPlanet: number;
+  /** NEW (DDR-009 §5): route steps of the capital's passive-production network (-1 = every own planet produces) */
+  capitalProductionRadius: number;
+  /** NEW (DDR-009 §6): units of one Muster action */
+  musterUnits: number;
+  /** NEW (DDR-009 §7): Capital Boost radius of the Production Beacon */
+  beaconCapitalRadius: number;
+  /** NEW (DDR-009 §7): Forward Outpost radius of the Production Beacon */
+  beaconOutpostRadius: number;
+  /** NEW (DDR-009 §7): production rounds a Production Beacon lasts */
+  beaconRounds: number;
+  /** NEW (DDR-009 §7): most planets a Beacon adds to the network per round */
+  beaconMaxExtraPlanets: number;
+  /** NEW (DDR-009 §10): rounds 1..N give one free market reroll per round (0 = none) */
+  freeRerollRounds: number;
+  /** NEW (DDR-009 §10): prices of the paid rerolls in one round; the last repeats */
+  rerollCosts: readonly number[];
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -221,7 +244,8 @@ export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
   productionTiming: "afterBattles",
   autoGenerate: "off",
   siegeBlocksPlanet: true,
-  crossingFleets: "pass",
+  // Skirmishes are on in every new game, whatever the preset (DDR-009 §2); the host may turn them off
+  crossingFleets: "skirmish",
   ...NO_MODES,
 });
 
@@ -252,7 +276,8 @@ export const EXPERIMENTAL_DEFAULTS = Object.freeze({
   riskDefenderDice: 2,
   riskDieSides: 6,
   riskTieRule: "defender",
-  handSizeSteps: Object.freeze([7, 10, 14, 19, 25]) as readonly number[],
+  // Empty: every round draws baseHandSize cards, whatever the planets (DDR-009 §3)
+  handSizeSteps: Object.freeze([]) as readonly number[],
   marketOffers: 3,
 } as const satisfies Partial<GameConfig>);
 
@@ -275,6 +300,21 @@ export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>
   "Deck + Hill": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", victoryCondition: "hill" }),
   Sectors: Object.freeze({ ...NEW_RULES, sectorBonus: true }),
 } as Record<string, Partial<GameConfig>>);
+
+/** Command Deck balance defaults (DDR-009). Card amounts and prices are in the card table. */
+export const CARD_BALANCE_DEFAULTS = Object.freeze({
+  maxRetainedCards: 2,
+  maxExtraDraws: 2,
+  cardProductionPerPlanet: 2,
+  capitalProductionRadius: 1,
+  musterUnits: 1,
+  beaconCapitalRadius: 2,
+  beaconOutpostRadius: 1,
+  beaconRounds: 2,
+  beaconMaxExtraPlanets: 3,
+  freeRerollRounds: 5,
+  rerollCosts: Object.freeze([2, 4, 8, 16]) as readonly number[],
+} as const satisfies Partial<GameConfig>);
 
 export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   seed: 1,
@@ -299,7 +339,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   scanDuration: 2,
   fogHidesOwnership: true,
   baseHandSize: 5,
-  maxHandSize: 9,
+  maxHandSize: 7,
   startingDeck: DEFAULT_STARTING_DECK,
   marketDeck: DEFAULT_MARKET_DECK,
   hillStartForces: 10,
@@ -309,6 +349,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   sectorBonusRotation: "announce",
   sectorBonusEveryRounds: 2,
   matchType: "casual",
+  ...CARD_BALANCE_DEFAULTS,
   ...EXPERIMENTAL_DEFAULTS,
   ...NEW_RULES,
 });
@@ -642,6 +683,26 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     }
   }
   intIn("marketOffers", 1, 6);
+  // Command Deck balance (DDR-009)
+  intIn("maxRetainedCards", 0, 7);
+  intIn("maxExtraDraws", 0, 10);
+  intIn("cardProductionPerPlanet", 0, 20);
+  intIn("capitalProductionRadius", -1, 10);
+  intIn("musterUnits", 0, 20);
+  intIn("beaconCapitalRadius", 0, 10);
+  intIn("beaconOutpostRadius", 0, 10);
+  intIn("beaconRounds", 1, 20);
+  intIn("beaconMaxExtraPlanets", 0, 50);
+  intIn("freeRerollRounds", 0, 1000);
+  if (config.rerollCosts !== undefined) {
+    const costs = config.rerollCosts as unknown;
+    const ok =
+      Array.isArray(costs) &&
+      costs.length >= 1 &&
+      costs.length <= 20 &&
+      costs.every((n) => Number.isInteger(n) && n >= 0 && n <= 1000);
+    if (!ok) errors.push({ field: "rerollCosts", message: "rerollCosts must be 1–20 whole Credit prices (0–1000)" });
+  }
   if (config.matchType !== undefined && config.matchType !== "casual" && config.matchType !== "competitive") {
     errors.push({ field: "matchType", message: "matchType must be 'casual' or 'competitive'" });
   }

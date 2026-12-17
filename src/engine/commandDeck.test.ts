@@ -19,6 +19,8 @@ describe("Command Deck (DDR-004)", () => {
     productionTiming: "afterBattles",
     autoGenerate: "farthestFromHome",
     crossingFleets: "pass",
+    // These players have no capital: every own planet produces, as before the network (DDR-009 §5)
+    capitalProductionRadius: -1,
   } as GameConfig;
 
   const cards = (hand: string[], extra: Partial<PlayerCards> = {}): PlayerCards => ({
@@ -125,18 +127,20 @@ describe("Command Deck (DDR-004)", () => {
     // b: 2 + 1 production + 3 from the card
     expect(nextState.planets.b!.forces).toBe(6);
     const c = nextState.cards!["player-1"]!;
-    expect(c.bank).toBe(0); // 1 + 1 - 2
+    expect(c.bank).toBe(1); // 1 + 2 (Trade) - 2
     expect(c.discard).toEqual(expect.arrayContaining(["industrialHub", "trade", "courier"]));
     expect(events.some((e) => e.type === "CARD_BOUGHT" && e.data?.cardId === "courier")).toBe(true);
     expect(events.some((e) => e.type === "GENERATE_APPLIED" && e.data?.card === "industrialHub" && e.data?.forces === 3)).toBe(true);
   });
 
-  it("refills up to the hand size, keeping unplayed cards, and renews the offers", () => {
+  it("draws 5 new cards, keeps only the chosen cards (DDR-009 §3) and renews the offers", () => {
     const s = state();
-    const { nextState } = resolveTurn(s, { "player-1": [play("trade")] }, config, 5);
+    const keep = (cardId: string): Order => ({ type: "KEEP_CARD", playerId: "player-1", planetId: "", cardId });
+    const { nextState } = resolveTurn(s, { "player-1": [play("trade"), keep("strike"), keep("industrialHub")] }, config, 5);
     const c = nextState.cards!["player-1"]!;
-    expect(c.hand).toHaveLength(5);
-    expect(c.hand.slice(0, 4)).toEqual(["supply", "supply", "strike", "industrialHub"]);
+    expect(c.hand).toHaveLength(7);
+    expect(c.hand.slice(0, 2)).toEqual(["strike", "industrialHub"]);
+    expect(c.discard).toEqual(["trade", "supply", "supply"]);
     expect(c.offers).toHaveLength(3);
   });
 
@@ -151,9 +155,9 @@ describe("Command Deck (DDR-004)", () => {
 
     const { nextState, events } = resolveTurn(s, { "player-1": [discard("strike"), discard("industrialHub")] }, config, 5);
     const c = nextState.cards!["player-1"]!;
-    expect(c.hand).toHaveLength(5);
-    expect(c.hand.slice(0, 3)).toEqual(["supply", "supply", "trade"]);
-    expect(c.discard).toEqual(["strike", "industrialHub"]);
+    // Nothing kept: every unplayed card goes to the discard pile, 5 new ones are drawn (DDR-009 §3)
+    expect(c.hand).toEqual(Array(5).fill("supply"));
+    expect(c.discard).toEqual(["strike", "industrialHub", "supply", "supply", "trade"]);
     // Only the owner's log names the cards
     expect(filterEventsForPlayer(events, "player-1").find((e) => e.type === "CARDS_DISCARDED")?.description).toContain("Strike");
     const log2 = JSON.stringify(filterEventsForPlayer(events, "player-2"));
@@ -169,8 +173,9 @@ describe("Command Deck (DDR-004)", () => {
     p1.market = [];
     const before2 = [...s.cards!["player-2"]!.offers, ...s.cards!["player-2"]!.market].sort();
     const { nextState } = resolveTurn(s, { "player-1": [buy("courier")] }, config, 5);
-    expect(nextState.cards!["player-1"]!.offers).toEqual([]);
-    expect(nextState.cards!["player-1"]!.market).toEqual([]);
+    // The Courier is gone for good; the empty market deck is restocked with the room's consumables (DDR-009 §10)
+    expect(nextState.cards!["player-1"]!.offers).not.toContain("courier");
+    expect(new Set(nextState.cards!["player-1"]!.offers)).toEqual(new Set(["mercenaryContract"]));
     const after2 = [...nextState.cards!["player-2"]!.offers, ...nextState.cards!["player-2"]!.market].sort();
     expect(after2).toEqual(before2);
     // Unbought offers go back: player-1 keeps 5 market cards when nothing is bought
@@ -298,7 +303,9 @@ describe("Command Deck (DDR-004)", () => {
     expect(Object.keys(st.cards!)).toEqual(["player-1", "player-2"]);
     for (const c of Object.values(st.cards!)) {
       expect(c.hand).toHaveLength(5);
-      expect(c.draw).toHaveLength(15);
+      expect(c.draw).toHaveLength(11);
+      // DDR-009 §3: the first hand always holds a Supply
+      expect(c.hand).toContain("supply");
     }
     expect(createInitialState({ ...DEFAULT_CONFIG, seed: 4 }).cards).toBeUndefined();
   });

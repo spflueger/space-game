@@ -124,9 +124,9 @@ describe("crossingFleets in resolveTurn (DDR-003 §10)", () => {
     "player-2": [{ type: "SEND_FORCES", playerId: "player-2", planetId: "b", toPlanetId: "a", forces: 10 }],
   };
 
-  it("presets: New rules skirmish, Classic passes", () => {
+  it("presets: skirmishes are on in every preset by default (DDR-009 §2)", () => {
     expect(NEW_RULES.crossingFleets).toBe("skirmish");
-    expect(CLASSIC_RULES.crossingFleets).toBe("pass");
+    expect(CLASSIC_RULES.crossingFleets).toBe("skirmish");
   });
 
   it("pass: the fleets fly past each other and arrive whole", () => {

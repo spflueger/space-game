@@ -263,7 +263,8 @@ describe("experimental settings: validation and summary flag (DDR-008)", () => {
     expect(experimentalRulesOn(DEFAULT_CONFIG)).toBe(false);
     expect(experimentalRulesOn({})).toBe(false);
     expect(experimentalRulesOn({ duelTieRule: "both" })).toBe(true);
-    expect(experimentalRulesOn({ handSizeSteps: [7, 10, 14, 19] })).toBe(true);
-    expect(experimentalRulesOn({ handSizeSteps: [7, 10, 14, 19, 25] })).toBe(false);
+    // DDR-009 §3: the default draws a flat hand; the old planet steps are now an experiment
+    expect(experimentalRulesOn({ handSizeSteps: [7, 10, 14, 19, 25] })).toBe(true);
+    expect(experimentalRulesOn({ handSizeSteps: [] })).toBe(false);
   });
 });

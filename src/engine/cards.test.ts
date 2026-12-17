@@ -23,21 +23,53 @@ const MARKET_POOL = marketCardIds();
 import type { PlayerCards } from "../types.js";
 
 describe("Command Deck card data (DDR-004)", () => {
-  it("has a 20-card starting deck of 10 Supply, 6 Trade, 4 Strike and a 12-card market", () => {
-    expect(STARTING_DECK).toHaveLength(20);
-    expect(STARTING_DECK.filter((c) => c === "supply")).toHaveLength(10);
-    expect(STARTING_DECK.filter((c) => c === "trade")).toHaveLength(6);
-    expect(STARTING_DECK.filter((c) => c === "strike")).toHaveLength(4);
-    expect(MARKET_POOL).toHaveLength(12);
+  it("has the 16-card starting deck of DDR-009 §1 and a 14-card market", () => {
+    expect(STARTING_DECK).toHaveLength(16);
+    const count = (id: string) => STARTING_DECK.filter((c) => c === id).length;
+    expect({
+      supply: count("supply"),
+      autoFactory: count("autoFactory"),
+      trade: count("trade"),
+      recycle: count("recycle"),
+      recon: count("recon"),
+      stealth: count("stealth"),
+      strike: count("strike"),
+      fortify: count("fortify"),
+    }).toEqual({ supply: 4, autoFactory: 1, trade: 2, recycle: 1, recon: 2, stealth: 2, strike: 2, fortify: 2 });
+    // By colour: Industry 5, Commerce 3, Intel 4, Military 4
+    const colours: Record<string, number> = {};
+    for (const id of STARTING_DECK) colours[CARDS[id]!.colour] = (colours[CARDS[id]!.colour] ?? 0) + 1;
+    expect(colours).toEqual({ industry: 5, commerce: 3, intel: 4, military: 4 });
+    expect(MARKET_POOL).toHaveLength(14);
     for (const id of [...STARTING_DECK, ...MARKET_POOL]) expect(cardDef(id)?.id).toBe(id);
     for (const id of MARKET_POOL) expect(CARDS[id]!.cost).toBeGreaterThanOrEqual(2);
   });
 
   it("uses only keywords that have a handler, and count tables for both decks", () => {
     for (const def of Object.values(CARDS)) {
-      for (const key of Object.keys(def.effects)) expect(keywordHandler(key), `${def.id}.${key}`).toBeDefined();
+      for (const key of Object.keys({ ...def.effects, ...(def.secondary ?? {}) })) {
+        expect(keywordHandler(key), `${def.id}.${key}`).toBeDefined();
+      }
     }
-    expect(KEYWORDS.map((k) => k.id)).toEqual(["produce", "assault", "credits", "draw", "scrap", "equip"]);
+    expect(KEYWORDS.map((k) => k.id)).toEqual([
+      "action",
+      "pay",
+      "produce",
+      "hire",
+      "assault",
+      "credits",
+      "draw",
+      "scrap",
+      "cycle",
+      "scrapSelf",
+      "reveal",
+      "scout",
+      "stealth",
+      "equip",
+      "beacon",
+      "outpost",
+      "fortify",
+    ]);
     for (const id of Object.keys(marketDeck)) expect(cardDef(id)).toBeDefined();
     expect(deckList({ a: 2, b: 0, c: 1 })).toEqual(["a", "a", "c"]);
     expect(marketCardIds({ a: 2, b: 0 })).toEqual(["a"]);
@@ -76,7 +108,7 @@ describe("deck mechanics (DDR-004 §3)", () => {
   it("deals a first hand of the hand size and three offers", () => {
     const c = newPlayerCards(createRng(3), 5);
     expect(c.hand).toHaveLength(5);
-    expect(c.draw).toHaveLength(15);
+    expect(c.draw).toHaveLength(11);
     expect(c.offers).toHaveLength(3);
     for (const id of c.offers) expect(MARKET_POOL).toContain(id);
     expect(c.bank).toBe(0);
@@ -118,10 +150,11 @@ describe("deck mechanics (DDR-004 §3)", () => {
 });
 
 describe("deck settings (DDR-004 §3, §5)", () => {
-  it("defaults: market counts by cost 3 / 2 / 1; equip cards 0 (DDR-007 §3)", () => {
+  it("defaults: market counts by cost 3 / 2 / 1; equip cards 0 (DDR-007 §3); one consumable copy is enough", () => {
     for (const [id, n] of Object.entries(marketDeck)) {
       const cost = CARDS[id]!.cost;
-      expect(n, id).toBe(CARDS[id]!.equip ? 0 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1);
+      const expected = CARDS[id]!.equip ? 0 : CARDS[id]!.category === "consumable" ? 1 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1;
+      expect(n, id).toBe(expected);
     }
   });
 

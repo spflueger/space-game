@@ -53,7 +53,11 @@ export function applySurrender(state: GameState, playerId: string): SurrenderRes
     equipment = Object.fromEntries(Object.entries(equipment).filter(([, eq]) => eq.ownerId !== playerId));
   }
 
-  const { sieges: _oldSieges, equipment: _oldEquipment, ...rest } = state;
+  // The player's Production Beacon goes too (DDR-009 §7)
+  let beacons = state.beacons;
+  if (beacons) beacons = Object.fromEntries(Object.entries(beacons).filter(([id]) => id !== playerId));
+
+  const { sieges: _oldSieges, equipment: _oldEquipment, beacons: _oldBeacons, ...rest } = state;
   const nextState: GameState = {
     ...rest,
     planets,
@@ -61,6 +65,7 @@ export function applySurrender(state: GameState, playerId: string): SurrenderRes
     players: { ...state.players, [playerId]: { ...player, isAlive: false, surrendered: true } },
     ...(sieges && Object.keys(sieges).length > 0 ? { sieges } : {}),
     ...(equipment && Object.keys(equipment).length > 0 ? { equipment } : {}),
+    ...(beacons && Object.keys(beacons).length > 0 ? { beacons } : {}),
   };
 
   return {

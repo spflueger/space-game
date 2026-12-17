@@ -1,8 +1,32 @@
 import type { GameConfig } from "../config.js";
-import type { BuyCardOrder, DiscardCardOrder, GameState, Order, PlayCardOrder, RetreatOrder, SendForcesOrder } from "../types.js";
-import { cardDef, countCards } from "./cards.js";
+import type {
+  BuyCardOrder,
+  DiscardCardOrder,
+  GameState,
+  KeepCardOrder,
+  Order,
+  PlayCardOrder,
+  RetreatOrder,
+  SendForcesOrder,
+} from "../types.js";
+import { cardDef, countCards, playEffects } from "./cards.js";
 import { comboBonuses } from "./combos.js";
-import { cardKeywords, keywordHandler, type ValidateContext } from "./keywords.js";
+import { cardKeywords, keywordHandler, moveKey, type ValidateContext } from "./keywords.js";
+
+/** Card orders: no action of their own (a card may use actions through its Action keyword). */
+type CardOrder = PlayCardOrder | BuyCardOrder | DiscardCardOrder | KeepCardOrder;
+
+/** Validation settings of the Command Deck. */
+type CardValidationConfig = Partial<
+  Pick<
+    GameConfig,
+    | "maxGeneratePerPlanet"
+    | "siegeBlocksPlanet"
+    | "cardProductionPerPlanet"
+    | "capitalProductionRadius"
+    | "maxRetainedCards"
+  >
+>;
 
 export interface OrderRejection {
   order: Order;
@@ -49,7 +73,8 @@ export function actionBudget(
  * 4. Multiple actions on the same planet are allowed within budget.
  */
 export function validateOrders(
-  state: Pick<GameState, "planets" | "routes"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment">>,
+  state: Pick<GameState, "planets" | "routes"> &
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons">>,
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
@@ -63,11 +88,14 @@ export function validateOrders(
         | "actionBudgetMode"
         | "fixedActions"
       >
-    >
+    > &
+    CardValidationConfig
 ): ValidationResult {
   const cardMode = (config.cardMode ?? "off") === "commandDeck";
   /** Card orders cost no action; they are checked after the other orders (DDR-004 §1, §5) */
-  const cardOrders: Array<PlayCardOrder | BuyCardOrder | DiscardCardOrder> = [];
+  const cardOrders: CardOrder[] = [];
+  /** Planets that got a Muster this round (DDR-009 §6: once per planet) */
+  const mustered = new Set<string>();
   const budget = actionBudget(state, playerId, config);
   const acceptedOrders: Order[] = [];
   const rejectedOrders: OrderRejection[] = [];
@@ -92,7 +120,7 @@ export function validateOrders(
   for (let i = 0; i < orders.length; i++) {
     const order = orders[i]!;
 
-    if (order.type === "PLAY_CARD" || order.type === "BUY_CARD" || order.type === "DISCARD_CARD") {
+    if (order.type === "PLAY_CARD" || order.type === "BUY_CARD" || order.type === "DISCARD_CARD" || order.type === "KEEP_CARD") {
       if (order.playerId !== playerId) {
         rejectedOrders.push({
           order,
@@ -106,7 +134,11 @@ export function validateOrders(
       continue;
     }
     if (order.type === "GENERATE" && cardMode) {
-      rejectedOrders.push({ order, reason: "GENERATE does not exist in the Command Deck mode: play cards instead" });
+      rejectedOrders.push({ order, reason: "GENERATE does not exist in the Command Deck mode: play cards or Muster instead" });
+      continue;
+    }
+    if (order.type === "MUSTER" && !cardMode) {
+      rejectedOrders.push({ order, reason: "Muster exists only in the Command Deck mode: use GENERATE" });
       continue;
     }
 
@@ -209,7 +241,7 @@ export function validateOrders(
       spent++;
       acceptedOrders.push(order);
     } else if (
-      (order.type === "GENERATE" || order.type === "SCAN") &&
+      (order.type === "GENERATE" || order.type === "SCAN" || order.type === "MUSTER") &&
       (config.siegeBlocksPlanet ?? true) &&
       isContested(state, order.planetId)
     ) {
@@ -238,6 +270,23 @@ export function validateOrders(
       generateCount[order.planetId] = count + 1;
       spent++;
       acceptedOrders.push(order);
+    } else if (order.type === "MUSTER") {
+      // Muster (DDR-009 §6): once per planet, its own limit, not the card-production counter
+      const blockedUntil = originPlanet.productionBlockedUntilRound;
+      if (blockedUntil !== undefined && round <= blockedUntil) {
+        rejectedOrders.push({
+          order,
+          reason: `Planet '${order.planetId}' cannot produce until round ${blockedUntil + 1} (recently conquered)`,
+        });
+        continue;
+      }
+      if (mustered.has(order.planetId)) {
+        rejectedOrders.push({ order, reason: "At most one Muster per planet per round" });
+        continue;
+      }
+      mustered.add(order.planetId);
+      spent++;
+      acceptedOrders.push(order);
     } else if (order.type === "SCAN") {
       spent++;
       acceptedOrders.push(order);
@@ -250,7 +299,13 @@ export function validateOrders(
   }
 
   if (cardOrders.length > 0) {
-    validateCardOrders(state, playerId, cardOrders, config, generateCount, acceptedOrders, rejectedOrders);
+    const moves = new Set(
+      acceptedOrders.filter((o): o is SendForcesOrder => o.type === "SEND_FORCES").map((o) => moveKey(o.planetId, o.toPlanetId))
+    );
+    validateCardOrders(state, playerId, cardOrders, config, generateCount, acceptedOrders, rejectedOrders, {
+      actionsLeft: Math.max(0, budget - spent),
+      moves,
+    });
   }
 
   return {
@@ -293,13 +348,15 @@ function retreatRejection(
  * Appends to `accepted` / `rejected`.
  */
 function validateCardOrders(
-  state: Pick<GameState, "planets"> & Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment">>,
+  state: Pick<GameState, "planets"> &
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "routes" | "players" | "beacons">>,
   playerId: string,
-  cardOrders: Array<PlayCardOrder | BuyCardOrder | DiscardCardOrder>,
-  config: Partial<Pick<GameConfig, "maxGeneratePerPlanet" | "siegeBlocksPlanet">>,
+  cardOrders: CardOrder[],
+  config: CardValidationConfig,
   generateCount: Record<string, number>,
   accepted: Order[],
-  rejected: OrderRejection[]
+  rejected: OrderRejection[],
+  extra: { actionsLeft: number; moves: Set<string> }
 ): void {
   const cards = state.cards?.[playerId];
   if (!cards) {
@@ -314,6 +371,11 @@ function validateCardOrders(
     handLeft: countCards(cards.hand),
     credits: cards.bank,
     equipped: new Set<string>(),
+    cardProduction: {},
+    actionsLeft: extra.actionsLeft,
+    moves: extra.moves,
+    stealthed: new Set<string>(),
+    beaconPlayed: false,
   };
   const acceptedPlays: PlayCardOrder[] = [];
 
@@ -328,12 +390,22 @@ function validateCardOrders(
       rejected.push({ order, reason: `Card '${def.name}' is not in the hand` });
       continue;
     }
+    if (order.mode !== undefined && order.mode !== "primary" && order.mode !== "secondary") {
+      rejected.push({ order, reason: `${def.name}: unknown effect '${String(order.mode)}'` });
+      continue;
+    }
+    if (order.mode === "secondary" && !def.secondary) {
+      rejected.push({ order, reason: `${def.name} has no alternative effect` });
+      continue;
+    }
     // The played card leaves the hand first, so Scrap cannot name the card itself
     ctx.handLeft.set(def.id, ctx.handLeft.get(def.id)! - 1);
-    const keywords = cardKeywords(def.effects);
+    // One effect per play (DDR-009 §1): the primary one or the alternative, never both
+    const effects = playEffects(def.id, order.mode);
+    const keywords = cardKeywords(effects);
     let reason: string | null = null;
-    for (const key of Object.keys(def.effects)) {
-      if ((def.effects[key] ?? 0) > 0 && !keywordHandler(key)) reason = `${def.name}: unknown keyword '${key}'`;
+    for (const key of Object.keys(effects)) {
+      if ((effects[key] ?? 0) > 0 && !keywordHandler(key)) reason = `${def.name}: unknown keyword '${key}'`;
     }
     for (const { handler, amount } of keywords) {
       if (reason) break;
@@ -381,6 +453,25 @@ function validateCardOrders(
       continue;
     }
     ctx.handLeft.set(order.cardId, left - 1);
+    accepted.push(order);
+  }
+
+  // Cards kept for the next round (DDR-009 §3): unplayed hand cards, at most maxRetainedCards
+  const maxKeep = config.maxRetainedCards ?? 2;
+  let kept = 0;
+  for (const order of cardOrders) {
+    if (order.type !== "KEEP_CARD") continue;
+    const left = ctx.handLeft.get(order.cardId) ?? 0;
+    if (left <= 0) {
+      rejected.push({ order, reason: `'${cardDef(order.cardId)?.name ?? order.cardId}' is not left in the hand to keep` });
+      continue;
+    }
+    if (kept >= maxKeep) {
+      rejected.push({ order, reason: `At most ${maxKeep} card${maxKeep === 1 ? "" : "s"} can be kept for the next round` });
+      continue;
+    }
+    ctx.handLeft.set(order.cardId, left - 1);
+    kept++;
     accepted.push(order);
   }
 }

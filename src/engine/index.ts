@@ -2,6 +2,8 @@ import type { GameConfig } from "../config.js";
 import type {
   BuyCardOrder,
   DiscardCardOrder,
+  KeepCardOrder,
+  MusterOrder,
   Fleet,
   GameState,
   GenerateOrder,
@@ -27,7 +29,20 @@ import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
 import { resolveCrossingSkirmishes } from "./space.js";
 import type { Siege } from "../types.js";
-import { CARD_COLOUR_NAMES, cardDef, clonePlayerCards, handSize, refillHand, removeOne, renewOffers } from "./cards.js";
+import {
+  CARD_COLOUR_NAMES,
+  cardCategory,
+  cardDef,
+  clonePlayerCards,
+  endOfRoundHand,
+  handSize,
+  modeLabel,
+  playEffects,
+  removeOne,
+  renewOffers,
+  restockCards,
+} from "./cards.js";
+import { passiveProducers } from "./network.js";
 import { KEYWORDS, cardKeywords, keywordBattleHooks, keywordHandler, type RoundContext } from "./keywords.js";
 import { comboBonuses } from "./combos.js";
 import type { BattleHooks } from "./combat.js";
@@ -84,6 +99,8 @@ export function resolveTurn(
   const validPlayOrders: PlayCardOrder[] = [];
   const validBuyOrders: BuyCardOrder[] = [];
   const validDiscardOrders: DiscardCardOrder[] = [];
+  const validKeepOrders: KeepCardOrder[] = [];
+  const validMusterOrders: MusterOrder[] = [];
   const cardMode = (config.cardMode ?? "off") === "commandDeck" && state.cards !== undefined;
 
   // Sort players for deterministic iteration order
@@ -123,6 +140,10 @@ export function resolveTurn(
         validBuyOrders.push(order);
       } else if (order.type === "DISCARD_CARD") {
         validDiscardOrders.push(order);
+      } else if (order.type === "KEEP_CARD") {
+        validKeepOrders.push(order);
+      } else if (order.type === "MUSTER") {
+        validMusterOrders.push(order);
       }
     }
 
@@ -148,6 +169,12 @@ export function resolveTurn(
     scratch: {},
     seed,
     equipment: { ...(state.equipment ?? {}) },
+    beacons: { ...(state.beacons ?? {}) },
+    capitals: Object.fromEntries(
+      Object.entries(state.players)
+        .filter(([, p]) => p.homePlanetId !== undefined)
+        .map(([id, p]) => [id, p.homePlanetId!])
+    ),
   };
   /** Each player's resolved plays in order, for the colour combos */
   const playsByPlayer: Record<string, PlayCardOrder[]> = {};
@@ -156,22 +183,28 @@ export function resolveTurn(
     const pc = cardsNext[order.playerId];
     if (!def || !pc || !removeOne(pc.hand, order.cardId)) continue;
     (playsByPlayer[order.playerId] ??= []).push(order);
-    // An equip card stays on its planet instead (keepsCard, DDR-007 §1)
-    if (!cardKeywords(def.effects).some((k) => k.handler.keepsCard)) pc.discard.push(order.cardId);
+    // One effect per play (DDR-009 §1): the primary one or the alternative
+    const keywords = cardKeywords(playEffects(def.id, order.mode));
+    // Where the card goes (DDR-009 §9): equipment stays on the map (keepsCard), a consumable or a
+    // card that scraps itself leaves the game, every other card goes to the discard pile
+    const removed = cardCategory(def.id) === "consumable" || keywords.some((k) => k.handler.removesCard);
+    if (!keywords.some((k) => k.handler.keepsCard) && !removed) pc.discard.push(order.cardId);
     const targets = order.targets ?? {};
+    const modeName = def.secondary ? ` (${modeLabel(def.id, order.mode ?? "primary")})` : "";
     events.push({
       type: "CARD_PLAYED",
       round,
       playerId: order.playerId,
       ...(order.planetId ? { planetId: order.planetId } : {}),
       description:
-        `${playerName(order.playerId)} played ${def.name}` +
+        `${playerName(order.playerId)} played ${def.name}${modeName}` +
         Object.entries(targets)
           .map(([k, t]) => `, ${keywordHandler(k)?.label ?? k} ${state.planets[t] ? planetName(t) : (cardDef(t)?.name ?? t)}`)
-          .join(""),
-      data: { cardId: def.id, targets: { ...targets } },
+          .join("") +
+        (removed ? " (the card leaves the game)" : ""),
+      data: { cardId: def.id, targets: { ...targets }, mode: order.mode ?? "primary", ...(removed ? { removed: true } : {}) },
     });
-    for (const { handler, amount } of cardKeywords(def.effects)) {
+    for (const { handler, amount } of keywords) {
       handler.onPlay?.(cardCtx, amount, order, targets[handler.id]);
     }
   }
@@ -200,6 +233,16 @@ export function resolveTurn(
     }
   }
   for (const handler of KEYWORDS) validGenerateOrders.push(...(handler.production?.(cardCtx) ?? []));
+  // Muster (DDR-009 §6): its own once-per-planet limit, outside the card-production limit
+  for (const order of validMusterOrders) {
+    validGenerateOrders.push({
+      type: "GENERATE",
+      playerId: order.playerId,
+      planetId: order.planetId,
+      amount: config.musterUnits ?? 1,
+      muster: true,
+    });
+  }
   // Sector bonuses (DDR-006 §7): the sub-sectors held since the end of last round
   validGenerateOrders.push(...sectorProductionOrders(state.sectorBonus, state.subSectors));
   const sectorCtx: SectorBattleContext = { round, events, playerName, scratch: {} };
@@ -246,12 +289,17 @@ export function resolveTurn(
       }
     }
 
+    // Command Deck (DDR-009 §5): passive production only inside the capital's production network
+    const passiveEligible = cardMode
+      ? passiveProducers({ planets, routes: state.routes, players: state.players }, cardCtx.beacons, config)
+      : null;
     const { updatedPlanets, productionGainedByPlanet } = applyProduction(
       planets,
       validGenerateOrders,
       lostPlanetIds,
       config,
-      blockedPlanetIds
+      blockedPlanetIds,
+      passiveEligible
     );
 
     for (const pId of [...blockedPlanetIds].sort()) {
@@ -276,11 +324,20 @@ export function resolveTurn(
     // A card's Produce (DDR-004) is its own event per card, with the card's amount.
     const generateCountByPlanet = new Map<
       string,
-      { playerId: string; planetId: string; count: number; forces: number; auto: boolean; cardId?: string; sector?: string }
+      {
+        playerId: string;
+        planetId: string;
+        count: number;
+        forces: number;
+        auto: boolean;
+        cardId?: string;
+        sector?: string;
+        muster?: boolean;
+      }
     >();
     for (const order of validGenerateOrders) {
       const auto = order.auto === true;
-      const key = `${order.planetId}|${auto ? 1 : 0}|${order.cardId ?? ""}|${order.sectorBonus ?? ""}`;
+      const key = `${order.planetId}|${auto ? 1 : 0}|${order.cardId ?? ""}|${order.sectorBonus ?? ""}|${order.muster ? 1 : 0}`;
       const amount = order.amount ?? config.generateBonus;
       const entry = generateCountByPlanet.get(key);
       if (entry) {
@@ -295,12 +352,13 @@ export function resolveTurn(
           auto,
           ...(order.cardId ? { cardId: order.cardId } : {}),
           ...(order.sectorBonus ? { sector: order.sectorBonus } : {}),
+          ...(order.muster ? { muster: true } : {}),
         });
       }
     }
     for (const key of [...generateCountByPlanet.keys()].sort()) {
-      const { playerId, planetId: pId, count, forces, auto, cardId, sector } = generateCountByPlanet.get(key)!;
-      const cardName = cardId ? (cardDef(cardId)?.name ?? cardId) : sector ? `${sector} sector bonus` : null;
+      const { playerId, planetId: pId, count, forces, auto, cardId, sector, muster } = generateCountByPlanet.get(key)!;
+      const cardName = cardId ? (cardDef(cardId)?.name ?? cardId) : sector ? `${sector} sector bonus` : muster ? "Muster" : null;
       const name = planetName(pId);
       const isLost = lostPlanetIds.has(pId) || updatedPlanets[pId]?.ownerId !== playerId;
       const isVoid = isLost || blockedPlanetIds.has(pId);
@@ -311,7 +369,7 @@ export function resolveTurn(
           playerId,
           planetId: pId,
           description: `${playerName(playerId)}'s ${cardName ? `${cardName} production` : `${auto ? "auto " : ""}generate`} at ${name} was void: ${isLost ? "the planet was lost" : "the planet is contested"}`,
-          data: { count, ...(auto ? { auto } : {}), ...(cardId ? { card: cardId } : {}), ...(sector ? { sector } : {}) },
+          data: { count, ...(auto ? { auto } : {}), ...(cardId ? { card: cardId } : {}), ...(sector ? { sector } : {}), ...(muster ? { muster } : {}) },
         });
       } else {
         events.push({
@@ -322,7 +380,14 @@ export function resolveTurn(
           description: cardName
             ? `${playerName(playerId)}'s ${cardName} produced +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}`
             : `${playerName(playerId)} ${auto ? "auto-generated" : "generated"} +${forces} forces at ${name}${count > 1 ? ` (x${count})` : ""}${auto ? " (auto, unused actions)" : ""}`,
-          data: { count, forces, ...(auto ? { auto } : {}), ...(cardId ? { card: cardId } : {}), ...(sector ? { sector } : {}) },
+          data: {
+            count,
+            forces,
+            ...(auto ? { auto } : {}),
+            ...(cardId ? { card: cardId } : {}),
+            ...(sector ? { sector } : {}),
+            ...(muster ? { muster } : {}),
+          },
         });
       }
     }
@@ -405,6 +470,8 @@ export function resolveTurn(
       data: { fleetId: fleet.id, forces: fleet.forces, to: fleet.to },
     });
   }
+  // Keyword hooks on this round's launches (Stealth, DDR-009 §2), before any skirmish
+  for (const handler of KEYWORDS) handler.onLaunch?.(cardCtx, launchedFleets);
   // Retreat fleets travel like any fleet, after this round's departures in the fleet list
   launchedFleets.push(...retreatFleets);
 
@@ -847,6 +914,13 @@ export function resolveTurn(
   );
 
   const updatedScanIntel: Record<string, ScanIntel> = {};
+  // Recon and Scout cards (DDR-009 §1) reveal single planets, live like a Scan
+  for (const handler of KEYWORDS) {
+    for (const [pId, planetIds] of Object.entries(handler.revealed?.(cardCtx) ?? {})) {
+      const list = (sectorScans[pId] ??= []);
+      for (const id of planetIds) if (!list.includes(id)) list.push(id);
+    }
+  }
   // Free scans of the sector bonus join this round's scans (live while active, like a Scan order)
   for (const [pId, planetIds] of Object.entries(sectorScans)) {
     const intel = (newScans[pId] ??= { round, planetForces: {}, planets: {} });
@@ -978,6 +1052,8 @@ export function resolveTurn(
     if (!def || !pc || pc.bank < def.cost || !removeOne(pc.offers, order.cardId)) continue;
     pc.bank -= def.cost;
     pc.discard.push(def.id);
+    // A consumable can be bought again and again (DDR-009 §10): its market copy goes back
+    if (cardCategory(def.id) === "consumable") pc.market.push(def.id);
     events.push({
       type: "CARD_BOUGHT",
       round,
@@ -1150,15 +1226,28 @@ export function resolveTurn(
         data: { cardIds: ids },
       });
     }
+    // Kept cards (DDR-009 §3), in order; every other unplayed card goes to the discard pile
+    const keptByPlayer: Record<string, string[]> = {};
+    for (const order of validKeepOrders) (keptByPlayer[order.playerId] ??= []).push(order.cardId);
     const cardRng = createRng(seed + 0x7f4a7c15);
     for (const pId of Object.keys(cardsNext).sort()) {
       const pc = cardsNext[pId]!;
       if (!updatedPlayers[pId]?.isAlive) continue;
       const owned = Object.values(planetsAfterProduction).filter((pl) => pl.ownerId === pId).length;
-      const size = handSize(owned, config.baseHandSize ?? 5, config.maxHandSize ?? 9, config.handSizeSteps) + pc.extraDraw;
-      pc.extraDraw = 0;
-      refillHand(pc, size, cardRng);
-      renewOffers(pc, cardRng, config.marketOffers);
+      const draws = handSize(owned, config.baseHandSize ?? 5, config.maxHandSize ?? 7, config.handSizeSteps ?? []);
+      endOfRoundHand(
+        pc,
+        keptByPlayer[pId] ?? [],
+        {
+          draws,
+          maxHand: config.maxHandSize ?? 7,
+          maxRetained: config.maxRetainedCards ?? 2,
+          maxExtra: config.maxExtraDraws ?? 2,
+        },
+        cardRng
+      );
+      delete pc.rerolls;
+      renewOffers(pc, cardRng, config.marketOffers, restockCards(config.marketDeck));
     }
   }
 
@@ -1175,6 +1264,7 @@ export function resolveTurn(
     ...(Object.keys(sieges).length > 0 ? { sieges } : {}),
     ...(state.cards ? { cards: cardsNext } : {}),
     ...(Object.keys(cardCtx.equipment).length > 0 ? { equipment: cardCtx.equipment } : {}),
+    ...(Object.keys(cardCtx.beacons).length > 0 ? { beacons: cardCtx.beacons } : {}),
     ...(hillNext ? { hill: hillNext } : {}),
     ...(state.subSectors ? { subSectors: state.subSectors } : {}),
     ...(sectorBonusNext ? { sectorBonus: sectorBonusNext } : {}),

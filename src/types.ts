@@ -38,9 +38,20 @@ export interface Fleet {
   to: string;
   forces: number;
   remainingDistance: number;
+  /** Stealth card (Command Deck): the fleet bypasses crossing-fleet skirmishes during its transit */
+  stealth?: true;
 }
 
-export type OrderType = "SEND_FORCES" | "GENERATE" | "SCAN" | "RETREAT" | "PLAY_CARD" | "BUY_CARD" | "DISCARD_CARD";
+export type OrderType =
+  | "SEND_FORCES"
+  | "GENERATE"
+  | "SCAN"
+  | "RETREAT"
+  | "PLAY_CARD"
+  | "BUY_CARD"
+  | "DISCARD_CARD"
+  | "KEEP_CARD"
+  | "MUSTER";
 
 export interface BaseOrder {
   type: OrderType;
@@ -64,6 +75,16 @@ export interface GenerateOrder extends BaseOrder {
   cardId?: string;
   /** The sub-sector whose production bonus this is (engine only, DDR-006 §7) */
   sectorBonus?: string;
+  /** A Muster action (Command Deck, engine only) */
+  muster?: true;
+}
+
+/**
+ * Muster (Command Deck basic action): 1 action, +`musterUnits` units on an own planet, once per
+ * planet per round. Independent of the card-production limit.
+ */
+export interface MusterOrder extends BaseOrder {
+  type: "MUSTER";
 }
 
 export interface ScanOrder extends BaseOrder {
@@ -89,7 +110,12 @@ export interface PlayCardOrder extends BaseOrder {
   type: "PLAY_CARD";
   cardId: string;
   targets?: Record<string, string>;
+  /** Which effect of a two-effect card is used: never both (default "primary") */
+  mode?: CardPlayMode;
 }
+
+/** The effect of a card that a play uses: its primary effect or its alternative. */
+export type CardPlayMode = "primary" | "secondary";
 
 /** Buys one of the player's market offers (DDR-004 §5). `planetId` is always "". */
 export interface BuyCardOrder extends BaseOrder {
@@ -106,7 +132,25 @@ export interface DiscardCardOrder extends BaseOrder {
   cardId: string;
 }
 
-export type Order = SendForcesOrder | GenerateOrder | ScanOrder | RetreatOrder | PlayCardOrder | BuyCardOrder | DiscardCardOrder;
+/**
+ * Keeps one unplayed hand card for the next round (Command Deck hand management). Unplayed cards
+ * without a KEEP_CARD go to the discard pile at the end of the round. `planetId` is always "".
+ */
+export interface KeepCardOrder extends BaseOrder {
+  type: "KEEP_CARD";
+  cardId: string;
+}
+
+export type Order =
+  | SendForcesOrder
+  | GenerateOrder
+  | ScanOrder
+  | RetreatOrder
+  | PlayCardOrder
+  | BuyCardOrder
+  | DiscardCardOrder
+  | KeepCardOrder
+  | MusterOrder;
 
 export interface TurnEvent {
   type: string;
@@ -181,8 +225,24 @@ export interface PlayerCards {
    * bought cards leave it, unbought offers go back each round
    */
   market: string[];
-  /** Extra cards for the next refill (Draw effect) */
+  /** Extra cards for the next refill (Draw and Cycle effects), capped by `maxExtraDraws` */
   extraDraw: number;
+  /** Market rerolls made in the current round (reset at the refill) */
+  rerolls?: number;
+}
+
+/**
+ * An active Production Beacon (Command Deck equipment, one per player). Out of the owner's hand,
+ * draw and discard pile while active; back to the discard pile when it expires.
+ */
+export interface Beacon {
+  cardId: string;
+  /** Capital Boost widens the capital's network; Forward Outpost adds a network around `planetId` */
+  mode: "capital" | "outpost";
+  /** The planet the network is centred on (the capital for Capital Boost) */
+  planetId: string;
+  /** Production rounds it still acts, this round included */
+  roundsLeft: number;
 }
 
 /** A named group of 3–5 neighbouring planets of one player's sector, or the Core (DDR-006). */
@@ -241,6 +301,8 @@ export interface GameState {
    * equipment of a planet only where the planet's forces are live-visible (getPlayerView).
    */
   equipment?: Record<string, Equipment>;
+  /** Active Production Beacons by player id (Command Deck). Hidden data: owner (and DEV) only. */
+  beacons?: Record<string, Beacon>;
 }
 
 /** An equip card on a planet (DDR-007 §1): out of its owner's hand, draw and discard pile. */

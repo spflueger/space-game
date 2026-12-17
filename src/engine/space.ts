@@ -130,6 +130,7 @@ function applyLosses(g: Group, losses: number): void {
  * - Groups of different players that meet fight, pair by pair in a fixed order. A group that
  *   fought keeps fighting the next pair with its survivors.
  * - Fleets that lose all units are removed; the survivors fly on.
+ * - A Stealth fleet (DDR-009 §2) takes part in no skirmish: it neither fights nor blocks others.
  */
 export function resolveCrossingSkirmishes(
   fleets: readonly Fleet[],
@@ -143,7 +144,7 @@ export function resolveCrossingSkirmishes(
 
   const groups = new Map<string, Group>();
   for (const f of copies) {
-    if (f.forces <= 0) continue;
+    if (f.forces <= 0 || f.stealth) continue;
     const length = lengths[`${f.from}-->${f.to}`] ?? f.remainingDistance;
     const forward = f.from < f.to;
     const position = forward ? length - f.remainingDistance : f.remainingDistance;

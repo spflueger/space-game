@@ -1,4 +1,5 @@
-import { RESOURCE_NAME, cardDef, type CardColour, type CardEffects } from "./cards.js";
+import type { CardPlayMode } from "../types.js";
+import { RESOURCE_NAME, cardDef, playEffects, type CardColour, type CardEffects } from "./cards.js";
 import { cardKeywords, type KeywordHandler } from "./keywords.js";
 
 /**
@@ -24,11 +25,14 @@ export interface ComboKeyword {
   amount: number;
 }
 
-/** The combo keywords a card applies: its own `combo` or its colour's default, minus targets it lacks. */
-export function comboKeywords(cardId: string): ComboKeyword[] {
+/**
+ * The combo keywords a card applies: its own `combo` or its colour's default, minus targets the
+ * effect played (primary or alternative, DDR-009 §1) lacks.
+ */
+export function comboKeywords(cardId: string, mode?: CardPlayMode): ComboKeyword[] {
   const def = cardDef(cardId);
   if (!def) return [];
-  const own = new Set(cardKeywords(def.effects).map((k) => k.handler.id));
+  const own = new Set(cardKeywords(playEffects(cardId, mode)).map((k) => k.handler.id));
   return cardKeywords(def.combo ?? DEFAULT_COMBOS[def.colour]).filter((k) => !k.handler.target || own.has(k.handler.id));
 }
 
@@ -44,6 +48,7 @@ export function comboText(cardId: string): string {
 export interface ComboPlay {
   cardId: string;
   targets?: Readonly<Record<string, string>>;
+  mode?: CardPlayMode;
 }
 
 /** Colours with at least COMBO_MIN_CARDS plays among `plays`, in table order. */
@@ -71,7 +76,7 @@ export function comboBonuses(plays: readonly ComboPlay[]): ComboBonus[] {
   plays.forEach((p, index) => {
     const colour = cardDef(p.cardId)?.colour;
     if (!colour || !colours.has(colour)) return;
-    for (const k of comboKeywords(p.cardId)) {
+    for (const k of comboKeywords(p.cardId, p.mode)) {
       const target = k.handler.target ? p.targets?.[k.handler.id] : undefined;
       if (k.handler.target && !target) continue;
       result.push({ ...k, index, cardId: p.cardId, colour, ...(target ? { target } : {}) });
