@@ -62,7 +62,7 @@ export function CardsButton({ onClick, class: extra = "" }: { onClick: () => voi
       aria-label="Cards"
       onClick={onClick}
     >
-      🂠 Cards
+      🂠<span class="btn-label"> Cards</span>
     </button>
   );
 }

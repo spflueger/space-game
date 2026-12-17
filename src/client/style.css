@@ -135,6 +135,66 @@ header.tactical-header {
   font-size: 13px;
 }
 
+/* Top bar on narrower wide screens (owner feedback 2026-12-17): it stays one row from about
+   900 px up. Labels give way to their icons (the meaning stays in the tooltip), then the gaps
+   shrink; the wide layout from 1360 px up is unchanged. */
+.pill-short {
+  display: none;
+}
+
+@media (max-width: 1359px) {
+  html[data-layout="wide"] .tactical-header .brand-titles,
+  html[data-layout="wide"] .status-actions .pill-text,
+  html[data-layout="wide"] .status-actions .btn-label,
+  html[data-layout="wide"] .pill-pause .pill-text {
+    display: none;
+  }
+
+  html[data-layout="wide"] .hud-pill.pill-dev-viewers {
+    max-width: 120px;
+  }
+}
+
+@media (max-width: 1099px) {
+  html[data-layout="wide"] header.tactical-header {
+    padding: 8px 10px;
+  }
+
+  html[data-layout="wide"] .status-bar {
+    gap: 5px;
+    margin-left: 10px;
+  }
+
+  html[data-layout="wide"] .status-actions {
+    gap: 4px;
+  }
+
+  html[data-layout="wide"] .hud-pill {
+    padding: 0 7px;
+    gap: 4px;
+  }
+
+  html[data-layout="wide"] .pill-round .pill-text {
+    display: none;
+  }
+
+  html[data-layout="wide"] .pill-round .pill-short {
+    display: inline;
+  }
+
+  html[data-layout="wide"] .pill-commander .pill-ellipsis {
+    max-width: 90px;
+  }
+
+  html[data-layout="wide"] .hud-pill.pill-btn.pill-ready {
+    min-width: 0;
+  }
+
+  html[data-layout="wide"] .hud-pill.pill-dev-viewers {
+    max-width: 84px;
+  }
+}
+
 .status-actions .hud-icon-btn:hover {
   border-color: #38bdf8;
   color: #f1f5f9;

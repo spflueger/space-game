@@ -142,7 +142,7 @@ export function StatusBar({
       onClick={onTogglePause}
     >
       <span class="pill-icon">{paused ? "▶" : "⏸"}</span>
-      {!compact && <span class="pill-value">{paused ? "RESUME" : "PAUSE"}</span>}
+      {!compact && <span class="pill-value pill-text">{paused ? "RESUME" : "PAUSE"}</span>}
     </button>
   );
 
@@ -335,9 +335,18 @@ export function StatusBar({
           {spectating && <span class="pill-spectating-badge" title="Spectator view: you see the whole board">👁 SPECTATING</span>}
         </div>
 
-        <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info" title="Round">
+        <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info" title={isGameOver ? roundText : `Round ${round}`}>
           <span class="pill-icon">⬡</span>
-          <span class="pill-value">{roundText}</span>
+          {isGameOver ? (
+            <span class="pill-value pill-ellipsis">{roundText}</span>
+          ) : (
+            // Narrow screens (from about 900 px) show "R3" (owner feedback 2026-12-17)
+            <span class="pill-value">
+              <span class="pill-text">ROUND </span>
+              <span class="pill-short">R</span>
+              {round}
+            </span>
+          )}
         </div>
 
         {readyButton}
@@ -403,10 +412,11 @@ export function StatusBar({
               type="button"
               class="hud-pill pill-btn pill-warn"
               title="Cancel the current match and return all players to the lobby"
+              aria-label="End match"
               onClick={onResetMatch}
             >
               <span class="pill-icon">⏹</span>
-              <span class="pill-value">End match</span>
+              <span class="pill-value pill-text">End match</span>
             </button>
           )}
 
@@ -415,10 +425,11 @@ export function StatusBar({
               type="button"
               class="hud-pill pill-btn"
               title="Resign from this match and return to the game lobby"
+              aria-label="Quit"
               onClick={onQuit}
             >
               <span class="pill-icon">🚪</span>
-              <span class="pill-value">Quit</span>
+              <span class="pill-value pill-text">Quit</span>
             </button>
           )}
         </div>
