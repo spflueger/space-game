@@ -57,7 +57,7 @@ import { DEFAULT_CARD_ZOOM_DELAY_MS } from "./cardZoom.js";
 import { prefersReducedMotion, roundCardMotion } from "./cardMotion.js";
 import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, cardDef } from "../engine/cards.js";
-import { useLayoutMode } from "./useLayoutMode.js";
+import { useCardBarTabs, useLayoutMode } from "./useLayoutMode.js";
 import { nextSeenEventCount, newEventBadge } from "./layout.js";
 import {
   CameraState,
@@ -357,6 +357,7 @@ export function App() {
 
   // Responsive layout: published as `html[data-layout]` (wide | sheet | side) for the CSS
   const layout = useLayoutMode();
+  const cardBarTabs = useCardBarTabs();
   const [sheetOpen, setSheetOpen] = useState(false);
   // Card bar size (SPEC §3.8.1): compact or tall cards, remembered in this browser
   const [cardBarTall, setCardBarTall] = useState(() => loadCardBarTall(browserOptionsStorage()));
@@ -2819,6 +2820,7 @@ export function App() {
 
   // Card bar under the map on wide screens (SPEC §3.8.1); phones keep the cards in the sidebar
   const cardBarOn = layout === "wide";
+  const cardBarShown = cardBarOn && !!view?.cards && !!orderDraft;
   const cardPanelProps = (v: PlayerView, draft: NonNullable<typeof orderDraft>) => ({
     view: v,
     orders: draft.orders,
@@ -2912,7 +2914,7 @@ export function App() {
           {cardDrag.label}
         </div>
       )}
-      <main data-sheet={sheetOpen ? "open" : "closed"}>
+      <main data-sheet={sheetOpen ? "open" : "closed"} class={cardBarShown ? "card-bar-on" : undefined}>
         <div id="map-column">
         <div id="map-container" ref={attachMapContainer}>
           <div
@@ -3376,15 +3378,6 @@ export function App() {
             />
           )}
         </div>
-          {cardBarOn && view?.cards && orderDraft && (
-            <div id="card-bar">
-              <CardPanel
-                {...cardPanelProps(view, orderDraft)}
-                part="hand"
-                bar={{ tall: cardBarTall, onToggleTall: toggleCardBarTall }}
-              />
-            </div>
-          )}
         </div>
 
         <div id="sidebar">
@@ -3403,9 +3396,8 @@ export function App() {
           />
 
           <div class="sheet-body" id="sheet-body">
-            {view?.cards && orderDraft && (
-              <CardPanel {...cardPanelProps(view, orderDraft)} part={cardBarOn ? "market" : "all"} />
-            )}
+            {/* Phones: hand and market here; wide screens show both in the card bar */}
+            {!cardBarOn && view?.cards && orderDraft && <CardPanel {...cardPanelProps(view, orderDraft)} part="all" />}
             <PlanetActionPanel
               selectedPlanetId={selectedPlanetId}
               view={view}
@@ -3478,6 +3470,16 @@ export function App() {
 
           </div>
         </div>
+        {/* Card bar across the whole screen width, under map and side panel (owner Q31) */}
+        {cardBarShown && view && orderDraft && (
+          <div id="card-bar">
+            <CardPanel
+              {...cardPanelProps(view, orderDraft)}
+              part="hand"
+              bar={{ tall: cardBarTall, onToggleTall: toggleCardBarTall, tabs: cardBarTabs }}
+            />
+          </div>
+        )}
       </main>
     </>
   );

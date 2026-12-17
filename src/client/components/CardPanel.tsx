@@ -45,8 +45,12 @@ interface CardPanelProps {
    * the sidebar the market; "all" (phones) shows both in the sidebar.
    */
   part?: "all" | "hand" | "market";
-  /** The card bar's size toggle: compact (hover enlarges) or tall (full cards) */
-  bar?: { tall: boolean; onToggleTall: () => void };
+  /**
+   * The card bar under the map and the side panel (owner Q31): piles | hand | played cards |
+   * market. `tall`: compact (hover lifts a card) or full cards; `tabs`: narrow screens show played
+   * cards and market as two tabs of one column.
+   */
+  bar?: { tall: boolean; onToggleTall: () => void; tabs?: boolean };
 }
 
 /**
@@ -218,6 +222,7 @@ export function CardPanel({
 }: CardPanelProps) {
   // The bar's large cards share one size (one card shape, cardFit.ts)
   const handRowRef = useRef<HTMLDivElement>(null);
+  const [barTab, setBarTab] = useState<"played" | "market">("played");
   useLayoutEffect(() => {
     if (bar?.tall) equalizeCardRow(handRowRef.current);
   });
@@ -352,6 +357,32 @@ export function CardPanel({
       
   ) : null;
 
+  const marketMeta = (
+    <span class="card-panel-meta">
+      {RESOURCE_NAME}: {credits}
+      {cards.extraDraw > 0 ? ` · +${cards.extraDraw} cards next round` : ""}
+    </span>
+  );
+  const marketOffers = (
+      <div class="card-row" id="card-market">
+        {offers.length === 0 && <span class="card-empty">Nothing left on offer</span>}
+        {offers.map((id, i) => {
+          const cost = cardDef(id)?.cost ?? 0;
+          return (
+            <CardTile
+              key={`${id}-${i}`}
+              cardId={id}
+              showCost
+              disabled={readOnly || cost > credits}
+              title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Goes to your discard pile.`}
+              onClick={() => onBuy(id)}
+              zoom={zoom}
+              source="market"
+            />
+          );
+        })}
+      </div>
+  );
   const handPart = (
     <>
       <h3 class="card-panel-title">
@@ -377,21 +408,46 @@ export function CardPanel({
       {/* With the card bar the prompt is a banner on the map (CardTargetingPrompt in App) */}
       {!bar && <CardTargetingPrompt view={view} targeting={targeting} onCancel={onCancelTargeting} />}
       {bar ? (
-        // Card bar (owner feedback 2026-12-16): the three piles side by side on the left, the hand
-        // in the middle, played cards and combos stacked on the right (scrolls, never taller)
-        <div class="card-row card-bar-row" id="card-hand">
+        // Card bar across the whole screen (owner Q31): the piles stacked on the left, the hand
+        // (scrolls sideways), played cards and combos (scroll, never taller), the market; on
+        // narrow screens the last two are tabs of one column
+        <div class={`card-row card-bar-row${bar.tabs ? " card-bar-tabbed" : ""}`} id="card-hand">
           <div class="card-piles">
             {drawPile}
             {discardPile}
             {scrapPile}
           </div>
           {handCards}
-          <div class="card-bar-info">
+          <div class="card-bar-side">
+          {bar.tabs && (
+            <div class="card-bar-tabs" role="tablist">
+              {(["played", "market"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  id={`card-bar-tab-${t}`}
+                  class={`card-bar-tab${barTab === t ? " card-bar-tab-on" : ""}`}
+                  aria-selected={barTab === t}
+                  onClick={() => setBarTab(t)}
+                >
+                  {t === "played" ? `Played${queued.length > 0 ? ` (${queued.length})` : ""}` : `Market · ${credits}`}
+                </button>
+              ))}
+            </div>
+          )}
+          <div class="card-bar-info" hidden={bar.tabs && barTab !== "played"}>
             <div class="card-bar-info-inner">
               {comboBlock}
               {queuedBlock}
               {!comboBlock && !queuedBlock && <span class="card-bar-info-empty">Played cards and combos show here</span>}
             </div>
+          </div>
+          <div class="card-bar-market" hidden={bar.tabs && barTab !== "market"}>
+            {!bar.tabs && <div class="card-bar-market-title">Market {marketMeta}</div>}
+            {bar.tabs && cards.extraDraw > 0 && <div class="card-bar-market-title">{marketMeta}</div>}
+            {marketOffers}
+          </div>
           </div>
         </div>
       ) : (
@@ -411,31 +467,8 @@ export function CardPanel({
 
   const marketPart = (
     <>
-      <h3 class="card-panel-title">
-        Market{" "}
-        <span class="card-panel-meta">
-          {RESOURCE_NAME}: {credits}
-          {cards.extraDraw > 0 ? ` · +${cards.extraDraw} cards next round` : ""}
-        </span>
-      </h3>
-      <div class="card-row" id="card-market">
-        {offers.length === 0 && <span class="card-empty">Nothing left on offer</span>}
-        {offers.map((id, i) => {
-          const cost = cardDef(id)?.cost ?? 0;
-          return (
-            <CardTile
-              key={`${id}-${i}`}
-              cardId={id}
-              showCost
-              disabled={readOnly || cost > credits}
-              title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Goes to your discard pile.`}
-              onClick={() => onBuy(id)}
-              zoom={zoom}
-              source="market"
-            />
-          );
-        })}
-      </div>
+      <h3 class="card-panel-title">Market {marketMeta}</h3>
+      {marketOffers}
     </>
   );
 

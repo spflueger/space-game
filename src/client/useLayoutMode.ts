@@ -1,5 +1,5 @@
 import { useState, useLayoutEffect } from "preact/hooks";
-import { layoutMode, type LayoutMode } from "./layout.js";
+import { cardBarTabs, layoutMode, type LayoutMode } from "./layout.js";
 
 const COARSE_QUERY = "(pointer: coarse)";
 
@@ -37,4 +37,16 @@ export function useLayoutMode(): LayoutMode {
   }, []);
 
   return mode;
+}
+
+/** Whether the card bar uses tabs for played cards and market (layout.ts `cardBarTabs`). */
+export function useCardBarTabs(): boolean {
+  const [tabs, setTabs] = useState(() => cardBarTabs(window.innerWidth));
+  useLayoutEffect(() => {
+    const update = () => setTabs(cardBarTabs(window.innerWidth));
+    window.addEventListener("resize", update);
+    update();
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  return tabs;
 }

@@ -1001,3 +1001,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/cardFit.ts`, `src/client/components/CardGallery.tsx`, `src/client/components/CardPanel.tsx`, `src/client/style.css`, SPEC §3.8.1
   - Build: `.gallery-card` is 63:88 at `--card-w` (220 px; 165 px for the bar's large cards), sizes inside in em; `fitCard` + `useCardFit` shrink the font (≥ 9 px) and then grow the card until the text fits; the bar's large cards take the row's largest growth (`equalizeCardRow`); the art is cropped to a band of the card.
   - Tests: `src/client/cardFit.test.ts`.
+
+- [x] **T151. Four-column card bar across the full screen width**
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/App.tsx`, `src/client/layout.ts`, `src/client/useLayoutMode.ts`, `src/client/style.css`, SPEC §3.8.1
+  - Build: `#card-bar` moves out of `#map-column` into `main` (`main.card-bar-on` is a grid: map | side panel above, the bar across both); columns piles (vertical stack) | hand | played + combos | market; the side panel no longer shows the market on wide screens; below 1100 px (`cardBarTabs`) played cards and market are tabs of one column. Phones and card mode off are unchanged.
+  - Tests: `src/client/layout.test.ts`; screenshots at 1400×850, 1024×768, 390×844 and with card mode off.
