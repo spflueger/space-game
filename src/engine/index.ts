@@ -29,7 +29,7 @@ import { isContested, validateOrders } from "./orders.js";
 import { applyProduction, resolveScans } from "./production.js";
 import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
-import { resolveCrossingSkirmishes } from "./space.js";
+import { resolveCrossingSkirmishes, resolveOpenSpaceEncounters, type Track } from "./space.js";
 import {
   addDiscovered,
   distanceToSegment,
@@ -450,11 +450,23 @@ export function resolveTurn(
   const pointId = (p: Point): string => `@${p.x.toFixed(4)},${p.y.toFixed(4)}`;
   const reachThisRound = (f: Fleet): string | null => {
     if (!space || !f.fromPos || !f.toPos) return null;
-    const total = Math.max(1, f.totalRounds ?? 1);
+    if (f.stranded) return pointId(f.toPos);
+    const total = Math.max(1, f.remainingDistance);
     // Ends this round: a point inside a planet's hit radius lands there, so the flight goes to that
     // planet (one animation, the same key as its battle's origin; owner feedback 2026-12-16)
     if (total <= 1) return f.to || planetAtPoint(state.planets, f.toPos, space) || pointId(f.toPos);
     const at = fleetPosition({ ...f, stranded: false, remainingDistance: total - 1 });
+    return at ? pointId(at) : null;
+  };
+  /**
+   * Where a fleet starts this round's leg, for the replay (DDR-010 §4.7): its planet or Fly point
+   * when it leaves this round, else its position now (never the planet a longer flight started from).
+   */
+  const legStart = (f: Fleet): string | null => {
+    if (!space || !f.fromPos || !f.toPos) return null;
+    if (f.stranded) return pointId(f.toPos);
+    if (f.remainingDistance >= (f.totalRounds ?? 1)) return f.from || pointId(f.fromPos);
+    const at = fleetPosition(f);
     return at ? pointId(at) : null;
   };
   const originKey = (f: Fleet): string => {
@@ -574,6 +586,50 @@ export function resolveTurn(
           visibleTo: [sk.a.playerId, sk.b.playerId],
         },
       });
+    }
+    // Deep Space (DDR-010 §4.6): enemy fleets whose tracks come within the contact radius fight in
+    // open space too, flying or waiting (two fleets on lanes are left to the lane rule above)
+    if (space) {
+      const moving = allActiveFleets.map((f) => ({ ...f }));
+      const waiting = strandedFleets.map((f) => ({ ...f }));
+      const tracks: Track[] = [];
+      for (const f of [...moving, ...waiting]) {
+        const from = fleetPosition(f);
+        if (!from || !f.toPos) continue;
+        const to = f.stranded || f.remainingDistance <= 1 ? { ...f.toPos } : fleetPosition({ ...f, remainingDistance: f.remainingDistance - 1 })!;
+        tracks.push({ fleet: f, from, to });
+      }
+      const legs = new Map(tracks.map((tr) => [tr.fleet.id, { from: legStart(tr.fleet) ?? "", to: reachThisRound(tr.fleet) ?? "" }]));
+      const encounters = resolveOpenSpaceEncounters(
+        tracks,
+        (config.contactRadius ?? 0.2) * space.unit,
+        {
+          combatModel: config.combatModel ?? "risk",
+          dieSides: config.dieSides ?? 6,
+          exchangesPerRound: config.exchangesPerRound ?? 0,
+          duelMaxRatio: config.duelMaxRatio,
+        },
+        rng
+      );
+      if (encounters.length > 0) {
+        allActiveFleets = moving.filter((f) => f.forces > 0);
+        strandedFleets.splice(0, strandedFleets.length, ...waiting.filter((f) => f.forces > 0));
+      }
+      for (const enc of encounters) {
+        const side = (f: Fleet, forces: number, losses: number) => ({ playerId: f.ownerId, ...legs.get(f.id)!, forces, losses, fleetId: f.id });
+        const a = side(enc.a, enc.aForces, enc.aLosses);
+        const b = side(enc.b, enc.bForces, enc.bLosses);
+        const text = (s: typeof a) => `${playerName(s.playerId)} (${s.forces}) lost ${s.losses}`;
+        const destroyed = [a, b].filter((s) => s.losses >= s.forces).map((s) => playerName(s.playerId));
+        events.push({
+          type: "SPACE_SKIRMISH",
+          round,
+          playerId: a.playerId,
+          description:
+            `Fleets met in deep space: ${text(a)}, ${text(b)}` + (destroyed.length > 0 ? `. ${destroyed.join(" and ")} destroyed` : ". Both fly on"),
+          data: { a, b, exchanges: enc.exchanges, at: pointId(enc.at), visibleTo: [a.playerId, b.playerId] },
+        });
+      }
     }
   }
   // Deep Space: where each flying fleet starts this round (launch point, or its position at the round start)

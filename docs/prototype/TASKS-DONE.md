@@ -971,3 +971,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/config.ts`, `src/engine/view.ts`, `src/client/components/AdminPanel.tsx`, `src/client/App.tsx`, DDR-010 §1, SPEC §3.8.1
   - Build: `showRuler` (default on, display only) reaches the client in `view.deepSpace`; off hides the 1-unit ruler.
   - Tests: `src/engine/deepSpace.test.ts`, `src/client/components/AdminPanel.test.ts`, `src/config.test.ts` (also covers `maxFlightRounds`).
+
+- [x] **T145. Deep Space: enemy fleets meeting in open space fight**
+  - Files: `src/config.ts`, `src/engine/space.ts`, `src/engine/index.ts`, `src/client/feedback.ts`, `src/client/components/MapFeedback.tsx`, `src/client/App.tsx`, `src/client/components/AdminPanel.tsx`, DDR-010 §1, §4.6, SPEC §3.8, §3.8.1
+  - Build: with `crossingFleets: skirmish`, fleets of different players whose straight tracks of the round come within `contactRadius` (default 0.2 units, 0.05–1) fight pair by pair in order of first contact (lane-lane pairs stay with the lane rule); `SPACE_SKIRMISH` carries `at` ("@x,y") and each side's leg (start of this round's leg → where it gets), so the replay shows the clash there and no home planet of a longer flight.
+  - Tests: `src/engine/encounters.test.ts`, `src/client/feedback.test.ts`, `src/config.test.ts`.

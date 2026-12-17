@@ -27,6 +27,7 @@ link up into the known network of lanes, which then are the safe paths.
 | `spaceAttrition` | `100` | % of a fleet lost per round once its supplies are used up (0 = never) |
 | `fleetVision` | `0.2` | Radius (in distance units) in which a fleet finds planets |
 | `hitRadius` | `0.15` | Planet hit radius in distance units (0.05–1; owner Q23, 2026-12-16) |
+| `contactRadius` | `0.2` | Distance units at which enemy fleets in open space meet and fight, with `crossingFleets: skirmish` (0.05–1; owner Q32, §4.6) |
 | `rangeHints` | `true` | Display only: hit circles while dragging a flight, vision band of a clicked fleet (owner Q24) |
 | `showRuler` | `true` | Display only: the 1-unit ruler at the map's bottom left (§2.2) |
 | `surveyRange` | `2` | Range of a Survey (distance units) |
@@ -87,7 +88,21 @@ link up into the known network of lanes, which then are the safe paths.
    stranded), it uses one supply round. With none left it loses
    `max(1, n − ⌊n × (1 − p)⌋)` units of its n (p = `spaceAttrition` %; 0 % loses nothing):
    at 50 %, 5 units → 2 → 1 → 0. A fleet at 0 is lost. Arriving on a planet ends the trip.
-6. Crossing fleets fight only on lanes (DDR-003 §10 unchanged); free flights pass each other.
+6. **Fleets meeting in space** (owner feedback 2026-12-16): with `crossingFleets: skirmish`, enemy
+   fleets fight on lanes as in [DDR-003 §10](./DDR-003-combat-and-economy-options.md#10-crossing-fleets-crossingfleets)
+   and also in open space. Every fleet moves straight over the round from its position at the
+   round start to its position at the end of the movement; a waiting (stranded) fleet stands
+   still. Two fleets of different players meet when they are at most `contactRadius` units apart
+   at the same moment of the round (first contact of the two moving points; two fleets that are
+   both on lanes are left to the lane rule). Meetings are fought one pair at a time in the order
+   of their first contact (ties by fleet ids), with the lane skirmish rules (room's combat model,
+   `exchangesPerRound`, 0 = until one side is gone). Several fleets of one player meeting one
+   enemy fight it pair by pair in that order; a fleet that is gone meets nobody later, survivors
+   fly on unchanged. The skirmish happens before landings and battles. Only the two players see
+   it: the replay shows the clash at the meeting point, and each side flies from the start of
+   this round's leg (its planet or Fly point when it left this round, else its position) to
+   where it gets this round, so a longer flight's origin stays hidden (§4.7). With `pass` free
+   flights pass each other.
 7. **What the replay shows** (owner feedback 2026-12-16): a departure animates only to where the
    fleet gets this round; a battle or conquest after a flight of 2+ rounds shows the attackers
    coming from where they were at the start of that round (their last leg), never from the planet

@@ -335,6 +335,29 @@ describe("buildRoundReplay", () => {
     expect(flights.map((f) => [f.fromId, f.toId, f.kind])).toEqual([["a", "b", "attack"]]);
   });
 
+  it("shows a Deep Space clash in open space at the meeting point (DDR-010 §4.6)", () => {
+    const events: TurnEvent[] = [
+      {
+        type: "SPACE_SKIRMISH",
+        round: 4,
+        playerId: "player-1",
+        description: "",
+        data: {
+          a: { playerId: "player-1", from: "@0.4000,0.5000", to: "@0.5000,0.5000", forces: 10, losses: 1 },
+          b: { playerId: "player-2", from: "@0.5000,0.6000", to: "@0.5000,0.6000", forces: 2, losses: 2 },
+          exchanges: 2,
+          at: "@0.4900,0.5500",
+          visibleTo: ["player-1", "player-2"],
+        },
+      },
+    ];
+    const replay = buildRoundReplay(events, 4, "player-1", players);
+    expect(replay.skirmishes[0]).toMatchObject({ atId: "@0.4900,0.5500", fromId: "@0.4000,0.5000" });
+    expect(replay.skirmishes[0]!.result.sub).toBe("2 killed · −1 lost");
+    // The survivors fly on along this round's leg; a waiting fleet does not fly
+    expect(replay.flights.map((f) => [f.fromId, f.toId, f.units])).toEqual([["@0.4000,0.5000", "@0.5000,0.5000", 9]]);
+  });
+
   it("shows a Deep Space Survey as wide waves with the number of new planets (DDR-010)", () => {
     const events: TurnEvent[] = [
       { type: "SURVEY", round: 3, playerId: "player-1", planetId: "a", description: "", data: { found: 2 } },

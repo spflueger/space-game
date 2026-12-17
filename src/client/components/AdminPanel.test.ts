@@ -45,7 +45,7 @@ describe("AdminPanel planets per player (owner 2026-12-16)", () => {
 
 describe("AdminPanel Deep Space display settings", () => {
   it("maps the ruler and range hint toggles, both on by default", () => {
-    expect(configToFormData({})).toMatchObject({ showRuler: true, rangeHints: true, maxFlightRounds: 1 });
+    expect(configToFormData({})).toMatchObject({ showRuler: true, rangeHints: true, maxFlightRounds: 1, contactRadius: 0.2 });
     expect(configToFormData({ showRuler: false }).showRuler).toBe(false);
   });
 });

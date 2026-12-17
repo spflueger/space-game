@@ -162,5 +162,8 @@ describe("Deep Space lobby settings (DDR-010 §1)", () => {
     expect(fields({ maxFlightRounds: 1.5 })).toContain("maxFlightRounds");
     expect(fields({ showRuler: false })).toEqual([]);
     expect(fields({ showRuler: "no" as never })).toContain("showRuler");
+    expect(fields({ contactRadius: 0.05 })).toEqual([]);
+    expect(fields({ contactRadius: 1.5 })).toContain("contactRadius");
+    expect(DEFAULT_CONFIG.contactRadius).toBe(0.2);
   });
 });

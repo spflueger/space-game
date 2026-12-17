@@ -158,6 +158,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     spaceAttrition: config.spaceAttrition ?? DEEP_SPACE_DEFAULTS.spaceAttrition,
     fleetVision: config.fleetVision ?? DEEP_SPACE_DEFAULTS.fleetVision,
     hitRadius: config.hitRadius ?? DEEP_SPACE_DEFAULTS.hitRadius,
+    contactRadius: config.contactRadius ?? DEEP_SPACE_DEFAULTS.contactRadius,
     surveyRange: config.surveyRange ?? DEEP_SPACE_DEFAULTS.surveyRange,
     scanRange: config.scanRange ?? DEEP_SPACE_DEFAULTS.scanRange,
     scanShowsOwner: config.scanShowsOwner ?? DEEP_SPACE_DEFAULTS.scanShowsOwner,
@@ -418,6 +419,7 @@ export function AdminPanel({
       spaceAttrition: Number(formData.spaceAttrition),
       fleetVision: Number(formData.fleetVision),
       hitRadius: Number(formData.hitRadius),
+      contactRadius: Number(formData.contactRadius),
       surveyRange: Number(formData.surveyRange),
       scanRange: Number(formData.scanRange),
       scanShowsOwner: formData.scanShowsOwner === true,
@@ -1022,6 +1024,10 @@ export function AdminPanel({
                     <div class="admin-form-group" title="How close a flight to a point must end to a planet to land on it, in distance units (1 = one round of flight, see the ruler on the map). 0.15 is about the drawn planet plus a little.">
                       <label htmlFor="cfg-hitRadius">Hit Radius (units)</label>
                       <input type="number" id="cfg-hitRadius" name="hitRadius" min="0.05" max="1" step="0.01" value={formData.hitRadius ?? 0.15} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title="With Crossing Fleets = skirmish: enemy fleets whose paths come this close during a round (in distance units, see the ruler) fight in open space, flying or waiting.">
+                      <label htmlFor="cfg-contactRadius">Fleet Contact Radius (units)</label>
+                      <input type="number" id="cfg-contactRadius" name="contactRadius" min="0.05" max="1" step="0.05" value={formData.contactRadius ?? 0.2} onInput={handleChange} required />
                     </div>
                     <div class="admin-form-group" title="Range of a Survey (finds planets) in distance units (see the ruler on the map).">
                       <label htmlFor="cfg-surveyRange">Survey Range (units)</label>

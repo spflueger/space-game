@@ -315,6 +315,8 @@ export interface ReplaySkirmish {
   fromId: string;
   toId: string;
   colors: [string, string];
+  /** Deep Space (DDR-010 §4.6): the "@x,y" point where the fleets met in open space */
+  atId?: string;
   /** Result label; its `planetId` is empty, the layer places it at the middle of the route */
   result: ReplayResult;
 }
@@ -446,7 +448,8 @@ export function buildRoundReplay(
     if (!a || !b) continue;
     for (const side of [a, b]) {
       const survivors = side.forces - side.losses;
-      if (survivors > 0 && !flightsByKey.has(`${side.playerId}|${side.from}|${side.to}`)) {
+      // A waiting fleet in deep space (from = to) does not fly
+      if (survivors > 0 && side.from !== side.to && !flightsByKey.has(`${side.playerId}|${side.from}|${side.to}`)) {
         addFlight(side.playerId, side.from, side.to, survivors);
       }
     }
@@ -460,6 +463,7 @@ export function buildRoundReplay(
       fromId: a.from,
       toId: a.to,
       colors: [playerColor(a.playerId), playerColor(b.playerId)],
+      ...(str(e.data?.at) ? { atId: str(e.data?.at)! } : {}),
       result: {
         key: `skirmish-result-${skirmishes.length}`,
         planetId: "",

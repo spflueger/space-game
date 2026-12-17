@@ -3125,7 +3125,10 @@ export function App() {
                     replay={replay.data}
                     points={withPointIds(
                       planetPoints,
-                      replay.data.flights.flatMap((f) => [f.fromId, f.toId]),
+                      [
+                        ...replay.data.flights.flatMap((f) => [f.fromId, f.toId]),
+                        ...replay.data.skirmishes.flatMap((sk) => [sk.fromId, sk.toId, ...(sk.atId ? [sk.atId] : [])]),
+                      ],
                       model
                     )}
                     scale={feedbackLabelScale}

@@ -169,6 +169,8 @@ export interface GameConfig {
   strandedOrderCostsAction: boolean;
   /** NEW (owner Q24): hit circles while dragging a flight, vision band of a clicked fleet (display only) */
   rangeHints: boolean;
+  /** NEW (DDR-010 §4.6, owner Q32): distance (units) at which enemy fleets in open space meet and fight (0.05–1) */
+  contactRadius: number;
   /** NEW (owner 2026-12-16): the 1-unit ruler at the map's bottom left (display only) */
   showRuler: boolean;
   /** NEW (DDR-010 §4, owner Q30): most rounds one Send or Fly order may fly (0 = no limit, 0–5) */
@@ -275,6 +277,7 @@ export const DEEP_SPACE_DEFAULTS = Object.freeze({
   strandedOrderCostsAction: false,
   rangeHints: true,
   showRuler: true,
+  contactRadius: 0.2,
   maxFlightRounds: DEFAULT_MAX_FLIGHT_ROUNDS,
 } as const satisfies Partial<GameConfig>);
 
@@ -660,7 +663,7 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   intIn("supplyRounds", 0, 5);
   intIn("spaceAttrition", 0, 100);
   intIn("maxFlightRounds", 0, 5);
-  const numIn = (field: "fleetVision" | "surveyRange" | "scanRange" | "hitRadius", min: number, max: number) => {
+  const numIn = (field: "fleetVision" | "surveyRange" | "scanRange" | "hitRadius" | "contactRadius", min: number, max: number) => {
     const v = config[field] as unknown;
     if (v !== undefined && (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max)) {
       errors.push({ field, message: `${field} must be a number between ${min} and ${max}` });
@@ -670,6 +673,7 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   numIn("hitRadius", 0.05, 1);
   numIn("surveyRange", 0.5, 5);
   numIn("scanRange", 0.5, 5);
+  numIn("contactRadius", 0.05, 1);
 
   if (config.spectatorView !== undefined && config.spectatorView !== "full" && config.spectatorView !== "off") {
     errors.push({ field: "spectatorView", message: "spectatorView must be 'full' or 'off'" });
