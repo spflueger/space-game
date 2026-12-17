@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  cardBarClearance,
+  NO_CARD_BAR_CLEARANCE,
   isCompactLayout,
   layoutMode,
   nextSeenEventCount,
@@ -101,5 +103,26 @@ describe("newEventBadge", () => {
     expect(newEventBadge(afterRound, 24)).toBe(4);
     const afterOpen = nextSeenEventCount(afterRound, 24, true);
     expect(newEventBadge(afterOpen, 24)).toBe(0);
+  });
+});
+
+describe("cardBarClearance", () => {
+  it("fits the board above a centred bar and leaves ruler and controls where they are", () => {
+    // 1200 px column, a 700 px bar centred 10 px above the bottom, 160 px high
+    const c = cardBarClearance(1200, { left: 250, width: 700, height: 160, bottom: 10 });
+    expect(c).toEqual({ inset: 170, liftLeft: 0, liftRight: 0 });
+  });
+
+  it("lifts the ruler and the controls when the bar reaches under them", () => {
+    const c = cardBarClearance(900, { left: 12, width: 876, height: 160, bottom: 10 });
+    expect(c).toEqual({ inset: 170, liftLeft: 178, liftRight: 178 });
+    // Only the right side is covered when the bar sits right of an open drawer
+    const right = cardBarClearance(1200, { left: 392, width: 796, height: 160, bottom: 10 });
+    expect(right.liftLeft).toBe(0);
+    expect(right.liftRight).toBe(178);
+  });
+
+  it("clears nothing without a bar", () => {
+    expect(cardBarClearance(1200, { left: 0, width: 0, height: 0, bottom: 10 })).toBe(NO_CARD_BAR_CLEARANCE);
   });
 });

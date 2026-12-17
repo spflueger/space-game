@@ -68,3 +68,34 @@ describe("map frame filling the whole area (T97)", () => {
     expect(bounds.minY).toBeLessThan(800);
   });
 });
+
+describe("map frame with a covered bottom (floating card bar)", () => {
+  // 1200 × 800 area, the bottom 200 px under the bar: the board fits the 600 px above it
+  const covered = { width: 1200, height: 800, insetBottom: 200 };
+
+  it("fits the board into the uncovered part", () => {
+    expect(frameSide(covered)).toBe(600);
+    expect(unitsPerPx(covered)).toBeCloseTo(800 / 600, 9);
+  });
+
+  it("centres the board above the bar while the view still covers the whole area", () => {
+    const vb = frameViewBox(covered);
+    expect(vb.h).toBeCloseTo(800 * (800 / 600), 9);
+    // Screen y = 300 (middle of the uncovered part) is the board centre
+    expect(screenToSvg(covered, 600, 300).y).toBeCloseTo(400, 9);
+    expect(screenToSvg(covered, 600, 0).y).toBeCloseTo(0, 9);
+    expect(screenToSvg(covered, 600, 600).y).toBeCloseTo(800, 9);
+  });
+
+  it("keeps the SVG and the Pixi square offset in step", () => {
+    const off = squareOffset(covered);
+    expect(off).toEqual({ x: 300, y: 0 });
+    expect(screenToSvg(covered, off.x, off.y).x).toBeCloseTo(0, 9);
+    expect(screenToSvg(covered, off.x, off.y).y).toBeCloseTo(0, 9);
+  });
+
+  it("never lets the cover take more than 60 % of the height", () => {
+    expect(frameSide({ width: 1200, height: 800, insetBottom: 5000 })).toBeCloseTo(320, 9);
+    expect(frameSide({ width: 1200, height: 800, insetBottom: -50 })).toBe(800);
+  });
+});

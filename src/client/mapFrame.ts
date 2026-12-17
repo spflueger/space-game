@@ -18,6 +18,16 @@ export interface MapFrame {
   /** Screen px of the map area */
   width: number;
   height: number;
+  /**
+   * Px at the bottom covered by an overlay (the floating card bar, owner feedback 2026-12-17):
+   * the map still draws there, but the board fits and centres in the part above it.
+   */
+  insetBottom?: number;
+}
+
+/** The covered bottom px, kept below 60 % of the height so the board never vanishes. */
+export function frameInset(frame: MapFrame): number {
+  return Math.max(0, Math.min(frame.insetBottom ?? 0, frame.height * 0.6));
 }
 
 export interface ViewBox {
@@ -27,9 +37,12 @@ export interface ViewBox {
   h: number;
 }
 
-/** The shorter screen side (px): the old square map size, used for all scale calculations. */
+/**
+ * The shorter screen side (px) of the uncovered area: the old square map size, used for all
+ * scale calculations.
+ */
 export function frameSide(frame: MapFrame): number {
-  return Math.max(1, Math.min(frame.width, frame.height));
+  return Math.max(1, Math.min(frame.width, frame.height - frameInset(frame)));
 }
 
 /** Map units per screen px. */
@@ -37,12 +50,16 @@ export function unitsPerPx(frame: MapFrame): number {
   return BOARD_UNITS / frameSide(frame);
 }
 
-/** The SVG viewBox: the board's 800 units centred, extended on the longer side. */
+/**
+ * The SVG viewBox: the board's 800 units centred in the uncovered area, extended on the longer
+ * side (and over the covered bottom).
+ */
 export function frameViewBox(frame: MapFrame): ViewBox {
   const u = unitsPerPx(frame);
   const w = Math.max(1, frame.width) * u;
   const h = Math.max(1, frame.height) * u;
-  return { x: (BOARD_UNITS - w) / 2, y: (BOARD_UNITS - h) / 2, w, h };
+  const visibleH = Math.max(1, frame.height - frameInset(frame)) * u;
+  return { x: (BOARD_UNITS - w) / 2, y: (BOARD_UNITS - visibleH) / 2, w, h };
 }
 
 /** A point given in px relative to the map area's top left, in SVG (viewBox) units. */
@@ -55,7 +72,7 @@ export function screenToSvg(frame: MapFrame, px: number, py: number): { x: numbe
 /** Screen px offset of the centred square inside the area (where SVG unit 0 lies at zoom 1, pan 0). */
 export function squareOffset(frame: MapFrame): { x: number; y: number } {
   const side = frameSide(frame);
-  return { x: (frame.width - side) / 2, y: (frame.height - side) / 2 };
+  return { x: (frame.width - side) / 2, y: (frame.height - frameInset(frame) - side) / 2 };
 }
 
 /** The part of the board (map units, before the camera) that is on screen. */

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "preact/hooks";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "preact/hooks";
 import { StatusBar } from "./components/StatusBar.js";
 import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
@@ -58,7 +58,7 @@ import { prefersReducedMotion, roundCardMotion } from "./cardMotion.js";
 import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, cardDef } from "../engine/cards.js";
 import { useLayoutMode } from "./useLayoutMode.js";
-import { nextSeenEventCount, newEventBadge } from "./layout.js";
+import { NO_CARD_BAR_CLEARANCE, cardBarClearance, nextSeenEventCount, newEventBadge, type CardBarClearance } from "./layout.js";
 import {
   CameraState,
   DEFAULT_CAMERA,
@@ -552,7 +552,15 @@ export function App() {
   const viewportWrapperRef = useRef<HTMLDivElement | null>(null);
   // The map fills its whole area (T97). `mapViewportSize` is the shorter side: the 800 board
   // units fit it at zoom 1, and every scale calculation keeps using it.
-  const [mapFrame, setMapFrame] = useState<MapFrame>({ width: 800, height: 800 });
+  const [mapArea, setMapArea] = useState<MapFrame>({ width: 800, height: 800 });
+  // The floating card bar covers the map's bottom (owner feedback 2026-12-17): the board fits
+  // above it, the ruler and the zoom controls move up when it reaches under them
+  const [cardBarEl, setCardBarEl] = useState<HTMLDivElement | null>(null);
+  const [cardBarRoom, setCardBarRoom] = useState<CardBarClearance>(NO_CARD_BAR_CLEARANCE);
+  const mapFrame = useMemo<MapFrame>(
+    () => (cardBarRoom.inset > 0 ? { ...mapArea, insetBottom: cardBarRoom.inset } : mapArea),
+    [mapArea, cardBarRoom.inset]
+  );
   const mapViewportSize = frameSide(mapFrame);
   const mapFrameRef = useRef(mapFrame);
   mapFrameRef.current = mapFrame;
@@ -569,7 +577,7 @@ export function App() {
       const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
       const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
       const next = fitMapArea(mapContainerEl.clientWidth, mapContainerEl.clientHeight, padX || 0, padY || 0);
-      setMapFrame((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
+      setMapArea((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
     };
     updateSize();
     const ro = new ResizeObserver(updateSize);
@@ -2756,6 +2764,33 @@ export function App() {
   }, [seenEvents, seenEventCount]);
   const newLogEvents = eventTotal === null ? 0 : newEventBadge(seenEvents, eventTotal);
 
+  // Where the floating card bar sits in the map column: measured without its slide-in transform
+  useLayoutEffect(() => {
+    const bar = cardBarEl;
+    const column = bar?.parentElement;
+    if (!bar || !column) {
+      setCardBarRoom(NO_CARD_BAR_CLEARANCE);
+      return;
+    }
+    const measure = () => {
+      const bottom = column.clientHeight - (bar.offsetTop + bar.offsetHeight);
+      const next = cardBarClearance(column.clientWidth, {
+        left: bar.offsetLeft,
+        width: bar.offsetWidth,
+        height: bar.offsetHeight,
+        bottom,
+      });
+      setCardBarRoom((prev) =>
+        prev.inset === next.inset && prev.liftLeft === next.liftLeft && prev.liftRight === next.liftRight ? prev : next
+      );
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    ro.observe(column);
+    return () => ro.disconnect();
+  }, [cardBarEl, openDrawerTab]);
+
   const closeHelp = useCallback(() => setHelpOpen(false), []);
   const closeGallery = useCallback(() => setGalleryOpen(false), []);
   // Card gallery (DDR-004): the room's decks in the lobby, the own piles in a game
@@ -3007,8 +3042,12 @@ export function App() {
           {cardDrag.label}
         </div>
       )}
-      <main data-sheet={sheetOpen ? "open" : "closed"} class={cardBarShown ? "card-bar-on" : undefined}>
-        <div id="map-column">
+      <main data-sheet={sheetOpen ? "open" : "closed"}>
+        <div
+          id="map-column"
+          class={layout === "wide" && openDrawerTab !== null ? "drawer-open" : undefined}
+          style={{ "--card-bar-top": `${cardBarRoom.inset > 0 ? cardBarRoom.inset + 8 : 0}px` } as Record<string, string>}
+        >
         <div id="map-container" ref={attachMapContainer}>
           <div
             id="map-viewport-wrapper"
@@ -3026,6 +3065,7 @@ export function App() {
               reachablePlanetIds={reachableIds}
               camera={camera}
               maxFps={fpsCap}
+              insetBottom={mapFrame.insetBottom ?? 0}
             />
 
             {/* Interactive SVG overlay for hit-testing, trajectory line, HUD, and action bubbles */}
@@ -3304,7 +3344,7 @@ export function App() {
                 return (
                   <UnitRuler
                     x={mapViewBox.x + 22 * px}
-                    y={mapViewBox.y + mapViewBox.h - 16 * px}
+                    y={mapViewBox.y + mapViewBox.h - (16 + Math.max(0, cardBarRoom.liftLeft - 8)) * px}
                     length={view.deepSpace.unit * model.projection.scale * camera.zoom}
                     px={px}
                   />
@@ -3314,7 +3354,7 @@ export function App() {
           </div>
 
           {/* Floating on-screen tactical zoom and camera controls dock */}
-          <div class="map-controls">
+          <div class="map-controls" style={cardBarRoom.liftRight > 0 ? { bottom: `${cardBarRoom.liftRight}px` } : undefined}>
             <button
               type="button"
               class="map-control-btn"
@@ -3482,6 +3522,17 @@ export function App() {
             />
           )}
         </div>
+        {/* The card bar floats over the map's bottom, centred and only as wide as its content
+            (owner feedback 2026-12-17; right of an open drawer) */}
+        {cardBarShown && view && orderDraft && (
+          <div id="card-bar" ref={setCardBarEl}>
+            <CardPanel
+              {...cardPanelProps(view, orderDraft)}
+              part="hand"
+              bar={{ tall: cardBarTall, onToggleTall: toggleCardBarTall }}
+            />
+          </div>
+        )}
         </div>
 
         {/* Wide screens in card mode: the whole right side is the market (owner feedback
@@ -3520,16 +3571,6 @@ export function App() {
             {ordersPanels}
           </div>
         </div>
-        )}
-        {/* Card bar across the whole screen width, under map and side panel (owner Q31) */}
-        {cardBarShown && view && orderDraft && (
-          <div id="card-bar">
-            <CardPanel
-              {...cardPanelProps(view, orderDraft)}
-              part="hand"
-              bar={{ tall: cardBarTall, onToggleTall: toggleCardBarTall }}
-            />
-          </div>
         )}
       </main>
     </>
