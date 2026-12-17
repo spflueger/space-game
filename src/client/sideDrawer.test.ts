@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   DRAWER_TABS,
   SIDE_DRAWER_STORAGE_KEY,
+  drawerTabsFor,
   loadDrawerTab,
   saveDrawerTab,
   toggleDrawerTab,
+  visibleDrawerTab,
   type DrawerStorage,
 } from "./sideDrawer.js";
 
@@ -54,5 +56,27 @@ describe("side drawer", () => {
   it("toggles a tab open and closed", () => {
     expect(toggleDrawerTab(null, "log")).toBe("log");
     expect(toggleDrawerTab("log", "log")).toBeNull();
+  });
+
+  it("has the orders as the second tab, and opening one tab closes the other", () => {
+    expect(DRAWER_TABS.map((t) => t.id)).toEqual(["log", "orders"]);
+    expect(toggleDrawerTab("log", "orders")).toBe("orders");
+    expect(toggleDrawerTab("orders", "log")).toBe("log");
+    expect(toggleDrawerTab("orders", "orders")).toBeNull();
+  });
+
+  it("remembers the orders tab", () => {
+    const storage = memoryStorage();
+    saveDrawerTab(storage, "orders");
+    expect(loadDrawerTab(storage)).toBe("orders");
+  });
+
+  it("offers the orders tab only on wide screens; phones keep the orders in their sheet", () => {
+    expect(drawerTabsFor(true).map((t) => t.id)).toEqual(["log", "orders"]);
+    expect(drawerTabsFor(false).map((t) => t.id)).toEqual(["log"]);
+    expect(visibleDrawerTab("orders", true)).toBe("orders");
+    expect(visibleDrawerTab("orders", false)).toBeNull();
+    expect(visibleDrawerTab("log", false)).toBe("log");
+    expect(visibleDrawerTab(null, true)).toBeNull();
   });
 });

@@ -49,7 +49,7 @@ import {
   type DeepTarget,
 } from "./deepSpace.js";
 import { loadCardBarTall, saveCardBarTall } from "./cardBar.js";
-import { loadDrawerTab, saveDrawerTab, toggleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
+import { drawerTabsFor, loadDrawerTab, saveDrawerTab, toggleDrawerTab, visibleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
 import { HowToPlay } from "./components/HowToPlay.js";
 import { CardGallery } from "./components/CardGallery.js";
 import { CardZoom, type CardZoomHandlers, type CardZoomState, type ZoomSource } from "./components/CardZoom.js";
@@ -367,8 +367,9 @@ export function App() {
       return !tall;
     });
   }, []);
-  // Left drawer with the battle log (SPEC §3.9), remembered in this browser
+  // Left drawer with the battle log and the orders (SPEC §3.9), remembered in this browser
   const [drawerTab, setDrawerTab] = useState<DrawerTabId | null>(() => loadDrawerTab(browserOptionsStorage()));
+  const lastDrawerTabRef = useRef<DrawerTabId>("log");
   const toggleDrawer = useCallback((tab: DrawerTabId) => {
     setDrawerTab((open) => {
       const next = toggleDrawerTab(open, tab);
@@ -649,6 +650,13 @@ export function App() {
   useEffect(() => {
     if (sessionState && !devAvailable && devView) setDevView(false);
   }, [sessionState, devAvailable, devView]);
+
+  // The DEV view opens the orders drawer by itself: its game history (round back / forward,
+  // start / end of round) lives there (owner feedback 2026-12-17). Not remembered: the stored
+  // state stays the player's own choice.
+  useEffect(() => {
+    if (devView) setDrawerTab("orders");
+  }, [devView]);
 
   const handleDownloadRecord = useCallback(async () => {
     if (!currentGameId || !playerToken) return;
@@ -2327,6 +2335,9 @@ export function App() {
       } else if (e.key.toLowerCase() === "l" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         toggleDrawer("log");
+      } else if (e.key.toLowerCase() === "o" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleDrawer("orders");
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActiveHud(null);
@@ -2737,7 +2748,8 @@ export function App() {
 
   // Badge on the log's drawer tab for log events that arrived while the drawer was closed
   const eventTotal = sessionState ? sessionState.eventLog.length : null;
-  const logVisible = isLobbyMode || drawerTab === "log";
+  const openDrawerTab = visibleDrawerTab(drawerTab, layout === "wide");
+  const logVisible = isLobbyMode || openDrawerTab === "log";
   const seenEvents =
     eventTotal === null ? null : nextSeenEventCount(seenEventCount, eventTotal, logVisible);
   useEffect(() => {
@@ -2840,6 +2852,85 @@ export function App() {
     zoom: zoomHandlers,
     motion: cardMotion,
   });
+
+  // Planet orders, mission queue and the DEV game history: the orders drawer on wide screens
+  // (owner feedback 2026-12-17), the bottom sheet / side panel on phones
+  const ordersPanels = (
+    <>
+      <PlanetActionPanel
+        selectedPlanetId={selectedPlanetId}
+        view={view}
+        playerId={playerId}
+        availableForces={selectedPlanetId ? getAvailableForces(selectedPlanetId) : 0}
+        onGenerate={() => {
+          if (orderDraft && view && selectedPlanetId) {
+            const res = toggleOrSwitchBubbleAction(
+              orderDraft,
+              view,
+              selectedPlanetId,
+              "GENERATE"
+            );
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Generate failed");
+          }
+        }}
+        onScan={() => {
+          if (orderDraft && view && selectedPlanetId) {
+            const res = toggleOrSwitchBubbleAction(orderDraft, view, selectedPlanetId, "SCAN");
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Scan failed");
+          }
+        }}
+        onSendForces={(targetId, amount) => {
+          if (selectedPlanetId) {
+            applySendForces(selectedPlanetId, targetId, amount);
+          }
+        }}
+        retreatQueued={
+          !!selectedPlanetId &&
+          !!orderDraft?.orders.some((o) => o.type === "RETREAT" && o.planetId === selectedPlanetId)
+        }
+        onRetreat={(targetId) => {
+          if (orderDraft && view && selectedPlanetId && !viewingPastRef.current) {
+            const res = addRetreatOrder(orderDraft, view, selectedPlanetId, targetId);
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Retreat failed");
+          }
+        }}
+      />
+
+      <PendingOrders
+        orders={orderDraft?.orders ?? []}
+        view={view}
+        onRemoveOrder={(idx) => {
+          if (orderDraft) {
+            const updated = removeDraftOrder(orderDraft, idx);
+            handleOrdersChanged(updated);
+          }
+        }}
+      />
+
+      {devView && (
+        <HistoryPanel
+          rows={historyRecord ? buildMoveList(historyRecord.rounds, view?.players ?? {}) : []}
+          selected={historyIndex}
+          liveRound={sessionState?.roundInfo.round ?? 1}
+          loading={historyLoading}
+          error={historyError}
+          onSelect={setHistoryIndex}
+          onStep={handleHistoryStep}
+          onPlayRound={handlePlayHistoryRound}
+          phase={historyPhase}
+          hasEnd={historyRecord !== null && historyIndex !== null && roundEndState(historyRecord, historyIndex) !== null}
+          onShowPhase={showHistoryPhase}
+          onDownload={handleDownloadRecord}
+        />
+      )}
+    </>
+  );
+  // The drawer keeps showing the last tab while it slides out
+  if (openDrawerTab !== null) lastDrawerTabRef.current = openDrawerTab;
+  const drawerContentTab = openDrawerTab ?? lastDrawerTabRef.current;
 
   return (
     <>
@@ -3304,17 +3395,28 @@ export function App() {
 
           {!(sessionState?.roundInfo.isGameOver ?? false) && <ReadyRosterPanel roster={readyList} />}
 
-          <SideDrawer openTab={drawerTab} onToggleTab={toggleDrawer} badges={{ log: newLogEvents }}>
-            <BattleLog
-              rounds={logRounds}
-              revealAll={devView || sessionState?.spectating === true}
-              spectator={!devView && sessionState?.spectating === true}
-              openState={logOpenState}
-              onToggleSection={(key, open) => {
-                logOpenState.set(key, open);
-                setLogUpdateCount((c) => c + 1);
-              }}
-            />
+          <SideDrawer
+            openTab={openDrawerTab}
+            onToggleTab={toggleDrawer}
+            badges={{ log: newLogEvents }}
+            tabs={drawerTabsFor(layout === "wide")}
+          >
+            {drawerContentTab === "orders" ? (
+              <div class="drawer-orders" id="drawer-orders">
+                {ordersPanels}
+              </div>
+            ) : (
+              <BattleLog
+                rounds={logRounds}
+                revealAll={devView || sessionState?.spectating === true}
+                spectator={!devView && sessionState?.spectating === true}
+                openState={logOpenState}
+                onToggleSection={(key, open) => {
+                  logOpenState.set(key, open);
+                  setLogUpdateCount((c) => c + 1);
+                }}
+              />
+            )}
           </SideDrawer>
           {perfOpen && <PerfMeter fpsCap={fpsCap} onFpsCapChange={changeFpsCap} onClose={togglePerf} />}
 
@@ -3382,6 +3484,8 @@ export function App() {
         </div>
         </div>
 
+        {/* Phones: the bottom sheet (portrait) or side panel (landscape) with cards and orders */}
+        {layout !== "wide" && (
         <div id="sidebar">
           <SheetDock
             orderCount={orderDraft?.orders.length ?? 0}
@@ -3400,78 +3504,10 @@ export function App() {
           <div class="sheet-body" id="sheet-body">
             {/* Phones: hand and market here; wide screens show both in the card bar */}
             {!cardBarOn && view?.cards && orderDraft && <CardPanel {...cardPanelProps(view, orderDraft)} part="all" />}
-            <PlanetActionPanel
-              selectedPlanetId={selectedPlanetId}
-              view={view}
-              playerId={playerId}
-              availableForces={selectedPlanetId ? getAvailableForces(selectedPlanetId) : 0}
-              onGenerate={() => {
-                if (orderDraft && view && selectedPlanetId) {
-                  const res = toggleOrSwitchBubbleAction(
-                    orderDraft,
-                    view,
-                    selectedPlanetId,
-                    "GENERATE"
-                  );
-                  if (res.success) handleOrdersChanged(res.nextState);
-                  else handleOrderError(res.error || "Generate failed");
-                }
-              }}
-              onScan={() => {
-                if (orderDraft && view && selectedPlanetId) {
-                  const res = toggleOrSwitchBubbleAction(orderDraft, view, selectedPlanetId, "SCAN");
-                  if (res.success) handleOrdersChanged(res.nextState);
-                  else handleOrderError(res.error || "Scan failed");
-                }
-              }}
-              onSendForces={(targetId, amount) => {
-                if (selectedPlanetId) {
-                  applySendForces(selectedPlanetId, targetId, amount);
-                }
-              }}
-              retreatQueued={
-                !!selectedPlanetId &&
-                !!orderDraft?.orders.some((o) => o.type === "RETREAT" && o.planetId === selectedPlanetId)
-              }
-              onRetreat={(targetId) => {
-                if (orderDraft && view && selectedPlanetId && !viewingPastRef.current) {
-                  const res = addRetreatOrder(orderDraft, view, selectedPlanetId, targetId);
-                  if (res.success) handleOrdersChanged(res.nextState);
-                  else handleOrderError(res.error || "Retreat failed");
-                }
-              }}
-            />
-
-            <PendingOrders
-              orders={orderDraft?.orders ?? []}
-              view={view}
-              onRemoveOrder={(idx) => {
-                if (orderDraft) {
-                  const updated = removeDraftOrder(orderDraft, idx);
-                  handleOrdersChanged(updated);
-                }
-              }}
-            />
-
-            {devView && (
-              <HistoryPanel
-                rows={historyRecord ? buildMoveList(historyRecord.rounds, view?.players ?? {}) : []}
-                selected={historyIndex}
-                liveRound={sessionState?.roundInfo.round ?? 1}
-                loading={historyLoading}
-                error={historyError}
-                onSelect={setHistoryIndex}
-                onStep={handleHistoryStep}
-                onPlayRound={handlePlayHistoryRound}
-                phase={historyPhase}
-                hasEnd={historyRecord !== null && historyIndex !== null && roundEndState(historyRecord, historyIndex) !== null}
-                onShowPhase={showHistoryPhase}
-                onDownload={handleDownloadRecord}
-              />
-            )}
-
+            {ordersPanels}
           </div>
         </div>
+        )}
         {/* Card bar across the whole screen width, under map and side panel (owner Q31) */}
         {cardBarShown && view && orderDraft && (
           <div id="card-bar">

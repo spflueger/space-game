@@ -1016,3 +1016,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/bot/greedy-bot.ts`, SPEC §3.8, DDR-010 §6
   - Build: cause: lanes longer than one order may fly counted as neighbours, so every bot sent an order the engine rejected (`maxFlightRounds` 1) each round and did nothing else. Lanes beyond the limit are dropped; a known target out of reach but within the supplies gets a step (Send to the point at the limit, `hopCandidates`); stranded fleets fly on (`strandedFleetOrder`: an attack they win within `supply + 1` rounds, else an own planet), and a Fly attack can carry the Assault card (`fleet:<id>`); a Survey goes from another planet each round (2 with no target at all), targets counted once.
   - Tests: `src/bot/deepSpace.test.ts` (step point, no step beyond supplies, stranded Fly, 2-bot game under the lobby defaults gives orders every round and takes planets); `src/bot/modes.test.ts`.
+
+- [x] **T154. Orders drawer on the left**
+  - Files: `src/client/sideDrawer.ts`, `src/client/components/SideDrawer.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.9
+  - Build: the side drawer gets a second bookmark tab 📋 Orders (key **O**) under the log's; one tab open at a time. On wide screens the planet orders, mission queue and DEV game history leave the right sidebar for it (`ordersPanels`, `.drawer-orders`); the DEV view opens it (not stored); the open tab is remembered as before. Phones keep `#sidebar` with the sheet and have only the log tab (`drawerTabsFor`, `visibleDrawerTab`); wide screens no longer render `#sidebar`.
+  - Tests: `src/client/sideDrawer.test.ts`; screenshots with the DEV view and with card mode off.
