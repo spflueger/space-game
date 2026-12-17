@@ -46,9 +46,15 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
         const o = botOrders(getPlayerView(state, p.id, config), p.id, config, rng);
         for (const x of o) {
           if (x.type !== "PLAY_CARD" || !x.targets?.assault) continue;
-          expect(x.targets.assault).toMatch(/^send:b\d+$/);
-          const tag = x.targets.assault.slice("send:".length);
-          expect(o.some((y) => y.type === "SEND_FORCES" && y.tag === tag)).toBe(true);
+          // A tagged send of this round, or a stranded fleet that flies to attack this round
+          expect(x.targets.assault).toMatch(/^(send:b\d+|fleet:.+)$/);
+          if (x.targets.assault.startsWith("send:")) {
+            const tag = x.targets.assault.slice("send:".length);
+            expect(o.some((y) => y.type === "SEND_FORCES" && y.tag === tag)).toBe(true);
+          } else {
+            const id = x.targets.assault.slice("fleet:".length);
+            expect(o.some((y) => y.type === "FLY" && y.fleetId === id && y.toPlanetId !== "")).toBe(true);
+          }
           fleetPlays++;
         }
         orders[p.id] = o;
