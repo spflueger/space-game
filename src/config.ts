@@ -26,6 +26,46 @@ export type DuelTieRuleSetting = "coin" | "defender" | "attacker" | "both" | "no
 export type RiskTieRuleSetting = "defender" | "attacker";
 /** How the sector bonuses change during a game (DDR-006 §9) */
 export type SectorBonusRotation = "announce" | "surprise" | "constant";
+/**
+ * What a player who is out (eliminated or surrendered) sees (SPEC §3.5): `casual` lets them
+ * spectate with the whole map revealed, `competitive` keeps their fog so they cannot pass
+ * hidden information to a player still in the game.
+ */
+export type MatchType = "casual" | "competitive";
+
+/** Players per game (SPEC §5). */
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 4;
+/** Planet count limits (SPEC §4): every player's sector needs at least this many planets. */
+export const MIN_PLANETS_PER_PLAYER = 2;
+/** Largest map; generation and fairness are tested up to here for 2–4 players. */
+export const MAX_PLANET_COUNT = 100;
+
+/**
+ * The planet counts a lobby may offer for `playerCount` players: every multiple of the player
+ * count from MIN_PLANETS_PER_PLAYER per player up to MAX_PLANET_COUNT, so each sector is the same
+ * size and the map stays symmetric (4 players: 8, 12, …, 20, 24, 28, …, 100; 3 players: 6, 9, …, 99).
+ */
+export function planetCountOptions(playerCount: number): number[] {
+  const players = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, Math.round(playerCount) || MIN_PLAYERS));
+  const options: number[] = [];
+  for (let n = players * MIN_PLANETS_PER_PLAYER; n <= MAX_PLANET_COUNT; n += players) options.push(n);
+  return options;
+}
+
+/**
+ * The valid planet count closest to `planetCount` for `playerCount` players (ties round up), so a
+ * typed, pasted or stale value becomes one of `planetCountOptions`. Non-numbers give the smallest.
+ */
+export function normalizePlanetCount(planetCount: number, playerCount: number): number {
+  const options = planetCountOptions(playerCount);
+  if (typeof planetCount !== "number" || !Number.isFinite(planetCount)) return options[0]!;
+  let best = options[0]!;
+  for (const n of options) {
+    if (Math.abs(n - planetCount) <= Math.abs(best - planetCount)) best = n;
+  }
+  return best;
+}
 
 export interface GameConfig {
   /** Seeds map generation and combat dice */
@@ -137,6 +177,8 @@ export interface GameConfig {
   handSizeSteps: readonly number[];
   /** NEW (DDR-008 §3): Command Deck, market offers per round (1–6) */
   marketOffers: number;
+  /** Casual: players who are out spectate with full map visibility; competitive: they keep their fog (SPEC §3.5) */
+  matchType: MatchType;
 }
 
 /** Settings of DDR-003 that the presets switch (DDR-003 §1). */
@@ -266,6 +308,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   sectorBonusPool: SECTOR_BONUS_IDS,
   sectorBonusRotation: "announce",
   sectorBonusEveryRounds: 2,
+  matchType: "casual",
   ...EXPERIMENTAL_DEFAULTS,
   ...NEW_RULES,
 });
@@ -282,10 +325,12 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({ field: "seed", message: "seed must be an integer" });
   }
 
-  if (!Number.isInteger(config.playerCount) || config.playerCount < 2 || config.playerCount > 4) {
+  const playersOk =
+    Number.isInteger(config.playerCount) && config.playerCount >= MIN_PLAYERS && config.playerCount <= MAX_PLAYERS;
+  if (!playersOk) {
     errors.push({
       field: "playerCount",
-      message: "playerCount must be an integer between 2 and 4",
+      message: `playerCount must be an integer between ${MIN_PLAYERS} and ${MAX_PLAYERS}`,
     });
   }
 
@@ -294,15 +339,18 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
       field: "planetCount",
       message: "planetCount must be a positive integer",
     });
-  } else if (
-    Number.isInteger(config.playerCount) &&
-    config.playerCount >= 2 &&
-    config.playerCount <= 4 &&
-    config.planetCount % config.playerCount !== 0
-  ) {
+  } else if (playersOk && config.planetCount % config.playerCount !== 0) {
     errors.push({
       field: "planetCount",
       message: `planetCount (${config.planetCount}) must be divisible by playerCount (${config.playerCount})`,
+    });
+  } else if (
+    playersOk &&
+    (config.planetCount < config.playerCount * MIN_PLANETS_PER_PLAYER || config.planetCount > MAX_PLANET_COUNT)
+  ) {
+    errors.push({
+      field: "planetCount",
+      message: `planetCount must be between ${config.playerCount * MIN_PLANETS_PER_PLAYER} and ${MAX_PLANET_COUNT} for ${config.playerCount} players`,
     });
   }
 
@@ -594,6 +642,9 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     }
   }
   intIn("marketOffers", 1, 6);
+  if (config.matchType !== undefined && config.matchType !== "casual" && config.matchType !== "competitive") {
+    errors.push({ field: "matchType", message: "matchType must be 'casual' or 'competitive'" });
+  }
 
   if (typeof config.fogHidesOwnership !== "boolean") {
     errors.push({

@@ -48,6 +48,7 @@ const EVENT_ICONS: Record<string, string> = {
   SCAN_VOID: "🚫",
   ORDER_REJECTED: "⚠️",
   PLAYER_ELIMINATED: "💀",
+  PLAYER_SURRENDERED: "🏳️",
   GAME_OVER: "🏆",
   SIEGE_CONTINUES: "🏰",
   RETREAT: "↩️",

@@ -76,6 +76,7 @@ export interface MoveListRow {
 const KEY_EVENT_ICONS: Record<string, string> = {
   PLANET_CONQUERED: "⚔",
   PLAYER_ELIMINATED: "💀",
+  PLAYER_SURRENDERED: "🏳",
   GAME_OVER: "🏁",
   PLANET_NEUTRALIZED: "⚪",
   RETREAT: "↩",

@@ -15,12 +15,15 @@ export function getNewEliminationAnnouncements(
 ): { playerId: string; message: string }[] {
   const announcements: { playerId: string; message: string }[] = [];
   for (const ev of events) {
-    if (ev.type === "PLAYER_ELIMINATED" && ev.playerId) {
+    if ((ev.type === "PLAYER_ELIMINATED" || ev.type === "PLAYER_SURRENDERED") && ev.playerId) {
       if (!alreadyAnnouncedPlayerIds.has(ev.playerId)) {
         const name = players[ev.playerId]?.name || ev.playerId;
         announcements.push({
           playerId: ev.playerId,
-          message: `💀 Commander ${name} has been eliminated!`,
+          message:
+            ev.type === "PLAYER_SURRENDERED"
+              ? `🏳 Commander ${name} has surrendered!`
+              : `💀 Commander ${name} has been eliminated!`,
         });
       }
     }

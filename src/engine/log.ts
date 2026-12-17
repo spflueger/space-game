@@ -6,6 +6,8 @@ import type { TurnEvent } from "../types.js";
  */
 const PUBLIC_EVENT_DATA_KEYS: Readonly<Record<string, readonly string[]>> = {
   PLAYER_ELIMINATED: [],
+  // A surrender is public, but not how many planets turned neutral (SPEC §3.5)
+  PLAYER_SURRENDERED: [],
   GAME_OVER: ["reason", "winnerId"],
   // King of the Hill points are public (DDR-005 §2)
   HILL_POINT: ["ownerId", "points"],

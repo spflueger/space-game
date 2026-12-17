@@ -27,6 +27,8 @@ export interface Player {
   isAlive: boolean;
   /** The player's original home planet; kept after it is lost (DDR-003 §9 auto Generate) */
   homePlanetId?: string;
+  /** The player gave up (SPEC §3.5 Surrender); `isAlive` is false from then on */
+  surrendered?: boolean;
 }
 
 export interface Fleet {
@@ -264,4 +266,9 @@ export interface RoundRecord {
   orders: Record<string, Order[]>;
   /** Every event of the round, unfiltered */
   events: TurnEvent[];
+  /**
+   * Players whose surrender took effect at the start of this round (SPEC §3.5). `stateBefore` is
+   * the state after their surrender, so `resolveTurn(stateBefore, orders, config)` replays the round.
+   */
+  surrendered?: string[];
 }
