@@ -109,6 +109,7 @@ Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisi
 ### 3.8.1 Command Deck and Game Modes
 Added on 2026-12-15; the rules are canonical in [DDR-004](../decisions/domain/DDR-004-command-deck-cards.md) (cards) and [DDR-005](../decisions/domain/DDR-005-game-modes.md) (modes).
 - **Command Deck** (`cardMode: commandDeck`): no `GENERATE`; every player has an own deck, draws a hand each round, plays cards (`PLAY_CARD`, no action cost) for Produce, Assault, Credits, Draw and Scrap, and buys cards (`BUY_CARD`, no action cost) from 3 personal offers with banked **Credits**. Each player's market deck is used up. The sidebar shows the hand and the market. **Drag** a card from the hand onto a planet to play it there (mouse and touch; valid targets get a dashed green ring, the others are dimmed; an invalid drop or a drop outside the map snaps the card back). Cards without a planet target (Credits, Draw) are played by a drop anywhere on the map. A card with a second target (Produce + Assault) or a Scrap target keeps waiting after the drop: the second target is picked by click. Click a card, then its target, still works (keyboard, accessibility). Queued plays appear in the pending orders, as small `+N` / `✦N` markers next to the planets and as "queued" chips in the hand bar with the target name. **Undo** before Ready: the × on a chip, the × in the pending orders, or dragging a map marker back onto the hand bar returns the card to the hand (the latest play on that planet); a queued buy is cancelled the same way. Credits are in the header.
+- **Overhaul of 2026-12-17** ([DDR-009](../decisions/domain/DDR-009-command-deck-overhaul.md)): a 16-card starting deck of **two-effect cards** (primary or alternative, picked in a choice bar when the card is played), card categories (permanent, consumable, equipment) on every card, **📌 keep** up to 2 unplayed cards (the rest is discarded at the end of the round), draw 5, hand limit 7, passive production only in the **capital network** (radius 1; the planet panel names a planet's network), the **🛠 Muster** action (1 action, +1 unit, once per planet), the Production Beacon and Mercenary Contract in the market, a **🎲 Reroll** button with price and free rerolls in the market, and Stealth for queued moves (click the move's destination).
 - **Cards are data:** one table (`src/engine/cards.ts`) and two count tables in the config, `startingDeck` and `marketDeck`, the same for every player of a room. The host edits them in the lobby's **Deck setup** (only with the Command Deck on: −/+ per card, totals, Reset to default, Import deck from JSON); they are saved with custom presets and validated on the server ([DDR-004 §3](../decisions/domain/DDR-004-command-deck-cards.md#3-deck-hand-and-draw)). Keyword effects run through a handler registry with timing hooks ([DDR-004 §4](../decisions/domain/DDR-004-command-deck-cards.md#4-card-effects-keywords)).
 - **Card gallery** (🂠 Cards, in the lobby header while the Command Deck is on and in the game header in card mode): a scrollable dialog with full card tiles (cost, name, colour, every keyword with how it works). Lobby tabs: Starting deck and Market deck with the room's counts (×N), All cards. Game tabs: Hand, Draw pile and My market deck (the own remaining cards **sorted by name**, so their order stays secret), Discard, All cards; the DEV view adds All players.
 - **Card art and zoom:** every card has a small flat illustration (inline SVG, `src/client/cardArt.ts`, with a fallback per colour) in the hand bar, the market, the gallery and the zoom. Hovering a card with a mouse (300 ms by default, a ⚙ option) shows the enlarged card with every detail next to it (inside the viewport); on touch screens a small "i" on every card opens it, ✕ or a tap outside closes it. Dragging never opens it.
@@ -192,13 +193,24 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `conquestProductionDelayRounds` | `1` | NEW. Rounds without production after the conquest round. Classic: `0` |
 | `maxGeneratePerPlanet` | `1` | NEW. `GENERATE` per planet per round, `0` = unlimited. Classic: `0` |
 | `autoGenerate` | `farthestFromHome` | NEW. `off`, `random` or `farthestFromHome`: unused actions become `GENERATE` at resolve time. Classic: `off` |
-| `crossingFleets` | `skirmish` | NEW. `pass` or `skirmish`: enemy fleets crossing on one route fight in space first ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `pass` |
+| `crossingFleets` | `skirmish` | NEW. `pass` or `skirmish`: enemy fleets crossing on one route fight in space first ([3.8](#38-combat-and-economy-options-new-rules)). Every preset, Classic too ([DDR-009 §2](../decisions/domain/DDR-009-command-deck-overhaul.md#2-skirmishes-on-by-default-stealth)) |
 | `siegeBlocksPlanet` | `true` | NEW. A contested planet's owner gets no production, `GENERATE` or `SCAN` there ([3.8](#38-combat-and-economy-options-new-rules)) |
 | `productionTiming` | `beforeBattles` | NEW. `afterBattles` or `beforeBattles`: production before arrivals, so new units defend ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `afterBattles` |
 | `cardMode` | `off` | NEW. `off` or `commandDeck` ([3.8.1](#381-command-deck-and-game-modes)) |
-| `baseHandSize` | `5` | NEW. Smallest hand; it grows at the `handSizeSteps` planet counts (1–20) |
-| `maxHandSize` | `9` | NEW. Largest hand from planets (≥ `baseHandSize`, ≤ 30) |
-| `startingDeck` | 10 Supply, 6 Trade, 4 Strike | NEW. Card id → copies in every player's starting deck (0–20 each, at least 5 cards) |
+| `baseHandSize` | `5` | NEW. New cards drawn each round; more at the `handSizeSteps` planet counts, if set (1–20) |
+| `maxHandSize` | `7` | NEW. Normal hand limit: kept cards + new draws (≥ `baseHandSize`, ≤ 30) |
+| `maxRetainedCards` | `2` | NEW ([DDR-009](../decisions/domain/DDR-009-command-deck-overhaul.md)). Unplayed cards a player may keep for the next round (0–7) |
+| `maxExtraDraws` | `2` | NEW. Extra cards from Draw/Cycle per refill, above `maxHandSize` (0–10) |
+| `cardProductionPerPlanet` | `2` | NEW. Ordinary production cards per planet per round, `0` = unlimited (0–20) |
+| `capitalProductionRadius` | `1` | NEW. Route steps of the capital's production network, `-1` = every own planet produces (−1–10) |
+| `musterUnits` | `1` | NEW. Units of one Muster (0–20) |
+| `beaconCapitalRadius` | `2` | NEW. Production Beacon, Capital Boost radius (0–10) |
+| `beaconOutpostRadius` | `1` | NEW. Production Beacon, Forward Outpost radius (0–10) |
+| `beaconRounds` | `2` | NEW. Production rounds a Beacon lasts (1–20) |
+| `beaconMaxExtraPlanets` | `3` | NEW. Most planets a Beacon adds per round (0–50) |
+| `freeRerollRounds` | `5` | NEW. Rounds with one free market reroll each (0–1000) |
+| `rerollCosts` | `2, 4, 8, 16` | NEW. Paid reroll prices in a round, the last repeats (1–20 prices, 0–1000 each) |
+| `startingDeck` | 4 Supply, 1 Autofactory, 2 Trade, 1 Recycle, 2 Recon, 2 Stealth, 2 Strike, 2 Fortify | NEW. Card id → copies in every player's starting deck (0–20 each, at least 5 cards) |
 | `marketDeck` | 3 / 2 / 1 of each card costing 2–3 / 4–5 / 6 | NEW. Card id → copies in every player's own market deck (0–20 each) |
 | `victoryCondition` | `elimination` | NEW. `elimination` or `hill` (King of the Hill) |
 | `hillStartForces` | `10` | NEW. Neutral defenders on the Hill (0–1000) |
@@ -215,7 +227,7 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `riskDefenderDice` | `2` | NEW, experimental. Risk: most defender dice per roll (1–3) |
 | `riskDieSides` | `6` | NEW, experimental. Risk: die sides (2–20) |
 | `riskTieRule` | `defender` | NEW, experimental. Risk: `defender` or `attacker` wins equal dice |
-| `handSizeSteps` | `7, 10, 14, 19, 25` | NEW, experimental. Planet counts where the hand grows by one card (increasing) |
+| `handSizeSteps` | (empty) | NEW, experimental. Planet counts where the hand grows by one card (increasing); empty = a flat draw |
 | `marketOffers` | `3` | NEW, experimental. Personal market offers per round (1–6) |
 | `matchType` | `casual` | `casual` or `competitive`: whether players who are out spectate with the whole map ([3.5](#35-victory)) |
 
