@@ -128,11 +128,24 @@ import {
 import { HistoryPanel } from "./components/HistoryPanel.js";
 import { devViewerLabels } from "./devViewers.js";
 import { forgetSeat, recallSeat, rememberSeat, seatToOffer, type RememberedSeat } from "./seatMemory.js";
+import { ReadyBar } from "./components/ReadyBar.js";
+import { SurrenderDialog } from "./components/SurrenderDialog.js";
+import { readyRoster } from "./readyState.js";
+import { createTabSync, type TabSync } from "./tabSync.js";
+import { draftFromOrders, sameOrders } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
 import type { TurnEvent } from "../types.js";
 
 interface GameSessionState {
-  seat: { id: string; name: string; ready: boolean };
+  seat: { id: string; name: string; ready: boolean; surrendered?: boolean };
+  /** Out of the game (surrendered or eliminated): may watch, never act (SPEC §3.5) */
+  spectator?: boolean;
+  /** The server reveals the whole map to this spectator (casual game) */
+  spectatorReveal?: boolean;
+  /** This seat's orders queued on the server, shared by every tab of the player */
+  pendingOrders?: import("../types.js").Order[];
+  /** Every seat with its public ready tick */
+  seats?: Record<string, LobbySeat & { surrendered?: boolean }>;
   roundInfo: {
     round: number;
     status?: string;
@@ -158,6 +171,8 @@ interface LobbyData {
   onlineSeatIds?: string[];
   devMode: boolean;
   mapPreview?: import("./components/LobbyMapPreview.js").LobbyMapData;
+  /** This browser profile's seat in the room, from the profile cookie (SPEC §7.1) */
+  you?: { seatId: string; name: string; token: string } | null;
 }
 
 function loadStoredToken(): string {
@@ -248,6 +263,35 @@ function clearStoredAuth() {
 export function App() {
   const [currentGameId, setCurrentGameId] = useState<string | null>(loadStoredGameId);
   const [playerToken, setPlayerToken] = useState<string>(loadStoredToken);
+  /** Latest token without re-creating the pollers (the lobby poll adopts the profile's seat) */
+  const playerTokenRef = useRef(playerToken);
+  playerTokenRef.current = playerToken;
+  /** When this tab last changed its own order draft; server drafts never overwrite a fresh edit */
+  const lastLocalEditRef = useRef(0);
+  /** Spectators (SPEC §3.5) never queue orders; read by handleOrdersChanged */
+  const spectatorRef = useRef(false);
+  const tabSyncRef = useRef<TabSync | null>(null);
+  const notifyTabs = useCallback((gameId: string | null) => {
+    tabSyncRef.current?.post({ type: "refresh", gameId });
+  }, []);
+  const [surrenderOpen, setSurrenderOpen] = useState(false);
+  const [logCollapsed, setLogCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("space_game_log_collapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleLogCollapsed = useCallback(() => {
+    setLogCollapsed((c) => {
+      try {
+        localStorage.setItem("space_game_log_collapsed", c ? "0" : "1");
+      } catch {
+        // storage not available
+      }
+      return !c;
+    });
+  }, []);
   const [currentSeatId, setCurrentSeatId] = useState<string | null>(loadStoredSeatId);
   const [currentCommanderName, setCurrentCommanderName] = useState<string>(
     loadStoredCommanderName
@@ -700,17 +744,20 @@ export function App() {
           if (typeof data.ready === "boolean") {
             setIsReady(data.ready);
           }
+          notifyTabs(gameId);
         }
       } catch (err) {
         console.error("Failed to auto-sync orders:", err);
       }
     },
-    []
+    [notifyTabs]
   );
 
   const handleOrdersChanged = useCallback(
     (newDraft: OrderDraftState) => {
       if (viewingPastRef.current) return; // a past round is shown: no order input
+      if (spectatorRef.current) return; // spectators never act (SPEC §3.5)
+      lastLocalEditRef.current = Date.now();
       soundEngine.click();
       setOrderDraft(newDraft);
       setIsReady(false);
@@ -724,20 +771,10 @@ export function App() {
   const fetchLobby = useCallback(async () => {
     try {
       if (!currentGameId) {
-        // Query list of active games
-        const listRes = await fetch("/api/games");
-        if (listRes.ok) {
-          const listData = await listRes.json();
-          if (Array.isArray(listData.games) && listData.games.length > 0) {
-            const nextId = listData.games[0].id;
-            setCurrentGameId(nextId);
-            localStorage.setItem("space_game_game_id", nextId);
-          } else {
-            setLobbyData(null);
-            setSessionState(null);
-            localStorage.removeItem("space_game_game_id");
-          }
-        }
+        // No room open in this tab: the room list shows every room (no automatic pick, so an
+        // idle host's room never keeps anyone from creating their own)
+        setLobbyData(null);
+        setSessionState(null);
         return;
       }
 
@@ -746,22 +783,22 @@ export function App() {
         const data: LobbyData = await res.json();
         setLobbyData(data);
         setCurrentConfig(data.config);
-      } else if (res.status === 404) {
-        // Game no longer exists on server (e.g. deleted or restarted)
-        const listRes = await fetch("/api/games");
-        if (listRes.ok) {
-          const listData = await listRes.json();
-          if (Array.isArray(listData.games) && listData.games.length > 0) {
-            const nextId = listData.games[0].id;
-            setCurrentGameId(nextId);
-            localStorage.setItem("space_game_game_id", nextId);
-          } else {
-            setCurrentGameId(null);
-            setLobbyData(null);
-            setSessionState(null);
-            clearStoredAuth();
-          }
+        // Same browser profile, same player (SPEC §7.1): continue as the profile's seat in any tab
+        if (data.you && data.you.token !== playerTokenRef.current) {
+          playerTokenRef.current = data.you.token;
+          setPlayerToken(data.you.token);
+          setCurrentSeatId(data.you.seatId);
+          setCurrentCommanderName((n) => n || data.you!.name);
         }
+      } else if (res.status === 404) {
+        // The room no longer exists (closed, deleted or the server restarted): back to the room list
+        setCurrentGameId(null);
+        setLobbyData(null);
+        setSessionState(null);
+        setPlayerToken("");
+        playerTokenRef.current = "";
+        setCurrentSeatId(null);
+        clearStoredAuth();
       }
     } catch (err) {
       console.error("Failed to fetch lobby:", err);
@@ -818,6 +855,16 @@ export function App() {
         }
         return data;
       });
+      spectatorRef.current = data.spectator === true;
+      // The draft queued on the server wins unless this tab just edited its own (other tabs, reloads)
+      const serverOrders = data.spectator ? [] : data.pendingOrders;
+      if (serverOrders && Date.now() - lastLocalEditRef.current > 2500) {
+        setOrderDraft((prev) =>
+          prev && prev.playerId === data.view.playerId && sameOrders(prev.orders, serverOrders)
+            ? prev
+            : draftFromOrders(data.view, serverOrders)
+        );
+      }
       if (data.seat.id) {
         setCurrentSeatId(data.seat.id);
         saveStoredAuth(currentGameId, playerToken, data.seat.id, currentCommanderName);
@@ -850,6 +897,113 @@ export function App() {
     return () => clearInterval(interval);
   }, [fetchState, loadGameConfig]);
 
+  // Tabs of this browser profile (SPEC §7.1): a change in one tab makes the others fetch at once
+  const fetchStateRef = useRef(fetchState);
+  fetchStateRef.current = fetchState;
+  const currentGameIdRef = useRef(currentGameId);
+  currentGameIdRef.current = currentGameId;
+  useEffect(() => {
+    const sync = createTabSync((message) => {
+      if (message.type === "refresh" && message.gameId === currentGameIdRef.current) {
+        // Another tab changed the draft: take the server's version on this fetch
+        lastLocalEditRef.current = 0;
+        fetchStateRef.current();
+      } else if (message.type === "name") {
+        setCurrentCommanderName(message.name);
+      }
+    });
+    tabSyncRef.current = sync;
+    return () => {
+      sync.close();
+      tabSyncRef.current = null;
+    };
+  }, []);
+
+  // The commander name belongs to the browser profile and is the same in every tab
+  useEffect(() => {
+    fetch("/api/session")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.name === "string" && data.name) setCurrentCommanderName(data.name);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  // Room list (SPEC §7.1): leave the room view of this tab without giving up any seat
+  const handleShowRooms = useCallback(() => {
+    setCurrentGameId(null);
+    setPlayerToken("");
+    playerTokenRef.current = "";
+    setCurrentSeatId(null);
+    setSessionState(null);
+    setLobbyData(null);
+    setOrderDraft(null);
+    setIsViewingLobby(false);
+    clearStoredAuth();
+  }, []);
+
+  // Open a room this player is in, or take a free seat in a waiting room
+  const handleEnterRoom = useCallback(
+    async (gameId: string, _action: "open" | "join") => {
+      const name = currentCommanderName.trim();
+      const res = await fetch(`/api/games/${gameId}/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(name ? { name } : {}),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Could not enter this room");
+        return;
+      }
+      setCurrentGameId(gameId);
+      setPlayerToken(data.token);
+      playerTokenRef.current = data.token;
+      setCurrentSeatId(data.seatId);
+      if (data.name) setCurrentCommanderName(data.name);
+      saveStoredAuth(gameId, data.token, data.seatId, data.name ?? name);
+      setSessionState(null);
+      setOrderDraft(null);
+      setIsViewingLobby(false);
+      notifyTabs(gameId);
+    },
+    [currentCommanderName, notifyTabs]
+  );
+
+  const handleCloseRoom = useCallback(
+    async (gameId: string) => {
+      const res = await fetch(`/api/games/${gameId}/close`, { method: "POST" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "Could not close the room");
+        return;
+      }
+      notifyTabs(gameId);
+      if (gameId === currentGameIdRef.current) handleShowRooms();
+    },
+    [notifyTabs, handleShowRooms]
+  );
+
+  const handleSurrender = useCallback(async () => {
+    setSurrenderOpen(false);
+    if (!currentGameId || !playerToken) return;
+    try {
+      const res = await fetch(`/api/games/${currentGameId}/surrender`, {
+        method: "POST",
+        headers: { "x-player-token": playerToken },
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showTacticalToast(err.error || "Could not surrender", "warning");
+      }
+    } catch (err) {
+      console.error("Surrender error:", err);
+    } finally {
+      notifyTabs(currentGameId);
+      await fetchState();
+    }
+  }, [currentGameId, playerToken, fetchState, notifyTabs, showTacticalToast]);
+
   // Create game when none exists
   const handleCreateGame = useCallback(
     async (name: string) => {
@@ -869,6 +1023,7 @@ export function App() {
       setCurrentCommanderName(data.name);
       saveStoredAuth(data.gameId, data.token, data.seatId, data.name);
       setIsViewingLobby(false);
+      tabSyncRef.current?.post({ type: "name", name: data.name });
       await fetchLobby();
     },
     [fetchLobby]
@@ -1021,10 +1176,11 @@ export function App() {
         body: JSON.stringify({ ready }),
       });
       if (res.ok) {
+        notifyTabs(currentGameId);
         await fetchLobby();
       }
     },
-    [currentGameId, playerToken, fetchLobby]
+    [currentGameId, playerToken, fetchLobby, notifyTabs]
   );
 
   const handleLobbyUpdateConfig = useCallback(
@@ -2151,6 +2307,7 @@ export function App() {
           headers: { "x-player-token": playerToken },
         });
         setIsReady(false);
+        notifyTabs(currentGameId);
         await fetchState();
       } catch (err) {
         console.error("Failed to unready:", err);
@@ -2164,12 +2321,13 @@ export function App() {
           headers: { "x-player-token": playerToken },
         });
         setIsReady(true);
+        notifyTabs(currentGameId);
         await fetchState();
       } catch (err) {
         console.error("Failed to mark ready:", err);
       }
     }
-  }, [orderDraft, currentGameId, playerToken, isReady, syncOrders, fetchState]);
+  }, [orderDraft, currentGameId, playerToken, isReady, syncOrders, fetchState, notifyTabs]);
 
   // Restart game
   const handleRestart = useCallback(
@@ -2288,6 +2446,32 @@ export function App() {
       })
     : [];
 
+  const spectator = sessionState?.spectator === true;
+  const isGameOver = sessionState?.roundInfo.isGameOver ?? false;
+  const roster = readyRoster(sessionState?.seats, view?.players, sessionState?.seat.id ?? currentSeatId);
+  const battleLog = (
+    <BattleLog
+      rounds={logRounds}
+      revealAll={devView || sessionState?.spectatorReveal === true}
+      openState={logOpenState}
+      onToggleSection={(key, open) => {
+        logOpenState.set(key, open);
+        setLogUpdateCount((c) => c + 1);
+      }}
+    />
+  );
+  const readyBar = (showToggle: boolean) => (
+    <ReadyBar
+      isReady={isReady}
+      isGameOver={isGameOver}
+      spectator={spectator}
+      roster={roster}
+      showToggle={showToggle}
+      onToggleReady={handleToggleReady}
+      onSurrender={!spectator && !isGameOver ? () => setSurrenderOpen(true) : undefined}
+    />
+  );
+
   const isLobbyMode =
     isViewingLobby ||
     !sessionState ||
@@ -2371,6 +2555,9 @@ export function App() {
           offeredSeat={offeredSeat ? { seatId: offeredSeat.seatId, name: offeredSeat.name } : null}
           onContinueAsSeat={handleContinueAsSeat}
           onDismissSeatOffer={handleDismissSeatOffer}
+          onShowRooms={handleShowRooms}
+          onEnterRoom={handleEnterRoom}
+          onCloseRoom={handleCloseRoom}
         />
         {helpDialog}
         {galleryDialog}
@@ -2426,6 +2613,13 @@ export function App() {
       {galleryDialog}
       {zoomDialog}
       {optionsDialog}
+      {surrenderOpen && (
+        <SurrenderDialog
+          casual={(currentConfig?.matchType ?? "casual") === "casual"}
+          onConfirm={handleSurrender}
+          onCancel={() => setSurrenderOpen(false)}
+        />
+      )}
       {cardFlyers.map((f) => (
         <div
           key={f.id}
@@ -2446,7 +2640,48 @@ export function App() {
         </div>
       )}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
+        {/* Game log on the left on desktop (collapsible); compact layouts keep it in the sheet */}
+        {layout === "wide" && (
+          <aside
+            id="log-sidebar"
+            class={logCollapsed ? "log-sidebar-collapsed" : ""}
+            aria-label="Game log"
+          >
+            <button
+              type="button"
+              class="log-sidebar-toggle"
+              id="btn-log-toggle"
+              aria-expanded={!logCollapsed}
+              aria-controls="log-sidebar-body"
+              title={logCollapsed ? "Show the game log" : "Hide the game log"}
+              onClick={toggleLogCollapsed}
+            >
+              {logCollapsed ? (
+                <>
+                  <span aria-hidden="true">📜</span>
+                  {newLogEvents > 0 && <span class="dock-badge">{newLogEvents > 99 ? "99+" : newLogEvents}</span>}
+                  <span class="sr-only">Show game log</span>
+                </>
+              ) : (
+                <>
+                  <span aria-hidden="true">◀</span> Hide log
+                </>
+              )}
+            </button>
+            {!logCollapsed && (
+              <div id="log-sidebar-body" class="log-sidebar-body">
+                {battleLog}
+              </div>
+            )}
+          </aside>
+        )}
         <div id="map-container" ref={attachMapContainer}>
+          {spectator && (
+            <div class="spectator-banner" role="status" id="spectator-banner">
+              👁 {sessionState?.seat.surrendered ? "You surrendered" : "You were eliminated"}. Spectating
+              {sessionState?.spectatorReveal ? " with the whole map revealed." : " with your fog of war (competitive game)."}
+            </div>
+          )}
           <div
             id="map-viewport-wrapper"
             ref={viewportWrapperRef}
@@ -2807,12 +3042,15 @@ export function App() {
             open={sheetOpen}
             isReady={isReady}
             isGameOver={sessionState?.roundInfo.isGameOver ?? false}
+            spectator={spectator}
             onToggleOpen={() => setSheetOpen((o) => !o)}
             onToggleReady={handleToggleReady}
           />
 
           <div class="sheet-body" id="sheet-body">
-            {view?.cards && orderDraft && (
+            {/* Phones: the dock holds the Ready toggle; the roster and Surrender open with the sheet */}
+            {layout === "sheet" && readyBar(false)}
+            {view?.cards && orderDraft && !spectator && (
               <CardPanel
                 view={view}
                 orders={orderDraft.orders}
@@ -2872,19 +3110,20 @@ export function App() {
               }}
             />
 
-            <PendingOrders
-              orders={orderDraft?.orders ?? []}
-              view={view}
-              isReady={isReady}
-              isGameOver={sessionState?.roundInfo.isGameOver ?? false}
-              onRemoveOrder={(idx) => {
-                if (orderDraft) {
-                  const updated = removeDraftOrder(orderDraft, idx);
-                  handleOrdersChanged(updated);
-                }
-              }}
-              onToggleReady={handleToggleReady}
-            />
+            {!spectator && (
+              <PendingOrders
+                orders={orderDraft?.orders ?? []}
+                view={view}
+                isReady={isReady}
+                isGameOver={sessionState?.roundInfo.isGameOver ?? false}
+                onRemoveOrder={(idx) => {
+                  if (orderDraft) {
+                    const updated = removeDraftOrder(orderDraft, idx);
+                    handleOrdersChanged(updated);
+                  }
+                }}
+              />
+            )}
 
             {devView && (
               <HistoryPanel
@@ -2903,16 +3142,10 @@ export function App() {
               />
             )}
 
-            <BattleLog
-              rounds={logRounds}
-              revealAll={devView}
-              openState={logOpenState}
-              onToggleSection={(key, open) => {
-                logOpenState.set(key, open);
-                setLogUpdateCount((c) => c + 1);
-              }}
-            />
+            {layout !== "wide" && battleLog}
           </div>
+          {/* Fixed footer: the Ready toggle never moves, however long the order list gets */}
+          {layout !== "sheet" && readyBar(true)}
         </div>
       </main>
     </>

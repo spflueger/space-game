@@ -5,6 +5,7 @@ import { AdminPanel } from "./AdminPanel.js";
 import { LobbyMapPreview, type LobbyMapData } from "./LobbyMapPreview.js";
 import { HelpButton } from "./HowToPlay.js";
 import { OptionsButton } from "./PlayerOptionsDialog.js";
+import { RoomList } from "./RoomList.js";
 
 export interface LobbySeat {
   id: string;
@@ -49,6 +50,12 @@ export interface LobbyProps {
   offeredSeat?: { seatId: string; name: string } | null;
   onContinueAsSeat?: () => void;
   onDismissSeatOffer?: () => void;
+  /** Leaves this room's page for the room list (keeps the seat) */
+  onShowRooms?: () => void;
+  /** Opens a room this player is in, or joins a waiting room (room list) */
+  onEnterRoom?: (gameId: string, action: "open" | "join") => Promise<void> | void;
+  /** Host: closes a waiting room */
+  onCloseRoom?: (gameId: string) => Promise<void>;
 }
 
 export function Lobby({
@@ -79,6 +86,9 @@ export function Lobby({
   offeredSeat,
   onContinueAsSeat,
   onDismissSeatOffer,
+  onShowRooms,
+  onEnterRoom,
+  onCloseRoom,
 }: LobbyProps) {
   const [nameInput, setNameInput] = useState(currentName || "");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -134,8 +144,10 @@ export function Lobby({
             </svg>
             <h1 class="lobby-title" style={{ fontSize: "24px" }}>SPACE GAME</h1>
           </div>
-          <p style={{ color: "#94a3b8", fontSize: "14px", marginBottom: "20px" }}>
-            No active game room found. Create a new command center to begin.
+          {onEnterRoom && onCloseRoom && <RoomList onEnter={onEnterRoom} onClose={onCloseRoom} />}
+          <h2 class="room-create-title">Create a new room</h2>
+          <p style={{ color: "#94a3b8", fontSize: "14px", marginBottom: "12px" }}>
+            You become its host. Other rooms keep running; you can be in several at once.
           </p>
 
           {errorMsg && <div class="lobby-alert-error">{errorMsg}</div>}
@@ -156,7 +168,7 @@ export function Lobby({
               class="btn btn-primary btn-large"
               disabled={isSubmitting || !nameInput.trim()}
             >
-              🌟 Create Game Lobby
+              🌟 Create Room
             </button>
           </form>
           {onShowHelp && (
@@ -188,6 +200,23 @@ export function Lobby({
           </div>
         </div>
         <div style={{ display: "flex", gap: "6px" }}>
+          {onShowRooms && (
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-show-rooms" onClick={onShowRooms} title="All game rooms (you keep your seat here)">
+              🛰 Rooms
+            </button>
+          )}
+          {isCreator && !matchInProgress && gameId && onCloseRoom && (
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              id="btn-close-room"
+              onClick={() => {
+                if (confirm(`Close room ${gameId}? Everyone in it goes back to the room list.`)) onCloseRoom(gameId);
+              }}
+            >
+              ✕ Close room
+            </button>
+          )}
           {onShowCards && config?.cardMode === "commandDeck" && <CardsButton onClick={onShowCards} />}
           {onShowOptions && <OptionsButton onClick={onShowOptions} />}
           {onShowHelp && <HelpButton onClick={onShowHelp} />}

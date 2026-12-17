@@ -1,0 +1,234 @@
+/**
+ * Help for the lobby settings: what each one does, with examples of what different values do.
+ * The rules themselves are canonical in SPEC §5 and the DDRs; this only explains them to the host.
+ */
+export interface SettingHelp {
+  summary: string;
+  /** "value → effect" examples */
+  examples: readonly string[];
+}
+
+export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
+  preset: {
+    summary: "Loads a complete rule set. You can still change single settings afterwards.",
+    examples: ["New rules → the current default rules", "Classic → Risk dice to the end, no limits", "Command Deck → cards replace Generate"],
+  },
+  seed: {
+    summary: "Number that fixes the map layout and every dice roll. The same seed and settings give the same game.",
+    examples: ["1 → the default map", "Any other number → a different map; 🎲 picks one at random"],
+  },
+  playerCount: {
+    summary: "Seats in the room, humans and bots together. The planet count must be a multiple of it.",
+    examples: ["2 → planets go 4, 6, 8 …", "3 → planets go 6, 9, 12 …", "4 → planets go 8, 12, 16 … 20, 24, 28"],
+  },
+  planetCount: {
+    summary: "Planets on the map (up to 100). Every player gets an identical sector, so only multiples of the player count are offered.",
+    examples: ["12 with 2 players → 6 planets per sector, a quick game", "24 with 4 players → 6 per sector", "100 with 4 players → 25 per sector, a long game"],
+  },
+  distribution: {
+    summary: "How planets are placed inside each player's sector.",
+    examples: ["scatter → irregular, evenly spaced positions", "ring → regular rings, planets offset like a honeycomb"],
+  },
+  extraRoutes: {
+    summary: "Share of extra routes added on top of the routes that connect every planet (0–1).",
+    examples: ["0 → a sparse network with dead ends and chokepoints", "0.3 → default", "1 → every short neighbour link, many attack paths"],
+  },
+  routeDistance: {
+    summary: "Rounds a fleet needs to fly along one route.",
+    examples: ["1 → fleets arrive at the next resolution", "3 → attacks take 3 rounds and can be seen coming"],
+  },
+  roundDurationSeconds: {
+    summary: "Planning time per round. The round also ends early once every player is Ready.",
+    examples: ["30 → fast, hectic games", "60 → default", "180 → time to think and talk"],
+  },
+  maxRounds: {
+    summary: "Round limit. If nobody has won by then, most planets wins (ties: most units).",
+    examples: ["15 → short games, often decided by the limit", "30 → default", "100 → games end by conquest"],
+  },
+  startingForces: {
+    summary: "Units on every home planet at the start.",
+    examples: ["5 → fragile starts, early raids hurt", "10 → default", "25 → safe opening, slow first contact"],
+  },
+  neutralForces: {
+    summary: "Defenders on every neutral planet with the uniform neutral mode.",
+    examples: ["0 → neutral planets are free to take", "5 → default, takes a real attack", "15 → expansion is expensive"],
+  },
+  neutralDistribution: {
+    summary: "How neutral defenders are spread.",
+    examples: ["uniform → every neutral has the Neutral Base value", "random → a random value between min and max", "distance → stronger by distance (see Distance Focus)"],
+  },
+  neutralForcesMin: {
+    summary: "Fewest neutral defenders with the random or distance mode.",
+    examples: ["3 → default", "0 → some neutrals are free"],
+  },
+  neutralForcesMax: {
+    summary: "Most neutral defenders with the random or distance mode (at least the minimum).",
+    examples: ["7 → default", "20 → a few fortress planets"],
+  },
+  neutralDistanceFocus: {
+    summary: "With the distance mode: which planets get the strongest neutrals.",
+    examples: ["center → the middle of the map is the hardest to take", "home → the farther from your home, the stronger"],
+  },
+  neutralJitter: {
+    summary: "Random variation added to distance-based neutrals.",
+    examples: ["0 → exact values", "1 → default, ±1", "3 → noticeably uneven"],
+  },
+  passiveProduction: {
+    summary: "Units every owned planet produces each round.",
+    examples: ["0 → only Generate makes units", "1 → default", "3 → fast build-up, big battles"],
+  },
+  generateBonus: {
+    summary: "Extra units from one Generate action on a planet.",
+    examples: ["2 → default", "5 → Generate beats attacking early on"],
+  },
+  actionsPerPlanet: {
+    summary: "Actions per round for every planet you own (with the per-planet action budget).",
+    examples: ["1 → default: 4 planets give 4 actions", "2 → twice as many moves, faster games"],
+  },
+  scanRadius: {
+    summary: "Route hops a Scan reveals around the scanning planet.",
+    examples: ["1 → direct neighbours", "2 → neighbours of neighbours too"],
+  },
+  scanDuration: {
+    summary: "Planning rounds a Scan or battle keeps showing the planets it revealed.",
+    examples: ["1 → only the next round", "2 → default", "5 → long-lasting intel, less fog"],
+  },
+  fogHidesOwnership: {
+    summary: "Whether the fog also hides who owns a planet you have no intel on.",
+    examples: ["true → unknown planets look neutral grey", "false → everyone always sees every owner, only units are hidden"],
+  },
+  matchType: {
+    summary: "What a player who is out (surrendered or eliminated) may see while watching the rest of the game.",
+    examples: [
+      "casual → spectators see the whole map and the full log",
+      "competitive → spectators keep their fog, so they cannot tell a friend what they see",
+    ],
+  },
+  combatModel: {
+    summary: "How battles are fought.",
+    examples: ["duel → units fight in parallel pairs with one die each", "risk → classic Risk: up to 3 attacker vs 2 defender dice"],
+  },
+  dieSides: {
+    summary: "Sides of the duel die. More sides make each fight less swingy.",
+    examples: ["6 → default", "2 → coin flips, very random", "20 → numbers matter more than luck"],
+  },
+  exchangesPerRound: {
+    summary: "Combat exchanges per battle per round. Undecided battles continue next round as a siege.",
+    examples: ["0 → every battle is fought to the end at once", "2 → default, sieges are common", "5 → most battles end in one round"],
+  },
+  retreatHitChance: {
+    summary: "Chance that each defender shot destroys a retreating unit (0–1).",
+    examples: ["0 → retreats are free", "0.25 → default", "1 → retreating under fire is very costly"],
+  },
+  retreatCostsAction: {
+    summary: "Whether a retreat uses one action from the budget.",
+    examples: ["false → default, retreats are free", "true → retreats compete with other actions"],
+  },
+  conquestProductionDelayRounds: {
+    summary: "Rounds a freshly conquered planet produces nothing.",
+    examples: ["0 → produces at once", "1 → default", "3 → conquest pays off slowly"],
+  },
+  maxGeneratePerPlanet: {
+    summary: "Most Generate actions on one planet per round.",
+    examples: ["0 → unlimited, stack everything on one planet", "1 → default, spread your Generates"],
+  },
+  productionTiming: {
+    summary: "When production happens in a round.",
+    examples: ["beforeBattles → new units defend the same round (default)", "afterBattles → new units arrive after the fighting"],
+  },
+  autoGenerate: {
+    summary: "What happens to actions you did not use.",
+    examples: ["off → they are lost", "farthestFromHome → they Generate on your farthest planets (default)", "random → they Generate on random planets"],
+  },
+  siegeBlocksPlanet: {
+    summary: "Whether a besieged planet's owner loses its production, Generate and Scan.",
+    examples: ["true → sieges starve the defender (default)", "false → a besieged planet keeps producing"],
+  },
+  crossingFleets: {
+    summary: "Enemy fleets meeting on one route in opposite directions.",
+    examples: ["skirmish → they fight in space first (default)", "pass → they fly past each other"],
+  },
+  cardMode: {
+    summary: "Turns on the Command Deck: cards replace Generate.",
+    examples: ["off → classic actions", "commandDeck → draw, play and buy cards every round"],
+  },
+  baseHandSize: {
+    summary: "Cards in hand with few planets. The hand grows at the hand size steps.",
+    examples: ["5 → default", "3 → tight choices"],
+  },
+  maxHandSize: {
+    summary: "Largest hand, however many planets you own.",
+    examples: ["9 → default", "6 → big empires gain less from cards"],
+  },
+  victoryCondition: {
+    summary: "How the game is won.",
+    examples: ["elimination → last player standing (default)", "hill → hold the central Hill planet to score points"],
+  },
+  hillStartForces: {
+    summary: "Neutral defenders on the Hill at the start.",
+    examples: ["10 → default", "30 → the Hill takes a long build-up"],
+  },
+  hillPointsToWin: {
+    summary: "Hill points needed to win (1 per round of holding it uncontested).",
+    examples: ["5 → short races for the centre", "10 → default"],
+  },
+  actionBudgetMode: {
+    summary: "How many actions a player gets per round.",
+    examples: ["perPlanet → grows with your empire (default)", "fixed → everyone gets Fixed Actions, big empires lose their edge"],
+  },
+  fixedActions: {
+    summary: "Actions per round with the fixed budget.",
+    examples: ["3 → default", "6 → more freedom"],
+  },
+  sectorBonus: {
+    summary: "Whoever holds every planet of a sub-sector gets its bonus next round.",
+    examples: ["false → off", "true → sub-sectors are worth fighting over"],
+  },
+  sectorBonusRotation: {
+    summary: "How the bonuses change during the game.",
+    examples: ["announce → the next ones are shown a round ahead", "surprise → shown when they start", "constant → never change"],
+  },
+  sectorBonusEveryRounds: {
+    summary: "Rounds between two reshuffles of the sector bonuses.",
+    examples: ["1 → every round", "3 → slow rotation"],
+  },
+  duelMaxRatio: {
+    summary: "Experimental. In a duel, the most enemy units one unit of the smaller side faces.",
+    examples: ["1 → strict 1 vs 1", "2 → default, at most 2 vs 1", "5 → big stacks overwhelm"],
+  },
+  duelTieRule: {
+    summary: "Experimental. What an equal roll does in a duel.",
+    examples: ["coin → both or neither die (default)", "defender → the defender wins ties", "both → both units die"],
+  },
+  riskAttackerDice: {
+    summary: "Experimental. Most attacker dice per Risk roll.",
+    examples: ["3 → default", "4 → attacking is stronger"],
+  },
+  riskDefenderDice: {
+    summary: "Experimental. Most defender dice per Risk roll.",
+    examples: ["2 → default", "3 → defending is much stronger"],
+  },
+  riskDieSides: {
+    summary: "Experimental. Sides of the Risk dice.",
+    examples: ["6 → default", "12 → the tie rule matters less"],
+  },
+  riskTieRule: {
+    summary: "Experimental. Who wins equal dice in Risk combat.",
+    examples: ["defender → default", "attacker → attacking gets easier"],
+  },
+  handSizeSteps: {
+    summary: "Experimental. Planet counts at which the hand grows by one card.",
+    examples: ["7, 10, 14, 19, 25 → default", "5, 10 → grows early, only twice"],
+  },
+  marketOffers: {
+    summary: "Experimental. Cards offered in your market each round.",
+    examples: ["3 → default", "6 → more choice when buying"],
+  },
+};
+
+/** One line for a tooltip (title attribute): summary, then the examples. */
+export function settingHelpText(field: string): string {
+  const help = SETTING_HELP[field];
+  if (!help) return "";
+  return `${help.summary}\nExamples:\n${help.examples.map((e) => `• ${e}`).join("\n")}`;
+}

@@ -1,3 +1,5 @@
+import { readyButtonState } from "../readyState.js";
+
 interface SheetDockProps {
   orderCount: number;
   remainingBudget: number;
@@ -7,6 +9,8 @@ interface SheetDockProps {
   open: boolean;
   isReady: boolean;
   isGameOver: boolean;
+  /** Out of the game: the Ready toggle is off (SPEC §3.5) */
+  spectator?: boolean;
   onToggleOpen: () => void;
   onToggleReady: () => void;
 }
@@ -24,17 +28,12 @@ export function SheetDock({
   open,
   isReady,
   isGameOver,
+  spectator = false,
   onToggleOpen,
   onToggleReady,
 }: SheetDockProps) {
-  let readyText = "Ready";
-  let readyClass = "btn dock-ready";
-  if (isGameOver) {
-    readyText = "Game Over";
-  } else if (isReady) {
-    readyText = "Ready ✓ Undo";
-    readyClass = "btn dock-ready btn-ready-active";
-  }
+  // Same colours and words as the sidebar's Ready toggle: green = ready, grey = not ready
+  const ready = readyButtonState({ isReady, isGameOver, spectator });
 
   return (
     <div class="sheet-dock">
@@ -65,12 +64,14 @@ export function SheetDock({
       </button>
       <button
         type="button"
-        class={readyClass}
+        class={`btn dock-ready ready-toggle ready-${ready.tone}`}
         id="btn-dock-ready"
-        disabled={isGameOver}
+        aria-pressed={ready.pressed}
+        disabled={ready.disabled}
+        title={ready.hint}
         onClick={onToggleReady}
       >
-        {readyText}
+        {ready.label}
       </button>
     </div>
   );

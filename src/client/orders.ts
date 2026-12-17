@@ -608,3 +608,31 @@ export function autoGenerateHint(
     ? "Unused actions auto-generate, farthest from home first"
     : "Unused actions auto-generate on random planets";
 }
+
+/**
+ * Rebuilds a draft from orders queued on the server (SPEC §7.1: every tab of the player shows
+ * the same draft): budget spent and forces allocated as if the orders had been added one by one.
+ */
+export function draftFromOrders(view: PlayerView, orders: readonly Order[]): OrderDraftState {
+  const draft = createOrderDraftState(view);
+  const allocated = { ...draft.allocatedForcesByPlanet };
+  let spent = 0;
+  for (const order of orders) {
+    if (order.type === "SEND_FORCES") {
+      allocated[order.planetId] = (allocated[order.planetId] ?? 0) + order.forces;
+    }
+    if (costsAction(draft, order)) spent++;
+  }
+  return {
+    ...draft,
+    orders: [...orders],
+    allocatedForcesByPlanet: allocated,
+    spentBudget: spent,
+    remainingBudget: draft.totalBudget - spent,
+  };
+}
+
+/** Whether two order lists are the same (order matters). */
+export function sameOrders(a: readonly Order[], b: readonly Order[]): boolean {
+  return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
+}

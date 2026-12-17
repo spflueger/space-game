@@ -1,0 +1,57 @@
+/** A room as `GET /api/games` lists it (SPEC §7.1). */
+export interface RoomSummary {
+  id: string;
+  phase: "waiting" | "active" | "completed";
+  playerCount: number;
+  planetCount?: number;
+  humanCount: number;
+  openSeats: number;
+  onlineCount?: number;
+  round: number;
+  creatorSeatId: string;
+  hostName: string | null;
+  hostOnline?: boolean;
+  mySeatId: string | null;
+}
+
+export interface RoomRow {
+  id: string;
+  title: string;
+  statusLabel: string;
+  statusClass: "room-waiting" | "room-active" | "room-completed";
+  details: string;
+  mine: boolean;
+  /** "open" for a room this player is in, "join" for a waiting room with a free seat */
+  action: "open" | "join" | null;
+  /** The host may close a waiting room */
+  canClose: boolean;
+}
+
+/** How the room list shows a room. */
+export function roomRow(room: RoomSummary): RoomRow {
+  const mine = room.mySeatId !== null;
+  const statusLabel =
+    room.phase === "waiting" ? "Waiting" : room.phase === "active" ? `Active · round ${room.round}` : "Completed";
+  const host = room.hostName ? `${room.hostName}${room.hostOnline === false ? " (away)" : ""}` : "no host";
+  const seats =
+    room.phase === "waiting"
+      ? `${room.humanCount}/${room.playerCount} commanders · ${room.openSeats} open seat${room.openSeats === 1 ? "" : "s"}`
+      : `${room.humanCount}/${room.playerCount} commanders`;
+  return {
+    id: room.id,
+    title: `${room.id} · host ${host}`,
+    statusLabel,
+    statusClass: `room-${room.phase}` as RoomRow["statusClass"],
+    details: room.planetCount ? `${seats} · ${room.planetCount} planets` : seats,
+    mine,
+    action: mine ? "open" : room.phase === "waiting" && room.openSeats > 0 ? "join" : null,
+    canClose: room.phase === "waiting" && room.mySeatId !== null && room.mySeatId === room.creatorSeatId,
+  };
+}
+
+/** Rooms in display order: own rooms first, then waiting, active, completed; newest first within. */
+export function sortRooms(rooms: readonly RoomSummary[]): RoomSummary[] {
+  const rank = (r: RoomSummary) => (r.mySeatId ? 0 : 1) * 10 + ["waiting", "active", "completed"].indexOf(r.phase);
+  const num = (id: string) => Number(id.replace(/\D/g, "")) || 0;
+  return [...rooms].sort((a, b) => rank(a) - rank(b) || num(b.id) - num(a.id));
+}

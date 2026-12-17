@@ -1,8 +1,19 @@
 import { useState, useEffect } from "preact/hooks";
-import { NEW_RULES, SECTOR_BONUS_IDS, DEFAULT_CONFIG, EXPERIMENTAL_DEFAULTS } from "../../config.js";
+import {
+  NEW_RULES,
+  SECTOR_BONUS_IDS,
+  DEFAULT_CONFIG,
+  EXPERIMENTAL_DEFAULTS,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  normalizePlanetCount,
+  planetCountOptions,
+} from "../../config.js";
 import { SECTOR_BONUSES } from "../../engine/sectorBonus.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK } from "../../engine/cards.js";
 import { DeckEditor } from "./DeckEditor.js";
+import { HelpTip } from "./HelpTip.js";
+import { settingHelpText } from "../settingHelp.js";
 import {
   BUILT_IN_PRESETS,
   deleteCustomPreset,
@@ -121,7 +132,24 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     riskTieRule: config.riskTieRule ?? EXPERIMENTAL_DEFAULTS.riskTieRule,
     handSizeSteps: formatSteps(config.handSizeSteps ?? EXPERIMENTAL_DEFAULTS.handSizeSteps),
     marketOffers: config.marketOffers ?? EXPERIMENTAL_DEFAULTS.marketOffers,
+    matchType: config.matchType ?? DEFAULT_CONFIG.matchType,
   };
+}
+
+/**
+ * Applies one form edit, keeping the planet count valid (SPEC §4): a player count change moves the
+ * planet count to the closest multiple of the new player count, and a typed or pasted planet
+ * count snaps to a valid one.
+ */
+export function applyFormEdit(prev: Record<string, any>, name: string, value: any): Record<string, any> {
+  const next = { ...prev, [name]: value };
+  if (name === "playerCount" || name === "planetCount") {
+    const players = Number(next.playerCount);
+    if (Number.isInteger(players) && players >= MIN_PLAYERS && players <= MAX_PLAYERS && next.planetCount !== "") {
+      next.planetCount = normalizePlanetCount(Number(next.planetCount), players);
+    }
+  }
+  return next;
 }
 
 /** Boolean settings edited through a true/false select. */
@@ -179,8 +207,13 @@ export function AdminPanel({
     } else if (name === "sectorBonusEveryRounds") {
       val = Number(val);
     }
-    setDirtyFields((prev) => new Set(prev).add(name));
-    setFormData((prev) => ({ ...prev, [name]: val }));
+    setDirtyFields((prev) => {
+      const next = new Set(prev).add(name);
+      // A player count change can move the planet count with it
+      if (name === "playerCount") next.add("planetCount");
+      return next;
+    });
+    setFormData((prev) => applyFormEdit(prev, name, val));
   };
 
   const handleDecksChange = (decks: Record<string, Record<string, number>>) => {
@@ -286,7 +319,8 @@ export function AdminPanel({
     const parsedConfig: Record<string, any> = {
       seed: Number(formData.seed) || 1,
       playerCount: Number(formData.playerCount) || 2,
-      planetCount: Number(formData.planetCount) || 12,
+      // Never submit an invalid combination; the server rejects one anyway
+      planetCount: normalizePlanetCount(Number(formData.planetCount) || 12, Number(formData.playerCount) || 2),
       distribution: formData.distribution || "scatter",
       extraRoutes: Number(formData.extraRoutes) ?? 0.3,
       routeDistance: Number(formData.routeDistance) ?? 1,
@@ -345,6 +379,7 @@ export function AdminPanel({
       riskTieRule: formData.riskTieRule,
       handSizeSteps: parseSteps(formData.handSizeSteps),
       marketOffers: Number(formData.marketOffers),
+      matchType: formData.matchType === "competitive" ? "competitive" : "casual",
     };
 
     const res = await onRestart(parsedConfig);
@@ -387,10 +422,11 @@ export function AdminPanel({
           <form onSubmit={handleSubmit} class="settings-form">
             <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0 }}>
               <SettingsSection id="presets" title="Presets" layout={layout}>
-                <div class="admin-form-group" title="Load a whole set of settings: the built-in rule sets or your own presets saved in this browser.">
+                <div class="admin-form-group" title={settingHelpText("preset")}>
                   <label htmlFor="cfg-preset">
                     Preset <NewTag />
                   </label>
+                  <HelpTip field="preset" />
                   <select
                     id="cfg-preset"
                     value={activePreset ?? ""}
@@ -443,8 +479,9 @@ export function AdminPanel({
                     🎲 Reroll Seed
                   </button>
                 )}
-                <div class="admin-form-group" title="Seed for deterministic map generation and combat dice rolls.">
+                <div class="admin-form-group" title={settingHelpText("seed")}>
                   <label htmlFor="cfg-seed">Seed</label>
+                  <HelpTip field="seed" />
                   <input
                     type="number"
                     id="cfg-seed"
@@ -454,34 +491,50 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Number of players in the game (2 to 4).">
+                <div class="admin-form-group" title={settingHelpText("playerCount")}>
                   <label htmlFor="cfg-playerCount">Players (2–4)</label>
-                  <input
-                    type="number"
+                  <HelpTip field="playerCount" />
+                  <select
                     id="cfg-playerCount"
                     name="playerCount"
-                    min="2"
-                    max="4"
-                    value={formData.playerCount ?? 2}
-                    onInput={handleChange}
-                    required
-                  />
+                    value={String(formData.playerCount ?? 2)}
+                    onChange={(e) => {
+                      const t = e.target as HTMLSelectElement;
+                      setDirtyFields((prev) => new Set(prev).add("playerCount").add("planetCount"));
+                      setFormData((prev) => applyFormEdit(prev, "playerCount", Number(t.value)));
+                    }}
+                  >
+                    {[2, 3, 4].map((n) => (
+                      <option key={n} value={String(n)}>
+                        {n} players
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <div class="admin-form-group" title="Total planets in the universe. Must be divisible by player count.">
+                <div class="admin-form-group" title={settingHelpText("planetCount")}>
                   <label htmlFor="cfg-planetCount">Planets</label>
-                  <input
-                    type="number"
+                  <HelpTip field="planetCount" />
+                  {/* Only multiples of the player count, so every sector is the same size (SPEC §4) */}
+                  <select
                     id="cfg-planetCount"
                     name="planetCount"
-                    min="4"
-                    max="40"
-                    value={formData.planetCount ?? 12}
-                    onInput={handleChange}
-                    required
-                  />
+                    value={String(formData.planetCount ?? 12)}
+                    onChange={(e) => {
+                      const t = e.target as HTMLSelectElement;
+                      setDirtyFields((prev) => new Set(prev).add("planetCount"));
+                      setFormData((prev) => applyFormEdit(prev, "planetCount", Number(t.value)));
+                    }}
+                  >
+                    {planetCountOptions(Number(formData.playerCount) || 2).map((n) => (
+                      <option key={n} value={String(n)}>
+                        {n} ({n / (Number(formData.playerCount) || 2)} per player)
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <div class="admin-form-group" title="Placement algorithm: 'scatter' (Poisson disk) or 'ring' (concentric rings).">
+                <div class="admin-form-group" title={settingHelpText("distribution")}>
                   <label htmlFor="cfg-distribution">Distribution</label>
+                  <HelpTip field="distribution" />
                   <select
                     id="cfg-distribution"
                     name="distribution"
@@ -492,8 +545,9 @@ export function AdminPanel({
                     <option value="ring">ring (concentric circular)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="Proportion of extra routes added beyond the minimal connecting backbone (0.0 to 1.0).">
+                <div class="admin-form-group" title={settingHelpText("extraRoutes")}>
                   <label htmlFor="cfg-extraRoutes">Extra Routes</label>
+                  <HelpTip field="extraRoutes" />
                   <input
                     type="number"
                     id="cfg-extraRoutes"
@@ -506,8 +560,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Rounds required for fleets to travel across a route (1 in v1).">
+                <div class="admin-form-group" title={settingHelpText("routeDistance")}>
                   <label htmlFor="cfg-routeDistance">Route Distance</label>
+                  <HelpTip field="routeDistance" />
                   <input
                     type="number"
                     id="cfg-routeDistance"
@@ -519,8 +574,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Duration of each round's planning phase in seconds.">
+                <div class="admin-form-group" title={settingHelpText("roundDurationSeconds")}>
                   <label htmlFor="cfg-roundDurationSeconds">Round Time (s)</label>
+                  <HelpTip field="roundDurationSeconds" />
                   <input
                     type="number"
                     id="cfg-roundDurationSeconds"
@@ -532,8 +588,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Maximum number of rounds before the game ends in victory or draw.">
+                <div class="admin-form-group" title={settingHelpText("maxRounds")}>
                   <label htmlFor="cfg-maxRounds">Max Rounds</label>
+                  <HelpTip field="maxRounds" />
                   <input
                     type="number"
                     id="cfg-maxRounds"
@@ -545,8 +602,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Forces stationed on each player's home planet at the start of the game.">
+                <div class="admin-form-group" title={settingHelpText("startingForces")}>
                   <label htmlFor="cfg-startingForces">Starting Forces</label>
+                  <HelpTip field="startingForces" />
                   <input
                     type="number"
                     id="cfg-startingForces"
@@ -557,8 +615,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Default neutral forces for uniform distribution (>= 0).">
+                <div class="admin-form-group" title={settingHelpText("neutralForces")}>
                   <label htmlFor="cfg-neutralForces">Neutral Base</label>
+                  <HelpTip field="neutralForces" />
                   <input
                     type="number"
                     id="cfg-neutralForces"
@@ -569,8 +628,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Strategy for neutral planet garrisons: 'uniform', 'random', or 'distance'-scaled.">
+                <div class="admin-form-group" title={settingHelpText("neutralDistribution")}>
                   <label htmlFor="cfg-neutralDistribution">Neutral Mode</label>
+                  <HelpTip field="neutralDistribution" />
                   <select
                     id="cfg-neutralDistribution"
                     name="neutralDistribution"
@@ -582,8 +642,9 @@ export function AdminPanel({
                     <option value="distance">distance (distance-interpolated)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="Minimum neutral forces for random or distance-scaled distribution (>= 0).">
+                <div class="admin-form-group" title={settingHelpText("neutralForcesMin")}>
                   <label htmlFor="cfg-neutralForcesMin">Neutral Min</label>
+                  <HelpTip field="neutralForcesMin" />
                   <input
                     type="number"
                     id="cfg-neutralForcesMin"
@@ -594,8 +655,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Maximum neutral forces for random or distance-scaled distribution (>= min).">
+                <div class="admin-form-group" title={settingHelpText("neutralForcesMax")}>
                   <label htmlFor="cfg-neutralForcesMax">Neutral Max</label>
+                  <HelpTip field="neutralForcesMax" />
                   <input
                     type="number"
                     id="cfg-neutralForcesMax"
@@ -606,8 +668,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="For distance-scaled distribution: 'center' (core/central planets are stronger) or 'home' (planets further from home are stronger).">
+                <div class="admin-form-group" title={settingHelpText("neutralDistanceFocus")}>
                   <label htmlFor="cfg-neutralDistanceFocus">Distance Focus</label>
+                  <HelpTip field="neutralDistanceFocus" />
                   <select
                     id="cfg-neutralDistanceFocus"
                     name="neutralDistanceFocus"
@@ -618,8 +681,9 @@ export function AdminPanel({
                     <option value="home">home (further from home = stronger)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="Maximum random variation (+/-) applied on top of distance-scaled neutral garrisons (>= 0).">
+                <div class="admin-form-group" title={settingHelpText("neutralJitter")}>
                   <label htmlFor="cfg-neutralJitter">Distance Jitter (±)</label>
+                  <HelpTip field="neutralJitter" />
                   <input
                     type="number"
                     id="cfg-neutralJitter"
@@ -630,8 +694,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="When enabled, unscanned/unattacked enemy planets hide their true owner under fog.">
+                <div class="admin-form-group" title={settingHelpText("fogHidesOwnership")}>
                   <label htmlFor="cfg-fogHidesOwnership">Hide Enemy Owners</label>
+                  <HelpTip field="fogHidesOwnership" />
                   <select
                     id="cfg-fogHidesOwnership"
                     name="fogHidesOwnership"
@@ -642,57 +707,72 @@ export function AdminPanel({
                     <option value="false">false (public owners)</option>
                   </select>
                 </div>
+                <div class="admin-form-group" title={settingHelpText("matchType")}>
+                  <label htmlFor="cfg-matchType">Match Type</label>
+                  <HelpTip field="matchType" />
+                  <select id="cfg-matchType" name="matchType" value={formData.matchType ?? "casual"} onChange={handleChange}>
+                    <option value="casual">casual (players who are out watch the whole map)</option>
+                    <option value="competitive">competitive (players who are out keep their fog)</option>
+                  </select>
+                </div>
               </SettingsSection>
               <SettingsSection id="combat" title="Combat" layout={layout}>
-                <div class="admin-form-group" title="Risk: Risk dice (DDR-002). Duel: all units fight in parallel 1v1 (at most 2v1) with the die below; ties are 50/50 both or neither die.">
+                <div class="admin-form-group" title={settingHelpText("combatModel")}>
                   <label htmlFor="cfg-combatModel">
                     Combat Model <NewTag />
                   </label>
+                  <HelpTip field="combatModel" />
                   <select id="cfg-combatModel" name="combatModel" value={formData.combatModel ?? "duel"} onChange={handleChange}>
                     <option value="duel">duel (parallel 1v1, max 2v1)</option>
                     <option value="risk">risk (3 vs 2 dice)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="Sides of the die in the Duel model: 2 = coin flip, 6 = normal die, 10, ... More sides = fewer ties.">
+                <div class="admin-form-group" title={settingHelpText("dieSides")}>
                   <label htmlFor="cfg-dieSides">
                     Die Sides <NewTag />
                   </label>
+                  <HelpTip field="dieSides" />
                   <input type="number" id="cfg-dieSides" name="dieSides" min="2" max="100" value={formData.dieSides ?? 6} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title="Sieges: exchanges per planet battle per round. 0 = fight to the end in one round. Otherwise the planet stays contested until one side is gone.">
+                <div class="admin-form-group" title={settingHelpText("exchangesPerRound")}>
                   <label htmlFor="cfg-exchangesPerRound">
                     Siege Exchanges / Round <NewTag />
                   </label>
+                  <HelpTip field="exchangesPerRound" />
                   <input type="number" id="cfg-exchangesPerRound" name="exchangesPerRound" min="0" value={formData.exchangesPerRound ?? 2} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title="Enemy fleets flying the same route in opposite directions. pass: they fly past each other. skirmish: they fight in space first (combat model above, Siege Exchanges / Round exchanges, 0 = until one side is gone) and the survivors fly on.">
+                <div class="admin-form-group" title={settingHelpText("crossingFleets")}>
                   <label htmlFor="cfg-crossingFleets">
                     Crossing Fleets <NewTag />
                   </label>
+                  <HelpTip field="crossingFleets" />
                   <select id="cfg-crossingFleets" name="crossingFleets" value={formData.crossingFleets ?? NEW_RULES.crossingFleets} onChange={handleChange}>
                     <option value="skirmish">skirmish (fight in space, survivors fly on)</option>
                     <option value="pass">pass (fly past each other)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="Retreat fire: chance that one defender's shot destroys a fleeing unit (0 to 1). Shots = min(defenders, fleeing units).">
+                <div class="admin-form-group" title={settingHelpText("retreatHitChance")}>
                   <label htmlFor="cfg-retreatHitChance">
                     Retreat Hit Chance <NewTag />
                   </label>
+                  <HelpTip field="retreatHitChance" />
                   <input type="number" id="cfg-retreatHitChance" name="retreatHitChance" min="0" max="1" step="0.05" value={formData.retreatHitChance ?? 0.25} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title="Whether ordering a retreat uses one action from the budget.">
+                <div class="admin-form-group" title={settingHelpText("retreatCostsAction")}>
                   <label htmlFor="cfg-retreatCostsAction">
                     Retreat Costs Action <NewTag />
                   </label>
+                  <HelpTip field="retreatCostsAction" />
                   <select id="cfg-retreatCostsAction" name="retreatCostsAction" value={String(formData.retreatCostsAction ?? false)} onChange={handleChange}>
                     <option value="false">false (free)</option>
                     <option value="true">true (1 action)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="true: while enemy units are landed on a planet, its owner gets no production, no Generate and no Scan there. false: the besieged planet produces and scans as usual.">
+                <div class="admin-form-group" title={settingHelpText("siegeBlocksPlanet")}>
                   <label htmlFor="cfg-siegeBlocksPlanet">
                     Siege Blocks Production &amp; Scan <NewTag />
                   </label>
+                  <HelpTip field="siegeBlocksPlanet" />
                   <select id="cfg-siegeBlocksPlanet" name="siegeBlocksPlanet" value={String(formData.siegeBlocksPlanet ?? NEW_RULES.siegeBlocksPlanet)} onChange={handleChange}>
                     <option value="true">true (besieged planet is blocked)</option>
                     <option value="false">false (produces and scans as usual)</option>
@@ -700,39 +780,44 @@ export function AdminPanel({
                 </div>
               </SettingsSection>
               <SettingsSection id="economy" title="Economy & production" layout={layout}>
-                <div class="admin-form-group" title="Rounds without production (and without Generate) after the conquest round. 0 = the new owner produces at once.">
+                <div class="admin-form-group" title={settingHelpText("conquestProductionDelayRounds")}>
                   <label htmlFor="cfg-conquestProductionDelayRounds">
                     Production Delay After Conquest <NewTag />
                   </label>
+                  <HelpTip field="conquestProductionDelayRounds" />
                   <input type="number" id="cfg-conquestProductionDelayRounds" name="conquestProductionDelayRounds" min="0" value={formData.conquestProductionDelayRounds ?? 1} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title="Generate orders allowed per planet per round. 0 = unlimited stacking. Passive production is not affected.">
+                <div class="admin-form-group" title={settingHelpText("maxGeneratePerPlanet")}>
                   <label htmlFor="cfg-maxGeneratePerPlanet">
                     Max Generate / Planet <NewTag />
                   </label>
+                  <HelpTip field="maxGeneratePerPlanet" />
                   <input type="number" id="cfg-maxGeneratePerPlanet" name="maxGeneratePerPlanet" min="0" value={formData.maxGeneratePerPlanet ?? 1} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title="afterBattles: production and Generate come after the battles (a lost planet voids its Generate). beforeBattles: they come before arrivals, so new units defend this round.">
+                <div class="admin-form-group" title={settingHelpText("productionTiming")}>
                   <label htmlFor="cfg-productionTiming">
                     Production Timing <NewTag />
                   </label>
+                  <HelpTip field="productionTiming" />
                   <select id="cfg-productionTiming" name="productionTiming" value={formData.productionTiming ?? NEW_RULES.productionTiming} onChange={handleChange}>
                     <option value="afterBattles">after battles</option>
                     <option value="beforeBattles">before battles (new units defend)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="Actions a player leaves unused are spent as Generate when the round resolves, on own planets that may still generate (cap, not contested, not blocked). off: they are lost.">
+                <div class="admin-form-group" title={settingHelpText("autoGenerate")}>
                   <label htmlFor="cfg-autoGenerate">
                     Auto Generate Unused Actions <NewTag />
                   </label>
+                  <HelpTip field="autoGenerate" />
                   <select id="cfg-autoGenerate" name="autoGenerate" value={formData.autoGenerate ?? NEW_RULES.autoGenerate} onChange={handleChange}>
                     <option value="farthestFromHome">farthest from home first</option>
                     <option value="random">random planets</option>
                     <option value="off">off (unused actions are lost)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="Units produced automatically by each controlled planet every round.">
+                <div class="admin-form-group" title={settingHelpText("passiveProduction")}>
                   <label htmlFor="cfg-passiveProduction">Passive Prod</label>
+                  <HelpTip field="passiveProduction" />
                   <input
                     type="number"
                     id="cfg-passiveProduction"
@@ -743,8 +828,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Extra units produced when spending a budget point on a GENERATE action.">
+                <div class="admin-form-group" title={settingHelpText("generateBonus")}>
                   <label htmlFor="cfg-generateBonus">Generate Bonus</label>
+                  <HelpTip field="generateBonus" />
                   <input
                     type="number"
                     id="cfg-generateBonus"
@@ -755,8 +841,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Action budget granted per controlled planet each round.">
+                <div class="admin-form-group" title={settingHelpText("actionsPerPlanet")}>
                   <label htmlFor="cfg-actionsPerPlanet">Actions / Planet</label>
+                  <HelpTip field="actionsPerPlanet" />
                   <input
                     type="number"
                     id="cfg-actionsPerPlanet"
@@ -767,8 +854,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Hop distance revealed across adjacent routes by a SCAN action.">
+                <div class="admin-form-group" title={settingHelpText("scanRadius")}>
                   <label htmlFor="cfg-scanRadius">Scan Radius</label>
+                  <HelpTip field="scanRadius" />
                   <input
                     type="number"
                     id="cfg-scanRadius"
@@ -779,8 +867,9 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title="Number of rounds that scan and combat intel remains active before locking again (>= 1).">
+                <div class="admin-form-group" title={settingHelpText("scanDuration")}>
                   <label htmlFor="cfg-scanDuration">Scan Duration</label>
+                  <HelpTip field="scanDuration" />
                   <input
                     type="number"
                     id="cfg-scanDuration"
@@ -793,10 +882,11 @@ export function AdminPanel({
                 </div>
               </SettingsSection>
               <SettingsSection id="deck" title="Command Deck" layout={layout}>
-                <div class="admin-form-group" title="Command Deck: no Generate; each player has a deck of cards and plays them for production, assaults and credits, and buys new cards (DDR-004).">
+                <div class="admin-form-group" title={settingHelpText("cardMode")}>
                   <label htmlFor="cfg-cardMode">
                     Card Mode <NewTag />
                   </label>
+                  <HelpTip field="cardMode" />
                   <select id="cfg-cardMode" name="cardMode" value={formData.cardMode ?? "off"} onChange={handleChange}>
                     <option value="off">off (Generate actions)</option>
                     <option value="commandDeck">Command Deck (cards)</option>
@@ -804,16 +894,18 @@ export function AdminPanel({
                 </div>
                 {formData.cardMode === "commandDeck" && (
                   <>
-                    <div class="admin-form-group" title="Smallest hand; the hand grows by one card at 7, 10, 14, 19 and 25 planets (with 5).">
+                    <div class="admin-form-group" title={settingHelpText("baseHandSize")}>
                       <label htmlFor="cfg-baseHandSize">
                         Base Hand Size <NewTag />
                       </label>
+                      <HelpTip field="baseHandSize" />
                       <input type="number" id="cfg-baseHandSize" name="baseHandSize" min="1" max="20" value={formData.baseHandSize ?? 5} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title="Largest hand size from planets (Draw cards can go above it for one round).">
+                    <div class="admin-form-group" title={settingHelpText("maxHandSize")}>
                       <label htmlFor="cfg-maxHandSize">
                         Max Hand Size <NewTag />
                       </label>
+                      <HelpTip field="maxHandSize" />
                       <input type="number" id="cfg-maxHandSize" name="maxHandSize" min="1" max="30" value={formData.maxHandSize ?? 9} onInput={handleChange} required />
                     </div>
                     <details class="admin-form-group" title="Copies of each card in the starting deck and in the market deck, the same for every player.">
@@ -836,10 +928,11 @@ export function AdminPanel({
                 )}
               </SettingsSection>
               <SettingsSection id="modes" title="Modes" layout={layout}>
-                <div class="admin-form-group" title="elimination: last player standing. hill: hold the central Hill planet uncontested for points; first to the target wins (DDR-005).">
+                <div class="admin-form-group" title={settingHelpText("victoryCondition")}>
                   <label htmlFor="cfg-victoryCondition">
                     Victory Condition <NewTag />
                   </label>
+                  <HelpTip field="victoryCondition" />
                   <select id="cfg-victoryCondition" name="victoryCondition" value={formData.victoryCondition ?? "elimination"} onChange={handleChange}>
                     <option value="elimination">elimination</option>
                     <option value="hill">King of the Hill</option>
@@ -847,41 +940,46 @@ export function AdminPanel({
                 </div>
                 {formData.victoryCondition === "hill" && (
                   <>
-                    <div class="admin-form-group" title="Neutral defenders on the Hill at the start.">
+                    <div class="admin-form-group" title={settingHelpText("hillStartForces")}>
                       <label htmlFor="cfg-hillStartForces">
                         Hill Start Forces <NewTag />
                       </label>
+                      <HelpTip field="hillStartForces" />
                       <input type="number" id="cfg-hillStartForces" name="hillStartForces" min="0" max="1000" value={formData.hillStartForces ?? 10} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title="Points to win: 1 point per round the Hill is yours and not contested.">
+                    <div class="admin-form-group" title={settingHelpText("hillPointsToWin")}>
                       <label htmlFor="cfg-hillPointsToWin">
                         Hill Points to Win <NewTag />
                       </label>
+                      <HelpTip field="hillPointsToWin" />
                       <input type="number" id="cfg-hillPointsToWin" name="hillPointsToWin" min="1" max="1000" value={formData.hillPointsToWin ?? 10} onInput={handleChange} required />
                     </div>
                   </>
                 )}
-                <div class="admin-form-group" title="perPlanet: actions per owned planet. fixed: the same number of actions every round for every player (DDR-005).">
+                <div class="admin-form-group" title={settingHelpText("actionBudgetMode")}>
                   <label htmlFor="cfg-actionBudgetMode">
                     Action Budget <NewTag />
                   </label>
+                  <HelpTip field="actionBudgetMode" />
                   <select id="cfg-actionBudgetMode" name="actionBudgetMode" value={formData.actionBudgetMode ?? "perPlanet"} onChange={handleChange}>
                     <option value="perPlanet">per planet</option>
                     <option value="fixed">fixed (Limited Moves)</option>
                   </select>
                 </div>
                 {formData.actionBudgetMode === "fixed" && (
-                  <div class="admin-form-group" title="Actions per round for every player with at least one planet.">
+                  <div class="admin-form-group" title={settingHelpText("fixedActions")}>
                     <label htmlFor="cfg-fixedActions">
                       Fixed Actions <NewTag />
                     </label>
+                    <HelpTip field="fixedActions" />
                     <input type="number" id="cfg-fixedActions" name="fixedActions" min="1" max="50" value={formData.fixedActions ?? 3} onInput={handleChange} required />
                   </div>
                 )}
-                <div class="admin-form-group" title="Every named sector gives a bonus to the player who owns all its planets at the end of a round, none of them contested; the bonus works in the next round (DDR-006).">
+                <div class="admin-form-group" title={settingHelpText("sectorBonus")}>
                   <label htmlFor="cfg-sectorBonus">
                     Sector Bonus <NewTag />
                   </label>
+                  <HelpTip field="sectorBonus" />
                   <select id="cfg-sectorBonus" name="sectorBonus" value={String(formData.sectorBonus ?? false)} onChange={handleChange}>
                     <option value="false">off</option>
                     <option value="true">on</option>
@@ -911,10 +1009,11 @@ export function AdminPanel({
                         );
                       })}
                     </fieldset>
-                    <div class="admin-form-group" title="announce: the bonuses are reshuffled among the sectors, and the next assignment is shown one round ahead. surprise: it is shown only when it starts. constant: the start assignment stays.">
+                    <div class="admin-form-group" title={settingHelpText("sectorBonusRotation")}>
                       <label htmlFor="cfg-sectorBonusRotation">
                         Sector Bonus Rotation <NewTag />
                       </label>
+                      <HelpTip field="sectorBonusRotation" />
                       <select id="cfg-sectorBonusRotation" name="sectorBonusRotation" value={formData.sectorBonusRotation ?? "announce"} onChange={handleChange}>
                         <option value="announce">announce (next one shown a round ahead)</option>
                         <option value="surprise">surprise (shown when it starts)</option>
@@ -922,10 +1021,11 @@ export function AdminPanel({
                       </select>
                     </div>
                     {formData.sectorBonusRotation !== "constant" && (
-                      <div class="admin-form-group" title="Rounds between two reshuffles.">
+                      <div class="admin-form-group" title={settingHelpText("sectorBonusEveryRounds")}>
                         <label htmlFor="cfg-sectorBonusEveryRounds">
                           Reshuffle Every <NewTag />
                         </label>
+                        <HelpTip field="sectorBonusEveryRounds" />
                         <select id="cfg-sectorBonusEveryRounds" name="sectorBonusEveryRounds" value={String(formData.sectorBonusEveryRounds ?? 2)} onChange={handleChange}>
                           <option value="1">1 round</option>
                           <option value="2">2 rounds</option>
@@ -940,16 +1040,18 @@ export function AdminPanel({
                 <p class="settings-note" id="experimental-note">
                   For trying out rules; defaults = current game rules (DDR-008). Min hand size: Base Hand Size in Command Deck.
                 </p>
-                <div class="admin-form-group" title="Duel model: each unit of the smaller side faces at most this many enemy units while the other side has more; the extra units add dice to its duels (best die counts), spread evenly. 2 = today's 2 v 1.">
+                <div class="admin-form-group" title={settingHelpText("duelMaxRatio")}>
                   <label htmlFor="cfg-duelMaxRatio">
                     Duel: Max Units per Duel <NewTag />
                   </label>
+                  <HelpTip field="duelMaxRatio" />
                   <input type="number" id="cfg-duelMaxRatio" name="duelMaxRatio" min="1" max="5" value={formData.duelMaxRatio ?? 2} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title="Duel model, planet battles: what a tie does. coin = 50/50 both or neither die (today). Space skirmishes and fights between attackers keep the coin. A Laser Tower always gives ties to the defender.">
+                <div class="admin-form-group" title={settingHelpText("duelTieRule")}>
                   <label htmlFor="cfg-duelTieRule">
                     Duel: Tie Rule <NewTag />
                   </label>
+                  <HelpTip field="duelTieRule" />
                   <select id="cfg-duelTieRule" name="duelTieRule" value={formData.duelTieRule ?? "coin"} onChange={handleChange}>
                     <option value="coin">coin (50/50 both or neither die)</option>
                     <option value="defender">defender wins</option>
@@ -958,43 +1060,49 @@ export function AdminPanel({
                     <option value="none">neither dies</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="Risk model: most dice the attacker rolls per roll (one per unit, up to this). Today 3.">
+                <div class="admin-form-group" title={settingHelpText("riskAttackerDice")}>
                   <label htmlFor="cfg-riskAttackerDice">
                     Risk: Attacker Dice <NewTag />
                   </label>
+                  <HelpTip field="riskAttackerDice" />
                   <input type="number" id="cfg-riskAttackerDice" name="riskAttackerDice" min="1" max="4" value={formData.riskAttackerDice ?? 3} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title="Risk model: most dice the defender rolls per roll. Today 2. The highest dice are compared in pairs.">
+                <div class="admin-form-group" title={settingHelpText("riskDefenderDice")}>
                   <label htmlFor="cfg-riskDefenderDice">
                     Risk: Defender Dice <NewTag />
                   </label>
+                  <HelpTip field="riskDefenderDice" />
                   <input type="number" id="cfg-riskDefenderDice" name="riskDefenderDice" min="1" max="3" value={formData.riskDefenderDice ?? 2} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title="Risk model: sides of the dice (2–20). Today 6. More sides = fewer ties.">
+                <div class="admin-form-group" title={settingHelpText("riskDieSides")}>
                   <label htmlFor="cfg-riskDieSides">
                     Risk: Die Sides <NewTag />
                   </label>
+                  <HelpTip field="riskDieSides" />
                   <input type="number" id="cfg-riskDieSides" name="riskDieSides" min="2" max="20" value={formData.riskDieSides ?? 6} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title="Risk model: who wins equal dice. Today the defender. A Laser Tower always keeps ties for the defender.">
+                <div class="admin-form-group" title={settingHelpText("riskTieRule")}>
                   <label htmlFor="cfg-riskTieRule">
                     Risk: Ties Go To <NewTag />
                   </label>
+                  <HelpTip field="riskTieRule" />
                   <select id="cfg-riskTieRule" name="riskTieRule" value={formData.riskTieRule ?? "defender"} onChange={handleChange}>
                     <option value="defender">defender (today)</option>
                     <option value="attacker">attacker</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title="Command Deck: the planet counts at which the hand grows by one card, as a comma list (increasing). Today 7, 10, 14, 19, 25. Max Hand Size still caps it; empty = the hand never grows.">
+                <div class="admin-form-group" title={settingHelpText("handSizeSteps")}>
                   <label htmlFor="cfg-handSizeSteps">
                     Deck: Hand Size Steps <NewTag />
                   </label>
+                  <HelpTip field="handSizeSteps" />
                   <input type="text" id="cfg-handSizeSteps" name="handSizeSteps" inputMode="numeric" value={formatSteps(formData.handSizeSteps)} onInput={handleChange} />
                 </div>
-                <div class="admin-form-group" title="Command Deck: personal market offers per round (1–6). Today 3.">
+                <div class="admin-form-group" title={settingHelpText("marketOffers")}>
                   <label htmlFor="cfg-marketOffers">
                     Deck: Market Offers <NewTag />
                   </label>
+                  <HelpTip field="marketOffers" />
                   <input type="number" id="cfg-marketOffers" name="marketOffers" min="1" max="6" value={formData.marketOffers ?? 3} onInput={handleChange} required />
                 </div>
                 <button type="button" class="btn btn-secondary btn-sm" id="btn-reset-experimental" onClick={resetExperimental}>
