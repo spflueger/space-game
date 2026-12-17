@@ -2,7 +2,8 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { type GameConfig, DEFAULT_CONFIG, validateConfig } from "../config.js";
-import { GameSession, type PlayerSeat } from "./session.js";
+import { GameSession, type PlayerSeat, type SessionStatus } from "./session.js";
+import { cleanName, parseCookies, PROFILE_COOKIE, profileCookie, ProfileStore, type Profile } from "./identity.js";
 import { validateOrders } from "../engine/orders.js";
 import { filterEventsForPlayer } from "../engine/log.js";
 import { allCardsView, equipmentViews } from "../engine/view.js";
@@ -12,7 +13,7 @@ import type { Order } from "../types.js";
  * A seat as other players may see it: never includes the login token. `devViewing` tells every
  * player that this seat currently uses the DEV view and sees hidden data (T99).
  */
-export type PublicSeat = Omit<PlayerSeat, "token"> & { devViewing: boolean };
+export type PublicSeat = Omit<PlayerSeat, "token" | "profileId"> & { devViewing: boolean };
 
 /**
  * Strips login tokens from the seat list before it goes into a response. Every player receives
@@ -24,7 +25,7 @@ export function publicSeats(
 ): Record<string, PublicSeat> {
   const result: Record<string, PublicSeat> = {};
   for (const [id, seat] of Object.entries(seats)) {
-    const { token: _token, ...rest } = seat;
+    const { token: _token, profileId: _profileId, ...rest } = seat;
     result[id] = { ...rest, devViewing: devViewers.has(id) };
   }
   return result;
@@ -42,6 +43,15 @@ export interface HttpServerOptions {
   inactivityRounds?: number;
   /** Upper bound for the inactivity timeout, so long rounds do not keep dead games around. Default: 15 minutes. */
   maxInactivityTimeoutMs?: number;
+  /** Most rooms at once, all statuses together; creating one more is refused (409). Default: 50. */
+  maxRooms?: number;
+}
+
+/** How the room list names a room's status (SPEC §7.1 "Identity and rooms"). */
+export type RoomPhase = "waiting" | "active" | "completed";
+
+export function roomPhase(status: SessionStatus): RoomPhase {
+  return status === "lobby" ? "waiting" : status === "in_progress" ? "active" : "completed";
 }
 
 export function createHttpServer(options?: HttpServerOptions): http.Server {
@@ -50,6 +60,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
   const devMode = options?.devMode ?? false;
   const inactivityRounds = options?.inactivityRounds ?? 5;
   const maxInactivityTimeoutMs = options?.maxInactivityTimeoutMs ?? 15 * 60 * 1000;
+  const maxRooms = options?.maxRooms ?? 50;
+  const clockNow = (): number => (options?.sessionTimeoutClock ? options.sessionTimeoutClock.now() : Date.now());
+  const profiles = new ProfileStore({ now: clockNow });
   let nextGameId = 1;
 
   /** Read per sweep, because the round duration can still change while a game is in the lobby. */
@@ -57,7 +70,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
     Math.min(inactivityRounds * session.getConfig().roundDurationSeconds * 1000, maxInactivityTimeoutMs);
 
   const cleanupInactiveGames = () => {
-    const now = options?.sessionTimeoutClock ? options.sessionTimeoutClock.now() : Date.now();
+    const now = clockNow();
     for (const [id, session] of sessions.entries()) {
       const idleTime = now - session.getLastActivityAt();
       if (idleTime >= inactivityTimeoutMs(session)) {
@@ -67,7 +80,10 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
     }
   };
 
-  const cleanupInterval = setInterval(cleanupInactiveGames, 10_000);
+  const cleanupInterval = setInterval(() => {
+    cleanupInactiveGames();
+    profiles.prune();
+  }, 10_000);
   if (typeof (cleanupInterval as any).unref === "function") {
     (cleanupInterval as any).unref();
   }
@@ -130,24 +146,84 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       return parsedUrl.searchParams.get("token");
     };
 
+    // Browser profile identity (identity.ts): resolved from the HttpOnly cookie only. `ensureProfile`
+    // creates one (and sets the cookie) for requests that seat a player.
+    const forwardedProto = req.headers["x-forwarded-proto"];
+    const secureRequest =
+      (typeof forwardedProto === "string" && forwardedProto.split(",")[0]!.trim() === "https") ||
+      Boolean((req.socket as { encrypted?: boolean }).encrypted);
+    const cookieSecret = parseCookies(req.headers.cookie)[PROFILE_COOKIE];
+    let profile: Profile | undefined = profiles.resolve(cookieSecret);
+    if (profile && cookieSecret) {
+      // Sliding expiry: every request renews the cookie's lifetime
+      res.setHeader("Set-Cookie", profileCookie(cookieSecret, secureRequest));
+    }
+    const ensureProfile = (): Profile => {
+      if (profile) return profile;
+      const created = profiles.create();
+      res.setHeader("Set-Cookie", profileCookie(created.secret, secureRequest));
+      profile = created.profile;
+      return profile;
+    };
+
     // 2. API Routes
     if (pathname.startsWith("/api/")) {
       cleanupInactiveGames();
       // List active games: GET /api/games
       if (method === "GET" && pathname === "/api/games") {
-        const gamesList = Array.from(sessions.entries()).map(([id, s]) => ({
-          id,
-          status: s.getStatus(),
-          playerCount: s.getConfig().playerCount,
-          humanCount: s.getHumanCount(),
-          creatorSeatId: s.getCreatorSeatId(),
-        }));
-        return sendJson(200, { games: gamesList });
+        const gamesList = Array.from(sessions.entries()).map(([id, s]) => {
+          const seats = Object.values(s.getSeats());
+          const host = s.getSeats()[s.getCreatorSeatId()];
+          const mine = profile ? s.getSeatByProfile(profile.id) : undefined;
+          return {
+            id,
+            status: s.getStatus(),
+            phase: roomPhase(s.getStatus()),
+            playerCount: s.getConfig().playerCount,
+            planetCount: s.getConfig().planetCount,
+            humanCount: s.getHumanCount(),
+            openSeats: s.getStatus() === "lobby" ? seats.filter((seat) => seat.isBot).length : 0,
+            onlineCount: s.getOnlineSeatIds().length,
+            round: s.getState().round,
+            creatorSeatId: s.getCreatorSeatId(),
+            hostName: host && !host.isBot ? host.name : null,
+            hostOnline: s.isOnline(s.getCreatorSeatId()),
+            mySeatId: mine?.id ?? null,
+          };
+        });
+        return sendJson(200, { games: gamesList, maxRooms });
+      }
+
+      // This browser profile: its name and its seats in every room (SPEC §7.1). Seat tokens are
+      // handed out here only to the profile the seat is bound to, so every tab of the same browser
+      // profile acts as the same player, and another browser profile never sees them.
+      if (pathname === "/api/session" && (method === "GET" || method === "POST")) {
+        const respond = () => {
+          const me = ensureProfile();
+          const rooms = Array.from(sessions.entries()).flatMap(([id, s]) => {
+            const seat = s.getSeatByProfile(me.id);
+            return seat
+              ? [{ gameId: id, seatId: seat.id, name: seat.name, token: seat.token, status: s.getStatus(), phase: roomPhase(s.getStatus()) }]
+              : [];
+          });
+          return sendJson(200, { name: me.name, rooms });
+        };
+        if (method === "GET") return respond();
+        readBody((body) => {
+          const me = ensureProfile();
+          const name = cleanName(body?.name);
+          if (name) me.name = name;
+          respond();
+        });
+        return;
       }
 
       // Create new game: POST /api/games
       if (method === "POST" && pathname === "/api/games") {
         readBody((body) => {
+          if (sessions.size >= maxRooms) {
+            return sendError(409, `The server already has ${maxRooms} rooms; close or finish one first`);
+          }
           let gameConfig: GameConfig = options?.defaultGameConfig ?? DEFAULT_CONFIG;
           if (body.config) {
             const merged = { ...gameConfig, ...body.config };
@@ -172,10 +248,13 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             return sendJson(400, { error: `Failed to initialize game: ${msg}` });
           }
 
-          const requestedName = typeof body.name === "string" ? body.name.trim() : "";
+          const me = ensureProfile();
+          const requestedName = cleanName(body.name) || me.name;
           if (requestedName) {
             session.setPlayerName("player-1", requestedName);
+            me.name = requestedName;
           }
+          session.bindProfile("player-1", me.id);
 
           const gameId = `game-${nextGameId++}`;
           sessions.set(gameId, session);
@@ -209,11 +288,14 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendError(404, `Game '${gameId}' not found`);
       }
 
+      // The seat of this browser profile in this room, from the validated cookie only
+      const profileSeat = profile ? session.getSeatByProfile(profile.id) : undefined;
+
       // Presence and host handover (SPEC §6): every request from a seated human marks it online;
       // a host who has been gone for a while hands the host role to an online human.
       {
         const presenceToken = getToken();
-        const presenceSeat = presenceToken ? session.getSeatByToken(presenceToken) : undefined;
+        const presenceSeat = (presenceToken ? session.getSeatByToken(presenceToken) : undefined) ?? profileSeat;
         if (presenceSeat && !presenceSeat.isBot) session.markSeen(presenceSeat.id);
         session.refreshHost();
       }
@@ -230,6 +312,8 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           creatorSeatId: session.getCreatorSeatId(),
           onlineSeatIds: session.getOnlineSeatIds(),
           devMode,
+          // This browser profile's seat here, so a new tab continues as the same player
+          you: profileSeat ? { seatId: profileSeat.id, name: profileSeat.name, token: profileSeat.token } : null,
           mapPreview: {
             seed: session.getConfig().seed,
             planets: Object.values(rawState.planets).map((p) => ({
@@ -268,16 +352,24 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       // Join game: POST /api/games/:id/join
       if (method === "POST" && subpath === "join") {
         readBody((body) => {
-          const requestedName = typeof body.name === "string" ? body.name.trim() : "";
+          const me = ensureProfile();
+          const requestedName = cleanName(body.name);
+          if (requestedName) me.name = requestedName;
           const requestedSeatId = typeof body.seatId === "string" ? body.seatId.trim() : undefined;
           const fresh = Boolean(body.fresh);
           const seats = session.getSeats();
 
-          // 1. Check if token already supplied matches existing seat (unless forcing fresh join)
+          // 1. A seat this player already holds: by its token (unless forcing a fresh join), or by
+          //    the browser profile. One browser profile is one player, so `fresh` never gives a
+          //    second seat to a profile that holds one already.
           const existingToken = getToken();
-          if (existingToken && !fresh) {
-            const existingSeat = session.getSeatByToken(existingToken);
+          const tokenSeat = existingToken && !fresh ? session.getSeatByToken(existingToken) : undefined;
+          const heldSeat = (tokenSeat && !tokenSeat.isBot ? tokenSeat : undefined) ?? session.getSeatByProfile(me.id);
+          {
+            const existingSeat = heldSeat;
             if (existingSeat) {
+              // A seat held by token alone joins this browser profile; another profile's seat stays theirs
+              if (!existingSeat.profileId) session.bindProfile(existingSeat.id, me.id);
               if (!existingSeat.isBot) session.touchActivity();
 
               // If a different seat was requested, attempt to switch to it
@@ -328,10 +420,11 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             return sendError(409, "Game is full, no available player slots");
           }
 
-          const claimRes = session.claimSeat(targetSeatId, requestedName);
+          const claimRes = session.claimSeat(targetSeatId, requestedName || me.name || undefined);
           if (!claimRes.success || !claimRes.seat) {
             return sendError(409, claimRes.error ?? "Failed to claim seat");
           }
+          session.bindProfile(claimRes.seat.id, me.id);
 
           return sendJson(200, {
             success: true,
@@ -345,16 +438,16 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return;
       }
 
-      // 2b. Authenticated endpoints (token required)
-      const token = getToken();
-      if (!token) {
-        return sendError(401, "Missing authentication token");
-      }
-
-      const seat = session.getSeatByToken(token);
+      // 2b. Authenticated endpoints: a seat token, or the seat of this browser profile
+      const requestToken = getToken();
+      const seat = (requestToken ? session.getSeatByToken(requestToken) : undefined) ?? profileSeat;
       if (!seat) {
+        if (!requestToken) return sendError(401, "Missing authentication token");
         return sendError(403, "Invalid player token for this game");
       }
+      const token = seat.token;
+      // A token used from a browser profile binds the seat to it (e.g. a seat from before cookies)
+      if (profile && !seat.isBot && !seat.profileId) session.bindProfile(seat.id, profile.id);
 
       // A seated human is still around: keeps the game from being cleaned up.
       if (!seat.isBot) session.touchActivity();
@@ -466,6 +559,27 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return;
       }
 
+      // POST /api/games/:id/close (the host closes a waiting room; running games are never closed)
+      if (method === "POST" && subpath === "close") {
+        const isCreator = seat.id === session.getCreatorSeatId();
+        if (!isCreator && !devMode) {
+          return sendError(403, "Only the host can close this room");
+        }
+        if (session.getStatus() !== "lobby") {
+          return sendError(409, "Only waiting rooms can be closed");
+        }
+        session.destroy();
+        sessions.delete(gameId);
+        return sendJson(200, { success: true, gameId, closed: true });
+      }
+
+      // POST /api/games/:id/surrender (SPEC §3.5)
+      if (method === "POST" && subpath === "surrender") {
+        const result = session.surrender(seat.id);
+        if (!result.success) return sendError(409, result.error ?? "Cannot surrender");
+        return sendJson(200, { success: true, roundInfo: session.getRoundInfo(), status: session.getStatus() });
+      }
+
       // POST /api/games/:id/start
       if (method === "POST" && subpath === "start") {
         const isCreator = seat.id === session.getCreatorSeatId();
@@ -542,10 +656,14 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       if (method === "GET" && (subpath === "state" || subpath === "")) {
         const view = session.getPlayerView(seat.id);
         const revealAllRequested = parsedUrl.searchParams.get("revealAll") === "true";
-        const revealAll = devMode && revealAllRequested;
+        const devReveal = devMode && revealAllRequested;
+        // Spectators (SPEC §3.5): a player who is out watches with the whole map in a casual game
+        const spectator = session.isSpectator(seat.id);
+        const spectatorReveal = spectator && (session.getConfig().matchType ?? "casual") === "casual";
+        const revealAll = devReveal || spectatorReveal;
         if (revealAll) {
-          // Everyone sees who looks at hidden data (T99)
-          session.markDevView(seat.id);
+          // Everyone sees who looks at hidden data through the DEV view (T99); spectators are out
+          if (devReveal) session.markDevView(seat.id);
           const rawState = session.getState();
           for (const [pId, p] of Object.entries(rawState.planets)) {
             if (view.planets[pId]) {
@@ -565,18 +683,26 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
           }
           // Every player's cards (DDR-004 §7), only in this gated DEV view
-          const allCards = allCardsView(rawState, session.getConfig());
-          if (allCards) view.allCards = allCards;
+          if (devReveal) {
+            const allCards = allCardsView(rawState, session.getConfig());
+            if (allCards) view.allCards = allCards;
+          }
         }
         const roundInfo = session.getRoundInfo();
         // Battle log (SPEC §3.6): dev mode (revealAll) sees every action, players only their own.
         const history = session.getEventHistory();
         const eventLog = revealAll ? [...history] : filterEventsForPlayer(history, seat.id);
         return sendJson(200, {
-          seat: { id: seat.id, name: seat.name, ready: seat.ready },
+          seat: { id: seat.id, name: seat.name, ready: seat.ready, surrendered: seat.surrendered === true },
+          spectator,
+          spectatorReveal,
           roundInfo,
           view,
           eventLog,
+          // Queued orders of this seat, so every tab of the player shows the same draft
+          pendingOrders: spectator ? [] : session.getPendingOrders(seat.id),
+          // Everyone's ready ticks (public), so all clients show who is still planning
+          seats: publicSeats(session.getSeats(), session.getDevViewers()),
           creatorSeatId: session.getCreatorSeatId(),
           devMode,
         });
@@ -672,6 +798,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
           const seats = newSession.getSeats();
           const firstHuman = Object.values(seats).find((s) => !s.isBot);
+          if (firstHuman && profile) newSession.bindProfile(firstHuman.id, profile.id);
 
           return sendJson(200, {
             success: true,
