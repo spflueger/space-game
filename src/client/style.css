@@ -3947,11 +3947,15 @@ html[data-layout="sheet"] #map-column {
   gap: 0;
 }
 
-/* Full width under the map (owner Q31) */
+/* The bar under the map (owner Q31), the market panel on the whole right side */
 main.card-bar-on {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: minmax(0, 1fr) auto;
+}
+
+main.card-bar-on > #market-panel {
+  grid-area: 1 / 2 / 3 / 3;
 }
 
 main.card-bar-on > #map-column {
@@ -3962,79 +3966,6 @@ main.card-bar-on > #map-column {
 main.card-bar-on > #card-bar {
   grid-area: 2 / 1 / 3 / 2;
   min-width: 0;
-}
-
-/* Played cards + market: two narrow columns on the right, or tabs of one column */
-#card-bar .card-bar-side {
-  flex: none;
-  display: flex;
-  gap: 12px;
-  min-height: 0;
-}
-
-#card-bar .card-bar-tabbed .card-bar-side {
-  flex-direction: column;
-  gap: 4px;
-  width: 300px;
-}
-
-#card-bar .card-bar-side [hidden] {
-  display: none;
-}
-
-#card-bar .card-bar-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid rgba(56, 189, 248, 0.15);
-}
-
-#card-bar .card-bar-tab {
-  padding: 2px 10px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  background: none;
-  color: #94a3b8;
-  font: inherit;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-#card-bar .card-bar-tab-on {
-  border-color: rgba(56, 189, 248, 0.35);
-  background: rgba(56, 189, 248, 0.1);
-  color: #e0f2fe;
-}
-
-#card-bar .card-bar-market {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding-left: 10px;
-  border-left: 1px solid rgba(56, 189, 248, 0.15);
-}
-
-#card-bar .card-bar-tabbed .card-bar-market {
-  padding-left: 0;
-  border-left: none;
-}
-
-#card-bar .card-bar-market-title {
-  font-size: 11px;
-  font-weight: 700;
-  color: #e2e8f0;
-}
-
-#card-bar #card-market {
-  flex-wrap: nowrap;
-  align-items: flex-end;
-  padding-top: 4px;
-}
-
-#card-bar .card-bar-tabbed .card-bar-info {
-  flex: 1 1 auto;
-  width: auto;
-  border-left: none;
 }
 
 /* Large cards: the piles stack in one column so the hand keeps its width */
@@ -4420,4 +4351,93 @@ main.card-bar-on > #card-bar {
 .deep-unit-ruler-text {
   fill: #cbd5e1;
   font-family: inherit;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Market panel (owner feedback 2026-12-17): the whole right side in card     */
+/* mode on wide screens; full cards stacked, shrunk together when they do not */
+/* fit (cardFit.ts marketFit), a hover lifts a shrunk card to full size       */
+/* ------------------------------------------------------------------------- */
+#market-panel {
+  flex: none;
+  box-sizing: border-box;
+  width: clamp(210px, 18vw, 270px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px 10px;
+  background: #0d1322;
+  border-left: 1px solid rgba(56, 189, 248, 0.2);
+}
+
+.market-panel-inner {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.market-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.market-panel-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #38bdf8;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+.market-panel-credits {
+  font-size: 13px;
+  font-weight: 700;
+  color: #facc15;
+  white-space: nowrap;
+}
+
+.market-panel-hint {
+  font-size: 11px;
+  color: #64748b;
+  margin-bottom: 6px;
+}
+
+.market-cards {
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 100%;
+  grid-auto-rows: max-content;
+  justify-content: center;
+  align-content: start;
+  gap: 10px;
+  overflow: hidden;
+  /* Room for the hover tilt */
+  padding-top: 4px;
+}
+
+.market-card {
+  position: relative;
+}
+
+.market-card-scale {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+}
+
+#market-panel .gallery-card {
+  --card-w: 200px;
+  --card-base-fs: 12px;
+  padding: 8px;
+}
+
+#market-panel .card-tile-full:disabled .gallery-card {
+  filter: grayscale(0.5);
 }

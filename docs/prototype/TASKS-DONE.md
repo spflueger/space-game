@@ -1021,3 +1021,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/sideDrawer.ts`, `src/client/components/SideDrawer.tsx`, `src/client/App.tsx`, `src/client/style.css`, SPEC §3.9
   - Build: the side drawer gets a second bookmark tab 📋 Orders (key **O**) under the log's; one tab open at a time. On wide screens the planet orders, mission queue and DEV game history leave the right sidebar for it (`ordersPanels`, `.drawer-orders`); the DEV view opens it (not stored); the open tab is remembered as before. Phones keep `#sidebar` with the sheet and have only the log tab (`drawerTabsFor`, `visibleDrawerTab`); wide screens no longer render `#sidebar`.
   - Tests: `src/client/sideDrawer.test.ts`; screenshots with the DEV view and with card mode off.
+
+- [x] **T155. Market as the right side panel**
+  - Files: `src/client/cardFit.ts`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`, `src/client/layout.ts`, `src/client/useLayoutMode.ts`, `src/client/style.css`, SPEC §3.8.1
+  - Build: `MarketPanel` in `#market-panel` (wide layout, card mode): credits and hint on top, the offers as full `CardTile`s (`GalleryCard`, equal size via `equalizeCardRow`) in a grid; `marketFit` picks the scale (≤ 1, shape kept) and 1–3 columns for the round's offer count, re-measured by a `ResizeObserver`; below 97 % a card's hover opens the lift zoom (`CardTile` `lift`). The bar loses its market column and the Played | Market tabs (`cardBarTabs` removed). No card mode: no right panel.
+  - Tests: `src/client/cardFit.test.ts` (`marketFit`); screenshots.

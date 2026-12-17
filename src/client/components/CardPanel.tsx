@@ -9,6 +9,7 @@ import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from 
 import { GalleryCard, equalizeCardRow } from "./CardGallery.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
 import { drawStaggerMs } from "../cardMotion.js";
+import { marketFit, type MarketFit } from "../cardFit.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
@@ -46,11 +47,11 @@ interface CardPanelProps {
    */
   part?: "all" | "hand" | "market";
   /**
-   * The card bar under the map and the side panel (owner Q31): piles | hand | played cards |
-   * market. `tall`: compact (hover lifts a card) or full cards; `tabs`: narrow screens show played
-   * cards and market as two tabs of one column.
+   * The card bar on the map (owner Q31, feedback 2026-12-17): piles | hand | played cards and
+   * combos; the market is the right side panel (`MarketPanel`). `tall`: compact (hover lifts a
+   * card) or full cards.
    */
-  bar?: { tall: boolean; onToggleTall: () => void; tabs?: boolean };
+  bar?: { tall: boolean; onToggleTall: () => void };
 }
 
 /**
@@ -99,6 +100,7 @@ function CardTile({
   drawDelayMs,
   comboReady,
   full,
+  lift,
   slot,
 }: {
   /** The card's index in the hand (`data-slot`), to find this very copy among identical ones */
@@ -107,6 +109,8 @@ function CardTile({
   comboReady?: boolean;
   /** The full card with every rule (the card bar's large size), no hover zoom needed */
   full?: boolean;
+  /** A full card shown shrunk (the market panel): hovering lifts it to full size anyway */
+  lift?: boolean;
   /** Set: the card flies in from the draw pile after this delay (refill animation) */
   drawDelayMs?: number;
   cardId: string;
@@ -121,6 +125,7 @@ function CardTile({
 }) {
   const def = cardDef(cardId);
   if (!def) return null;
+  const hoverZoom = zoom && (!full || lift);
   return (
     <span
       class={`card-tile-wrap${drawDelayMs !== undefined ? " card-anim-draw" : ""}`}
@@ -137,8 +142,8 @@ function CardTile({
           zoom?.unhover();
           onPointerDown?.(e);
         }}
-        onPointerEnter={zoom && !full ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, source) : undefined}
-        onPointerLeave={zoom && !full ? () => zoom.unhover() : undefined}
+        onPointerEnter={hoverZoom ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, source) : undefined}
+        onPointerLeave={hoverZoom ? () => zoom.unhover() : undefined}
         title={zoom || full ? undefined : (title ?? `${def.name}: ${cardText(cardId)}${comboText(cardId) ? `. ${comboText(cardId)}` : ""}`)}
         aria-label={title ?? `${def.name}: ${cardText(cardId)}${comboReady ? ". Triggers a combo" : ""}`}
         style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
@@ -160,7 +165,7 @@ function CardTile({
         )}
         {showCost && <span class="card-cost">◈ {def.cost}</span>}
       </button>
-      {!full && <CardInfoButton cardId={cardId} source={source} zoom={zoom} />}
+      {(!full || lift) && <CardInfoButton cardId={cardId} source={source} zoom={zoom} />}
     </span>
   );
 }
@@ -222,7 +227,6 @@ export function CardPanel({
 }: CardPanelProps) {
   // The bar's large cards share one size (one card shape, cardFit.ts)
   const handRowRef = useRef<HTMLDivElement>(null);
-  const [barTab, setBarTab] = useState<"played" | "market">("played");
   useLayoutEffect(() => {
     if (bar?.tall) equalizeCardRow(handRowRef.current);
   });
@@ -408,46 +412,21 @@ export function CardPanel({
       {/* With the card bar the prompt is a banner on the map (CardTargetingPrompt in App) */}
       {!bar && <CardTargetingPrompt view={view} targeting={targeting} onCancel={onCancelTargeting} />}
       {bar ? (
-        // Card bar across the whole screen (owner Q31): the piles stacked on the left, the hand
-        // (scrolls sideways), played cards and combos (scroll, never taller), the market; on
-        // narrow screens the last two are tabs of one column
-        <div class={`card-row card-bar-row${bar.tabs ? " card-bar-tabbed" : ""}`} id="card-hand">
+        // Card bar (owner Q31): the piles stacked on the left, the hand (scrolls sideways), played
+        // cards and combos (scroll, never taller)
+        <div class="card-row card-bar-row" id="card-hand">
           <div class="card-piles">
             {drawPile}
             {discardPile}
             {scrapPile}
           </div>
           {handCards}
-          <div class="card-bar-side">
-          {bar.tabs && (
-            <div class="card-bar-tabs" role="tablist">
-              {(["played", "market"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="tab"
-                  id={`card-bar-tab-${t}`}
-                  class={`card-bar-tab${barTab === t ? " card-bar-tab-on" : ""}`}
-                  aria-selected={barTab === t}
-                  onClick={() => setBarTab(t)}
-                >
-                  {t === "played" ? `Played${queued.length > 0 ? ` (${queued.length})` : ""}` : `Market · ${credits}`}
-                </button>
-              ))}
-            </div>
-          )}
-          <div class="card-bar-info" hidden={bar.tabs && barTab !== "played"}>
+          <div class="card-bar-info">
             <div class="card-bar-info-inner">
               {comboBlock}
               {queuedBlock}
               {!comboBlock && !queuedBlock && <span class="card-bar-info-empty">Played cards and combos show here</span>}
             </div>
-          </div>
-          <div class="card-bar-market" hidden={bar.tabs && barTab !== "market"}>
-            {!bar.tabs && <div class="card-bar-market-title">Market {marketMeta}</div>}
-            {bar.tabs && cards.extraDraw > 0 && <div class="card-bar-market-title">{marketMeta}</div>}
-            {marketOffers}
-          </div>
           </div>
         </div>
       ) : (
@@ -479,6 +458,117 @@ export function CardPanel({
     >
       {showHand && handPart}
       {showMarket && marketPart}
+    </div>
+  );
+}
+
+/** Gap between the market cards (px), the same as `.market-cards` in the CSS. */
+const MARKET_GAP_PX = 10;
+/** Below this shrink a market card lifts to full size on hover. */
+const MARKET_LIFT_BELOW = 0.97;
+
+/**
+ * The market as the right side panel on wide screens (owner feedback 2026-12-17): credits on
+ * top, the offers as full cards with every rule, stacked vertically; click a card to buy it.
+ * When they do not fit, all cards shrink together and keep their shape (`marketFit`), and
+ * hovering lifts a shrunk card to full size in place (the card zoom).
+ */
+export function MarketPanel({
+  view,
+  orders,
+  onBuy,
+  readOnly,
+  zoom,
+}: {
+  view: PlayerView;
+  orders: readonly Order[];
+  onBuy: (cardId: string) => void;
+  readOnly?: boolean;
+  zoom?: CardZoomHandlers;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<(MarketFit & { width: number; height: number }) | null>(null);
+  const cards = view.cards;
+  const offers = cards ? offersLeft(view, orders) : [];
+  // Sized for the round's offers, so buying one does not make the others jump in size
+  const slots = Math.max(offers.length, cards?.offers.length ?? 0);
+  const offersKey = offers.join("|");
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const measure = () => {
+      // The cards share one size (the largest growth any of them needed, cardFit.ts)
+      equalizeCardRow(list);
+      const card = list.querySelector<HTMLElement>(".gallery-card");
+      if (!card) return;
+      const size = { width: card.offsetWidth, height: card.offsetHeight };
+      const style = getComputedStyle(list);
+      const area = {
+        width: list.clientWidth - parseFloat(style.paddingLeft || "0") - parseFloat(style.paddingRight || "0"),
+        height: list.clientHeight - parseFloat(style.paddingTop || "0") - parseFloat(style.paddingBottom || "0"),
+      };
+      const next = { ...marketFit(area, size, slots, MARKET_GAP_PX), ...size };
+      setFit((prev) =>
+        prev &&
+        Math.abs(prev.scale - next.scale) < 0.001 &&
+        prev.columns === next.columns &&
+        prev.width === next.width &&
+        prev.height === next.height
+          ? prev
+          : next
+      );
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(list);
+    return () => ro.disconnect();
+  }, [offersKey, slots]);
+  if (!cards) return null;
+  const credits = creditsLeft(view, orders);
+  const scale = fit?.scale ?? 1;
+  return (
+    <div class="market-panel-inner" id="card-market-panel">
+      <div class="market-panel-head">
+        <h3 class="market-panel-title">Market</h3>
+        <span class="market-panel-credits" title={`${RESOURCE_NAME} left this round`}>
+          ◈ {credits} {RESOURCE_NAME}
+        </span>
+      </div>
+      <div class="market-panel-hint">
+        Click a card to buy it: it goes to your discard pile.
+        {cards.extraDraw > 0 ? ` +${cards.extraDraw} cards next round.` : ""}
+      </div>
+      <div
+        class="market-cards"
+        id="card-market"
+        ref={listRef}
+        style={fit ? { gridTemplateColumns: `repeat(${fit.columns}, ${fit.width * scale}px)` } : undefined}
+      >
+        {offers.length === 0 && <span class="card-empty">Nothing left on offer</span>}
+        {offers.map((id, i) => {
+          const cost = cardDef(id)?.cost ?? 0;
+          return (
+            <div
+              key={`${id}-${i}`}
+              class="market-card"
+              style={fit ? { width: `${fit.width * scale}px`, height: `${fit.height * scale}px` } : undefined}
+            >
+              <div class="market-card-scale" style={{ transform: `scale(${scale})` }}>
+                <CardTile
+                  cardId={id}
+                  full
+                  lift={scale < MARKET_LIFT_BELOW}
+                  disabled={readOnly || cost > credits}
+                  title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Goes to your discard pile.`}
+                  onClick={() => onBuy(id)}
+                  zoom={zoom}
+                  source="market"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

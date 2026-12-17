@@ -36,3 +36,36 @@ export function fitCard(
   for (const g of GROW_STEPS) if (fits(smallest, g)) return { fontScale: smallest, sizeScale: g };
   return { fontScale: smallest, sizeScale: GROW_STEPS[GROW_STEPS.length - 1]! };
 }
+
+export interface MarketFit {
+  /** Shrinks every card (≤ 1), keeping its shape */
+  scale: number;
+  /** Cards side by side */
+  columns: number;
+}
+
+/**
+ * The market panel's layout (owner feedback 2026-12-17): `count` cards of one size, stacked
+ * vertically at full size if they fit, else shrunk together. A second (or third) column is used
+ * only when it lets the cards stay larger, e.g. many offers on a short screen. Pure: the caller
+ * measures the area and one card at full size.
+ */
+export function marketFit(
+  area: { width: number; height: number },
+  card: { width: number; height: number },
+  count: number,
+  gap: number,
+  maxColumns = 3
+): MarketFit {
+  if (count <= 0 || card.width <= 0 || card.height <= 0) return { scale: 1, columns: 1 };
+  let best: MarketFit = { scale: 0, columns: 1 };
+  for (let columns = 1; columns <= Math.min(maxColumns, count); columns++) {
+    const rows = Math.ceil(count / columns);
+    const byWidth = (area.width - (columns - 1) * gap) / (columns * card.width);
+    const byHeight = (area.height - (rows - 1) * gap) / (rows * card.height);
+    const scale = Math.min(1, byWidth, byHeight);
+    // Fewer columns win a tie: one vertical stack is the default look
+    if (scale > best.scale + 1e-6) best = { scale, columns };
+  }
+  return { scale: Math.max(0.1, best.scale), columns: best.columns };
+}

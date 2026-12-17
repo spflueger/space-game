@@ -57,7 +57,7 @@ import { DEFAULT_CARD_ZOOM_DELAY_MS } from "./cardZoom.js";
 import { prefersReducedMotion, roundCardMotion } from "./cardMotion.js";
 import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, cardDef } from "../engine/cards.js";
-import { useCardBarTabs, useLayoutMode } from "./useLayoutMode.js";
+import { useLayoutMode } from "./useLayoutMode.js";
 import { nextSeenEventCount, newEventBadge } from "./layout.js";
 import {
   CameraState,
@@ -123,7 +123,7 @@ import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
 import { canTogglePause, pausedByLabel } from "./pause.js";
-import { CardPanel, CardTargetingPrompt } from "./components/CardPanel.js";
+import { CardPanel, CardTargetingPrompt, MarketPanel } from "./components/CardPanel.js";
 import { SubSectorLabels, subSectorLabels } from "./components/SubSectorLabels.js";
 import { CardDropHighlights, CardMarkers, EquipmentBadges, HillMarker } from "./components/CardMarkers.js";
 import {
@@ -357,7 +357,6 @@ export function App() {
 
   // Responsive layout: published as `html[data-layout]` (wide | sheet | side) for the CSS
   const layout = useLayoutMode();
-  const cardBarTabs = useCardBarTabs();
   const [sheetOpen, setSheetOpen] = useState(false);
   // Card bar size (SPEC §3.8.1): compact or tall cards, remembered in this browser
   const [cardBarTall, setCardBarTall] = useState(() => loadCardBarTall(browserOptionsStorage()));
@@ -2835,6 +2834,7 @@ export function App() {
   // Card bar under the map on wide screens (SPEC §3.8.1); phones keep the cards in the sidebar
   const cardBarOn = layout === "wide";
   const cardBarShown = cardBarOn && !!view?.cards && !!orderDraft;
+  const marketPanelShown = cardBarShown;
   const cardPanelProps = (v: PlayerView, draft: NonNullable<typeof orderDraft>) => ({
     view: v,
     orders: draft.orders,
@@ -3484,6 +3484,19 @@ export function App() {
         </div>
         </div>
 
+        {/* Wide screens in card mode: the whole right side is the market (owner feedback
+            2026-12-17); without card mode there is no right panel and the map gets the width */}
+        {marketPanelShown && view && orderDraft && (
+          <aside id="market-panel" aria-label="Market">
+            <MarketPanel
+              view={view}
+              orders={orderDraft.orders}
+              onBuy={handleBuyCard}
+              readOnly={!!pastRound || (sessionState?.roundInfo.isGameOver ?? false)}
+              zoom={zoomHandlers}
+            />
+          </aside>
+        )}
         {/* Phones: the bottom sheet (portrait) or side panel (landscape) with cards and orders */}
         {layout !== "wide" && (
         <div id="sidebar">
@@ -3514,7 +3527,7 @@ export function App() {
             <CardPanel
               {...cardPanelProps(view, orderDraft)}
               part="hand"
-              bar={{ tall: cardBarTall, onToggleTall: toggleCardBarTall, tabs: cardBarTabs }}
+              bar={{ tall: cardBarTall, onToggleTall: toggleCardBarTall }}
             />
           </div>
         )}

@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  cardBarTabs,
   isCompactLayout,
   layoutMode,
   nextSeenEventCount,
@@ -102,14 +101,5 @@ describe("newEventBadge", () => {
     expect(newEventBadge(afterRound, 24)).toBe(4);
     const afterOpen = nextSeenEventCount(afterRound, 24, true);
     expect(newEventBadge(afterOpen, 24)).toBe(0);
-  });
-});
-
-describe("cardBarTabs", () => {
-  it("uses tabs for played cards and market below 1100px", () => {
-    expect(cardBarTabs(1024)).toBe(true);
-    expect(cardBarTabs(1099)).toBe(true);
-    expect(cardBarTabs(1100)).toBe(false);
-    expect(cardBarTabs(1400)).toBe(false);
   });
 });

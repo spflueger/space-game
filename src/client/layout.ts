@@ -47,12 +47,3 @@ export function newEventBadge(seen: number | null, total: number): number {
   return seen === null ? 0 : Math.max(0, total - seen);
 }
 
-/**
- * Below this width the card bar (owner Q31) shows played cards and market as two tabs of one
- * column instead of two columns, so the hand keeps room (tablets, small laptops).
- */
-export const CARD_BAR_TABS_BELOW_PX = 1100;
-
-export function cardBarTabs(width: number): boolean {
-  return width < CARD_BAR_TABS_BELOW_PX;
-}
