@@ -12,6 +12,19 @@ const KEYWORD_ICON: Readonly<Record<string, string>> = {
   scrap: "♻",
   equip: "🛡",
   combo: "✚",
+  cycle: "⟳",
+  scrapSelf: "♻",
+  reveal: "👁",
+  scout: "👁",
+  stealth: "🌑",
+  fortify: "🛡",
+  hire: "⚔",
+  pay: "◈",
+  action: "⚡",
+  beacon: "📡",
+  outpost: "📡",
+  category: "▣",
+  mode: "➜",
 };
 
 /** Small button that opens the card gallery. */
@@ -67,8 +80,8 @@ export function GalleryCard({
         {count !== undefined && <span class="gallery-card-count">×{count}</span>}
       </div>
       <ul class="gallery-card-fx">
-        {cardEffectLines(cardId).map((l) => (
-          <li key={l.keyword}>
+        {cardEffectLines(cardId).map((l, i) => (
+          <li key={`${l.keyword}-${i}`} class={`gallery-card-line-${l.keyword}`}>
             <b>
               {KEYWORD_ICON[l.keyword] ?? "•"} {l.title}
             </b>

@@ -31,11 +31,17 @@ describe("card gallery (DDR-004)", () => {
   it("shows the room's decks with their counts in the lobby", () => {
     const tabs = lobbyGalleryTabs(DEFAULT_STARTING_DECK, { ...DEFAULT_MARKET_DECK, megaForge: 0 });
     expect(tabs.map((t) => t.id)).toEqual(["starting", "market", "all"]);
-    expect(tabs[0]!.label).toBe("Starting deck (20)");
+    expect(tabs[0]!.label).toBe("Starting deck (16)");
     expect(tabs[0]!.sections[0]!.entries).toEqual([
-      { cardId: "strike", count: 4 },
-      { cardId: "supply", count: 10 },
-      { cardId: "trade", count: 6 },
+      { cardId: "fortify", count: 2 },
+      { cardId: "recon", count: 2 },
+      { cardId: "recycle", count: 1 },
+      { cardId: "stealth", count: 2 },
+      { cardId: "strike", count: 2 },
+      { cardId: "supply", count: 4 },
+      { cardId: "trade", count: 2 },
+      // Equip cards come last
+      { cardId: "autoFactory", count: 1 },
     ]);
     expect(tabs[1]!.sections[0]!.entries.some((e) => e.cardId === "megaForge")).toBe(false);
     expect(deckEntries({ supply: 2, unknown: 3 })).toEqual([{ cardId: "supply", count: 2 }]);
@@ -75,21 +81,23 @@ describe("card gallery (DDR-004)", () => {
   it("explains every keyword of a card", () => {
     const lines = cardEffectLines("battleCruiser");
     expect(lines.map((l) => [l.label, l.amount])).toEqual([
+      ["Permanent", 0],
       ["Produce", 2],
       ["Assault", 2],
       ["Combo", 0],
     ]);
-    expect(lines[2]!.title).toBe("Combo: +1 Assault");
+    expect(lines[3]!.title).toBe("Combo: +1 Assault");
     for (const l of lines) expect(l.how.length).toBeGreaterThan(10);
   });
 
   it("shows an equip card's effect, lives and rounds, and where it lies (DDR-007)", () => {
-    const [equip, combo] = cardEffectLines("longRangeScanner");
+    const [category, equip, combo] = cardEffectLines("longRangeScanner");
+    expect(category!.label).toBe("Equipment");
     expect(equip!.title).toBe("Equip · 4 lives · 3 rounds");
     expect(equip!.how).toContain("Scan from this planet reaches 1 route step further");
     expect(combo!.title).toBe("Combo: +1 Draw");
     // A military equip card without Assault has no combo
-    expect(cardEffectLines("laserTower").map((l) => l.keyword)).toEqual(["equip"]);
+    expect(cardEffectLines("laserTower").map((l) => l.keyword)).toEqual(["category", "equip"]);
     const view = {
       cards: { ...cardsView(), equipped: [{ planetId: "p1", cardId: "laserTower", ownerId: "player-1", lives: 3, roundsLeft: 2 }] },
       players,

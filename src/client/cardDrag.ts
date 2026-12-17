@@ -3,7 +3,8 @@ import type { PlayerView } from "../engine/view.js";
 import { cardDef } from "../engine/cards.js";
 import { keywordHandler } from "../engine/keywords.js";
 import { removeDraftOrder, type OrderDraftState } from "./orders.js";
-import { cardTargetError, nextCardTarget, type CardTargeting } from "./cards.js";
+import { cardTargetError, nextCardTarget, withPlanetTarget, type CardTargeting } from "./cards.js";
+import { modeLabel } from "../engine/cards.js";
 
 /**
  * Drag and drop of hand cards (DDR-004, SPEC §3.8.1): the pure part. A card dragged from the hand
@@ -52,7 +53,7 @@ export function dropCardOnMap(
   if (!planetId) return { ok: false, error: `Drop ${cardDef(t.cardId)?.name ?? "the card"} on a planet` };
   const error = cardTargetError(view, orders, t, planetId);
   if (error) return { ok: false, error };
-  const next: CardTargeting = { ...t, targets: { ...t.targets, [need.id]: planetId } };
+  const next: CardTargeting = withPlanetTarget(orders, t, planetId);
   return { ok: true, targeting: next, complete: nextCardTarget(next) === null };
 }
 
@@ -70,15 +71,26 @@ export function queuedCardOrders(view: Pick<PlayerView, "planets">, orders: read
   const result: QueuedCard[] = [];
   orders.forEach((o, index) => {
     if (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD" && o.type !== "DISCARD_CARD") return;
-    const name = cardDef(o.cardId)?.name ?? o.cardId;
+    const def = cardDef(o.cardId);
+    const name = def?.name ?? o.cardId;
+    /** A target as text: a planet, a hand card, or a Move "from>to" (Stealth) */
+    const targetName = (target: string): string => {
+      const [from, to] = target.split(">");
+      if (to !== undefined && view.planets[from!] && view.planets[to]) return `${view.planets[from!]!.name} → ${view.planets[to]!.name}`;
+      return view.planets[target]?.name ?? cardDef(target)?.name ?? target;
+    };
+    // The effect's name, for alternatives and named effects (e.g. Capital Boost)
+    const named = o.type === "PLAY_CARD" && def?.secondary && (o.mode === "secondary" || def.primaryLabel);
+    const mode = named ? `${modeLabel(o.cardId, (o as { mode?: "primary" | "secondary" }).mode ?? "primary")}: ` : "";
     const detail =
       o.type === "BUY_CARD"
         ? "buy"
         : o.type === "DISCARD_CARD"
         ? "discard"
-        : Object.entries(o.targets ?? {})
-            .map(([k, target]) => `${keywordHandler(k)?.label ?? k} ${view.planets[target]?.name ?? cardDef(target)?.name ?? target}`)
-            .join(", ") || "played";
+        : mode +
+            (Object.entries(o.targets ?? {})
+              .map(([k, target]) => `${keywordHandler(k)?.label ?? k} ${targetName(target)}`)
+              .join(", ") || "played");
     result.push({ index, type: o.type, cardId: o.cardId, name, detail });
   });
   return result;

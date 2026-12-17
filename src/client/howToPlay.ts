@@ -35,6 +35,8 @@ type HowToPlayConfig = Partial<
     | "duelMaxRatio"
     | "duelTieRule"
     | "riskTieRule"
+    | "capitalProductionRadius"
+    | "maxRetainedCards"
   >
 >;
 
@@ -89,6 +91,15 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
   const generateCap = known("maxGeneratePerPlanet");
   // Game modes (DDR-004, DDR-005): they replace lines, so the text stays as short
   const cards = config?.cardMode === "commandDeck";
+  // Command Deck: passive production only in the capital's network (DDR-009 §5)
+  const radius0 = cards ? known("capitalProductionRadius") : null;
+  const producers =
+    radius0 === null || radius0 < 0
+      ? "Every planet you own makes"
+      : radius0 === 0
+        ? "Only your capital makes"
+        : `Your capital and own planets within ${plural(radius0, "step")} of it make`;
+  const keep = known("maxRetainedCards") ?? 2;
   const hill = config?.victoryCondition === "hill";
   const hillPoints = known("hillPointsToWin");
   const fixedActions = config?.actionBudgetMode === "fixed" ? known("fixedActions") : null;
@@ -99,7 +110,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
   const siegeBlocks = exchanges !== null && exchanges > 0 && config?.siegeBlocksPlanet !== false;
   // Unused actions: lost, or spent as Generate at resolve time (DDR-003 §9)
   const unusedActions = cards
-    ? "Cards cost no action. 2+ of one colour in a round: combo." // DDR-007 §4
+    ? "Cards: free, 2+ of one colour: combo. Muster: 1 action, +1." // DDR-007 §4, DDR-009 §6
     : config?.autoGenerate === "farthestFromHome"
       ? "Unused actions become Generate, farthest from home first."
       : config?.autoGenerate === "random"
@@ -159,7 +170,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       lines: [
         `You have ${timeLimit} to give orders. Mark Ready to finish early.`,
         `Then everyone's orders play out at once.${config?.crossingFleets === "skirmish" ? " Enemy fleets that cross on a route fight in space first." : ""}`,
-        `Every planet you own makes ${production} per round${siegeBlocks ? (cards ? " (besieged: no production or Scan)" : " (besieged: no production, Generate or Scan)") : ""}.`,
+        `${producers} ${production} per round${siegeBlocks ? (cards ? " (besieged: no production or Scan)" : " (besieged: no production, Generate or Scan)") : ""}.`,
       ],
     },
     {
@@ -168,9 +179,11 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       lines: [
         `You get ${fixedActions !== null ? `${plural(fixedActions, "action")} per round` : `${actions} per planet you own`} (⚡ in the header). ${unusedActions}`,
         "Send: select your planet, then a neighbour (or drag to it). Tap a planned move's number to change it.",
-        cards
-          ? "Cards: drag one onto its planet (or click it, then the target); × takes it back. Buy offers with ◈ Credits."
-          : `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
+        ...(cards
+          ? [`Cards: drag onto a planet; pick one of two effects. 📌 keeps up to ${keep}. Buy with ◈ Credits, 🎲 rerolls offers.`]
+          : [
+              `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
+            ]),
         `Scan: see forces and owners on planets within ${radius}, live for ${duration}.`,
       ],
     },

@@ -153,12 +153,56 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
     examples: ["off → classic actions", "commandDeck → draw, play and buy cards every round"],
   },
   baseHandSize: {
-    summary: "Cards in hand with few planets. The hand grows at the hand size steps.",
+    summary: "New cards drawn each round (more at the hand size steps, if set).",
     examples: ["5 → default", "3 → tight choices"],
   },
   maxHandSize: {
-    summary: "Largest hand, however many planets you own.",
-    examples: ["9 → default", "6 → big empires gain less from cards"],
+    summary: "Normal hand limit: kept cards plus new draws. Extra draws from Cycle and Draw come on top.",
+    examples: ["7 → default (2 kept + 5 drawn)", "5 → keeping a card means drawing fewer"],
+  },
+  maxRetainedCards: {
+    summary: "Unplayed cards you may keep for the next round (📌 on the card); the rest go to the discard pile.",
+    examples: ["2 → default", "0 → every unplayed card is discarded"],
+  },
+  maxExtraDraws: {
+    summary: "Most extra cards from Cycle and Draw effects at one refill.",
+    examples: ["2 → default", "0 → cycling only thins the hand"],
+  },
+  cardProductionPerPlanet: {
+    summary: "Ordinary production cards (Supply, Strike or Fortify alternative, …) per planet per round. Muster, Mercenary Contract and equipment do not count.",
+    examples: ["2 → default", "0 → unlimited"],
+  },
+  capitalProductionRadius: {
+    summary: "Route steps around your capital whose planets get passive production. Other planets produce nothing passively.",
+    examples: ["1 → default: the capital and its neighbours", "-1 → every own planet produces (old rule)"],
+  },
+  musterUnits: {
+    summary: "Units of one Muster action (1 action, once per planet per round).",
+    examples: ["1 → default", "2 → actions turn into units faster"],
+  },
+  beaconCapitalRadius: {
+    summary: "Production Beacon, Capital Boost: how far the capital's network reaches while it lasts.",
+    examples: ["2 → default", "3 → a wider boost"],
+  },
+  beaconOutpostRadius: {
+    summary: "Production Beacon, Forward Outpost: radius of the temporary network around the chosen planet.",
+    examples: ["1 → default", "0 → only the outpost planet itself"],
+  },
+  beaconRounds: {
+    summary: "Production rounds a Production Beacon lasts, the round it is played in included.",
+    examples: ["2 → default", "4 → a longer boost"],
+  },
+  beaconMaxExtraPlanets: {
+    summary: "Most planets a Beacon adds to your network per round (nearest first).",
+    examples: ["3 → default", "10 → hardly limited"],
+  },
+  freeRerollRounds: {
+    summary: "Rounds 1 to N give one free market reroll per round.",
+    examples: ["5 → default", "0 → every reroll costs Credits"],
+  },
+  rerollCosts: {
+    summary: "Prices of the paid market rerolls in one round; the last price repeats. Restarts every round.",
+    examples: ["2, 4, 8, 16 → default", "1 → every reroll costs 1"],
   },
   victoryCondition: {
     summary: "How the game is won.",
@@ -218,7 +262,7 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
   },
   handSizeSteps: {
     summary: "Experimental. Planet counts at which the hand grows by one card.",
-    examples: ["7, 10, 14, 19, 25 → default", "5, 10 → grows early, only twice"],
+    examples: ["empty → default: a flat draw every round", "7, 10, 14, 19, 25 → the old growing hand"],
   },
   marketOffers: {
     summary: "Experimental. Cards offered in your market each round.",

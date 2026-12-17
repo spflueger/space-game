@@ -62,9 +62,8 @@ describe("howToPlaySections", () => {
 
   it("explains the game modes instead of Generate and elimination (DDR-004, DDR-005)", () => {
     const deck = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Deck + Hill"] });
-    expect(deck).toContain("Cards: drag one onto its planet");
-    expect(deck).toContain("Cards cost no action.");
-    expect(deck).toContain("2+ of one colour in a round: combo."); // DDR-007 §4
+    expect(deck).toContain("Cards: drag onto a planet");
+    expect(deck).toContain("Cards: free, 2+ of one colour: combo."); // DDR-007 §4
     expect(deck).not.toContain("Generate");
     expect(deck).toContain("10 points win");
     const limited = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Limited Moves"] });
@@ -120,7 +119,7 @@ describe("howToPlaySections", () => {
     expect(out).toContain("2 exchanges per round");
     expect(out).toContain("besieged: no production, Generate or Scan");
     expect(out).toContain("Enemy fleets that cross on a route fight in space first.");
-    expect(text({ ...TUNED, ...CLASSIC_RULES })).not.toContain("fight in space");
+    expect(text({ ...TUNED, ...CLASSIC_RULES, crossingFleets: "pass" })).not.toContain("fight in space");
     expect(text({ ...TUNED, ...NEW_RULES, siegeBlocksPlanet: false })).not.toContain("besieged:");
     expect(out).toContain("Retreat");
     expect(out).toContain("new conquests make nothing for 1 more round");
@@ -150,5 +149,17 @@ describe("howToPlaySections", () => {
     expect(text({ ...TUNED, autoGenerate: "random" })).toContain("on random planets");
     expect(text({ ...TUNED, autoGenerate: "off" })).toContain("Unused actions are lost.");
     expect(text()).toContain("Unused actions are lost.");
+  });
+
+  it("explains the Command Deck's network, two-effect cards, keeping and Muster (DDR-009)", () => {
+    const deck = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"] });
+    expect(deck).toContain("Your capital and own planets within 1 step of it make 1 force per round");
+    expect(deck).toContain("pick one of two effects. 📌 keeps up to 2");
+    expect(deck).toContain("Muster: 1 action, +1.");
+    expect(deck).not.toContain("Generate:");
+    expect(text({ ...DEFAULT_CONFIG, cardMode: "commandDeck", capitalProductionRadius: -1 })).toContain("Every planet you own makes");
+    expect(text({ ...DEFAULT_CONFIG, cardMode: "commandDeck", capitalProductionRadius: 0 })).toContain("Only your capital makes");
+    // Without cards the network does not apply
+    expect(text({ ...DEFAULT_CONFIG })).toContain("Every planet you own makes");
   });
 });

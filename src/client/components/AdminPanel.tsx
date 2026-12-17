@@ -4,6 +4,7 @@ import {
   SECTOR_BONUS_IDS,
   DEFAULT_CONFIG,
   EXPERIMENTAL_DEFAULTS,
+  CARD_BALANCE_DEFAULTS,
   MAX_PLAYERS,
   MIN_PLAYERS,
   normalizePlanetCount,
@@ -12,6 +13,25 @@ import {
 import { SECTOR_BONUSES } from "../../engine/sectorBonus.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK } from "../../engine/cards.js";
 import { DeckEditor } from "./DeckEditor.js";
+
+/** Numeric Command Deck balance settings of the lobby form (DDR-009), in display order. */
+export const CARD_BALANCE_FIELDS: ReadonlyArray<{
+  field: Exclude<keyof typeof CARD_BALANCE_DEFAULTS, "rerollCosts">;
+  label: string;
+  min: number;
+  max: number;
+}> = [
+  { field: "maxRetainedCards", label: "Cards kept per round", min: 0, max: 7 },
+  { field: "maxExtraDraws", label: "Extra draws per round", min: 0, max: 10 },
+  { field: "cardProductionPerPlanet", label: "Production cards per planet", min: 0, max: 20 },
+  { field: "capitalProductionRadius", label: "Capital network radius", min: -1, max: 10 },
+  { field: "musterUnits", label: "Muster units", min: 0, max: 20 },
+  { field: "beaconCapitalRadius", label: "Beacon: Capital Boost radius", min: 0, max: 10 },
+  { field: "beaconOutpostRadius", label: "Beacon: Outpost radius", min: 0, max: 10 },
+  { field: "beaconRounds", label: "Beacon rounds", min: 1, max: 20 },
+  { field: "beaconMaxExtraPlanets", label: "Beacon extra planets", min: 0, max: 50 },
+  { field: "freeRerollRounds", label: "Free reroll rounds", min: 0, max: 1000 },
+];
 import { HelpTip } from "./HelpTip.js";
 import { settingHelpText } from "../settingHelp.js";
 import {
@@ -110,7 +130,10 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     // Game modes (DDR-004, DDR-005)
     cardMode: config.cardMode ?? NEW_RULES.cardMode,
     baseHandSize: config.baseHandSize ?? 5,
-    maxHandSize: config.maxHandSize ?? 9,
+    maxHandSize: config.maxHandSize ?? 7,
+    // Command Deck balance (DDR-009)
+    ...Object.fromEntries(CARD_BALANCE_FIELDS.map((f) => [f.field, config[f.field] ?? CARD_BALANCE_DEFAULTS[f.field]])),
+    rerollCosts: formatSteps(config.rerollCosts ?? CARD_BALANCE_DEFAULTS.rerollCosts),
     startingDeck: { ...(config.startingDeck ?? DEFAULT_STARTING_DECK) },
     marketDeck: { ...(config.marketDeck ?? DEFAULT_MARKET_DECK) },
     victoryCondition: config.victoryCondition ?? NEW_RULES.victoryCondition,
@@ -357,6 +380,9 @@ export function AdminPanel({
       cardMode: formData.cardMode === "commandDeck" ? "commandDeck" : "off",
       baseHandSize: Number(formData.baseHandSize),
       maxHandSize: Number(formData.maxHandSize),
+      // Command Deck balance (DDR-009); the server validates the ranges
+      ...Object.fromEntries(CARD_BALANCE_FIELDS.map((f) => [f.field, Number(formData[f.field])])),
+      rerollCosts: parseSteps(formData.rerollCosts),
       startingDeck: formData.startingDeck,
       marketDeck: formData.marketDeck,
       victoryCondition: formData.victoryCondition === "hill" ? "hill" : "elimination",
@@ -906,7 +932,32 @@ export function AdminPanel({
                         Max Hand Size <NewTag />
                       </label>
                       <HelpTip field="maxHandSize" />
-                      <input type="number" id="cfg-maxHandSize" name="maxHandSize" min="1" max="30" value={formData.maxHandSize ?? 9} onInput={handleChange} required />
+                      <input type="number" id="cfg-maxHandSize" name="maxHandSize" min="1" max="30" value={formData.maxHandSize ?? 7} onInput={handleChange} required />
+                    </div>
+                    {CARD_BALANCE_FIELDS.map((f) => (
+                      <div class="admin-form-group" key={f.field} title={settingHelpText(f.field)}>
+                        <label htmlFor={`cfg-${f.field}`}>
+                          {f.label} <NewTag />
+                        </label>
+                        <HelpTip field={f.field} />
+                        <input
+                          type="number"
+                          id={`cfg-${f.field}`}
+                          name={f.field}
+                          min={String(f.min)}
+                          max={String(f.max)}
+                          value={formData[f.field] ?? CARD_BALANCE_DEFAULTS[f.field]}
+                          onInput={handleChange}
+                          required
+                        />
+                      </div>
+                    ))}
+                    <div class="admin-form-group" title={settingHelpText("rerollCosts")}>
+                      <label htmlFor="cfg-rerollCosts">
+                        Reroll prices <NewTag />
+                      </label>
+                      <HelpTip field="rerollCosts" />
+                      <input type="text" id="cfg-rerollCosts" name="rerollCosts" inputMode="numeric" value={formatSteps(formData.rerollCosts)} onInput={handleChange} />
                     </div>
                     <details class="admin-form-group" title="Copies of each card in the starting deck and in the market deck, the same for every player.">
                       <summary>

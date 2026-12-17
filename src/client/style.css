@@ -3800,3 +3800,67 @@ html[data-layout="side"] .help-tip > summary {
   padding-left: 16px;
   color: #cbd5e1;
 }
+
+/* DDR-009: card categories, kept cards, effect choice, reroll */
+.card-category {
+  display: block;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.card-category-consumable {
+  color: #f59e0b;
+}
+.card-category-equipment {
+  color: #38bdf8;
+}
+.card-keep {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #475569;
+  background: rgba(12, 19, 48, 0.85);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.55;
+}
+.card-keep:hover,
+.card-keep:focus-visible {
+  opacity: 1;
+}
+.card-keep-on {
+  opacity: 1;
+  border-color: #eab308;
+  box-shadow: 0 0 0 2px rgba(234, 179, 8, 0.35);
+}
+.card-kept .card-tile {
+  outline: 2px solid #eab308;
+  outline-offset: 1px;
+}
+.card-next-round {
+  font-size: 11px;
+  color: #94a3b8;
+  margin: 2px 0 6px;
+}
+.card-mode-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.card-mode-btn {
+  font-size: 12px;
+}
+.card-reroll {
+  margin-left: 8px;
+  font-size: 11px;
+}
+.btn-active {
+  border-color: #22c55e;
+}

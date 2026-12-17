@@ -1,5 +1,15 @@
 import type { CardsView, PlayerView } from "../engine/view.js";
-import { CARDS, cardDef, countCards, type CardColour, type DeckCounts } from "../engine/cards.js";
+import {
+  CARDS,
+  CARD_CATEGORY_HELP,
+  CARD_CATEGORY_NAMES,
+  cardCategory,
+  cardDef,
+  countCards,
+  modeLabel,
+  type CardColour,
+  type DeckCounts,
+} from "../engine/cards.js";
 import { cardKeywords } from "../engine/keywords.js";
 import { comboText } from "../engine/combos.js";
 import { equipEffect } from "../engine/equip.js";
@@ -148,16 +158,41 @@ export function cardEffectLines(
 ): Array<{ keyword: string; label: string; amount: number; title: string; how: string }> {
   const def = cardDef(cardId);
   if (!def) return [];
-  const lines = cardKeywords(def.effects).map(({ handler, amount }) => {
-    const spec = handler.id === "equip" ? def.equip : undefined;
-    return {
-      keyword: handler.id,
-      label: handler.label,
-      amount,
-      title: spec ? `Equip · ${spec.lives} lives · ${spec.rounds} rounds` : `${handler.label} ${amount}`,
-      how: spec ? `${equipEffect(cardId)?.how ?? ""} ${handler.how(amount)}`.trim() : handler.how(amount),
-    };
-  });
+  const effectLines = (effects: typeof def.effects) =>
+    cardKeywords(effects).map(({ handler, amount }) => {
+      const spec = handler.id === "equip" ? def.equip : undefined;
+      return {
+        keyword: handler.id,
+        label: handler.label,
+        amount,
+        title: spec ? `Equip · ${spec.lives} lives · ${spec.rounds} rounds` : `${handler.label} ${amount}`,
+        how: spec ? `${equipEffect(cardId)?.how ?? ""} ${handler.how(amount)}`.trim() : handler.how(amount),
+      };
+    });
+  const category = cardCategory(cardId);
+  const lines = [
+    {
+      keyword: "category",
+      label: CARD_CATEGORY_NAMES[category],
+      amount: 0,
+      title: CARD_CATEGORY_NAMES[category],
+      how: CARD_CATEGORY_HELP[category],
+    },
+    ...(def.secondary
+      ? [{ keyword: "mode", label: modeLabel(cardId, "primary"), amount: 0, title: modeLabel(cardId, "primary"), how: "Choose this effect or the alternative, never both." }]
+      : []),
+    ...effectLines(def.effects),
+  ];
+  if (def.secondary) {
+    lines.push({
+      keyword: "mode",
+      label: `or ${modeLabel(cardId, "secondary")}`,
+      amount: 0,
+      title: `or ${modeLabel(cardId, "secondary")}`,
+      how: "The alternative effect: useful when the primary one has no target.",
+    });
+    lines.push(...effectLines(def.secondary));
+  }
   const combo = comboText(cardId);
   if (combo) {
     const colour = CARD_COLOURS[def.colour].name;

@@ -64,6 +64,8 @@ import {
   getPlanetGenerateCount,
   hasPlanetScanOrder,
   toggleOrSwitchBubbleAction,
+  toggleMusterOrder,
+  hasPlanetMusterOrder,
   generateBlockedReason,
   autoGenerateHint,
   addRetreatOrder,
@@ -110,8 +112,12 @@ import {
   equipmentBadges,
   creditsLeft,
   nextCardTarget,
+  toggleKeepCardOrder,
+  withPlanetTarget,
   type CardTargeting,
 } from "./cards.js";
+import { hasSecondary } from "../engine/cards.js";
+import type { CardPlayMode } from "../types.js";
 import {
   buildMoveList,
   devRequestUrls,
@@ -984,6 +990,34 @@ export function App() {
     [notifyTabs, handleShowRooms]
   );
 
+  /** Market reroll (DDR-009 §10): new offers at once; queued buys are dropped (their offers may be gone) */
+  const handleReroll = useCallback(async () => {
+    if (!currentGameId || !playerToken || viewingPastRef.current || spectatorRef.current) return;
+    try {
+      const res = await fetch(`/api/games/${currentGameId}/reroll`, {
+        method: "POST",
+        headers: { "x-player-token": playerToken },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showTacticalToast(data.error || "Could not reroll the market", "warning");
+        return;
+      }
+      if (orderDraft) {
+        handleOrdersChanged({
+          ...orderDraft,
+          bank: (orderDraft.bank ?? 0) - (Number(data.cost) || 0),
+          orders: orderDraft.orders.filter((o) => o.type !== "BUY_CARD"),
+        });
+      }
+    } catch (err) {
+      console.error("Reroll error:", err);
+    } finally {
+      notifyTabs(currentGameId);
+      await fetchState();
+    }
+  }, [currentGameId, playerToken, orderDraft, handleOrdersChanged, fetchState, notifyTabs, showTacticalToast]);
+
   const handleSurrender = useCallback(async () => {
     setSurrenderOpen(false);
     if (!currentGameId || !playerToken) return;
@@ -1311,9 +1345,32 @@ export function App() {
         return;
       }
       clearSelection();
+      // A card with two effects asks which one first (DDR-009 §1)
+      if (hasSecondary(cardId)) {
+        setCardTargeting({ cardId, targets: {}, choosing: true });
+        return;
+      }
       advanceCardPlay({ cardId, targets: {} });
     },
     [orderDraft, view, cardTargeting, advanceCardPlay, handleOrderError, clearSelection]
+  );
+  /** The effect of a two-effect card was picked: play it (targets next, if it needs any) */
+  const handleChooseMode = useCallback(
+    (mode: CardPlayMode) => {
+      if (!cardTargeting) return;
+      advanceCardPlay({ cardId: cardTargeting.cardId, targets: {}, mode });
+    },
+    [cardTargeting, advanceCardPlay]
+  );
+  /** Marks a hand card to be kept for the next round, or unmarks it (DDR-009 §3) */
+  const handleKeepCard = useCallback(
+    (cardId: string) => {
+      if (!orderDraft || !view || viewingPastRef.current) return;
+      const res = toggleKeepCardOrder(orderDraft, view, cardId);
+      if (res.success) handleOrdersChanged(res.nextState);
+      else handleOrderError(res.error || "Cannot keep that card");
+    },
+    [orderDraft, view, handleOrdersChanged, handleOrderError]
   );
   const handleBuyCard = useCallback(
     (cardId: string) => {
@@ -1825,7 +1882,7 @@ export function App() {
         if (need && need.target !== "handCard") {
           const err = cardTargetError(view, orderDraft.orders, cardTargeting, resolvedPlanetId);
           if (err) handleOrderError(err);
-          else advanceCardPlay({ ...cardTargeting, targets: { ...cardTargeting.targets, [need.id]: resolvedPlanetId } });
+          else advanceCardPlay(withPlanetTarget(orderDraft.orders, cardTargeting, resolvedPlanetId));
           return;
         }
       }
@@ -3057,6 +3114,9 @@ export function App() {
                 targeting={cardTargeting}
                 onHandCard={handleHandCard}
                 onBuy={handleBuyCard}
+                onChooseMode={handleChooseMode}
+                onKeep={handleKeepCard}
+                onReroll={handleReroll}
                 onCancelTargeting={() => setCardTargeting(null)}
                 readOnly={!!pastRound || (sessionState?.roundInfo.isGameOver ?? false)}
                 onCardPointerDown={(cardId, evt) => startCardDrag("play", cardId, evt)}
@@ -3085,6 +3145,14 @@ export function App() {
                   else handleOrderError(res.error || "Generate failed");
                 }
               }}
+              onMuster={() => {
+                if (orderDraft && view && selectedPlanetId) {
+                  const res = toggleMusterOrder(orderDraft, view, selectedPlanetId);
+                  if (res.success) handleOrdersChanged(res.nextState);
+                  else handleOrderError(res.error || "Muster failed");
+                }
+              }}
+              musterQueued={!!selectedPlanetId && hasPlanetMusterOrder(orderDraft, selectedPlanetId)}
               onScan={() => {
                 if (orderDraft && view && selectedPlanetId) {
                   const res = toggleOrSwitchBubbleAction(orderDraft, view, selectedPlanetId, "SCAN");

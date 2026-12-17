@@ -1,9 +1,9 @@
-import type { BuyCardOrder, DiscardCardOrder, Order, PlayCardOrder } from "../types.js";
+import type { BuyCardOrder, CardPlayMode, DiscardCardOrder, KeepCardOrder, Order, PlayCardOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import type { OrderDraftState } from "./orders.js";
-import { cardDef, countCards, type CardColour } from "../engine/cards.js";
+import { RESOURCE_NAME, cardDef, countCards, playEffects, type CardColour } from "../engine/cards.js";
 import { comboBonuses, comboColours } from "../engine/combos.js";
-import { cardKeywords, keywordHandler, type KeywordHandler, type TargetKind } from "../engine/keywords.js";
+import { cardKeywords, keywordHandler, moveKey, type KeywordHandler, type TargetKind } from "../engine/keywords.js";
 
 /**
  * Client side of the Command Deck (DDR-004): which cards are still in the hand while orders are
@@ -11,28 +11,54 @@ import { cardKeywords, keywordHandler, type KeywordHandler, type TargetKind } fr
  * Playing and buying cost no action. The server validates everything again.
  */
 
-/** The keywords of a card that need a target, in the order the player picks them. */
-export function cardTargets(cardId: string): KeywordHandler[] {
-  const def = cardDef(cardId);
-  return def ? cardKeywords(def.effects).map((k) => k.handler).filter((h) => !!h.target) : [];
+/** The keywords of a card's effect (primary or alternative) that need a target, in pick order. */
+export function cardTargets(cardId: string, mode?: CardPlayMode): KeywordHandler[] {
+  return cardKeywords(playEffects(cardId, mode))
+    .map((k) => k.handler)
+    .filter((h) => !!h.target);
 }
 
-/** A card play being targeted: the card and the targets picked so far, keyed by keyword id. */
+/**
+ * A card play being targeted: the card, its effect and the targets picked so far, keyed by keyword
+ * id. `choosing`: the card has two effects and the player still picks one (DDR-009 §1).
+ */
 export interface CardTargeting {
   cardId: string;
   targets: Record<string, string>;
+  mode?: CardPlayMode;
+  choosing?: boolean;
 }
 
 /** The next keyword the player has to pick a target for, or null when the play is complete. */
 export function nextCardTarget(t: CardTargeting): KeywordHandler | null {
-  return cardTargets(t.cardId).find((h) => !t.targets[h.id]) ?? null;
+  if (t.choosing) return null;
+  return cardTargets(t.cardId, t.mode).find((h) => !t.targets[h.id]) ?? null;
 }
 
 export const TARGET_PROMPT: Readonly<Record<TargetKind, string>> = {
   ownPlanet: "click one of your planets",
   attackPlanet: "click the planet you attack",
   handCard: "click another card in your hand",
+  otherPlanet: "click a planet that is not yours",
+  adjacentPlanet: "click a planet next to one of yours",
+  move: "click the destination of one of your queued moves",
 };
+
+/** The biggest queued Move of the draft to `planetId` (Stealth target, DDR-009 §2), as moveKey. */
+export function moveTargetTo(orders: readonly Order[], planetId: string): string | null {
+  const sends = orders
+    .filter((o): o is Extract<Order, { type: "SEND_FORCES" }> => o.type === "SEND_FORCES" && o.toPlanetId === planetId)
+    .sort((a, b) => b.forces - a.forces);
+  return sends[0] ? moveKey(sends[0].planetId, sends[0].toPlanetId) : null;
+}
+
+/** The targeting with `planetId` as its next target (a Move target is stored as moveKey). */
+export function withPlanetTarget(orders: readonly Order[], t: CardTargeting, planetId: string): CardTargeting {
+  const need = nextCardTarget(t);
+  if (!need) return t;
+  const value = need.target === "move" ? (moveTargetTo(orders, planetId) ?? planetId) : planetId;
+  return { ...t, targets: { ...t.targets, [need.id]: value } };
+}
 
 /** The hand minus the cards already played or named for Scrap in the draft. */
 export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): string[] {
@@ -43,6 +69,7 @@ export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order
   };
   for (const o of orders) {
     if (o.type === "DISCARD_CARD") take(o.cardId);
+    // A kept card stays in the hand (marked), it is not played
     if (o.type !== "PLAY_CARD") continue;
     take(o.cardId);
     for (const [k, t] of Object.entries(o.targets ?? {})) {
@@ -52,11 +79,17 @@ export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order
   return left;
 }
 
-/** Bank + Credits of the drafted plays and their colour combos (DDR-007 §4) − prices of the drafted buys. */
+/**
+ * Bank + Credits of the drafted plays and their colour combos (DDR-007 §4) − Pay of the drafted
+ * plays (Mercenary Contract, DDR-009 §11) − prices of the drafted buys.
+ */
 export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): number {
   let credits = view.cards?.bank ?? 0;
   for (const o of orders) {
-    if (o.type === "PLAY_CARD") credits += cardDef(o.cardId)?.effects.credits ?? 0;
+    if (o.type === "PLAY_CARD") {
+      const e = playEffects(o.cardId, o.mode);
+      credits += (e.credits ?? 0) - (e.pay ?? 0);
+    }
     if (o.type === "BUY_CARD") credits -= cardDef(o.cardId)?.cost ?? 0;
   }
   for (const b of comboBonuses(draftedPlays(orders))) if (b.handler.id === "credits") credits += b.amount;
@@ -89,9 +122,58 @@ export function offersLeft(view: Pick<PlayerView, "cards">, orders: readonly Ord
   return left;
 }
 
-/** Produce uses per planet in the draft (they count toward the per-planet cap). */
+/** Produce uses per planet in the draft (they count toward the per-planet production-card limit). */
 function produceCount(orders: readonly Order[], planetId: string): number {
   return orders.filter((o) => o.type === "PLAY_CARD" && o.targets?.produce === planetId).length;
+}
+
+/** The hand cards marked to be kept for the next round (DDR-009 §3). */
+export function keptCards(orders: readonly Order[]): string[] {
+  return orders.filter((o): o is KeepCardOrder => o.type === "KEEP_CARD").map((o) => o.cardId);
+}
+
+/**
+ * Marks a hand card to be kept for the next round, or unmarks it (toggle; DDR-009 §3). At most
+ * `maxRetained` cards; no action cost.
+ */
+export function toggleKeepCardOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  cardId: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const i = state.orders.findIndex((o) => o.type === "KEEP_CARD" && o.cardId === cardId);
+  const left = handLeft(view, state.orders);
+  const keptCount = keptCards(state.orders).filter((id) => id === cardId).length;
+  const copies = left.filter((id) => id === cardId).length;
+  // Toggle off when every copy in the hand is already kept
+  if (i >= 0 && keptCount >= copies) {
+    return { success: true, nextState: { ...state, orders: state.orders.filter((_, k) => k !== i) } };
+  }
+  if (!left.includes(cardId)) return { success: false, error: "That card is no longer in your hand", nextState: state };
+  const max = view.cards?.maxRetained ?? 2;
+  if (keptCards(state.orders).length >= max) {
+    return { success: false, error: `You can keep at most ${max} card${max === 1 ? "" : "s"} for the next round`, nextState: state };
+  }
+  const order: KeepCardOrder = { type: "KEEP_CARD", playerId: state.playerId, planetId: "", cardId };
+  return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
+}
+
+/**
+ * Drops KEEP_CARD marks whose card is no longer left in the hand (it was played or cycled since),
+ * so the server never sees a keep it would reject.
+ */
+export function dropStaleKeeps(view: PlayerView, orders: Order[]): Order[] {
+  const left = handLeft(view, orders);
+  const result: Order[] = [];
+  for (const o of orders) {
+    if (o.type === "KEEP_CARD") {
+      const i = left.indexOf(o.cardId);
+      if (i < 0) continue;
+      left.splice(i, 1);
+    }
+    result.push(o);
+  }
+  return result;
 }
 
 /** Why `planetId` cannot be the next target of the card play, or null. */
@@ -112,13 +194,32 @@ export function cardTargetError(
       if (planet.equipment) return `${planet.name} already has equipment`;
       if (orders.some((o) => o.type === "PLAY_CARD" && o.targets?.equip === planetId)) return `An equip card is already queued for ${planet.name}`;
     }
-    if (need.id === "produce") {
+    if (need.id === "produce" || need.id === "hire") {
       if (planet.productionBlocked) return "Recently conquered: this planet cannot produce yet";
       if (planet.contested && view.siegeBlocksPlanet !== false) return "Contested: this planet cannot produce during the siege";
-      const max = view.maxGeneratePerPlanet ?? 0;
-      if (max > 0 && produceCount(orders, planetId) >= max) return `At most ${max} production per planet per round`;
+    }
+    if (need.id === "produce") {
+      // DDR-009 §4: own counter for production cards; Muster and Mercenary Contract do not count
+      const max = view.cardProductionPerPlanet ?? view.maxGeneratePerPlanet ?? 0;
+      if (max > 0 && produceCount(orders, planetId) >= max) return `At most ${max} production cards per planet per round`;
+    }
+    if (need.id === "outpost") {
+      if (planetId === view.players[view.playerId]?.homePlanetId) return "Forward Outpost needs a planet other than your capital";
     }
     return null;
+  }
+  if (need.target === "otherPlanet") {
+    return planet.ownerId === view.playerId ? `${need.label} needs a planet that is not yours` : null;
+  }
+  if (need.target === "adjacentPlanet") {
+    const next = view.routes.some((r) => r.to === planetId && view.planets[r.from]?.ownerId === view.playerId);
+    return next ? null : `${need.label} needs a planet next to one of yours`;
+  }
+  if (need.target === "move") {
+    const key = moveTargetTo(orders, planetId);
+    if (!key) return "Stealth needs the destination of one of your queued moves";
+    const taken = orders.some((o) => o.type === "PLAY_CARD" && o.targets?.stealth === key);
+    return taken ? "That move already has Stealth" : null;
   }
   if (planet.ownerId === view.playerId && (planet.landed?.[view.playerId] ?? 0) <= 0) {
     return `${need.label} needs a planet you attack`;
@@ -165,8 +266,28 @@ export function addPlayCardOrder(
     planetId: firstPlanet,
     cardId: t.cardId,
     targets: { ...t.targets },
+    ...(t.mode === "secondary" ? { mode: "secondary" as const } : {}),
   };
-  return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
+  // Cards with an Action keyword (Mercenary Contract) use actions; Pay needs the Credits
+  const e = playEffects(t.cardId, t.mode);
+  const actions = e.action ?? 0;
+  if (actions > state.remainingBudget) {
+    return { success: false, error: `Needs ${actions} action${actions === 1 ? "" : "s"}, ${state.remainingBudget} left`, nextState: state };
+  }
+  const credits = creditsLeft(view, state.orders);
+  if ((e.pay ?? 0) > credits) {
+    return { success: false, error: `Needs ${e.pay} ${RESOURCE_NAME}, you have ${credits}`, nextState: state };
+  }
+  const orders = dropStaleKeeps(view, [...state.orders, order]);
+  return {
+    success: true,
+    nextState: {
+      ...state,
+      orders,
+      spentBudget: state.spentBudget + actions,
+      remainingBudget: state.remainingBudget - actions,
+    },
+  };
 }
 
 /** Adds a buy of one of this round's offers (no action cost). */
@@ -213,6 +334,15 @@ export function dropUnpaidBuys(orders: Order[], bank: number): Order[] {
   while (credits() < 0) {
     let i = result.length - 1;
     while (i >= 0 && result[i]!.type !== "BUY_CARD") i--;
+    // No buy left: a play that pays Credits (Mercenary Contract) goes instead
+    if (i < 0) {
+      i = result.length - 1;
+      while (i >= 0) {
+        const o = result[i]!;
+        if (o.type === "PLAY_CARD" && (playEffects(o.cardId, o.mode).pay ?? 0) > 0) break;
+        i--;
+      }
+    }
     if (i < 0) break;
     result.splice(i, 1);
   }
@@ -248,12 +378,12 @@ export function cardMarkers(
   };
   for (const o of orders) {
     if (o.type !== "PLAY_CARD") continue;
-    const e = cardDef(o.cardId)?.effects ?? {};
-    const produce = o.targets?.produce;
+    const e = playEffects(o.cardId, o.mode);
+    const produce = o.targets?.produce ?? o.targets?.hire;
     const assault = o.targets?.assault;
-    if (produce && (e.produce ?? 0) > 0) {
+    if (produce && (e.produce ?? 0) + (e.hire ?? 0) > 0) {
       const m = at(produce);
-      if (m) m.produce += e.produce!;
+      if (m) m.produce += (e.produce ?? 0) + (e.hire ?? 0);
     }
     if (assault && (e.assault ?? 0) > 0) {
       const m = at(assault);

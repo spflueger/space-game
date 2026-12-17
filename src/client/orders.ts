@@ -1,5 +1,6 @@
-import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder } from "../types.js";
+import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, MusterOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
+import { playEffects } from "../engine/cards.js";
 import { dropUnpaidBuys } from "./cards.js";
 
 export interface OrderDraftState {
@@ -34,12 +35,14 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
 }
 
 /**
- * Whether an order uses an action from the budget: a RETREAT only if the room says so; card plays
- * and buys never (DDR-004 §1).
+ * Actions an order uses from the budget: a RETREAT only if the room says so; buys, discards and
+ * keeps never; a card play only through its Action keyword (DDR-004 §1, DDR-009 §4).
  */
-function costsAction(state: OrderDraftState, order: Order): boolean {
-  if (order.type === "PLAY_CARD" || order.type === "BUY_CARD" || order.type === "DISCARD_CARD") return false;
-  return order.type !== "RETREAT" || (state.retreatCostsAction ?? false);
+export function orderActionCost(state: Pick<OrderDraftState, "retreatCostsAction">, order: Order): number {
+  if (order.type === "PLAY_CARD") return playEffects(order.cardId, order.mode).action ?? 0;
+  if (order.type === "BUY_CARD" || order.type === "DISCARD_CARD" || order.type === "KEEP_CARD") return 0;
+  if (order.type === "RETREAT") return (state.retreatCostsAction ?? false) ? 1 : 0;
+  return 1;
 }
 
 /**
@@ -72,7 +75,7 @@ export function addRetreatOrder(
     return { success: false, error: "A retreat from this planet is already queued", nextState: state };
   }
   const order: RetreatOrder = { type: "RETREAT", playerId: state.playerId, planetId, toPlanetId };
-  const cost = costsAction(state, order) ? 1 : 0;
+  const cost = orderActionCost(state, order);
   if (cost > 0 && state.remainingBudget <= 0) {
     return { success: false, error: "Action budget reached", nextState: state };
   }
@@ -214,6 +217,55 @@ export function addGenerateOrder(
   return { success: true, nextState };
 }
 
+/** Whether a Muster is drafted on this planet (DDR-009 §6). */
+export function hasPlanetMusterOrder(state: OrderDraftState | null, planetId: string): boolean {
+  return !!state?.orders.some((o) => o.type === "MUSTER" && o.planetId === planetId);
+}
+
+/**
+ * Why a Muster cannot be added on this planet right now (DDR-009 §6), or null: Command Deck only,
+ * once per planet, not while contested or recently conquered. Card production does not matter.
+ */
+export function musterBlockedReason(
+  state: OrderDraftState | null,
+  view: Pick<PlayerView, "planets"> & Partial<Pick<PlayerView, "siegeBlocksPlanet" | "cardMode">>,
+  planetId: string
+): string | null {
+  if (view.cardMode !== "commandDeck") return "Muster exists only in the Command Deck mode";
+  const planet = view.planets[planetId];
+  if (planet?.productionBlocked) return "Recently conquered: this planet cannot produce yet";
+  if (planet?.contested && view.siegeBlocksPlanet !== false) return "Contested: this planet cannot produce during the siege";
+  if (hasPlanetMusterOrder(state, planetId)) return "At most one Muster per planet per round";
+  return null;
+}
+
+/** Queues a Muster (1 action) on an own planet, or takes the queued one back (toggle). */
+export function toggleMusterOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  planetId: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const existing = state.orders.findIndex((o) => o.type === "MUSTER" && o.planetId === planetId);
+  if (existing >= 0) return { success: true, nextState: removeDraftOrder(state, existing) };
+  if (state.remainingBudget <= 0) return { success: false, error: "Action budget reached", nextState: state };
+  const planet = view.planets[planetId];
+  if (!planet || planet.ownerId !== state.playerId) {
+    return { success: false, error: "Planet is not owned by player", nextState: state };
+  }
+  const blocked = musterBlockedReason(state, view, planetId);
+  if (blocked) return { success: false, error: blocked, nextState: state };
+  const order: MusterOrder = { type: "MUSTER", playerId: state.playerId, planetId };
+  return {
+    success: true,
+    nextState: {
+      ...state,
+      spentBudget: state.spentBudget + 1,
+      remainingBudget: state.remainingBudget - 1,
+      orders: [...state.orders, order],
+    },
+  };
+}
+
 export function addScanOrder(
   state: OrderDraftState,
   view: PlayerView,
@@ -268,7 +320,7 @@ export function removeDraftOrder(state: OrderDraftState, index: number): OrderDr
     );
   }
 
-  const refund = costsAction(state, orderToRemove) ? 1 : 0;
+  const refund = orderActionCost(state, orderToRemove);
   return {
     ...state,
     spentBudget: state.spentBudget - refund,
@@ -621,7 +673,7 @@ export function draftFromOrders(view: PlayerView, orders: readonly Order[]): Ord
     if (order.type === "SEND_FORCES") {
       allocated[order.planetId] = (allocated[order.planetId] ?? 0) + order.forces;
     }
-    if (costsAction(draft, order)) spent++;
+    spent += orderActionCost(draft, order);
   }
   return {
     ...draft,
