@@ -8,7 +8,6 @@ interface PendingOrdersProps {
   isReady: boolean;
   isGameOver: boolean;
   onRemoveOrder: (index: number) => void;
-  onToggleReady: () => void;
 }
 
 export function PendingOrders({
@@ -17,18 +16,9 @@ export function PendingOrders({
   isReady,
   isGameOver,
   onRemoveOrder,
-  onToggleReady,
 }: PendingOrdersProps) {
-  let readyBtnText = "End Turn Early (Mark Ready)";
-  let readyBtnClass = "btn";
-
-  if (isGameOver) {
-    readyBtnText = "Game Over";
-  } else if (isReady) {
-    readyBtnText = "Ready ✓ (Click to Undo)";
-    readyBtnClass = "btn btn-ready-active";
-  }
-
+  // The Ready toggle lives in the fixed ReadyBar, so it never moves with the list length
+  const locked = isReady || isGameOver;
   return (
     <div class="panel">
       <h3>
@@ -86,7 +76,8 @@ export function PendingOrders({
                     borderRadius: "4px",
                   }}
                   onClick={() => onRemoveOrder(idx)}
-                  title="Remove order"
+                  disabled={locked}
+                  title={locked ? "Click Not ready first to change orders" : "Remove order"}
                 >
                   ×
                 </button>
@@ -95,22 +86,6 @@ export function PendingOrders({
           })
         )}
       </ul>
-      <button
-        type="button"
-        class={readyBtnClass}
-        id="btn-submit-ready"
-        style={{ width: "100%", padding: "10px" }}
-        disabled={isGameOver}
-        onClick={onToggleReady}
-      >
-        {readyBtnText}
-      </button>
-      <div
-        id="orders-auto-saved-hint"
-        style={{ fontSize: "11px", color: "#64748b", textAlign: "center", marginTop: "6px" }}
-      >
-        Orders execute automatically when round timer expires
-      </div>
     </div>
   );
 }

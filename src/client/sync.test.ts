@@ -1,0 +1,183 @@
+import { describe, it, expect, vi } from "vitest";
+import { addGenerateOrder, addSendForcesOrder, createOrderDraftState, draftFromOrders, sameOrders } from "./orders.js";
+import { createTabSync, TAB_CHANNEL } from "./tabSync.js";
+import { readyButtonState, readyRoster } from "./readyState.js";
+import { roomRow, sortRooms, type RoomSummary } from "./rooms.js";
+import { applyFormEdit } from "./components/AdminPanel.js";
+import { SETTING_HELP, settingHelpText } from "./settingHelp.js";
+import { DEFAULT_CONFIG, planetCountOptions } from "../config.js";
+import type { PlayerView } from "../engine/view.js";
+
+const view: PlayerView = {
+  round: 1,
+  playerId: "player-1",
+  actionBudget: 3,
+  isGameOver: false,
+  winnerId: null,
+  players: {
+    "player-1": { id: "player-1", name: "P1", isAlive: true },
+    "player-2": { id: "player-2", name: "P2", isAlive: true },
+  },
+  fleets: [],
+  planets: {
+    "p-0": { id: "p-0", name: "Home 1", ownerId: "player-1", forces: 10, productionRate: 1 },
+    "p-1": { id: "p-1", name: "Neutral 1", ownerId: null, forces: null, productionRate: 1 },
+  },
+  routes: [
+    { from: "p-0", to: "p-1", distance: 1 },
+    { from: "p-1", to: "p-0", distance: 1 },
+  ],
+};
+
+describe("draftFromOrders (cross-tab order sync)", () => {
+  it("rebuilds the same draft a tab built by hand", () => {
+    let draft = createOrderDraftState(view);
+    draft = addSendForcesOrder(draft, view, "p-0", "p-1", 4).nextState;
+    draft = addGenerateOrder(draft, view, "p-0").nextState;
+    const rebuilt = draftFromOrders(view, draft.orders);
+    expect(rebuilt).toEqual(draft);
+    expect(rebuilt.remainingBudget).toBe(1);
+    expect(rebuilt.allocatedForcesByPlanet["p-0"]).toBe(4);
+  });
+
+  it("gives an empty draft for no orders and compares order lists exactly", () => {
+    expect(draftFromOrders(view, [])).toEqual(createOrderDraftState(view));
+    const a = [{ type: "GENERATE" as const, playerId: "player-1", planetId: "p-0" }];
+    expect(sameOrders(a, [...a])).toBe(true);
+    expect(sameOrders(a, [])).toBe(false);
+  });
+});
+
+describe("tab sync channel", () => {
+  it("passes valid messages on and ignores junk", () => {
+    const opened: string[] = [];
+    const channel = { postMessage: vi.fn(), close: vi.fn(), onmessage: null as null | ((e: { data: unknown }) => void) };
+    const received: unknown[] = [];
+    const sync = createTabSync((m) => received.push(m), (name) => {
+      opened.push(name);
+      return channel;
+    });
+    expect(opened).toEqual([TAB_CHANNEL]);
+    channel.onmessage!({ data: { type: "refresh", gameId: "game-1" } });
+    channel.onmessage!({ data: { type: "name", name: "Ada" } });
+    channel.onmessage!({ data: { type: "refresh", gameId: 5 } });
+    channel.onmessage!({ data: "nope" });
+    expect(received).toEqual([{ type: "refresh", gameId: "game-1" }, { type: "name", name: "Ada" }]);
+    sync.post({ type: "refresh", gameId: null });
+    expect(channel.postMessage).toHaveBeenCalledWith({ type: "refresh", gameId: null });
+    sync.close();
+    expect(channel.close).toHaveBeenCalled();
+  });
+
+  it("is a harmless no-op without BroadcastChannel", () => {
+    const sync = createTabSync(() => undefined, () => null);
+    expect(() => sync.post({ type: "name", name: "x" })).not.toThrow();
+    expect(() => sync.close()).not.toThrow();
+  });
+});
+
+describe("Ready button state", () => {
+  it("is green when ready and neutral grey when not", () => {
+    expect(readyButtonState({ isReady: true, isGameOver: false, spectator: false })).toMatchObject({ tone: "ready", pressed: true, disabled: false });
+    expect(readyButtonState({ isReady: false, isGameOver: false, spectator: false })).toMatchObject({ tone: "not-ready", pressed: false, disabled: false });
+  });
+
+  it("is off for spectators and after the game", () => {
+    expect(readyButtonState({ isReady: false, isGameOver: false, spectator: true })).toMatchObject({ tone: "inactive", disabled: true, label: "Spectating" });
+    expect(readyButtonState({ isReady: true, isGameOver: true, spectator: false })).toMatchObject({ tone: "inactive", disabled: true });
+  });
+
+  it("lists the present humans still in the game with their ready ticks", () => {
+    const seats = {
+      "player-1": { id: "player-1", name: "Ada", isBot: false, ready: true },
+      "player-2": { id: "player-2", name: "Bot 2", isBot: true, ready: false },
+      "player-3": { id: "player-3", name: "Out", isBot: false, ready: false, surrendered: true },
+      "player-4": { id: "player-4", name: "Bea", isBot: false, ready: false },
+      "player-10": { id: "player-10", name: "Gone", isBot: false, ready: false },
+    };
+    const players = { "player-10": { isAlive: false } };
+    expect(readyRoster(seats, players, "player-4")).toEqual([
+      { id: "player-1", name: "Ada", ready: true, isMe: false },
+      { id: "player-4", name: "Bea", ready: false, isMe: true },
+    ]);
+    expect(readyRoster(undefined, undefined, null)).toEqual([]);
+  });
+});
+
+describe("room list rows", () => {
+  const base: RoomSummary = {
+    id: "game-3",
+    phase: "waiting",
+    playerCount: 3,
+    planetCount: 12,
+    humanCount: 1,
+    openSeats: 2,
+    round: 1,
+    creatorSeatId: "player-1",
+    hostName: "Ada",
+    hostOnline: false,
+    mySeatId: null,
+  };
+
+  it("offers Join for a waiting room with open seats and marks an away host", () => {
+    const row = roomRow(base);
+    expect(row).toMatchObject({ action: "join", canClose: false, statusLabel: "Waiting", statusClass: "room-waiting", mine: false });
+    expect(row.title).toContain("Ada (away)");
+  });
+
+  it("offers Open for own rooms, Close only to the host of a waiting room, nothing for full or finished rooms", () => {
+    expect(roomRow({ ...base, mySeatId: "player-1" })).toMatchObject({ action: "open", canClose: true });
+    expect(roomRow({ ...base, mySeatId: "player-2" })).toMatchObject({ action: "open", canClose: false });
+    expect(roomRow({ ...base, openSeats: 0 }).action).toBeNull();
+    expect(roomRow({ ...base, phase: "active", round: 4 })).toMatchObject({ action: null, statusLabel: "Active · round 4" });
+    expect(roomRow({ ...base, phase: "completed", mySeatId: "player-1" })).toMatchObject({ action: "open", canClose: false, statusLabel: "Completed" });
+  });
+
+  it("sorts own rooms first, then waiting, active and completed, newest first", () => {
+    const rooms: RoomSummary[] = [
+      { ...base, id: "game-1", phase: "completed" },
+      { ...base, id: "game-2", phase: "active" },
+      { ...base, id: "game-3" },
+      { ...base, id: "game-4" },
+      { ...base, id: "game-5", phase: "active", mySeatId: "player-2" },
+    ];
+    expect(sortRooms(rooms).map((r) => r.id)).toEqual(["game-5", "game-4", "game-3", "game-2", "game-1"]);
+  });
+});
+
+describe("lobby planet count selector", () => {
+  it("moves the planet count with the player count, never to an invalid value", () => {
+    expect(applyFormEdit({ playerCount: 4, planetCount: 28 }, "playerCount", 3)).toMatchObject({ playerCount: 3, planetCount: 27 });
+    expect(applyFormEdit({ playerCount: 4, planetCount: 100 }, "playerCount", 3)).toMatchObject({ planetCount: 99 });
+    expect(applyFormEdit({ playerCount: 3, planetCount: 99 }, "playerCount", 2)).toMatchObject({ planetCount: 100 });
+    expect(applyFormEdit({ playerCount: 4, planetCount: 20 }, "planetCount", 21)).toMatchObject({ planetCount: 20 });
+    expect(applyFormEdit({ playerCount: 4, planetCount: 20 }, "planetCount", 22)).toMatchObject({ planetCount: 24 });
+    // Other fields are untouched
+    expect(applyFormEdit({ playerCount: 4, planetCount: 20, seed: 1 }, "seed", 7)).toEqual({ playerCount: 4, planetCount: 20, seed: 7 });
+  });
+
+  it("produces only offered values for every player count and input", () => {
+    for (const from of [2, 3, 4]) {
+      for (const to of [2, 3, 4]) {
+        for (const planets of planetCountOptions(from)) {
+          const next = applyFormEdit({ playerCount: from, planetCount: planets }, "playerCount", to);
+          expect(planetCountOptions(to)).toContain(next.planetCount);
+        }
+      }
+    }
+  });
+});
+
+describe("setting help", () => {
+  it("explains every lobby setting with at least two value examples", () => {
+    const fields = Object.keys(DEFAULT_CONFIG).filter(
+      (k) => !["startingDeck", "marketDeck", "sectorBonusPool"].includes(k)
+    );
+    for (const f of fields) {
+      expect(SETTING_HELP[f], f).toBeDefined();
+      expect(SETTING_HELP[f]!.examples.length, f).toBeGreaterThanOrEqual(2);
+    }
+    expect(settingHelpText("planetCount")).toContain("multiples of the player count");
+    expect(settingHelpText("unknown")).toBe("");
+  });
+});
