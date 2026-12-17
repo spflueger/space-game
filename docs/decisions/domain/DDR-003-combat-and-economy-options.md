@@ -155,7 +155,9 @@ Added 2026-12-14 (user decision).
   created before fall back to the layout's home id. Other players' home ids are not sent to clients.
 
 ### 10. Crossing fleets (`crossingFleets`)
-Added 2026-12-14 (user decisions Q45, Q46). New rules: `skirmish`; Classic: `pass`.
+Added 2026-12-14 (user decisions Q45, Q46). New rules: `skirmish`; Classic: `pass`. Since
+2026-12-17 `skirmish` is the default of every preset, Classic too ([DDR-009](./DDR-009-command-deck-overhaul.md#2-skirmishes-on-by-default-stealth)),
+and a Stealth fleet skips skirmishes.
 - `pass` (as before): enemy fleets on one route in opposite directions fly past each other.
 - `skirmish`: fleets of **different players** on the **same route** in **opposite directions** meet
   in space in the movement step: after retreats, departures and (with `beforeBattles`) production,
