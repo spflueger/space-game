@@ -1006,3 +1006,13 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/CardPanel.tsx`, `src/client/App.tsx`, `src/client/layout.ts`, `src/client/useLayoutMode.ts`, `src/client/style.css`, SPEC §3.8.1
   - Build: `#card-bar` moves out of `#map-column` into `main` (`main.card-bar-on` is a grid: map | side panel above, the bar across both); columns piles (vertical stack) | hand | played + combos | market; the side panel no longer shows the market on wide screens; below 1100 px (`cardBarTabs`) played cards and market are tabs of one column. Phones and card mode off are unchanged.
   - Tests: `src/client/layout.test.ts`; screenshots at 1400×850, 1024×768, 390×844 and with card mode off.
+
+- [x] **T152. DEV history shows past Deep Space rounds unfogged**
+  - Files: `src/client/devHistory.ts`, `src/engine/view.ts`, `src/client/App.tsx`, SPEC §3.7, DDR-010 §3.5
+  - Build: `godView` builds the past board with `revealMap` and `revealView` (as the live DEV view), with `allFleets` so own fleets are among the spotted ones too; the map draws the spotted fleets with their targets on a past round, and point targets of the round's orders get map points. Owner feedback 2026-12-17: past rounds showed the normal fog.
+  - Tests: `src/client/devHistory.test.ts` (whole map and fleet targets in `godView`; the normal view of the same board stays fogged).
+
+- [x] **T153. Deep Space bots play under the flight limit**
+  - Files: `src/bot/greedy-bot.ts`, SPEC §3.8, DDR-010 §6
+  - Build: cause: lanes longer than one order may fly counted as neighbours, so every bot sent an order the engine rejected (`maxFlightRounds` 1) each round and did nothing else. Lanes beyond the limit are dropped; a known target out of reach but within the supplies gets a step (Send to the point at the limit, `hopCandidates`); stranded fleets fly on (`strandedFleetOrder`: an attack they win within `supply + 1` rounds, else an own planet), and a Fly attack can carry the Assault card (`fleet:<id>`); a Survey goes from another planet each round (2 with no target at all), targets counted once.
+  - Tests: `src/bot/deepSpace.test.ts` (step point, no step beyond supplies, stranded Fly, 2-bot game under the lobby defaults gives orders every round and takes planets); `src/bot/modes.test.ts`.

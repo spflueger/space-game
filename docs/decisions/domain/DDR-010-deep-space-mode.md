@@ -64,7 +64,8 @@ link up into the known network of lanes, which then are the safe paths.
 4. **Lanes:** a route is shown to a player when they own one end and know the other.
 5. **DEV and spectator views** (SPEC §3.7) see everything: all planets with real owners and
    units, and every other player's fleet with its position, units, owner and target. Only these
-   views get it; a player's own view never contains unseen fleets or any enemy target.
+   views get it; a player's own view never contains unseen fleets or any enemy target. The DEV
+   game history shows every past round the same way (owner feedback 2026-12-17).
 
 ### 4. Flights
 1. **Send:** from an own planet to any known planet or to any point of the map (inside its edge).
@@ -117,8 +118,12 @@ preset's market, 0 in the default market.
 
 ### 6. Bots
 Bots never fly blind: they Survey when they know no target in reach, Scan before attacking, and
-send fleets only to known planets they reach within their supplies. They play Assault cards on the
-fleet of their biggest attack of the round (§7), never on a planet.
+send fleets only to known planets they reach within their supplies. A known target farther than
+one order may fly (§4.1) gets a fleet in steps: a Send to the point at the limit on the way, then
+Fly orders; only when the whole trip ends before the supplies run out (owner feedback 2026-12-17:
+bots idled under the 1-round limit). Every stranded fleet flies on, to a planet it can take or an
+own one. They play Assault cards on the fleet of their biggest attack of the round (§7), never on
+a planet.
 
 ### 7. Assault on fleets (owner Q21, 2026-12-16)
 In Deep Space only, an **Assault** card ([DDR-004 §4](./DDR-004-command-deck-cards.md#4-card-effects-keywords))
