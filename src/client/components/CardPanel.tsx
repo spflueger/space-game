@@ -265,7 +265,8 @@ export function CardPanel({
   );
   // The hand scrolls on its own, the piles stay in view (owner feedback 2026-12-16)
   const handCards = (
-        <div class="card-hand-cards" ref={handRowRef}>
+        // The bar keeps the width of a full hand, so it does not jump as cards are played (owner 2026-12-18)
+        <div class="card-hand-cards" ref={handRowRef} style={{ "--hand-slots": Math.max(1, cards.handSize) }}>
         {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
         {handSlots.map(({ id, slot }, i) => (
           <CardTile

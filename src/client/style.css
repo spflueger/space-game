@@ -4060,6 +4060,15 @@ html[data-layout="sheet"] #map-column {
 
 #card-bar .card-hand-cards {
   align-self: flex-end;
+  /* A fixed width for the room's hand size (owner 2026-12-18): playing cards does not resize the
+     bar; more cards scroll, narrow screens shrink it */
+  --slot-w: 92px;
+  flex: 0 1 auto;
+  width: calc(var(--hand-slots, 5) * var(--slot-w) + (var(--hand-slots, 5) - 1) * 6px + 8px);
+}
+
+#card-bar .card-bar-tall .card-hand-cards {
+  --slot-w: 165px;
 }
 
 #card-bar .card-bar-tall .card-hand-cards {

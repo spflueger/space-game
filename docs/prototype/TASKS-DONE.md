@@ -1036,3 +1036,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/StatusBar.tsx`, `src/client/components/CardGallery.tsx`, `src/client/style.css`, SPEC §3.9
   - Build: hideable labels (`.pill-text`, `.btn-label`, round `ROUND ` / `R` via `.pill-short`, `aria-label` on the icon-only buttons); `html[data-layout="wide"]` media rules below 1360 px (no brand title, icon-only Pause / Cards / End match / Quit, DEV pill ≤ 120 px) and below 1100 px (smaller padding and gaps, `R3`, name ≤ 90 px, DEV pill ≤ 84 px). From 1360 px the bar is unchanged.
   - Tests: header scroll width = client width at 900, 1024, 1100, 1280, 1359 and 1360 px in the DEV view of a card game (screenshots).
+
+- [x] **T158. Card bar keeps the width of a full hand**
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/style.css`
+  - Build: the hand column is as wide as the room's hand size (cards of the bar or "Larger" cards), so playing cards no longer resizes the floating bar; more cards scroll, narrow screens shrink it (owner 2026-12-18).
+  - Tests: visual check (814 px with 5 and 4 cards).
