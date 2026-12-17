@@ -1,7 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type { PlayerView } from "../engine/view.js";
-import type { Order, PlayCardOrder } from "../types.js";
-import { cardDef } from "../engine/cards.js";
+import type { CardPlayMode, Order, PlayCardOrder } from "../types.js";
+import { cardDef, hasSecondary, playEffects } from "../engine/cards.js";
 import { comboBonuses } from "../engine/combos.js";
 import { cardKeywords } from "../engine/keywords.js";
 import type { Rng } from "../utils/prng.js";
@@ -51,13 +51,13 @@ export function botOrders(
   }
 
   const cardMode = view.cardMode === "commandDeck" && view.cards !== undefined;
-  if (budget <= 0) return cardMode ? [...retreats, ...botCardOrders(view, playerId, config, [])] : retreats;
+  if (budget <= 0) return cardMode ? [...retreats, ...botCardOrders(view, playerId, config, [], [], 0)] : retreats;
 
   const orders: Order[] = [];
 
   // Owned planets
   const ownedPlanets = Object.values(view.planets).filter((p) => p.ownerId === playerId);
-  if (ownedPlanets.length === 0) return cardMode ? [...retreats, ...botCardOrders(view, playerId, config, [])] : retreats;
+  if (ownedPlanets.length === 0) return cardMode ? [...retreats, ...botCardOrders(view, playerId, config, [], [], 0)] : retreats;
 
   // King of the Hill (DDR-005 §2): go for the Hill, and keep the units on it once it is ours
   const hillId = view.hill?.planetId;
@@ -154,11 +154,14 @@ export function botOrders(
 
   // Command Deck (DDR-004 §8): no GENERATE, play and buy cards instead
   if (cardMode) {
-    const attackTargets = orders
-      .filter((o): o is Extract<Order, { type: "SEND_FORCES" }> => o.type === "SEND_FORCES")
+    const sends = orders.filter((o): o is Extract<Order, { type: "SEND_FORCES" }> => o.type === "SEND_FORCES");
+    const attackTargets = sends
       .filter((o) => view.planets[o.toPlanetId]?.ownerId !== playerId)
       .map((o) => ({ id: o.toPlanetId, forces: o.forces }));
-    return [...retreats, ...orders, ...botCardOrders(view, playerId, config, attackTargets)];
+    const moves = sends.map((o) => ({ from: o.planetId, to: o.toPlanetId, forces: o.forces }));
+    // Retreats that cost an action were already taken off the budget
+    const actionsLeft = Math.max(0, budget - orders.length);
+    return [...retreats, ...orders, ...botCardOrders(view, playerId, config, attackTargets, moves, actionsLeft)];
   }
 
   // Spend any remaining budget on GENERATE orders across owned planets that may produce,
@@ -211,23 +214,29 @@ export function sectorBonusPriority(view: PlayerView, playerId: string): Record<
 }
 
 /**
- * Card plays and buys of the greedy bot (DDR-004 §8), from its own view only:
- * - Produce on the own planet nearest to a planet that is not ours (fewest route hops),
- *   respecting the per-planet production cap and blocked planets.
- * - Assault on the planet the bot attacks with the most units this round, else on a planet where
- *   it has landed units.
- * - Credits and Draw cards are always played; Scrap removes the cheapest other card in the hand.
- * - Equip cards (DDR-007 §6) go on the most threatened own border planet without equipment: the
- *   most visible enemy units next door (unknown counts as 1) and landed attackers, fewest own units.
- * - Colour combos (DDR-007 §4) happen as they come; the bot does not plan for them.
- * - Buys the most expensive affordable offers, Produce cards first while it owns few planets.
- * Cards that cannot be used now stay in the hand.
+ * Card plays, buys and actions of the greedy bot (DDR-004 §8, DDR-009), from its own view only.
+ * For every hand card (dearest first) the bot uses the primary effect when it finds targets for
+ * it, else the alternative, else it keeps the card in the hand. Targets by kind:
+ * - Produce on the own planet nearest to a planet that is not ours (fewest route hops), within the
+ *   per-planet production-card limit; Hire (Mercenary Contract) the same, without the limit.
+ * - Assault on the planet the bot attacks with the most units this round, else where it is landed.
+ * - Fortify on the own planet under the most threat (only when there is a threat).
+ * - Equip cards (DDR-007 §6) on the most threatened own border planet without equipment.
+ * - Reveal / Scout on a neighbouring planet whose units it does not know.
+ * - Stealth on its biggest Move of the round.
+ * - Scrap / Cycle the cheapest other hand card.
+ * - Pay and Action only while the Credits and actions last.
+ * Then: Muster with the actions left (once per planet, nearest the front first), keep up to the
+ * allowed number of unplayed cards (dearest first), buy the dearest affordable offers (Produce
+ * cards first while it owns few planets). Colour combos happen as they come.
  */
 export function botCardOrders(
   view: PlayerView,
   playerId: string,
   config: GameConfig,
-  attackTargets: ReadonlyArray<{ id: string; forces: number }>
+  attackTargets: ReadonlyArray<{ id: string; forces: number }>,
+  moves: ReadonlyArray<{ from: string; to: string; forces: number }> = [],
+  actionsLeft = 0
 ): Order[] {
   const cards = view.cards;
   if (!cards) return [];
@@ -253,7 +262,7 @@ export function botCardOrders(
       }
     }
   }
-  const maxGenerate = view.maxGeneratePerPlanet ?? config.maxGeneratePerPlanet ?? 0;
+  const cardLimit = view.cardProductionPerPlanet ?? config.cardProductionPerPlanet ?? view.maxGeneratePerPlanet ?? 0;
   const siegeBlocks = view.siegeBlocksPlanet ?? config.siegeBlocksPlanet ?? true;
   const producers = Object.values(view.planets)
     .filter((p) => p.ownerId === playerId && !p.productionBlocked && !(p.contested && siegeBlocks))
@@ -261,13 +270,12 @@ export function botCardOrders(
   const produced: Record<string, number> = {};
   const nextProducer = (): string | null => {
     for (const p of producers) {
-      if (maxGenerate === 0 || (produced[p.id] ?? 0) < maxGenerate) return p.id;
+      if (cardLimit === 0 || (produced[p.id] ?? 0) < cardLimit) return p.id;
     }
     return null;
   };
 
-  // Equip target (DDR-007 §6): the own border planet under the most threat, without equipment
-  const equipped = new Set<string>();
+  // Threat on an own planet: landed attackers and visible enemy units next door (unknown = 1)
   const threat = (id: string): number => {
     const p = view.planets[id]!;
     let t = Object.entries(p.landed ?? {}).reduce((n, [c, k]) => n + (c === playerId ? 0 : k), 0);
@@ -277,11 +285,39 @@ export function botCardOrders(
     }
     return t;
   };
+  const equipped = new Set<string>();
   const equipTarget = (): string | null =>
     Object.values(view.planets)
       .filter((p) => p.ownerId === playerId && !p.equipment && !equipped.has(p.id) && (hops[p.id] ?? 99) <= 1)
       .map((p) => ({ id: p.id, threat: threat(p.id), forces: p.forces ?? 0 }))
       .sort((a, b) => b.threat - a.threat || a.forces - b.forces || a.id.localeCompare(b.id))[0]?.id ?? null;
+  const fortified = new Set<string>();
+  const fortifyTarget = (): string | null =>
+    Object.values(view.planets)
+      .filter((p) => p.ownerId === playerId && !fortified.has(p.id))
+      .map((p) => ({ id: p.id, threat: threat(p.id) }))
+      .filter((p) => p.threat > 0)
+      .sort((a, b) => b.threat - a.threat || a.id.localeCompare(b.id))[0]?.id ?? null;
+  const revealed = new Set<string>();
+  const unknownNeighbour = (): string | null => {
+    const ids = new Set<string>();
+    for (const p of Object.values(view.planets)) {
+      if (p.ownerId !== playerId) continue;
+      for (const n of adj[p.id] ?? []) {
+        const q = view.planets[n];
+        if (q && q.ownerId !== playerId && q.forces === null && !revealed.has(n)) ids.add(n);
+      }
+    }
+    return [...ids].sort()[0] ?? null;
+  };
+  const capital = view.players[playerId]?.homePlanetId;
+  const outpostTarget = (): string | null =>
+    producers.find((p) => p.id !== capital && !(view.network?.base ?? []).includes(p.id))?.id ?? null;
+  const stealthed = new Set<string>();
+  const moveTarget = (): string | null => {
+    const m = [...moves].filter((x) => !stealthed.has(`${x.from}>${x.to}`)).sort((a, b) => b.forces - a.forces)[0];
+    return m ? `${m.from}>${m.to}` : null;
+  };
 
   const sieges = Object.values(view.planets).filter((p) => p.ownerId !== playerId && (p.landed?.[playerId] ?? 0) > 0);
   const assaultTarget =
@@ -289,59 +325,105 @@ export function botCardOrders(
 
   const left = [...cards.hand].sort((a, b) => (cardDef(b)?.cost ?? 0) - (cardDef(a)?.cost ?? 0) || a.localeCompare(b));
   let credits = cards.bank;
-  const scrapOrder = ["strike", "trade", "supply"];
-  while (left.length > 0) {
-    const id = left.shift()!;
-    const e = cardDef(id)?.effects;
-    if (!e) continue;
-    // Pick a target per keyword by its kind (keywords.ts); a card without a usable target stays
+  let actions = actionsLeft;
+  let beaconUsed = !!cards.beacon;
+  const scrapOrder = ["recon", "strike", "trade", "stealth", "fortify", "supply"];
+  const cheapestOther = (): string | null =>
+    [...left].sort(
+      (a, b) =>
+        (cardDef(a)?.cost ?? 0) - (cardDef(b)?.cost ?? 0) ||
+        (scrapOrder.indexOf(a) + 1 || 99) - (scrapOrder.indexOf(b) + 1 || 99)
+    )[0] ?? null;
+
+  /** Targets for one effect of a card, or null when it cannot be used now. */
+  const plan = (cardId: string, mode: CardPlayMode): { targets: Record<string, string>; handCards: string[] } | null => {
+    const e = playEffects(cardId, mode);
     const targets: Record<string, string> = {};
-    let usable = true;
-    let scrapped: string | null = null;
-    for (const { handler } of cardKeywords(e)) {
+    const handCards: string[] = [];
+    for (const { handler, amount } of cardKeywords(e)) {
+      if (handler.id === "pay" && credits < amount) return null;
+      if (handler.id === "action" && actions < amount) return null;
+      if (handler.id === "beacon" && (beaconUsed || !capital || view.planets[capital]?.ownerId !== playerId)) return null;
+      if (handler.id === "outpost" && beaconUsed) return null;
       if (!handler.target) continue;
       let target: string | null = null;
       if (handler.id === "equip") target = equipTarget();
+      else if (handler.id === "fortify") target = fortifyTarget();
+      else if (handler.id === "outpost") target = outpostTarget();
+      else if (handler.id === "hire") target = producers[0]?.id ?? null;
       else if (handler.target === "ownPlanet") target = nextProducer();
       else if (handler.target === "attackPlanet") target = assaultTarget;
+      else if (handler.target === "otherPlanet" || handler.target === "adjacentPlanet") target = unknownNeighbour();
+      else if (handler.target === "move") target = moveTarget();
       else if (handler.target === "handCard") {
-        target =
-          [...left].sort(
-            (a, b) =>
-              (cardDef(a)?.cost ?? 0) - (cardDef(b)?.cost ?? 0) ||
-              (scrapOrder.indexOf(a) + 1 || 99) - (scrapOrder.indexOf(b) + 1 || 99)
-          )[0] ?? null;
-        scrapped = target;
+        target = cheapestOther();
+        if (target) handCards.push(target);
       }
-      if (!target) {
-        usable = false;
-        break;
-      }
+      if (!target) return null;
       targets[handler.id] = target;
     }
-    if (!usable) continue;
-    if (scrapped) left.splice(left.indexOf(scrapped), 1);
+    return { targets, handCards };
+  };
+
+  const plays: PlayCardOrder[] = [];
+  while (left.length > 0) {
+    const id = left.shift()!;
+    if (!cardDef(id)) continue;
+    let mode: CardPlayMode = "primary";
+    let picked = plan(id, "primary");
+    if (!picked && hasSecondary(id)) {
+      mode = "secondary";
+      picked = plan(id, "secondary");
+    }
+    if (!picked) continue;
+    const { targets, handCards } = picked;
+    for (const c of handCards) left.splice(left.indexOf(c), 1);
     if (targets.produce) produced[targets.produce] = (produced[targets.produce] ?? 0) + 1;
     if (targets.equip) equipped.add(targets.equip);
+    if (targets.fortify) fortified.add(targets.fortify);
+    if (targets.reveal) revealed.add(targets.reveal);
+    if (targets.scout) revealed.add(targets.scout);
+    if (targets.stealth) stealthed.add(targets.stealth);
+    const e = playEffects(id, mode);
+    if ((e.beacon ?? 0) > 0 || (e.outpost ?? 0) > 0) beaconUsed = true;
+    credits += (e.credits ?? 0) - (e.pay ?? 0);
+    actions -= e.action ?? 0;
     const firstPlanet = Object.values(targets).find((t) => view.planets[t]) ?? "";
-    const order: PlayCardOrder = { type: "PLAY_CARD", playerId, planetId: firstPlanet, cardId: id, targets };
-    credits += e.credits ?? 0;
+    const order: PlayCardOrder = {
+      type: "PLAY_CARD",
+      playerId,
+      planetId: firstPlanet,
+      cardId: id,
+      targets,
+      ...(mode === "secondary" ? { mode } : {}),
+    };
+    plays.push(order);
     result.push(order);
   }
-
   // Combo Credits pay for buys too (DDR-007 §4)
-  for (const b of comboBonuses(result as PlayCardOrder[])) if (b.handler.id === "credits") credits += b.amount;
+  for (const b of comboBonuses(plays)) if (b.handler.id === "credits") credits += b.amount;
+
+  // Muster (DDR-009 §6) with the actions left: once per planet, nearest the front first
+  for (const p of producers) {
+    if (actions <= 0) break;
+    result.push({ type: "MUSTER", playerId, planetId: p.id });
+    actions--;
+  }
+
+  // Keep the dearest unplayed cards for the next round (DDR-009 §3)
+  const maxKeep = cards.maxRetained ?? config.maxRetainedCards ?? 2;
+  for (const id of [...left].sort((a, b) => (cardDef(b)?.cost ?? 0) - (cardDef(a)?.cost ?? 0) || a.localeCompare(b)).slice(0, maxKeep)) {
+    result.push({ type: "KEEP_CARD", playerId, planetId: "", cardId: id });
+  }
 
   const fewPlanets = producers.length < 5;
+  const produces = (id: string) => {
+    const d = cardDef(id);
+    return (d?.effects.produce ?? 0) > 0 || (d?.effects.hire ?? 0) > 0 ? 1 : 0;
+  };
   const offers = [...cards.offers].sort((a, b) => {
-    const da = cardDef(a);
-    const db = cardDef(b);
-    if (fewPlanets) {
-      const pa = (da?.effects.produce ?? 0) > 0 ? 1 : 0;
-      const pb = (db?.effects.produce ?? 0) > 0 ? 1 : 0;
-      if (pa !== pb) return pb - pa;
-    }
-    return (db?.cost ?? 0) - (da?.cost ?? 0) || a.localeCompare(b);
+    if (fewPlanets && produces(a) !== produces(b)) return produces(b) - produces(a);
+    return (cardDef(b)?.cost ?? 0) - (cardDef(a)?.cost ?? 0) || a.localeCompare(b);
   });
   for (const id of offers) {
     const cost = cardDef(id)?.cost ?? Infinity;

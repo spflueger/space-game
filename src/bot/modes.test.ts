@@ -1,3 +1,4 @@
+import type { PlayCardOrder } from "../types.js";
 import { describe, it, expect } from "vitest";
 import { botOrders, botCardOrders } from "./greedy-bot.js";
 import { resolveTurn } from "../engine/index.js";
@@ -44,7 +45,7 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
     expect(orders.some((o) => o.type === "SEND_FORCES" && o.toPlanetId === HILL_PLANET_ID)).toBe(true);
   });
 
-  it("buys the most expensive affordable offer and keeps cards it cannot use", () => {
+  it("buys the most expensive affordable offer and uses a card's alternative when the primary has no target", () => {
     const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 3 } as GameConfig;
     const state = createInitialState(config);
     state.cards!["player-1"] = {
@@ -57,12 +58,14 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
       extraDraw: 0,
     };
     const orders = botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, []);
-    // No attack this round: the Strike stays in the hand
-    expect(orders.filter((o) => o.type === "PLAY_CARD").map((o) => (o as { cardId: string }).cardId).sort()).toEqual(["courier", "trade"]);
-    // 2 + 1 + 2 = 5 credits, + 2 from the Commerce combo of Trade and Courier (DDR-007 §4) = 7:
-    // Produce first while few planets is Mega Forge (6); the 1 left buys nothing
+    // No attack this round: the Strike uses its alternative effect, Produce 1 (DDR-009 §1)
+    const plays = orders.filter((o): o is PlayCardOrder => o.type === "PLAY_CARD");
+    expect(plays.map((o) => o.cardId).sort()).toEqual(["courier", "strike", "trade"]);
+    expect(plays.find((o) => o.cardId === "strike")!.mode).toBe("secondary");
+    // 2 + 2 + 2 = 6 credits, + 2 from the Commerce combo of Trade and Courier (DDR-007 §4) = 8:
+    // Produce first while few planets is Mega Forge (6); the 2 left buy a Courier
     const buys = orders.filter((o) => o.type === "BUY_CARD").map((o) => (o as { cardId: string }).cardId);
-    expect(buys).toEqual(["megaForge"]);
+    expect(buys).toEqual(["megaForge", "courier"]);
     expect(validateOrders(state, "player-1", orders, config).rejectedOrders).toEqual([]);
   });
 
