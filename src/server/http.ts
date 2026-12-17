@@ -573,6 +573,13 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendJson(200, { success: true, gameId, closed: true });
       }
 
+      // POST /api/games/:id/reroll (DDR-009 §10): new market offers at once
+      if (method === "POST" && subpath === "reroll") {
+        const result = session.reroll(seat.id);
+        if (!result.success) return sendError(409, result.error ?? "Cannot reroll");
+        return sendJson(200, { success: true, cost: result.cost });
+      }
+
       // POST /api/games/:id/surrender (SPEC §3.5)
       if (method === "POST" && subpath === "surrender") {
         const result = session.surrender(seat.id);

@@ -2,6 +2,7 @@ import { botOrders } from "../bot/greedy-bot.js";
 import { MAX_PLAYERS, MIN_PLAYERS, normalizePlanetCount, type GameConfig } from "../config.js";
 import { resolveTurn } from "../engine/index.js";
 import { applySurrender } from "../engine/surrender.js";
+import { rerollMarket } from "../engine/market.js";
 import { getPlayerView, type PlayerView } from "../engine/view.js";
 import { createInitialState } from "../map/index.js";
 import type { GameState, Order, RoundRecord, TurnEvent } from "../types.js";
@@ -786,6 +787,28 @@ export class GameSession {
       this.checkAllReady();
     }
     return { success: true };
+  }
+
+  /**
+   * Market reroll (DDR-009 §10): new offers at once, while the round is planned. The engine
+   * function is pure and seeded; its result is part of the state, so the round record's
+   * `stateBefore` holds it. Queued buys of the player are dropped (their offers may be gone) and
+   * the player is no longer ready.
+   */
+  public reroll(seatId: string): { success: boolean; error?: string; cost?: number } {
+    const seat = this.seats[seatId];
+    if (!seat) return { success: false, error: `Seat '${seatId}' not found` };
+    if (seat.isBot) return { success: false, error: "Bots do not reroll" };
+    if (this.status !== "in_progress" || this.state.isGameOver) return { success: false, error: "Game is not in progress" };
+    if (this.isSpectator(seatId)) return { success: false, error: "You are out of the game" };
+    const result = rerollMarket(this.state, seatId, this.config);
+    if (!result.ok) return { success: false, error: result.error };
+    this.state = result.nextState;
+    const pending = this.pendingOrders[seatId];
+    if (pending) this.pendingOrders[seatId] = pending.filter((o) => o.type !== "BUY_CARD");
+    seat.ready = false;
+    this.touchActivity();
+    return { success: true, cost: result.cost };
   }
 
   public advanceRound(): void {
