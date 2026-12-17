@@ -2598,7 +2598,9 @@ export function App() {
   for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
   // Deep Space: drafted flights to points in space get a point too, so their arrows show (DDR-010 §4)
   if (model && view?.deepSpace) {
-    for (const o of orderDraft?.orders ?? []) {
+    // A DEV history round (pastRound) shows every player's orders of that round instead
+    const shownOrders = pastRound ? Object.values(pastRound.orders).flatMap((list) => list ?? []) : (orderDraft?.orders ?? []);
+    for (const o of shownOrders) {
       if (o.type !== "SEND_FORCES" && o.type !== "FLY") continue;
       const point = parsePointTarget(o.toPlanetId);
       if (point) planetPoints[o.toPlanetId] = { ...toWorld(model, point), radius: 4 };
@@ -3035,7 +3037,7 @@ export function App() {
                 {view?.deepSpace && model && (
                   <DeepSpaceLayer
                     fleets={deepFleets}
-                    spotted={view && !pastRound ? spottedMarkers(view, model) : []}
+                    spotted={mapView ? spottedMarkers(mapView, model) : []}
                     rings={deepRings && selectedRenderPlanet ? { x: selectedRenderPlanet.x, y: selectedRenderPlanet.y, ...deepRings } : null}
                     unknownOwners={model.planets.filter((p) => p.ownerUnknown)}
                     flyTargets={deepFlyTargets}

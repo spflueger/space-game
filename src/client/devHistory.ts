@@ -1,5 +1,5 @@
 import type { GameConfig } from "../config.js";
-import { allCardsView, equipmentViews, getPlayerView, type PlayerView } from "../engine/view.js";
+import { allCardsView, getPlayerView, revealView, type PlayerView } from "../engine/view.js";
 import type { GameState, Order, RoundRecord, TurnEvent } from "../types.js";
 import { buildOrderMarkers, type OrderMarkers, type PlanetPoint } from "./feedback.js";
 
@@ -36,26 +36,13 @@ export function devRequestUrls(
 
 /**
  * A god-mode view of a full game state: true owners and forces on every planet and every fleet
- * in transit. `viewerId` keeps the action budget and colours of the viewing player.
+ * in transit. `viewerId` keeps the action budget and colours of the viewing player. In Deep Space
+ * (DDR-010) it shows the whole map like the live DEV view (`revealView`), with every fleet in
+ * space, the viewer's own included, among the spotted fleets with its target.
  */
 export function godView(state: GameState, viewerId: string, config?: Partial<GameConfig>): PlayerView {
-  const view = getPlayerView(state, viewerId, config);
-  for (const [id, planet] of Object.entries(state.planets)) {
-    const p = view.planets[id];
-    if (p) {
-      p.ownerId = planet.ownerId;
-      p.forces = planet.forces;
-      const siege = state.sieges?.[id];
-      if (siege) {
-        p.contested = true;
-        p.landed = { ...siege.landed };
-      }
-    }
-  }
-  // Equipment on every planet (DDR-007 §5)
-  for (const eq of equipmentViews(state)) {
-    if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
-  }
+  const view = getPlayerView(state, viewerId, config, { revealMap: true });
+  revealView(view, state, { allFleets: true });
   view.fleets = state.fleets.map((f) => ({ ...f }));
   // Every player's cards (DDR-004 §7): the history already holds the full state
   const allCards = allCardsView(state, config);
