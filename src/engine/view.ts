@@ -1,4 +1,4 @@
-import type { Beacon, Fleet, GameState, Player, PlayerCards, Route } from "../types.js";
+import type { Beacon, Fleet, GameState, PlayCardOrder, Player, PlayerCards, Route } from "../types.js";
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
 import { cardDef } from "./cards.js";
@@ -19,6 +19,8 @@ export interface CardsView {
   handSize: number;
   /** Extra cards at the next refill (Draw effect) */
   extraDraw: number;
+  /** This round's plays resolved at once (Draw plays, DDR-010 §3): locked, cannot be undone */
+  locked?: PlayCardOrder[];
   /** The own draw pile sorted by card name, never in draw order (the order stays secret) */
   drawSorted: string[];
   /** The own discard pile sorted by card name */
@@ -87,6 +89,7 @@ export function toCardsView(
     marketCount: cards.market?.length ?? 0,
     handSize: size,
     extraDraw: cards.extraDraw,
+    ...(cards.locked && cards.locked.length > 0 ? { locked: cards.locked.map((o) => ({ ...o, targets: { ...(o.targets ?? {}) } })) } : {}),
   };
 }
 

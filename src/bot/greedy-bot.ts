@@ -7,6 +7,51 @@ import { cardKeywords } from "../engine/keywords.js";
 import { capitalOf } from "../engine/capital.js";
 import type { Rng } from "../utils/prng.js";
 
+/** The net actions of the round's locked plays (cost minus +Actions, DDR-010 §2–§3). */
+function lockedNetActions(view: PlayerView): number {
+  return (view.cards?.locked ?? []).reduce((n, o) => n + playNetActions(o.cardId, o.mode), 0);
+}
+
+/**
+ * The next Draw card a bot plays at once (DDR-010 §3, §9), or null. Plays that give at least as
+ * many actions as they use come first; others only while 2 actions are left after them (one for a
+ * move or a card). Draw cards with a planet or move target are left alone; a hand-card target is
+ * the cheapest other hand card.
+ */
+export function botDrawPlay(view: PlayerView, playerId: string): PlayCardOrder | null {
+  const cards = view.cards;
+  if (view.cardMode !== "commandDeck" || !cards) return null;
+  const left = view.actionBudget - lockedNetActions(view);
+  const candidates = cards.hand
+    .filter((id) => (playEffects(id, "primary").draw ?? 0) > 0)
+    .sort((a, b) => playNetActions(a, "primary") - playNetActions(b, "primary") || a.localeCompare(b));
+  for (const id of candidates) {
+    const net = playNetActions(id, "primary");
+    if (cardActionCost(id) > left + (playEffects(id, "primary").gainActions ?? 0)) continue;
+    if (net > 0 && left - net < 2) continue;
+    const targets: Record<string, string> = {};
+    let ok = true;
+    for (const { handler } of cardKeywords(playEffects(id, "primary"))) {
+      if (!handler.target) continue;
+      if (handler.target !== "handCard") {
+        ok = false;
+        break;
+      }
+      const rest = [...cards.hand];
+      rest.splice(rest.indexOf(id), 1);
+      const cheapest = rest.sort((a, b) => (cardDef(a)?.cost ?? 0) - (cardDef(b)?.cost ?? 0) || a.localeCompare(b))[0];
+      if (!cheapest) {
+        ok = false;
+        break;
+      }
+      targets[handler.id] = cheapest;
+    }
+    if (!ok) continue;
+    return { type: "PLAY_CARD", playerId, planetId: "", cardId: id, targets };
+  }
+  return null;
+}
+
 /**
  * A greedy bot that decides orders using ONLY the fog-filtered `PlayerView`.
  *
@@ -27,6 +72,8 @@ export function botOrders(
   rng?: Pick<Rng, "next">
 ): Order[] {
   let budget = view.actionBudget ?? Object.values(view.planets).filter((p) => p.ownerId === playerId).length * config.actionsPerPlanet;
+  // Locked Draw plays of this round already used (or gave) actions (DDR-010 §3)
+  budget -= lockedNetActions(view);
 
   // Build adjacency list: from -> to[]
   const adj: Record<string, string[]> = {};
@@ -236,7 +283,7 @@ export function botCardOrders(
   config: GameConfig,
   attackTargets: ReadonlyArray<{ id: string; forces: number }>,
   moves: ReadonlyArray<{ from: string; to: string; forces: number }> = [],
-  actionsLeft = view.actionBudget
+  actionsLeft = view.actionBudget - lockedNetActions(view)
 ): Order[] {
   const cards = view.cards;
   if (!cards) return [];

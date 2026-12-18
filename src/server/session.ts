@@ -1,11 +1,12 @@
-import { botOrders } from "../bot/greedy-bot.js";
+import { botDrawPlay, botOrders } from "../bot/greedy-bot.js";
 import { MAX_PLAYERS, MIN_PLAYERS, normalizePlanetCount, type GameConfig } from "../config.js";
 import { resolveTurn } from "../engine/index.js";
 import { applySurrender } from "../engine/surrender.js";
 import { rerollMarket } from "../engine/market.js";
+import { instantPlay } from "../engine/instant.js";
 import { getPlayerView, type PlayerView } from "../engine/view.js";
 import { createInitialState } from "../map/index.js";
-import type { GameState, Order, RoundRecord, TurnEvent } from "../types.js";
+import type { GameState, Order, PlayCardOrder, RoundRecord, TurnEvent } from "../types.js";
 
 export type { RoundRecord } from "../types.js";
 import { createRng, type Rng } from "../utils/prng.js";
@@ -879,6 +880,26 @@ export class GameSession {
     return { success: true, cost: result.cost };
   }
 
+  /**
+   * Instant draw (DDR-010 §3): a Draw play resolves at once while the round is planned and locks.
+   * Like a reroll it changes the state the round starts from, so the round record's `stateBefore`
+   * holds it; the player is no longer ready.
+   */
+  public instantPlay(seatId: string, order: PlayCardOrder): { success: boolean; error?: string; drawn?: string[] } {
+    const seat = this.seats[seatId];
+    if (!seat) return { success: false, error: `Seat '${seatId}' not found` };
+    if (seat.isBot) return { success: false, error: "Bots play their draws themselves" };
+    if (this.status !== "in_progress" || this.state.isGameOver) return { success: false, error: "Game is not in progress" };
+    if (this.isSpectator(seatId)) return { success: false, error: "You are out of the game" };
+    if (this.isPaused()) return { success: false, error: "The game is paused" };
+    const result = instantPlay(this.state, seatId, order, this.config);
+    if (!result.ok) return { success: false, error: result.error };
+    this.state = result.nextState;
+    seat.ready = false;
+    this.touchActivity();
+    return { success: true, drawn: result.drawn };
+  }
+
   public advanceRound(): void {
     if (this.state.isGameOver || this.isPaused()) {
       return;
@@ -907,6 +928,14 @@ export class GameSession {
         continue;
       }
       if (seat.isBot || seat.isAway) {
+        // Draw cards first, at once (DDR-010 §3), then the round's orders with the new hand
+        for (let i = 0; i < 20; i++) {
+          const pick = botDrawPlay(getPlayerView(this.state, seat.id, this.config), seat.id);
+          if (!pick) break;
+          const r = instantPlay(this.state, seat.id, pick, this.config);
+          if (!r.ok) break;
+          this.state = r.nextState;
+        }
         const view = getPlayerView(this.state, seat.id, this.config);
         this.pendingOrders[seat.id] = botOrders(view, seat.id, this.config, this.rng);
       }

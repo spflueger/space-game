@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T129. Instant draws: server, bots** ([DDR-010 §3](../decisions/domain/DDR-010-command-deck-rebuild.md#3-instant-draws))
-  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/bot/greedy-bot.ts`
-  - Build: `POST /api/games/:id/instant-play`; bots play draw cards first, then plan; view shows locked plays
-  - Tests: endpoint happy/error paths, bot draws then plays
 - [ ] **T130. Instant draws: client** ([DDR-010 §3](../decisions/domain/DDR-010-command-deck-rebuild.md#3-instant-draws))
   - Files: `src/client/orders.ts`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
   - Build: a Draw play calls the endpoint (hint "cannot be undone"), locked chips without ×, drawn cards fly in

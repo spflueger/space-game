@@ -381,6 +381,37 @@ describe("HTTP API", () => {
     });
   });
 
+  it("plays a Draw card at once over /instant-play and counts it in later orders (DDR-010 §3)", async () => {
+    const { body } = await makeRequest(port, "/api/games", {
+      method: "POST",
+      body: { startInLobby: false, config: { cardMode: "commandDeck", actionBudgetMode: "deck", startingDeck: { logisticsHub: 3, trade: 3 } } },
+    });
+    const { gameId, playerId } = body;
+    const headers = { "x-player-id": playerId };
+    const post = (b: unknown) => makeRequest(port, `/api/games/${gameId}/instant-play`, { method: "POST", headers, body: b });
+    const hand: string[] = (await makeRequest(port, `/api/games/${gameId}/state`, { headers })).body.view.cards.hand;
+    expect(hand).toContain("logisticsHub");
+
+    expect((await post({})).status).toBe(400);
+    expect((await post({ order: { type: "PLAY_CARD", cardId: "logisticsHub", targets: { x: 1 } } })).status).toBe(400);
+    const notDraw = await post({ order: { type: "PLAY_CARD", playerId: "player-1", planetId: "", cardId: "trade" } });
+    expect(notDraw.status).toBe(409);
+
+    const ok = await post({ order: { type: "PLAY_CARD", playerId: "player-1", planetId: "", cardId: "logisticsHub" } });
+    expect(ok.status).toBe(200);
+    expect(ok.body.drawn).toHaveLength(1);
+    const view = (await makeRequest(port, `/api/games/${gameId}/state`, { headers })).body.view;
+    expect(view.cards.locked).toEqual([expect.objectContaining({ cardId: "logisticsHub", locked: true })]);
+    expect(view.cards.hand).toHaveLength(5);
+
+    // 3 actions, the Hub used 1 and gave 2: 4 Scans fit, a 5th does not
+    const home = Object.values(view.planets as Record<string, { id: string; ownerId: string }>).find((p) => p.ownerId === "player-1")!.id;
+    const scans = (n: number) => Array.from({ length: n }, () => ({ type: "SCAN", playerId: "player-1", planetId: home }));
+    const orders = (n: number) => makeRequest(port, `/api/games/${gameId}/orders`, { method: "POST", headers, body: { orders: scans(n) } });
+    expect((await orders(4)).status).toBe(200);
+    expect((await orders(5)).status).toBe(400);
+  });
+
   it("validates the room's deck settings and deals from them (DDR-004 §3)", async () => {
     const bad = await makeRequest(port, "/api/games", {
       method: "POST",
