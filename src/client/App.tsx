@@ -107,6 +107,7 @@ import { CardDropHighlights, CardMarkers, EquipmentBadges, HillMarker } from "./
 import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTargets } from "./cardDrag.js";
 import {
   addBuyCardOrder,
+  changeBid,
   handLeft,
   addPlayCardOrder,
   cardHandTargetError,
@@ -1363,16 +1364,29 @@ export function App() {
     [cardTargeting, advanceCardPlay]
   );
   const handleBuyCard = useCallback(
-    (cardId: string) => {
+    (cardId: string, slot?: number) => {
       if (!orderDraft || !view || viewingPastRef.current) return;
-      const res = addBuyCardOrder(orderDraft, view, cardId);
+      const res = addBuyCardOrder(orderDraft, view, cardId, slot);
       if (res.success) {
         handleOrdersChanged(res.nextState);
-        // The bought card flies from the market to the discard pile
-        launchFlyer(cardId, centreOf(`#card-market [data-card="${cardId}"]`), centreOf("#card-discard-drop"), "buy");
+        // The bought card flies from the market to the discard pile (a trade-row bid may still lose)
+        if (slot === undefined) {
+          const from = view.tradeRow ? "#card-consumables" : "#card-market";
+          launchFlyer(cardId, centreOf(`${from} [data-card="${cardId}"]`), centreOf("#card-discard-drop"), "buy");
+        }
       } else handleOrderError(res.error || "Buy failed");
     },
     [orderDraft, view, handleOrdersChanged, handleOrderError, launchFlyer]
+  );
+  /** Trade row (DDR-010 §7): raise or lower a drafted bid */
+  const handleBidChange = useCallback(
+    (slot: number, delta: number) => {
+      if (!orderDraft || !view || viewingPastRef.current) return;
+      const res = changeBid(orderDraft, view, slot, delta);
+      if (res.success) handleOrdersChanged(res.nextState);
+      else handleOrderError(res.error || "Bid failed");
+    },
+    [orderDraft, view, handleOrdersChanged, handleOrderError]
   );
   // Refill animation (SPEC §3.8.1): on a new round, the cards the refill drew fly in from the
   // draw pile (and the piles show a reshuffle); a quiet card sound goes with it
@@ -3099,6 +3113,7 @@ export function App() {
                 targeting={cardTargeting}
                 onHandCard={handleHandCard}
                 onBuy={handleBuyCard}
+                onBidChange={handleBidChange}
                 onChooseMode={handleChooseMode}
                 onConfirmInstant={() => cardTargeting && advanceCardPlay({ ...cardTargeting, confirming: true })}
                 onReroll={handleReroll}

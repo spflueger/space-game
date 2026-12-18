@@ -1,13 +1,14 @@
 import type { PlayCardOrder } from "../types.js";
 import { describe, it, expect } from "vitest";
-import { botOrders, botCardOrders } from "./greedy-bot.js";
+import { botOrders, botCardOrders, bidPremium, tradeRowBuys } from "./greedy-bot.js";
 import { resolveTurn } from "../engine/index.js";
 import { validateOrders } from "../engine/orders.js";
 import { getPlayerView } from "../engine/view.js";
 import { createInitialState, HILL_PLANET_ID } from "../map/index.js";
 import { DEFAULT_CONFIG, MODE_PRESETS, type GameConfig } from "../config.js";
 import { createRng } from "../utils/prng.js";
-import type { Order } from "../types.js";
+import { cardDef } from "../engine/cards.js";
+import type { BuyCardOrder, Order } from "../types.js";
 
 describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
   for (const [name, preset] of Object.entries(MODE_PRESETS)) {
@@ -96,5 +97,71 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
     const play = orders.find((o) => o.type === "PLAY_CARD") as { targets: Record<string, string> } | undefined;
     expect(play?.targets.equip).toBe(route.from);
     expect(validateOrders(state, "player-1", orders, config).rejectedOrders).toEqual([]);
+  });
+
+  describe("trade row (DDR-010 §7, §9)", () => {
+    const trade = (seed = 3) => ({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], marketMode: "tradeRow", seed }) as GameConfig;
+
+    it("bids at least the cost, a premium on its favourites, within its Credits; consumables at their price", () => {
+      const config = trade();
+      const state = createInitialState(config);
+      state.tradeRow = { row: ["courier", "dreadnought", "raider", "megaForge", "foundry"], deck: [] };
+      state.cards!["player-1"] = { draw: [], hand: [], discard: [], bank: 40, offers: [], market: [], extraDraw: 0 };
+      const orders = botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, []);
+      const buys = orders.filter((o): o is BuyCardOrder => o.type === "BUY_CARD");
+      const bids = buys.filter((b) => b.slot !== undefined);
+      expect(bids.length).toBeGreaterThan(0);
+      for (const b of bids) {
+        expect(state.tradeRow!.row[b.slot!]).toBe(b.cardId);
+        expect(b.bid!).toBeGreaterThanOrEqual(cardDef(b.cardId)!.cost);
+      }
+      // Two favourites get a 1–2 premium, the rest bid their cost
+      expect(bids.filter((b) => b.bid! > cardDef(b.cardId)!.cost)).toHaveLength(2);
+      expect(new Set(bids.map((b) => b.slot)).size).toBe(bids.length);
+      expect(validateOrders(state, "player-1", orders, config).rejectedOrders).toEqual([]);
+      // Same input, same bids
+      expect(botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, [])).toEqual(orders);
+    });
+
+    it("never bids more than it has", () => {
+      const config = trade();
+      const state = createInitialState(config);
+      state.tradeRow = { row: ["dreadnought", "megaForge"], deck: [] };
+      for (const bank of [0, 3, 6, 7, 9, 11, 14]) {
+        state.cards!["player-1"] = { draw: [], hand: [], discard: [], bank, offers: [], market: [], extraDraw: 0 };
+        const orders = botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, []);
+        const spent = orders.reduce((n, o) => n + (o.type === "BUY_CARD" ? (o.bid ?? cardDef(o.cardId)!.cost) : 0), 0);
+        expect(spent, `bank ${bank}`).toBeLessThanOrEqual(bank);
+        expect(validateOrders(state, "player-1", orders, config).rejectedOrders, `bank ${bank}`).toEqual([]);
+      }
+    });
+
+    it("has a seeded premium of 1 or 2 per bot, round and slot, and buys nothing without a row", () => {
+      const seen = new Set<number>();
+      for (let slot = 0; slot < 20; slot++) seen.add(bidPremium("player-1", 4, slot));
+      expect([...seen].sort()).toEqual([1, 2]);
+      expect(bidPremium("player-2", 4, 1)).toBe(bidPremium("player-2", 4, 1));
+      const view = getPlayerView(createInitialState({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"] } as GameConfig), "player-1", DEFAULT_CONFIG);
+      expect(tradeRowBuys(view, "player-1", 50, () => 0)).toEqual([]);
+    });
+
+    it("every bot order passes the server validation for 20 rounds", () => {
+      const config = trade(7);
+      let state = createInitialState(config);
+      const rng = createRng(1);
+      let bids = 0;
+      for (let r = 0; r < 20 && !state.isGameOver; r++) {
+        const orders: Record<string, Order[]> = {};
+        for (const p of Object.values(state.players)) {
+          if (!p.isAlive) continue;
+          const o = botOrders(getPlayerView(state, p.id, config), p.id, config, rng);
+          expect(validateOrders(state, p.id, o, config).rejectedOrders, `round ${state.round}`).toEqual([]);
+          bids += o.filter((x) => x.type === "BUY_CARD" && x.slot !== undefined).length;
+          orders[p.id] = o;
+        }
+        state = resolveTurn(state, orders, config).nextState;
+      }
+      expect(bids).toBeGreaterThan(5);
+    });
   });
 });

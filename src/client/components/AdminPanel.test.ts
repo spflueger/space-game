@@ -73,6 +73,13 @@ describe("AdminPanel config synchronization", () => {
   });
 });
 
+describe("market mode in the form (DDR-010 §7)", () => {
+  it("defaults to the personal market with a row of 5 and shows what the config has", () => {
+    expect(configToFormData({ ...DEFAULT_CONFIG })).toMatchObject({ marketMode: "personal", tradeRowSize: 5 });
+    expect(configToFormData({ ...DEFAULT_CONFIG, marketMode: "tradeRow", tradeRowSize: 3 })).toMatchObject({ marketMode: "tradeRow", tradeRowSize: 3 });
+  });
+});
+
 describe("experimental settings in the form (DDR-008)", () => {
   it("shows the defaults and parses comma lists", () => {
     const form = configToFormData({ ...DEFAULT_CONFIG });

@@ -2,7 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   addBuyCardOrder,
   addPlayCardOrder,
+  bidOn,
   cardBubbles,
+  changeBid,
   cardFaceText,
   cardHandTargetError,
   cardMarkers,
@@ -239,5 +241,37 @@ describe("client: card face icon bubbles (DDR-010 §5)", () => {
     expect(cardFaceText("longRangeScanner")).toBe("Scan +1 step · 3 rounds");
     expect(cardFaceText("supply")).toBe(cardText("supply"));
     expect(cardBubbles("nope")).toEqual([]);
+  });
+
+  it("bids on the trade row: the cost first, +/- within the Credits, one bid per slot (DDR-010 §7)", () => {
+    const v = view();
+    v.tradeRow = { row: ["courier", "dreadnought", "courier"], deckCount: 4, consumables: ["scoutProbe"] };
+    v.cards!.bank = 8;
+    const d0 = createOrderDraftState(v);
+    // Not in that slot, or not a consumable
+    expect(addBuyCardOrder(d0, v, "courier", 1).success).toBe(false);
+    expect(addBuyCardOrder(d0, v, "dreadnought").success).toBe(false);
+    const a = addBuyCardOrder(d0, v, "dreadnought", 1);
+    expect(a.success).toBe(true);
+    expect(bidOn(a.nextState.orders, 1)).toMatchObject({ cardId: "dreadnought", slot: 1, bid: 7 });
+    expect(creditsLeft(v, a.nextState.orders)).toBe(1);
+    expect(addBuyCardOrder(a.nextState, v, "dreadnought", 1).error).toMatch(/already bid/);
+    // Raise by the Credits left, no further; lower to the printed cost, no lower
+    const up = changeBid(a.nextState, v, 1, 1);
+    expect(bidOn(up.nextState.orders, 1)?.bid).toBe(8);
+    expect(creditsLeft(v, up.nextState.orders)).toBe(0);
+    expect(changeBid(up.nextState, v, 1, 1).success).toBe(false);
+    const down = changeBid(up.nextState, v, 1, -1);
+    expect(bidOn(down.nextState.orders, 1)?.bid).toBe(7);
+    expect(changeBid(down.nextState, v, 1, -1).error).toMatch(/at least 7/);
+    expect(changeBid(d0, v, 0, 1).success).toBe(false);
+    // A second slot with the same card is its own bid; a consumable has no slot
+    const b = addBuyCardOrder(createOrderDraftState(v), v, "courier", 2);
+    expect(bidOn(b.nextState.orders, 2)?.bid).toBe(3);
+    expect(bidOn(b.nextState.orders, 0)).toBeUndefined();
+    const c = addBuyCardOrder(b.nextState, v, "scoutProbe");
+    expect(c.success).toBe(true);
+    expect(c.nextState.orders[1]).not.toHaveProperty("slot");
+    expect(creditsLeft(v, c.nextState.orders)).toBe(4);
   });
 });

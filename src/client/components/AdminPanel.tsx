@@ -130,6 +130,8 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     // Game modes (DDR-004, DDR-005)
     cardMode: config.cardMode ?? NEW_RULES.cardMode,
     baseHandSize: config.baseHandSize ?? 5,
+    marketMode: config.marketMode ?? DEFAULT_CONFIG.marketMode,
+    tradeRowSize: config.tradeRowSize ?? DEFAULT_CONFIG.tradeRowSize,
     // Command Deck balance (DDR-009)
     ...Object.fromEntries(CARD_BALANCE_FIELDS.map((f) => [f.field, config[f.field] ?? CARD_BALANCE_DEFAULTS[f.field]])),
     rerollCosts: formatSteps(config.rerollCosts ?? CARD_BALANCE_DEFAULTS.rerollCosts),
@@ -381,6 +383,8 @@ export function AdminPanel({
       // Game modes (DDR-004, DDR-005)
       cardMode: formData.cardMode === "commandDeck" ? "commandDeck" : "off",
       baseHandSize: Number(formData.baseHandSize),
+      marketMode: formData.marketMode === "tradeRow" ? "tradeRow" : "personal",
+      tradeRowSize: Number(formData.tradeRowSize),
       // Command Deck balance (DDR-009); the server validates the ranges
       ...Object.fromEntries(CARD_BALANCE_FIELDS.map((f) => [f.field, Number(formData[f.field])])),
       rerollCosts: parseSteps(formData.rerollCosts),
@@ -944,6 +948,25 @@ export function AdminPanel({
                       <HelpTip field="baseHandSize" />
                       <input type="number" id="cfg-baseHandSize" name="baseHandSize" min="1" max="20" value={formData.baseHandSize ?? 5} onInput={handleChange} required />
                     </div>
+                    <div class="admin-form-group" title={settingHelpText("marketMode")}>
+                      <label htmlFor="cfg-marketMode">
+                        Market <NewTag />
+                      </label>
+                      <HelpTip field="marketMode" />
+                      <select id="cfg-marketMode" name="marketMode" value={formData.marketMode ?? "personal"} onChange={handleChange}>
+                        <option value="personal">personal (own offers, rerolls)</option>
+                        <option value="tradeRow">trade row (shared, blind bids)</option>
+                      </select>
+                    </div>
+                    {formData.marketMode === "tradeRow" && (
+                      <div class="admin-form-group" title={settingHelpText("tradeRowSize")}>
+                        <label htmlFor="cfg-tradeRowSize">
+                          Trade row size <NewTag />
+                        </label>
+                        <HelpTip field="tradeRowSize" />
+                        <input type="number" id="cfg-tradeRowSize" name="tradeRowSize" min="1" max="10" value={formData.tradeRowSize ?? 5} onInput={handleChange} required />
+                      </div>
+                    )}
                     {CARD_BALANCE_FIELDS.map((f) => (
                       <div class="admin-form-group" key={f.field} title={settingHelpText(f.field)}>
                         <label htmlFor={`cfg-${f.field}`}>

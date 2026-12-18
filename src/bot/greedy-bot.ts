@@ -456,16 +456,68 @@ export function botCardOrders(
     const d = cardDef(id);
     return (d?.effects.produce ?? 0) > 0 || (d?.effects.hire ?? 0) > 0 ? 1 : 0;
   };
-  const offers = [...cards.offers].sort((a, b) => {
+  const preference = (a: string, b: string): number => {
     if (fewPlanets && produces(a) !== produces(b)) return produces(b) - produces(a);
     return (cardDef(b)?.cost ?? 0) - (cardDef(a)?.cost ?? 0) || a.localeCompare(b);
-  });
+  };
+  if (view.tradeRow) {
+    result.push(...tradeRowBuys(view, playerId, credits, preference));
+    return result;
+  }
+  const offers = [...cards.offers].sort(preference);
   for (const id of offers) {
     const cost = cardDef(id)?.cost ?? Infinity;
     if (cost <= credits) {
       credits -= cost;
       result.push({ type: "BUY_CARD", playerId, planetId: "", cardId: id });
     }
+  }
+  return result;
+}
+
+/** Row cards a bot rates highly (its first picks) and so bids a premium on (DDR-010 §9). */
+export const TRADE_ROW_FAVOURITES = 2;
+
+/** A seeded premium of 1–2 Credits for one bot, round and slot: deterministic, no shared RNG draw. */
+export function bidPremium(playerId: string, round: number, slot: number): number {
+  let h = 2166136261;
+  for (const ch of `${playerId}:${round}:${slot}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return 1 + (h % 2);
+}
+
+/**
+ * Trade-row buys of a bot (DDR-010 §7, §9): row cards and always-available consumables in its
+ * preference order, while the Credits last. A row card gets a bid of its cost, plus a premium for
+ * the bot's favourites (capped by the Credits left); a consumable is bought once at its price.
+ */
+export function tradeRowBuys(
+  view: PlayerView,
+  playerId: string,
+  credits: number,
+  preference: (a: string, b: string) => number
+): Order[] {
+  const row = view.tradeRow;
+  if (!row) return [];
+  const candidates: Array<{ cardId: string; slot?: number }> = [
+    ...row.row.map((cardId, slot) => ({ cardId, slot })),
+    ...row.consumables.map((cardId) => ({ cardId })),
+  ].filter((c) => cardDef(c.cardId));
+  candidates.sort((a, b) => preference(a.cardId, b.cardId) || (a.slot ?? 99) - (b.slot ?? 99));
+  const result: Order[] = [];
+  let favourites = 0;
+  for (const c of candidates) {
+    const cost = cardDef(c.cardId)!.cost;
+    if (cost > credits) continue;
+    if (c.slot === undefined) {
+      credits -= cost;
+      result.push({ type: "BUY_CARD", playerId, planetId: "", cardId: c.cardId });
+      continue;
+    }
+    const premium = favourites < TRADE_ROW_FAVOURITES ? bidPremium(playerId, view.round, c.slot) : 0;
+    favourites++;
+    const bid = Math.min(cost + premium, credits);
+    credits -= bid;
+    result.push({ type: "BUY_CARD", playerId, planetId: "", cardId: c.cardId, slot: c.slot, bid });
   }
   return result;
 }
