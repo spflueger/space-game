@@ -11,6 +11,9 @@ export const CARD_RATIO = 88 / 63;
 /** Font scales tried in turn while the text does not fit. */
 export const FONT_STEPS: readonly number[] = [1, 0.93, 0.86, 0.8, 0.75, 0.7];
 
+/** Further font scales for cards that must keep their size (no growth). */
+export const FIXED_EXTRA_FONT_STEPS: readonly number[] = [0.65, 0.6];
+
 /** Card growth tried (with the smallest font) when no font scale fits. */
 export const GROW_STEPS: readonly number[] = [1.1, 1.2, 1.35, 1.5, 1.7, 2];
 
@@ -28,11 +31,14 @@ export interface CardFit {
  */
 export function fitCard(
   fits: (fontScale: number, sizeScale: number) => boolean,
-  { baseFontPx, minFontPx = 9 }: { baseFontPx: number; minFontPx?: number }
+  { baseFontPx, minFontPx = 9, grow = true }: { baseFontPx: number; minFontPx?: number; grow?: boolean }
 ): CardFit {
-  const fonts = FONT_STEPS.filter((f, i) => i === 0 || baseFontPx * f >= minFontPx);
+  const steps = grow ? FONT_STEPS : [...FONT_STEPS, ...FIXED_EXTRA_FONT_STEPS];
+  const fonts = steps.filter((f, i) => i === 0 || baseFontPx * f >= minFontPx);
   for (const f of fonts) if (fits(f, 1)) return { fontScale: f, sizeScale: 1 };
   const smallest = fonts[fonts.length - 1]!;
+  // A card of fixed size (the bar's large cards, owner 2026-12-18) never grows: smallest font
+  if (!grow) return { fontScale: smallest, sizeScale: 1 };
   for (const g of GROW_STEPS) if (fits(smallest, g)) return { fontScale: smallest, sizeScale: g };
   return { fontScale: smallest, sizeScale: GROW_STEPS[GROW_STEPS.length - 1]! };
 }

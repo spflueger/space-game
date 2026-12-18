@@ -8,7 +8,7 @@ import { fitCard } from "../cardFit.js";
  * One card shape (cardFit.ts): measures the card at its fixed 63:88 size and shrinks the font,
  * then grows the card, until the text fits. Sets `--card-fs` and `--card-grow` on the element.
  */
-function useCardFit(ref: { current: HTMLElement | null }, key: string) {
+function useCardFit(ref: { current: HTMLElement | null }, key: string, fixed = false) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -23,11 +23,11 @@ function useCardFit(ref: { current: HTMLElement | null }, key: string) {
         set(f, g);
         return el.scrollHeight <= el.clientHeight + 1;
       },
-      { baseFontPx }
+      fixed ? { baseFontPx, minFontPx: 7, grow: false } : { baseFontPx }
     );
     set(fit.fontScale, fit.sizeScale);
     el.dataset.fitGrow = String(fit.sizeScale);
-  }, [key]);
+  }, [key, fixed]);
 }
 
 /**
@@ -74,6 +74,7 @@ export function GalleryCard({
   note,
   large,
   zoom,
+  fixed,
 }: {
   cardId: string;
   count?: number;
@@ -83,9 +84,11 @@ export function GalleryCard({
   large?: boolean;
   /** Hover / "i" zoom (gallery thumbnails) */
   zoom?: CardZoomHandlers;
+  /** Keeps the base size and only shrinks the font (the card bar's large cards, owner 2026-12-18) */
+  fixed?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useCardFit(ref, `${cardId}|${count}|${note}`);
+  useCardFit(ref, `${cardId}|${count}|${note}`, fixed);
   const def = cardDef(cardId);
   if (!def) return null;
   const colour = CARD_COLOURS[def.colour];

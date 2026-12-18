@@ -29,7 +29,7 @@ link up into the known network of lanes, which then are the safe paths.
 | `hitRadius` | `0.15` | Planet hit radius in distance units (0.05–1; owner Q23, 2026-12-16) |
 | `contactRadius` | `0.2` | Distance units at which enemy fleets in open space meet and fight, with `crossingFleets: skirmish` (0.05–1; owner Q32, §4.6) |
 | `rangeHints` | `true` | Display only: hit circles while dragging a flight, vision band of a clicked fleet (owner Q24) |
-| `showRuler` | `true` | Display only: the 1-unit ruler at the map's bottom left (§2.2) |
+| `showRuler` | `false` | Display only: the 1-unit ruler at the map's bottom left (§2.2) |
 | `surveyRange` | `2` | Range of a Survey (distance units) |
 | `scanRange` | `1.5` | Range of a Scan in this mode (distance units) |
 | `scanShowsOwner` | `false` | A Scan also shows owners without the Decoder card |

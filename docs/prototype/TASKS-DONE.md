@@ -1041,3 +1041,13 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/CardPanel.tsx`, `src/client/style.css`
   - Build: the hand column is as wide as the room's hand size (cards of the bar or "Larger" cards), so playing cards no longer resizes the floating bar; more cards scroll, narrow screens shrink it (owner 2026-12-18).
   - Tests: visual check (814 px with 5 and 4 cards).
+
+- [x] **T159. Large bar cards keep their size**
+  - Files: `src/client/cardFit.ts`, `src/client/components/CardGallery.tsx`, `src/client/components/CardPanel.tsx`
+  - Build: the card bar's "Larger" cards (`GalleryCard fixed`) only shrink their font (down to 7 px) and never grow; one long card no longer makes the whole row bigger (owner 2026-12-18).
+  - Tests: `src/client/cardFit.test.ts`.
+
+- [x] **T160. New defaults: siegeBlocksPlanet off, passiveProduction 0, showRuler off**
+  - Files: `src/config.ts`, `src/client/components/AdminPanel.tsx`, tests, DDR-003 §1, DDR-010 §1, SPEC §4
+  - Build: owner decision 2026-12-18.
+  - Tests: updated `siege`, `economy`, `deepSpace`, `howToPlay`, `AdminPanel` tests.

@@ -38,7 +38,7 @@ preset is the default for new games.
 | `maxGeneratePerPlanet` | `0` | `1` | GENERATE orders per planet per round; `0` = unlimited |
 | `productionTiming` | `afterBattles` | `beforeBattles` | When production applies in the round, see 8 |
 | `autoGenerate` | `off` | `farthestFromHome` | Unused actions become GENERATE automatically, see 9 |
-| `siegeBlocksPlanet` | `true` | `true` | A contested planet's owner gets no production, GENERATE or SCAN there, see 4 |
+| `siegeBlocksPlanet` | `true` | `false` | A contested planet's owner gets no production, GENERATE or SCAN there, see 4 (New rules default `false` since owner decision 2026-12-18) |
 | `crossingFleets` | `pass` | `skirmish` | Enemy fleets crossing on one route pass or fight in space, see 10 |
 
 The host picks a preset from a dropdown in the lobby. Custom presets are stored in the host's

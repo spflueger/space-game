@@ -117,7 +117,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     neutralForcesMax: config.neutralForcesMax ?? 7,
     neutralDistanceFocus: config.neutralDistanceFocus ?? "center",
     neutralJitter: config.neutralJitter ?? 1,
-    passiveProduction: config.passiveProduction ?? 1,
+    passiveProduction: config.passiveProduction ?? DEFAULT_CONFIG.passiveProduction,
     generateBonus: config.generateBonus ?? 2,
     actionsPerPlanet: config.actionsPerPlanet ?? 1,
     scanRadius: config.scanRadius ?? 1,
@@ -854,7 +854,7 @@ export function AdminPanel({
                     id="cfg-passiveProduction"
                     name="passiveProduction"
                     min="0"
-                    value={formData.passiveProduction ?? 1}
+                    value={formData.passiveProduction ?? DEFAULT_CONFIG.passiveProduction}
                     onInput={handleChange}
                     required
                   />
@@ -1065,7 +1065,7 @@ export function AdminPanel({
                     </div>
                     <div class="admin-form-group" title="A ruler of 1 distance unit (= 1 round of flight) at the map's bottom left, scaled with the zoom. Display only.">
                       <label htmlFor="cfg-showRuler">Show Ruler</label>
-                      <select id="cfg-showRuler" name="showRuler" value={String(formData.showRuler ?? true)} onChange={handleChange}>
+                      <select id="cfg-showRuler" name="showRuler" value={String(formData.showRuler ?? DEEP_SPACE_DEFAULTS.showRuler)} onChange={handleChange}>
                         <option value="true">on</option>
                         <option value="false">off</option>
                       </select>

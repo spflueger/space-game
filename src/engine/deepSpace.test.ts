@@ -141,10 +141,10 @@ describe("Deep Space knowledge (DDR-010 §3)", () => {
     expect(Object.keys(v.planets)).toEqual(["p-0-0"]);
     expect(v.routes).toEqual([]);
     expect(v.deepSpace?.supplyRounds).toBe(2);
-    // Display settings: the ruler (on by default) and the flight limit reach the client
-    expect(v.deepSpace).toMatchObject({ showRuler: true, rangeHints: true, maxFlightRounds: 1 });
-    const off = getPlayerView(initial, "player-1", { ...DEFAULT_CONFIG, ...MODE_PRESETS["Deep Space"], showRuler: false } as GameConfig);
-    expect(off.deepSpace?.showRuler).toBe(false);
+    // Display settings: the ruler (off by default, owner 2026-12-18) and the flight limit reach the client
+    expect(v.deepSpace).toMatchObject({ showRuler: false, rangeHints: true, maxFlightRounds: 1 });
+    const on = getPlayerView(initial, "player-1", { ...DEFAULT_CONFIG, ...MODE_PRESETS["Deep Space"], showRuler: true } as GameConfig);
+    expect(on.deepSpace?.showRuler).toBe(true);
     // The DEV and spectator views see the whole map
     const all = getPlayerView(initial, "player-1", { ...DEFAULT_CONFIG, ...MODE_PRESETS["Deep Space"] } as GameConfig, { revealMap: true });
     expect(Object.keys(all.planets).length).toBe(Object.keys(initial.planets).length);

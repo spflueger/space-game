@@ -235,7 +235,8 @@ export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   maxGeneratePerPlanet: 1,
   productionTiming: "beforeBattles",
   autoGenerate: "farthestFromHome",
-  siegeBlocksPlanet: true,
+  // Owner 2026-12-18: a siege no longer blocks the planet's production by default
+  siegeBlocksPlanet: false,
   crossingFleets: "skirmish",
   ...NO_MODES,
 });
@@ -276,7 +277,7 @@ export const DEEP_SPACE_DEFAULTS = Object.freeze({
   scanShowsOwner: false,
   strandedOrderCostsAction: false,
   rangeHints: true,
-  showRuler: true,
+  showRuler: false,
   contactRadius: 0.2,
   maxFlightRounds: DEFAULT_MAX_FLIGHT_ROUNDS,
 } as const satisfies Partial<GameConfig>);
@@ -309,7 +310,8 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   neutralForcesMax: 7,
   neutralDistanceFocus: "center",
   neutralJitter: 1,
-  passiveProduction: 1,
+  // Owner 2026-12-18: no passive production by default (Generate and Produce cards make units)
+  passiveProduction: 0,
   generateBonus: 2,
   actionsPerPlanet: 1,
   scanRadius: 1,

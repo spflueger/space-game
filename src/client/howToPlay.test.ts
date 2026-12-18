@@ -116,7 +116,7 @@ describe("howToPlaySections", () => {
 
   it("explains the New rules only when the room uses them (DDR-003)", () => {
     // Sieges are off in the New rules (DDR-009 §1); with exchanges they are explained
-    const out = text({ ...TUNED, ...NEW_RULES, exchangesPerRound: 2 });
+    const out = text({ ...TUNED, ...NEW_RULES, exchangesPerRound: 2, siegeBlocksPlanet: true });
     expect(out).toContain("1 vs 1 (at most 2 vs 1), one d6 roll each");
     expect(out).toContain("2 exchanges per round");
     expect(out).toContain("besieged: no production, Generate or Scan");

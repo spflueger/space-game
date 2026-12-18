@@ -26,6 +26,13 @@ describe("card fit (one card shape)", () => {
     expect(fitCard(card(80_000), { baseFontPx: 10 }).fontScale).toBeGreaterThanOrEqual(0.9);
   });
 
+  it("never grows a fixed-size card (the bar's large cards), only shrinks its font further", () => {
+    const fit = fitCard(card(80_000), { baseFontPx: 13, minFontPx: 7, grow: false });
+    expect(fit.sizeScale).toBe(1);
+    expect(fit.fontScale).toBeLessThan(0.7);
+    expect(fitCard(() => false, { baseFontPx: 13, minFontPx: 7, grow: false })).toEqual({ fontScale: 0.6, sizeScale: 1 });
+  });
+
   it("gives the largest try when nothing fits", () => {
     expect(fitCard(() => false, { baseFontPx: 13 })).toEqual({ fontScale: 0.7, sizeScale: 2 });
   });

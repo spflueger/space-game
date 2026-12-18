@@ -149,7 +149,7 @@ function CardTile({
         style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
       >
         {full ? (
-          <GalleryCard cardId={cardId} />
+          <GalleryCard cardId={cardId} fixed />
         ) : (
           <>
             <CardArt cardId={cardId} class="card-tile-art" />
