@@ -62,6 +62,8 @@ export interface CardDef {
   name: string;
   /** Price on the market in credits (starting cards: 0) */
   cost: number;
+  /** Actions a play of this card uses (DDR-010 §2). Missing: 1 */
+  actions?: number;
   colour: CardColour;
   /** The primary effect */
   effects: CardEffects;
@@ -84,7 +86,7 @@ export interface CardDef {
 export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   // Starting cards (DDR-009 §1): each has a primary effect and an alternative
   supply: { id: "supply", name: "Supply", cost: 0, colour: "industry", effects: { produce: 2 }, secondary: { credits: 1 } },
-  trade: { id: "trade", name: "Trade", cost: 0, colour: "commerce", effects: { credits: 2 }, secondary: { credits: 1, cycle: 1 } },
+  trade: { id: "trade", name: "Trade", cost: 0, actions: 0, colour: "commerce", effects: { credits: 2 }, secondary: { credits: 1, cycle: 1 } },
   recycle: { id: "recycle", name: "Recycle", cost: 0, colour: "commerce", effects: { scrap: 1, draw: 1 }, secondary: { scrapSelf: 1, draw: 1 } },
   recon: { id: "recon", name: "Recon", cost: 0, colour: "intel", effects: { reveal: 1 }, secondary: { cycle: 1 } },
   stealth: { id: "stealth", name: "Stealth", cost: 0, colour: "intel", effects: { stealth: 1 }, secondary: { scout: 1 } },
@@ -142,7 +144,17 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     cost: 2,
     colour: "commerce",
     category: "consumable",
-    effects: { action: 1, pay: 4, hire: 3 },
+    actions: 1,
+    effects: { pay: 4, hire: 3 },
+  },
+  // DDR-010 §8: +Actions and a draw; in the default market from T134 on
+  logisticsHub: {
+    id: "logisticsHub",
+    name: "Logistics Hub",
+    cost: 3,
+    actions: 1,
+    colour: "commerce",
+    effects: { gainActions: 2, draw: 1 },
   },
   laserTower: {
     id: "laserTower",
@@ -195,6 +207,7 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   longRangeScanner: 0,
   autoFactory: 0,
   laserTower: 0,
+  logisticsHub: 3,
 });
 
 /** Market deck of the "Command Deck" preset (DDR-007 §3): the default plus 1 copy of each equip card. */
@@ -243,6 +256,19 @@ export function playEffects(cardId: string, mode: CardPlayMode | undefined): Car
   return mode === "secondary" ? (def.secondary ?? {}) : def.effects;
 }
 
+/** Actions a play of the card uses (DDR-010 §2): the card's `actions`, 1 when missing. */
+export function cardActionCost(cardId: string): number {
+  return cardDef(cardId)?.actions ?? 1;
+}
+
+/**
+ * The net actions of one play: its action cost minus the actions its effect gives (+Actions,
+ * DDR-010 §2). Negative when the play gives more than it uses.
+ */
+export function playNetActions(cardId: string, mode: CardPlayMode | undefined): number {
+  return cardActionCost(cardId) - (playEffects(cardId, mode).gainActions ?? 0);
+}
+
 /** Whether a card has an alternative effect. */
 export function hasSecondary(cardId: string): boolean {
   return !!cardDef(cardId)?.secondary;
@@ -260,7 +286,9 @@ export function effectText(effects: CardEffects): string {
   const parts: string[] = [];
   for (const k of KEYWORDS) {
     const n = effects[k.id] ?? 0;
-    if (n > 0 && k.id !== "equip") parts.push(`${k.id === "credits" ? RESOURCE_NAME : k.label} ${n}`);
+    if (n <= 0 || k.id === "equip") continue;
+    if (k.id === "gainActions") parts.push(`+${n} Action${n === 1 ? "" : "s"}`);
+    else parts.push(`${k.id === "credits" ? RESOURCE_NAME : k.label} ${n}`);
   }
   return parts.join(" · ");
 }

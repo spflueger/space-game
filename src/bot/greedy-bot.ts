@@ -1,7 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type { PlayerView } from "../engine/view.js";
 import type { CardPlayMode, Order, PlayCardOrder } from "../types.js";
-import { cardDef, hasSecondary, playEffects } from "../engine/cards.js";
+import { cardActionCost, cardDef, hasSecondary, playEffects, playNetActions } from "../engine/cards.js";
 import { comboBonuses } from "../engine/combos.js";
 import { cardKeywords } from "../engine/keywords.js";
 import { capitalOf } from "../engine/capital.js";
@@ -226,10 +226,9 @@ export function sectorBonusPriority(view: PlayerView, playerId: string): Record<
  * - Reveal / Scout on a neighbouring planet whose units it does not know.
  * - Stealth on its biggest Move of the round.
  * - Scrap / Cycle the cheapest other hand card.
- * - Pay and Action only while the Credits and actions last.
- * Then: Muster with the actions left (once per planet, nearest the front first), keep up to the
- * allowed number of unplayed cards (dearest first), buy the dearest affordable offers (Produce
- * cards first while it owns few planets). Colour combos happen as they come.
+ * - Pay only while the Credits last; every play only while its action cost fits (DDR-010 §2).
+ * Then: Muster with the actions left (once per planet, nearest the front first), buy the dearest
+ * affordable offers (Produce cards first while it owns few planets). Colour combos happen as they come.
  */
 export function botCardOrders(
   view: PlayerView,
@@ -237,7 +236,7 @@ export function botCardOrders(
   config: GameConfig,
   attackTargets: ReadonlyArray<{ id: string; forces: number }>,
   moves: ReadonlyArray<{ from: string; to: string; forces: number }> = [],
-  actionsLeft = 0
+  actionsLeft = view.actionBudget
 ): Order[] {
   const cards = view.cards;
   if (!cards) return [];
@@ -339,11 +338,12 @@ export function botCardOrders(
   /** Targets for one effect of a card, or null when it cannot be used now. */
   const plan = (cardId: string, mode: CardPlayMode): { targets: Record<string, string>; handCards: string[] } | null => {
     const e = playEffects(cardId, mode);
+    // Its action cost (DDR-010 §2); +Actions of the same play count
+    if (playNetActions(cardId, mode) > actions || cardActionCost(cardId) > actions + (e.gainActions ?? 0)) return null;
     const targets: Record<string, string> = {};
     const handCards: string[] = [];
     for (const { handler, amount } of cardKeywords(e)) {
       if (handler.id === "pay" && credits < amount) return null;
-      if (handler.id === "action" && actions < amount) return null;
       if (handler.id === "beacon" && (beaconUsed || !capital || view.planets[capital]?.ownerId !== playerId)) return null;
       if (handler.id === "outpost" && beaconUsed) return null;
       if (!handler.target) continue;
@@ -388,7 +388,7 @@ export function botCardOrders(
     const e = playEffects(id, mode);
     if ((e.beacon ?? 0) > 0 || (e.outpost ?? 0) > 0) beaconUsed = true;
     credits += (e.credits ?? 0) - (e.pay ?? 0);
-    actions -= e.action ?? 0;
+    actions -= playNetActions(id, mode);
     const firstPlanet = Object.values(targets).find((t) => view.planets[t]) ?? "";
     const order: PlayCardOrder = {
       type: "PLAY_CARD",

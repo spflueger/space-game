@@ -885,3 +885,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/orders.ts`, `src/config.ts`, `src/client/settingHelp.ts`
   - Build: `actionBudgetMode: deck` = `baseActions` + floor(planets / `planetsPerAction`); Command Deck presets use it; lobby fields
   - Tests: budget at 1, 4, 9 planets; presets
+- [x] **T127. Card action costs and +Actions** ([DDR-010 §2](../decisions/domain/DDR-010-command-deck-rebuild.md#2-actions))
+  - Files: `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/engine/orders.ts` (+ client action counter)
+  - Build: card field `actions`, keyword `gainActions`; total budget check over orders and plays; Mercenary's `action` keyword → `actions: 1`; card face shows the cost
+  - Tests: over-budget play rejected, +Actions makes room, order independence

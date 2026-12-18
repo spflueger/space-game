@@ -79,7 +79,7 @@ describe("Command Deck (DDR-004)", () => {
   });
   const buy = (cardId: string): Order => ({ type: "BUY_CARD", playerId: "player-1", planetId: "", cardId });
 
-  it("rejects GENERATE, accepts cards without spending actions", () => {
+  it("rejects GENERATE; card plays use their action cost (DDR-010 §2)", () => {
     const s = state();
     const orders: Order[] = [
       { type: "GENERATE", playerId: "player-1", planetId: "a" },
@@ -87,11 +87,42 @@ describe("Command Deck (DDR-004)", () => {
       play("supply", { produceTarget: "b" }),
       play("trade"),
       { type: "SCAN", playerId: "player-1", planetId: "a" },
-      { type: "SCAN", playerId: "player-1", planetId: "b" },
     ];
     const v = validateOrders(s, "player-1", orders, config);
-    expect(v.rejectedOrders.map((r) => r.order.type)).toEqual(["GENERATE"]);
-    expect(v.acceptedOrders).toHaveLength(5);
+    // 2 planets = 2 actions: the Scan and one Supply; Trade costs none
+    expect(v.rejectedOrders.map((r) => r.reason)).toEqual([
+      expect.stringContaining("GENERATE"),
+      "Supply: needs 1 action, 0 left",
+    ]);
+    expect(v.acceptedOrders.map((o) => o.type)).toEqual(["SCAN", "PLAY_CARD", "PLAY_CARD"]);
+  });
+
+  it("+Actions plays raise the round's budget, in any order (DDR-010 §2)", () => {
+    const s = state();
+    s.cards!["player-1"]!.hand = ["logisticsHub", "supply", "supply", "trade"];
+    const scan = (id: string): Order => ({ type: "SCAN", playerId: "player-1", planetId: id });
+    // 2 planets = 2 actions; the Hub costs 1 and gives 2: 4 in all for 3 Scans and the Hub
+    const hub = play("logisticsHub");
+    const v = validateOrders(s, "player-1", [scan("a"), scan("b"), scan("a"), scan("b"), hub], config);
+    expect(v.acceptedOrders.map((o) => o.type)).toEqual(["SCAN", "SCAN", "SCAN", "PLAY_CARD"]);
+    expect(v.rejectedOrders.map((r) => r.reason)).toEqual([expect.stringContaining("Action budget exceeded")]);
+    // Plays: the Hub pays first, then one Supply fits, wherever the Hub is in the list
+    const plays = [scan("a"), scan("b"), play("supply", { produceTarget: "a" }), play("supply", { produceTarget: "b" }), hub];
+    for (const list of [plays, [hub, ...plays.slice(0, 4)]]) {
+      const r = validateOrders(s, "player-1", list, config);
+      expect(r.acceptedOrders).toHaveLength(4);
+      expect(r.rejectedOrders.map((x) => x.reason)).toEqual(["Supply: needs 1 action, 0 left"]);
+    }
+  });
+
+  it("drops the +Actions of a rejected play from the budget (DDR-010 §2)", () => {
+    const s = state();
+    // The Hub is not in the hand: its actions must not pay for the third Scan
+    s.cards!["player-1"]!.hand = ["trade"];
+    const scan = (id: string): Order => ({ type: "SCAN", playerId: "player-1", planetId: id });
+    const v = validateOrders(s, "player-1", [scan("a"), scan("b"), scan("a"), play("logisticsHub")], config);
+    expect(v.acceptedOrders).toHaveLength(2);
+    expect(v.rejectedOrders.map((r) => r.order.type)).toEqual(["SCAN", "PLAY_CARD"]);
   });
 
   it("checks the hand, the targets and the offers", () => {

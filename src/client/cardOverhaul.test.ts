@@ -110,12 +110,13 @@ describe("client: Muster (DDR-009 §6)", () => {
     let d = createOrderDraftState(v);
     for (let i = 0; i < 2; i++) d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" }, mode: "primary" }).nextState;
     d = toggleMusterOrder(d, v, "a").nextState;
-    expect(d.remainingBudget).toBe(2);
+    // 3 actions: 2 Supplies, 1 Muster
+    expect(d.remainingBudget).toBe(0);
     expect(musterBlockedReason(d, v, "a")).toBe("At most one Muster per planet per round");
     expect(musterBlockedReason(d, v, "c")).toContain("Recently conquered");
     // Toggle off gives the action back
     d = toggleMusterOrder(d, v, "a").nextState;
-    expect(d.remainingBudget).toBe(3);
+    expect(d.remainingBudget).toBe(1);
     expect(musterBlockedReason(d, { ...v, cardMode: "off" }, "a")).toContain("Command Deck");
   });
 

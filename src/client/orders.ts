@@ -1,6 +1,6 @@
 import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, MusterOrder, RelocateCapitalOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
-import { playEffects } from "../engine/cards.js";
+import { playNetActions } from "../engine/cards.js";
 import { CAPITAL_RELOCATION_COST, capitalOf, relocationRoundsLeft } from "../engine/capital.js";
 import { creditsLeft, dropUnpaidBuys } from "./cards.js";
 
@@ -36,10 +36,11 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
 }
 
 /**
- * Actions an order uses from the budget: a RETREAT only if the room says so; buys never; a card play only through its Action keyword (DDR-004 §1, DDR-009 §4).
+ * Actions an order uses from the budget: a RETREAT only if the room says so; buys never; a card
+ * play its action cost minus the actions it gives (DDR-010 §2), which can be negative.
  */
 export function orderActionCost(state: Pick<OrderDraftState, "retreatCostsAction">, order: Order): number {
-  if (order.type === "PLAY_CARD") return playEffects(order.cardId, order.mode).action ?? 0;
+  if (order.type === "PLAY_CARD") return playNetActions(order.cardId, order.mode);
   if (order.type === "BUY_CARD") return 0;
   if (order.type === "RELOCATE_CAPITAL") return 0;
   if (order.type === "RETREAT") return (state.retreatCostsAction ?? false) ? 1 : 0;
@@ -389,6 +390,8 @@ export function removeDraftOrder(state: OrderDraftState, index: number): OrderDr
   }
 
   const refund = orderActionCost(state, orderToRemove);
+  // Taking back a +Actions play must not leave the other orders without actions (DDR-010 §2)
+  if (state.remainingBudget + refund < 0) return state;
   return {
     ...state,
     spentBudget: state.spentBudget - refund,

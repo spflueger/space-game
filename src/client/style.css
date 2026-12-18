@@ -2619,6 +2619,10 @@ html[data-layout="side"] .lobby-container {
   font-size: 12px;
   font-weight: 700;
 }
+.card-actions {
+  font-size: 10px;
+  color: #facc15;
+}
 .card-effects {
   font-size: 10px;
   color: #cbd5e1;
