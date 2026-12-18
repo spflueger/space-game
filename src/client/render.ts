@@ -69,11 +69,10 @@ export function formatOrderDisplay(view: PlayerView | null, order: {
   targets?: Record<string, string>;
 }): string {
   // Command Deck orders (DDR-004)
-  if (order.type === "PLAY_CARD" || order.type === "BUY_CARD" || order.type === "DISCARD_CARD") {
+  if (order.type === "PLAY_CARD" || order.type === "BUY_CARD") {
     const def = order.cardId ? cardDef(order.cardId) : undefined;
     const name = def?.name ?? order.cardId ?? "?";
     if (order.type === "BUY_CARD") return `BUY ${name} (${def?.cost ?? "?"})`;
-    if (order.type === "DISCARD_CARD") return `DISCARD ${name}`;
     const parts = Object.entries(order.targets ?? {}).map(([k, t]) => {
       const label = (keywordHandler(k)?.label ?? k).toLowerCase();
       return `${label} ${view?.planets[t] ? getPlanetDisplayName(view, t) : (cardDef(t)?.name ?? t)}`;

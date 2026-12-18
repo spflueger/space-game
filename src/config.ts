@@ -143,10 +143,8 @@ export interface GameConfig {
   crossingFleets: CrossingFleetsMode;
   /** NEW (DDR-004 §1): Command Deck card mode; GENERATE does not exist while it is on */
   cardMode: CardMode;
-  /** NEW (DDR-004 §3, DDR-009 §3): new cards drawn each round (more at the handSizeSteps planet counts, if set) */
+  /** NEW (DDR-010 §1): cards drawn each round; the whole hand is discarded before */
   baseHandSize: number;
-  /** NEW (DDR-004 §3, DDR-009 §3): normal hand limit, kept cards plus new draws; extra draws come on top */
-  maxHandSize: number;
   /** NEW (DDR-004 §3): the room's starting deck, card id → copies (same for every player) */
   startingDeck: Readonly<Record<string, number>>;
   /** NEW (DDR-004 §5): the room's market deck, card id → copies (unlimited for now: count > 0 = offered) */
@@ -182,17 +180,11 @@ export interface GameConfig {
   riskDieSides: number;
   /** NEW (DDR-008 §2): Risk model, who wins equal dice */
   riskTieRule: RiskTieRuleSetting;
-  /** NEW (DDR-008 §3): Command Deck, planet counts at which the hand grows by one card (increasing) */
-  handSizeSteps: readonly number[];
   /** NEW (DDR-008 §3): Command Deck, market offers per round (1–6) */
   marketOffers: number;
   /** Casual: players who are out spectate with full map visibility; competitive: they keep their fog (SPEC §3.5) */
   matchType: MatchType;
   // Command Deck balance (DDR-009). Card amounts and prices live in the card table (cards.ts).
-  /** NEW (DDR-009 §3): unplayed cards a player may keep for the next round (0–7) */
-  maxRetainedCards: number;
-  /** NEW (DDR-009 §3): extra cards from Draw/Cycle effects per refill, above the normal hand size (0–10) */
-  maxExtraDraws: number;
   /** NEW (DDR-009 §4): ordinary card production effects per planet per round (0 = unlimited) */
   cardProductionPerPlanet: number;
   /** NEW (DDR-009 §5): route steps of the capital's passive-production network (-1 = every own planet produces) */
@@ -285,8 +277,6 @@ export const EXPERIMENTAL_DEFAULTS = Object.freeze({
   riskDefenderDice: 2,
   riskDieSides: 6,
   riskTieRule: "defender",
-  // Empty: every round draws baseHandSize cards, whatever the planets (DDR-009 §3)
-  handSizeSteps: Object.freeze([]) as readonly number[],
   marketOffers: 3,
 } as const satisfies Partial<GameConfig>);
 
@@ -312,8 +302,6 @@ export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>
 
 /** Command Deck balance defaults (DDR-009). Card amounts and prices are in the card table. */
 export const CARD_BALANCE_DEFAULTS = Object.freeze({
-  maxRetainedCards: 2,
-  maxExtraDraws: 2,
   cardProductionPerPlanet: 2,
   capitalProductionRadius: 1,
   musterUnits: 1,
@@ -349,7 +337,6 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   scanDuration: 2,
   fogHidesOwnership: true,
   baseHandSize: 5,
-  maxHandSize: 7,
   startingDeck: DEFAULT_STARTING_DECK,
   marketDeck: DEFAULT_MARKET_DECK,
   hillStartForces: 10,
@@ -619,14 +606,6 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     }
   };
   intIn("baseHandSize", 1, 20);
-  intIn("maxHandSize", 1, 30);
-  if (
-    Number.isInteger(config.baseHandSize) &&
-    Number.isInteger(config.maxHandSize) &&
-    config.maxHandSize < config.baseHandSize
-  ) {
-    errors.push({ field: "maxHandSize", message: "maxHandSize must be >= baseHandSize" });
-  }
   // Deck settings (DDR-004 §3, §5): known card ids, counts 0–20, a starting deck of at least 5
   if (config.startingDeck !== undefined) {
     const deckErrors = deckCountsErrors(config.startingDeck, "startingDeck");
@@ -684,20 +663,8 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   if (config.riskTieRule !== undefined && config.riskTieRule !== "defender" && config.riskTieRule !== "attacker") {
     errors.push({ field: "riskTieRule", message: "riskTieRule must be 'defender' or 'attacker'" });
   }
-  if (config.handSizeSteps !== undefined) {
-    const steps = config.handSizeSteps as unknown;
-    const ok =
-      Array.isArray(steps) &&
-      steps.length <= 20 &&
-      steps.every((n, i) => Number.isInteger(n) && n >= 1 && n <= 1000 && (i === 0 || n > (steps[i - 1] as number)));
-    if (!ok) {
-      errors.push({ field: "handSizeSteps", message: "handSizeSteps must be up to 20 increasing whole planet counts (1–1000)" });
-    }
-  }
   intIn("marketOffers", 1, 6);
   // Command Deck balance (DDR-009)
-  intIn("maxRetainedCards", 0, 7);
-  intIn("maxExtraDraws", 0, 10);
   intIn("cardProductionPerPlanet", 0, 20);
   intIn("capitalProductionRadius", -1, 10);
   intIn("musterUnits", 0, 20);

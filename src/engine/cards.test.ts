@@ -10,7 +10,6 @@ import {
   cardDef,
   renewOffers,
   effectText,
-  handSize,
   newPlayerCards,
   refillHand,
   shuffle,
@@ -83,19 +82,6 @@ describe("Command Deck card data (DDR-004)", () => {
   it("describes effects with the resource name", () => {
     expect(effectText({ produce: 2, credits: 1 })).toBe("Produce 2 · Credits 1");
     expect(effectText({ assault: 1, scrap: 1, draw: 2 })).toBe("Assault 1 · Draw 2 · Scrap 1");
-  });
-});
-
-describe("hand size (DDR-004 §3)", () => {
-  it("is at least 5 and grows at 7, 10, 14, 19 and 25 planets", () => {
-    const sizes = [1, 5, 6, 7, 9, 10, 13, 14, 18, 19, 24, 25].map((n) => handSize(n, 5, 10));
-    expect(sizes).toEqual([5, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10]);
-  });
-
-  it("is capped by the max hand size", () => {
-    expect(handSize(30, 5, 9)).toBe(9);
-    expect(handSize(0, 5, 9)).toBe(5);
-    expect(handSize(100, 3, 4)).toBe(4);
   });
 });
 

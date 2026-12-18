@@ -36,7 +36,6 @@ type HowToPlayConfig = Partial<
     | "duelTieRule"
     | "riskTieRule"
     | "capitalProductionRadius"
-    | "maxRetainedCards"
   >
 >;
 
@@ -99,7 +98,6 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       : radius0 === 0
         ? "Only your capital makes"
         : `Your capital and own planets within ${plural(radius0, "step")} of it make`;
-  const keep = known("maxRetainedCards") ?? 2;
   const hill = config?.victoryCondition === "hill";
   const hillPoints = known("hillPointsToWin");
   const fixedActions = config?.actionBudgetMode === "fixed" ? known("fixedActions") : null;
@@ -180,7 +178,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
         `You get ${fixedActions !== null ? `${plural(fixedActions, "action")} per round` : `${actions} per planet you own`} (⚡ in the header). ${unusedActions}`,
         "Send: select your planet, then a neighbour (or drag to it). Tap a planned move's number to change it.",
         ...(cards
-          ? [`Cards: drag onto a planet; pick one of two effects. 📌 keeps up to ${keep}. Buy with ◈ Credits, 🎲 rerolls offers.`]
+          ? [`Cards: drag onto a planet; unplayed cards are discarded at the end of the round. Buy with ◈ Credits, 🎲 rerolls offers.`]
           : [
               `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
             ]),

@@ -14,7 +14,7 @@ import {
 } from "../../engine/cards.js";
 import { DEFAULT_COMBOS, comboText } from "../../engine/combos.js";
 import { keywordHandler } from "../../engine/keywords.js";
-import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, keptCards, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
+import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
@@ -37,8 +37,6 @@ interface CardPanelProps {
   onBuy: (cardId: string) => void;
   /** The player picked the effect of a two-effect card (DDR-009 §1) */
   onChooseMode?: (mode: CardPlayMode) => void;
-  /** Keep a hand card for the next round, or stop keeping it (DDR-009 §3) */
-  onKeep?: (cardId: string) => void;
   /** Reroll the market offers now (DDR-009 §10) */
   onReroll?: () => void;
   onCancelTargeting: () => void;
@@ -67,13 +65,7 @@ function CardTile({
   source = "hand",
   drawDelayMs,
   comboReady,
-  kept,
-  onKeep,
 }: {
-  /** Marked to be kept for the next round */
-  kept?: boolean;
-  /** Shows a keep toggle on the card */
-  onKeep?: () => void;
   /** Playing this card now triggers (or adds to) its colour's combo (DDR-007 §4) */
   comboReady?: boolean;
   /** Set: the card flies in from the draw pile after this delay (refill animation) */
@@ -93,7 +85,7 @@ function CardTile({
   const category = cardCategory(cardId);
   return (
     <span
-      class={`card-tile-wrap${drawDelayMs !== undefined ? " card-anim-draw" : ""}${kept ? " card-kept" : ""}`}
+      class={`card-tile-wrap${drawDelayMs !== undefined ? " card-anim-draw" : ""}`}
       style={drawDelayMs !== undefined ? { animationDelay: `${drawDelayMs}ms` } : undefined}
     >
       <button
@@ -131,18 +123,6 @@ function CardTile({
         {showCost && <span class="card-cost">◈ {def.cost}</span>}
       </button>
       <CardInfoButton cardId={cardId} source={source} zoom={zoom} />
-      {onKeep && (
-        <button
-          type="button"
-          class={`card-keep${kept ? " card-keep-on" : ""}`}
-          aria-pressed={kept ? "true" : "false"}
-          title={kept ? "Kept for the next round: click to let it go to the discard pile" : "Keep this card for the next round"}
-          aria-label={`${kept ? "Stop keeping" : "Keep"} ${def.name}`}
-          onClick={onKeep}
-        >
-          📌
-        </button>
-      )}
     </span>
   );
 }
@@ -158,7 +138,6 @@ export function CardPanel({
   onHandCard,
   onBuy,
   onChooseMode,
-  onKeep,
   onReroll,
   onCancelTargeting,
   readOnly,
@@ -176,7 +155,6 @@ export function CardPanel({
   const need = targeting ? nextCardTarget(targeting) : null;
   const targetingName = targeting ? (cardDef(targeting.cardId)?.name ?? targeting.cardId) : "";
   const queued = queuedCardOrders(view, orders);
-  const queuedDiscards = queued.filter((q) => q.type === "DISCARD_CARD").length;
   const drawn = motion && orders.length === 0 ? Math.min(motion.drawn, hand.length) : 0;
   // Colour combos (DDR-007 §4): which colours trigger already, which need one more card
   const combos = comboHint(orders);
@@ -186,17 +164,6 @@ export function CardPanel({
       .map(([k, n]) => `+${n} ${k === "credits" ? RESOURCE_NAME : (keywordHandler(k)?.label ?? k)}`)
       .join(", ");
   const equipped = cards.equipped ?? [];
-  // Keep marks (DDR-009 §3): the first `n` copies of a kept card id in the hand show as kept
-  const keepLeft = new Map<string, number>();
-  for (const id of keptCards(orders)) keepLeft.set(id, (keepLeft.get(id) ?? 0) + 1);
-  const keptAt = hand.map((id) => {
-    const n = keepLeft.get(id) ?? 0;
-    if (n <= 0) return false;
-    keepLeft.set(id, n - 1);
-    return true;
-  });
-  const keptCount = keptAt.filter(Boolean).length;
-  const maxKeep = cards.maxRetained ?? 2;
   const reroll = cards.reroll;
 
   return (
@@ -207,13 +174,11 @@ export function CardPanel({
           {hand.length} cards · draw {cards.drawCount} · discard {cards.discardCount}
           {equipped.length > 0 ? ` · equipped ${equipped.length}` : ""}
           {cards.beacon ? ` · Beacon ${cards.beacon.roundsLeft} round${cards.beacon.roundsLeft === 1 ? "" : "s"}` : ""}
-          {` · keep ${keptCount}/${maxKeep}`}
         </span>
       </h3>
       <div class="card-next-round" id="card-next-round">
-        Next round: {keptCount} kept + {cards.handSize} drawn
-        {cards.extraDraw > 0 ? ` + ${Math.min(cards.extraDraw, cards.maxExtraDraws ?? 2)} extra` : ""}. Unkept cards go to the discard
-        pile.
+        Unplayed cards go to the discard pile at the end of the round; next round: {cards.handSize} new cards
+        {cards.extraDraw > 0 ? ` + ${cards.extraDraw} extra` : ""}.
       </div>
       {targeting?.choosing && onChooseMode && (
         <div class="card-targeting card-mode-choice" id="card-mode-choice">
@@ -265,21 +230,16 @@ export function CardPanel({
             onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
             zoom={zoom}
             comboReady={!readOnly && comboColours.has(cardDef(id)!.colour) && comboText(id) !== ""}
-            kept={keptAt[i]}
-            onKeep={readOnly || locked || !onKeep ? undefined : () => onKeep(id)}
           />
         ))}
         {(
           <span
             class="card-discard-drop card-pile card-pile-discard"
             id="card-discard-drop"
-            title={`Discard pile: ${cards.discardCount} cards. Drag a hand card here to discard it for free: the refill draws a replacement`}
+            title={`Discard pile: ${cards.discardCount} cards`}
           >
             🗑<span class="card-discard-drop-label">Discard</span>
-            <span class="card-pile-count">
-              {cards.discardCount}
-              {queuedDiscards > 0 ? `+${queuedDiscards}` : ""}
-            </span>
+            <span class="card-pile-count">{cards.discardCount}</span>
           </span>
         )}
       </div>
@@ -302,7 +262,7 @@ export function CardPanel({
           {queued.map((q) => (
             <span
               key={q.index}
-              class={`card-queued card-queued-${q.type === "BUY_CARD" ? "buy" : q.type === "DISCARD_CARD" ? "discard" : "play"}`}
+              class={`card-queued card-queued-${q.type === "BUY_CARD" ? "buy" : "play"}`}
               data-card={q.cardId}
             >
               <span class="card-queued-name">{q.name}</span>
@@ -327,7 +287,7 @@ export function CardPanel({
         Market{" "}
         <span class="card-panel-meta">
           {RESOURCE_NAME}: {credits}
-          {cards.extraDraw > 0 ? ` · +${Math.min(cards.extraDraw, cards.maxExtraDraws ?? 2)} cards next round` : ""}
+          {cards.extraDraw > 0 ? ` · +${cards.extraDraw} cards next round` : ""}
         </span>
         {reroll && onReroll && (
           <button

@@ -1,7 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type { GameState, HillState, Planet, Player, PlayerCards, Route, SubSector } from "../types.js";
 import { createRng } from "../utils/prng.js";
-import { handSize, newPlayerCards } from "../engine/cards.js";
+import { newPlayerCards } from "../engine/cards.js";
 import { initialSectorBonus } from "../engine/sectorBonus.js";
 import { generateLayout } from "./layout.js";
 import { addWarpRoutes, generateRoutes, isMapFair } from "./routes.js";
@@ -44,7 +44,7 @@ export function createInitialState(config: GameConfig): GameState {
   let cards: Record<string, PlayerCards> | undefined;
   if ((config.cardMode ?? "off") === "commandDeck") {
     const rng = createRng((config.seed ^ 0x5bd1e995) >>> 0);
-    const size = handSize(1, config.baseHandSize ?? 5, config.maxHandSize ?? 9, config.handSizeSteps);
+    const size = config.baseHandSize ?? 5;
     cards = {};
     for (const id of Object.keys(players).sort()) {
       cards[id] = newPlayerCards(rng, size, config.startingDeck, config.marketDeck, config.marketOffers);

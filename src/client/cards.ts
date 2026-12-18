@@ -1,4 +1,4 @@
-import type { BuyCardOrder, CardPlayMode, DiscardCardOrder, KeepCardOrder, Order, PlayCardOrder } from "../types.js";
+import type { BuyCardOrder, CardPlayMode, Order, PlayCardOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import type { OrderDraftState } from "./orders.js";
 import { RESOURCE_NAME, cardDef, countCards, playEffects, type CardColour } from "../engine/cards.js";
@@ -69,8 +69,6 @@ export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order
     if (i >= 0) left.splice(i, 1);
   };
   for (const o of orders) {
-    if (o.type === "DISCARD_CARD") take(o.cardId);
-    // A kept card stays in the hand (marked), it is not played
     if (o.type !== "PLAY_CARD") continue;
     take(o.cardId);
     for (const [k, t] of Object.entries(o.targets ?? {})) {
@@ -127,55 +125,6 @@ export function offersLeft(view: Pick<PlayerView, "cards">, orders: readonly Ord
 /** Produce uses per planet in the draft (they count toward the per-planet production-card limit). */
 function produceCount(orders: readonly Order[], planetId: string): number {
   return orders.filter((o) => o.type === "PLAY_CARD" && o.targets?.produce === planetId).length;
-}
-
-/** The hand cards marked to be kept for the next round (DDR-009 §3). */
-export function keptCards(orders: readonly Order[]): string[] {
-  return orders.filter((o): o is KeepCardOrder => o.type === "KEEP_CARD").map((o) => o.cardId);
-}
-
-/**
- * Marks a hand card to be kept for the next round, or unmarks it (toggle; DDR-009 §3). At most
- * `maxRetained` cards; no action cost.
- */
-export function toggleKeepCardOrder(
-  state: OrderDraftState,
-  view: PlayerView,
-  cardId: string
-): { success: boolean; error?: string; nextState: OrderDraftState } {
-  const i = state.orders.findIndex((o) => o.type === "KEEP_CARD" && o.cardId === cardId);
-  const left = handLeft(view, state.orders);
-  const keptCount = keptCards(state.orders).filter((id) => id === cardId).length;
-  const copies = left.filter((id) => id === cardId).length;
-  // Toggle off when every copy in the hand is already kept
-  if (i >= 0 && keptCount >= copies) {
-    return { success: true, nextState: { ...state, orders: state.orders.filter((_, k) => k !== i) } };
-  }
-  if (!left.includes(cardId)) return { success: false, error: "That card is no longer in your hand", nextState: state };
-  const max = view.cards?.maxRetained ?? 2;
-  if (keptCards(state.orders).length >= max) {
-    return { success: false, error: `You can keep at most ${max} card${max === 1 ? "" : "s"} for the next round`, nextState: state };
-  }
-  const order: KeepCardOrder = { type: "KEEP_CARD", playerId: state.playerId, planetId: "", cardId };
-  return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
-}
-
-/**
- * Drops KEEP_CARD marks whose card is no longer left in the hand (it was played or cycled since),
- * so the server never sees a keep it would reject.
- */
-export function dropStaleKeeps(view: PlayerView, orders: Order[]): Order[] {
-  const left = handLeft(view, orders);
-  const result: Order[] = [];
-  for (const o of orders) {
-    if (o.type === "KEEP_CARD") {
-      const i = left.indexOf(o.cardId);
-      if (i < 0) continue;
-      left.splice(i, 1);
-    }
-    result.push(o);
-  }
-  return result;
 }
 
 /** Why `planetId` cannot be the next target of the card play, or null. */
@@ -280,7 +229,7 @@ export function addPlayCardOrder(
   if ((e.pay ?? 0) > credits) {
     return { success: false, error: `Needs ${e.pay} ${RESOURCE_NAME}, you have ${credits}`, nextState: state };
   }
-  const orders = dropStaleKeeps(view, [...state.orders, order]);
+  const orders = [...state.orders, order];
   return {
     success: true,
     nextState: {
@@ -307,22 +256,6 @@ export function addBuyCardOrder(
     return { success: false, error: `${def.name} costs ${def.cost}, you have ${credits}`, nextState: state };
   }
   const order: BuyCardOrder = { type: "BUY_CARD", playerId: state.playerId, planetId: "", cardId };
-  return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
-}
-
-/**
- * Discards a hand card for free (DDR-004 §3): it goes to the discard pile at the end of the round,
- * before the refill, so a replacement is drawn. No action cost; undoable until Ready.
- */
-export function addDiscardCardOrder(
-  state: OrderDraftState,
-  view: PlayerView,
-  cardId: string
-): { success: boolean; error?: string; nextState: OrderDraftState } {
-  if (!handLeft(view, state.orders).includes(cardId)) {
-    return { success: false, error: "That card is no longer in your hand", nextState: state };
-  }
-  const order: DiscardCardOrder = { type: "DISCARD_CARD", playerId: state.playerId, planetId: "", cardId };
   return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
 }
 

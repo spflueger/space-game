@@ -151,10 +151,10 @@ describe("howToPlaySections", () => {
     expect(text()).toContain("Unused actions are lost.");
   });
 
-  it("explains the Command Deck's network, two-effect cards, keeping and Muster (DDR-009)", () => {
+  it("explains the Command Deck's network, discard-all hand and Muster (DDR-009, DDR-010)", () => {
     const deck = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"] });
     expect(deck).toContain("Your capital and own planets within 1 step of it make 1 force per round");
-    expect(deck).toContain("pick one of two effects. 📌 keeps up to 2");
+    expect(deck).toContain("unplayed cards are discarded at the end of the round");
     expect(deck).toContain("Muster: 1 action, +1.");
     expect(deck).not.toContain("Generate:");
     expect(text({ ...DEFAULT_CONFIG, cardMode: "commandDeck", capitalProductionRadius: -1 })).toContain("Every planet you own makes");

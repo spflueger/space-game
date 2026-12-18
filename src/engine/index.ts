@@ -1,8 +1,6 @@
 import type { GameConfig } from "../config.js";
 import type {
   BuyCardOrder,
-  DiscardCardOrder,
-  KeepCardOrder,
   MusterOrder,
   RelocateCapitalOrder,
   Fleet,
@@ -35,8 +33,7 @@ import {
   cardCategory,
   cardDef,
   clonePlayerCards,
-  endOfRoundHand,
-  handSize,
+  endOfRoundRefill,
   modeLabel,
   playEffects,
   removeOne,
@@ -100,8 +97,6 @@ export function resolveTurn(
   const validRetreatOrders: RetreatOrder[] = [];
   const validPlayOrders: PlayCardOrder[] = [];
   const validBuyOrders: BuyCardOrder[] = [];
-  const validDiscardOrders: DiscardCardOrder[] = [];
-  const validKeepOrders: KeepCardOrder[] = [];
   const validMusterOrders: MusterOrder[] = [];
   const validRelocateOrders: RelocateCapitalOrder[] = [];
   const cardMode = (config.cardMode ?? "off") === "commandDeck" && state.cards !== undefined;
@@ -141,10 +136,6 @@ export function resolveTurn(
         validPlayOrders.push(order);
       } else if (order.type === "BUY_CARD") {
         validBuyOrders.push(order);
-      } else if (order.type === "DISCARD_CARD") {
-        validDiscardOrders.push(order);
-      } else if (order.type === "KEEP_CARD") {
-        validKeepOrders.push(order);
       } else if (order.type === "MUSTER") {
         validMusterOrders.push(order);
       } else if (order.type === "RELOCATE_CAPITAL") {
@@ -1227,44 +1218,12 @@ export function resolveTurn(
   // 9. Refill hands and new market offers for the next round (DDR-004 §3, §5), own rng stream so the
   // cards never shift the battle dice
   if (cardMode) {
-    // Voluntary discards first (DDR-004 §3), so the refill draws replacements. Only the owner's
-    // log names the cards.
-    const discarded: Record<string, string[]> = {};
-    for (const order of validDiscardOrders) {
-      const pc = cardsNext[order.playerId];
-      if (!pc || !removeOne(pc.hand, order.cardId)) continue;
-      pc.discard.push(order.cardId);
-      (discarded[order.playerId] ??= []).push(order.cardId);
-    }
-    for (const [pId, ids] of Object.entries(discarded)) {
-      events.push({
-        type: "CARDS_DISCARDED",
-        round,
-        playerId: pId,
-        description: `${playerName(pId)} discarded ${ids.map((id) => cardDef(id)?.name ?? id).join(", ")}`,
-        data: { cardIds: ids },
-      });
-    }
-    // Kept cards (DDR-009 §3), in order; every other unplayed card goes to the discard pile
-    const keptByPlayer: Record<string, string[]> = {};
-    for (const order of validKeepOrders) (keptByPlayer[order.playerId] ??= []).push(order.cardId);
+    // Discard the whole hand, then draw a fresh one (DDR-010 §1)
     const cardRng = createRng(seed + 0x7f4a7c15);
     for (const pId of Object.keys(cardsNext).sort()) {
       const pc = cardsNext[pId]!;
       if (!updatedPlayers[pId]?.isAlive) continue;
-      const owned = Object.values(planetsAfterProduction).filter((pl) => pl.ownerId === pId).length;
-      const draws = handSize(owned, config.baseHandSize ?? 5, config.maxHandSize ?? 7, config.handSizeSteps ?? []);
-      endOfRoundHand(
-        pc,
-        keptByPlayer[pId] ?? [],
-        {
-          draws,
-          maxHand: config.maxHandSize ?? 7,
-          maxRetained: config.maxRetainedCards ?? 2,
-          maxExtra: config.maxExtraDraws ?? 2,
-        },
-        cardRng
-      );
+      endOfRoundRefill(pc, config.baseHandSize ?? 5, cardRng);
       delete pc.rerolls;
       renewOffers(pc, cardRng, config.marketOffers, restockCards(config.marketDeck));
     }

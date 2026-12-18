@@ -22,8 +22,6 @@ export const CARD_BALANCE_FIELDS: ReadonlyArray<{
   min: number;
   max: number;
 }> = [
-  { field: "maxRetainedCards", label: "Cards kept per round", min: 0, max: 7 },
-  { field: "maxExtraDraws", label: "Extra draws per round", min: 0, max: 10 },
   { field: "cardProductionPerPlanet", label: "Production cards per planet", min: 0, max: 20 },
   { field: "capitalProductionRadius", label: "Capital network radius", min: -1, max: 10 },
   { field: "musterUnits", label: "Muster units", min: 0, max: 20 },
@@ -90,7 +88,7 @@ export function parseSteps(text: unknown): number[] {
 
 /** The experimental settings (DDR-008) at their defaults, as form values. */
 export function experimentalFormDefaults(): Record<string, any> {
-  return { ...EXPERIMENTAL_DEFAULTS, handSizeSteps: formatSteps(EXPERIMENTAL_DEFAULTS.handSizeSteps) };
+  return { ...EXPERIMENTAL_DEFAULTS };
 }
 
 export function configToFormData(config: Record<string, any> | null): Record<string, any> {
@@ -132,7 +130,6 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     // Game modes (DDR-004, DDR-005)
     cardMode: config.cardMode ?? NEW_RULES.cardMode,
     baseHandSize: config.baseHandSize ?? 5,
-    maxHandSize: config.maxHandSize ?? 7,
     // Command Deck balance (DDR-009)
     ...Object.fromEntries(CARD_BALANCE_FIELDS.map((f) => [f.field, config[f.field] ?? CARD_BALANCE_DEFAULTS[f.field]])),
     rerollCosts: formatSteps(config.rerollCosts ?? CARD_BALANCE_DEFAULTS.rerollCosts),
@@ -155,7 +152,6 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     riskDefenderDice: config.riskDefenderDice ?? EXPERIMENTAL_DEFAULTS.riskDefenderDice,
     riskDieSides: config.riskDieSides ?? EXPERIMENTAL_DEFAULTS.riskDieSides,
     riskTieRule: config.riskTieRule ?? EXPERIMENTAL_DEFAULTS.riskTieRule,
-    handSizeSteps: formatSteps(config.handSizeSteps ?? EXPERIMENTAL_DEFAULTS.handSizeSteps),
     marketOffers: config.marketOffers ?? EXPERIMENTAL_DEFAULTS.marketOffers,
     matchType: config.matchType ?? DEFAULT_CONFIG.matchType,
   };
@@ -383,7 +379,6 @@ export function AdminPanel({
       // Game modes (DDR-004, DDR-005)
       cardMode: formData.cardMode === "commandDeck" ? "commandDeck" : "off",
       baseHandSize: Number(formData.baseHandSize),
-      maxHandSize: Number(formData.maxHandSize),
       // Command Deck balance (DDR-009); the server validates the ranges
       ...Object.fromEntries(CARD_BALANCE_FIELDS.map((f) => [f.field, Number(formData[f.field])])),
       rerollCosts: parseSteps(formData.rerollCosts),
@@ -407,7 +402,6 @@ export function AdminPanel({
       riskDefenderDice: Number(formData.riskDefenderDice),
       riskDieSides: Number(formData.riskDieSides),
       riskTieRule: formData.riskTieRule,
-      handSizeSteps: parseSteps(formData.handSizeSteps),
       marketOffers: Number(formData.marketOffers),
       matchType: formData.matchType === "competitive" ? "competitive" : "casual",
     };
@@ -946,13 +940,6 @@ export function AdminPanel({
                       <HelpTip field="baseHandSize" />
                       <input type="number" id="cfg-baseHandSize" name="baseHandSize" min="1" max="20" value={formData.baseHandSize ?? 5} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("maxHandSize")}>
-                      <label htmlFor="cfg-maxHandSize">
-                        Max Hand Size <NewTag />
-                      </label>
-                      <HelpTip field="maxHandSize" />
-                      <input type="number" id="cfg-maxHandSize" name="maxHandSize" min="1" max="30" value={formData.maxHandSize ?? 7} onInput={handleChange} required />
-                    </div>
                     {CARD_BALANCE_FIELDS.map((f) => (
                       <div class="admin-form-group" key={f.field} title={settingHelpText(f.field)}>
                         <label htmlFor={`cfg-${f.field}`}>
@@ -1160,13 +1147,6 @@ export function AdminPanel({
                     <option value="defender">defender (today)</option>
                     <option value="attacker">attacker</option>
                   </select>
-                </div>
-                <div class="admin-form-group" title={settingHelpText("handSizeSteps")}>
-                  <label htmlFor="cfg-handSizeSteps">
-                    Deck: Hand Size Steps <NewTag />
-                  </label>
-                  <HelpTip field="handSizeSteps" />
-                  <input type="text" id="cfg-handSizeSteps" name="handSizeSteps" inputMode="numeric" value={formatSteps(formData.handSizeSteps)} onInput={handleChange} />
                 </div>
                 <div class="admin-form-group" title={settingHelpText("marketOffers")}>
                   <label htmlFor="cfg-marketOffers">

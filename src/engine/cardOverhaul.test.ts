@@ -7,7 +7,7 @@ import {
   DEFAULT_STARTING_DECK,
   cardCategory,
   deckList,
-  endOfRoundHand,
+  endOfRoundRefill,
   newPlayerCards,
   playEffects,
   renewOffers,
@@ -101,7 +101,6 @@ const play = (cardId: string, targets: Record<string, string> = {}, mode?: "seco
   ...(mode ? { mode } : {}),
 });
 const muster = (planetId: string, playerId = P1): Order => ({ type: "MUSTER", playerId, planetId });
-const keep = (cardId: string): Order => ({ type: "KEEP_CARD", playerId: P1, planetId: "", cardId });
 const send = (from: string, to: string, forces: number, playerId = P1): Order => ({
   type: "SEND_FORCES",
   playerId,
@@ -210,46 +209,51 @@ describe("primary and alternative effects (DDR-009 §1)", () => {
   });
 });
 
-describe("hand management (DDR-009 §3)", () => {
-  it("guarantees a Supply in the first hand", () => {
-    for (let seed = 1; seed <= 60; seed++) {
-      const c = newPlayerCards(createRng(seed), 5);
-      expect(c.hand, `seed ${seed}`).toContain("supply");
-      expect([...c.hand, ...c.draw].sort()).toEqual(deckList(DEFAULT_STARTING_DECK).sort());
+describe("hand (DDR-010 §1)", () => {
+  it("deals the first hand as shuffled, without a guaranteed card", () => {
+    const c = newPlayerCards(createRng(1), 5, { trade: 6 });
+    expect(c.hand).toEqual(Array(5).fill("trade"));
+    for (let seed = 1; seed <= 20; seed++) {
+      const d = newPlayerCards(createRng(seed), 5);
+      expect([...d.hand, ...d.draw].sort()).toEqual(deckList(DEFAULT_STARTING_DECK).sort());
     }
-    // A deck without Supply stays as dealt
-    expect(newPlayerCards(createRng(1), 5, { trade: 6 }).hand).toEqual(Array(5).fill("trade"));
   });
 
-  it("draws 5 new cards, keeps at most 2 chosen ones and discards the rest", () => {
+  it("discards every unplayed card at the end of the round and draws 5 new ones", () => {
     const s = state(["recon", "strike", "fortify", "trade", "supply"]);
-    const v = validateOrders(s, P1, [keep("recon"), keep("strike"), keep("fortify")], config);
-    expect(v.rejectedOrders.map((r) => r.reason)).toEqual(["At most 2 cards can be kept for the next round"]);
-    const { nextState } = resolveTurn(s, { [P1]: [play("supply", { produce: "c0" }), keep("recon"), keep("strike")] }, config, 5);
+    const { nextState } = resolveTurn(s, { [P1]: [play("supply", { produce: "c0" })] }, config, 5);
     const c = nextState.cards![P1]!;
-    expect(c.hand).toHaveLength(7);
-    expect(c.hand.slice(0, 2)).toEqual(["recon", "strike"]);
-    expect(c.discard.sort()).toEqual(["fortify", "supply", "trade"]);
+    expect(c.hand).toHaveLength(5);
+    expect(c.discard.sort()).toEqual(["fortify", "recon", "strike", "supply", "trade"]);
   });
 
-  it("never draws past the normal hand size of 7, plus at most 2 extra cards from cycling", () => {
-    const c = cards(["a", "b", "c"], { draw: Array(20).fill("x"), extraDraw: 5 });
-    endOfRoundHand(c, ["a", "b", "c"], { draws: 5, maxHand: 7, maxRetained: 2, maxExtra: 2 }, createRng(1));
-    // 2 kept (the third is discarded) + 5 + 2 extra
-    expect(c.hand).toHaveLength(9);
-    expect(c.discard).toEqual(["c"]);
+  it("endOfRoundRefill discards the hand, adds the Draw extras and loses no card", () => {
+    const c = cards(["a", "b", "c"], { draw: Array(20).fill("x"), extraDraw: 3 });
+    const r = endOfRoundRefill(c, 5, createRng(1));
+    expect(r.drawn).toBe(8);
+    expect(c.hand).toEqual(Array(8).fill("x"));
+    expect(c.discard).toEqual(["a", "b", "c"]);
     expect(c.extraDraw).toBe(0);
-    // Every card is still somewhere: nothing is lost
+    expect(r.reshuffled).toBe(false);
     expect(c.hand.length + c.draw.length + c.discard.length).toBe(23);
+  });
+
+  it("endOfRoundRefill reshuffles the discarded hand when the draw pile runs out", () => {
+    const c = cards(["a", "b"], { draw: ["x"], extraDraw: 0 });
+    const r = endOfRoundRefill(c, 3, createRng(1));
+    expect(r.reshuffled).toBe(true);
+    expect(c.hand).toHaveLength(3);
+    expect(c.hand[0]).toBe("x");
+    expect([...c.hand, ...c.draw, ...c.discard].sort()).toEqual(["a", "b", "x"]);
   });
 
   it("cycles a card: it goes to the discard pile and the next refill draws one more", () => {
     const s = state(["trade", "recon", "strike"]);
-    const { nextState } = resolveTurn(s, { [P1]: [play("trade", { cycle: "recon" }, "secondary"), keep("strike")] }, config, 5);
+    const { nextState } = resolveTurn(s, { [P1]: [play("trade", { cycle: "recon" }, "secondary")] }, config, 5);
     const c = nextState.cards![P1]!;
     expect(c.bank).toBe(1);
-    // 1 kept + 5 + 1 extra
-    expect(c.hand).toHaveLength(7);
+    // 5 + 1 extra
+    expect(c.hand).toHaveLength(6);
     expect(c.discard).toContain("recon");
   });
 
