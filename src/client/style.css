@@ -2659,12 +2659,14 @@ html[data-layout="side"] .lobby-container {
 .card-tile.card-active {
   outline: 2px solid #facc15;
 }
-.card-tile-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.card-art-wrap {
+  position: relative;
   width: 100%;
+  line-height: 0;
   margin-bottom: 2px;
+}
+.gallery-art-wrap {
+  margin-bottom: 4px;
 }
 .card-name {
   font-size: 12px;
@@ -2672,15 +2674,28 @@ html[data-layout="side"] .lobby-container {
 }
 /* Icon bubbles (DDR-010 §5): action cost, role/colour, category, destruction type, Ally */
 .card-bubbles {
-  position: relative;
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  right: 3px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
+  justify-content: space-between;
   align-items: center;
+  pointer-events: none;
+  z-index: 2;
 }
 .card-bubbles-large {
-  gap: 5px;
-  margin-left: auto;
+  top: 5px;
+  left: 5px;
+  right: 5px;
+}
+.card-bubbles-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.card-bubbles-large .card-bubbles-group {
+  gap: 4px;
 }
 .card-bubble {
   position: relative;
@@ -2691,8 +2706,9 @@ html[data-layout="side"] .lobby-container {
   height: 16px;
   padding: 0 4px;
   border-radius: 8px;
-  background: #1e293b;
+  background: rgba(15, 23, 42, 0.88);
   border: 1px solid #334155;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
   font-size: 10px;
   line-height: 1;
   color: #cbd5e1;
@@ -3099,20 +3115,22 @@ html[data-layout="side"] .lobby-container {
 .card-info-btn {
   display: none;
   position: absolute;
-  top: 3px;
-  right: 3px;
-  width: 26px;
-  height: 26px;
+  bottom: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid #38bdf8;
   background: rgba(12, 19, 48, 0.9);
   color: #38bdf8;
-  font: italic 700 14px Georgia, serif;
+  font: italic 700 13px Georgia, serif;
   cursor: pointer;
+  z-index: 5;
 }
 .gallery-card .card-info-btn {
-  top: 8px;
+  top: auto;
+  bottom: 8px;
   right: 8px;
 }
 .card-info-btn-always {
