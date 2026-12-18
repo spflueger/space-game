@@ -39,7 +39,6 @@ export function ReadyBar({ isReady, isGameOver, spectator, roster, showToggle = 
           type="button"
           id="btn-submit-ready"
           class={`btn ready-toggle ready-${state.tone}`}
-          aria-pressed={state.pressed}
           disabled={state.disabled}
           title={state.hint}
           onClick={onToggleReady}
@@ -54,8 +53,8 @@ export function ReadyBar({ isReady, isGameOver, spectator, roster, showToggle = 
         )}
       </div>
       {showToggle && (
-        <div class="ready-hint" id="orders-auto-saved-hint">
-          {state.hint}
+        <div class={`ready-hint ready-hint-${state.tone}`} id="orders-auto-saved-hint">
+          <strong class="ready-status">{state.status}.</strong> {state.hint}
         </div>
       )}
     </div>

@@ -77,7 +77,7 @@ export function PendingOrders({
                   }}
                   onClick={() => onRemoveOrder(idx)}
                   disabled={locked}
-                  title={locked ? "Click Not ready first to change orders" : "Remove order"}
+                  title={locked ? "Press Change orders first to unlock your orders" : "Remove order"}
                 >
                   ×
                 </button>

@@ -1,6 +1,7 @@
 import { CardsButton } from "./CardGallery.js";
 import { useState } from "preact/hooks";
 import { settingsSummary } from "../settingsSummary.js";
+import { lobbyReadyButtonState } from "../readyState.js";
 import { AdminPanel } from "./AdminPanel.js";
 import { LobbyMapPreview, type LobbyMapData } from "./LobbyMapPreview.js";
 import { HelpButton } from "./HowToPlay.js";
@@ -108,6 +109,7 @@ export function Lobby({
   const humanSeats = seatList.filter((s) => !s.isBot);
   const mySeat = currentSeatId ? seats[currentSeatId] : undefined;
   const allHumansReady = humanSeats.length > 0 && humanSeats.every((s) => s.ready);
+  const lobbyReady = lobbyReadyButtonState(Boolean(mySeat?.ready));
   const playerCount = config?.playerCount ?? seatList.length;
 
   const handleNameSubmit = async (e: Event) => {
@@ -461,12 +463,15 @@ export function Lobby({
                 <div style={{ marginBottom: "16px" }}>
                   <button
                     type="button"
-                    class={`btn btn-large ${mySeat?.ready ? "btn-secondary" : "btn-primary"}`}
+                    class={`btn btn-large ready-toggle ready-${lobbyReady.tone}`}
                     style={{ width: "100%", fontWeight: 800 }}
                     onClick={() => onToggleLobbyReady(!mySeat?.ready)}
                   >
-                    {mySeat?.ready ? "✓ Ready (Click to Cancel)" : "⚡ Mark Ready to Play"}
+                    {lobbyReady.label}
                   </button>
+                  <div class={`ready-hint ready-hint-${lobbyReady.tone}`}>
+                    <strong class="ready-status">{lobbyReady.status}</strong>
+                  </div>
                 </div>
               )}
 
@@ -491,7 +496,9 @@ export function Lobby({
                 <div class="lobby-start-desc" style={{ fontSize: "13px", color: "#94a3b8" }}>
                   {allHumansReady
                     ? "All commanders are ready. Waiting for the Host to launch operation..."
-                    : "Please click 'Mark Ready' above when you are set."}
+                    : mySeat?.ready
+                      ? "Waiting for the other commanders to mark ready..."
+                      : "Press Mark ready to play above when you are set."}
                 </div>
               )}
             </div>

@@ -1,40 +1,52 @@
 /**
- * The Ready button (SPEC §6): green while the player is ready, neutral grey while not. One pure
- * function so the sidebar button and the phone dock always agree.
+ * The Ready button (SPEC §6). The label names what a press does, never the current state, and
+ * the colour follows the action: green = "mark me ready", amber = "take my ready back". The
+ * current state is said separately in `status`. One pure function so the sidebar button and
+ * the phone dock always agree.
  */
+export type ReadyTone = "mark-ready" | "unready" | "inactive";
+
 export interface ReadyButtonState {
+  /** What pressing the button does */
   label: string;
-  /** "ready" = green, "not-ready" = neutral grey, "inactive" = game over or spectating */
-  tone: "ready" | "not-ready" | "inactive";
+  /** "mark-ready" = green, "unready" = amber, "inactive" = game over or spectating */
+  tone: ReadyTone;
   disabled: boolean;
-  /** For aria-pressed: the button is a toggle */
-  pressed: boolean;
+  /** The player's current state, shown next to the button */
+  status: string;
   hint: string;
 }
 
 export function readyButtonState(opts: { isReady: boolean; isGameOver: boolean; spectator: boolean }): ReadyButtonState {
   if (opts.spectator) {
-    return { label: "Spectating", tone: "inactive", disabled: true, pressed: false, hint: "You are out of this game and can only watch." };
+    return { label: "Spectating", tone: "inactive", disabled: true, status: "Out of the game", hint: "You are out of this game and can only watch." };
   }
   if (opts.isGameOver) {
-    return { label: "Game over", tone: "inactive", disabled: true, pressed: false, hint: "The game has ended." };
+    return { label: "Game over", tone: "inactive", disabled: true, status: "Game over", hint: "The game has ended." };
   }
   if (opts.isReady) {
     return {
-      label: "Ready ✓",
-      tone: "ready",
+      label: "✎ Change orders",
+      tone: "unready",
       disabled: false,
-      pressed: true,
-      hint: "Your orders are locked in. Click to change them (Not ready).",
+      status: "✓ You are ready",
+      hint: "Your orders are locked in, waiting for the others. Press Change orders to unlock them.",
     };
   }
   return {
-    label: "Not ready",
-    tone: "not-ready",
+    label: "✓ Mark ready",
+    tone: "mark-ready",
     disabled: false,
-    pressed: false,
-    hint: "Click when your orders are done. The round also ends when the timer runs out.",
+    status: "Planning",
+    hint: "Press Mark ready when your orders are done. The round also ends when the timer runs out.",
   };
+}
+
+/** The lobby's Ready button: same rule (label = action, green = mark ready, amber = take it back). */
+export function lobbyReadyButtonState(isReady: boolean): Pick<ReadyButtonState, "label" | "tone" | "status"> {
+  return isReady
+    ? { label: "✕ Cancel ready", tone: "unready", status: "✓ You are ready to play." }
+    : { label: "✓ Mark ready to play", tone: "mark-ready", status: "You are not ready yet." };
 }
 
 export interface ReadyRosterEntry {

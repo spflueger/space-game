@@ -3412,23 +3412,28 @@ html[data-layout="sheet"] .ready-bar {
   font-weight: 800;
 }
 
-/* Green = Ready, neutral grey = Not ready (owner request; the old green "not ready" confused) */
-.btn.ready-toggle.ready-ready {
+/* The label names the action of a press; the colour follows it (owner request, 2026-12-18):
+   green = "Mark ready", amber = "Change orders" / "Cancel ready" (take the ready back). */
+.btn.ready-toggle.ready-mark-ready {
   background: #16a34a;
   border-color: #4ade80;
   color: #ffffff;
-  box-shadow: 0 0 12px rgba(34, 197, 94, 0.45);
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.35);
 }
 
-.btn.ready-toggle.ready-not-ready {
-  background: #334155;
-  border-color: #64748b;
-  color: #f1f5f9;
+.btn.ready-toggle.ready-mark-ready:hover:not(:disabled) {
+  background: #15803d;
+}
+
+.btn.ready-toggle.ready-unready {
+  background: #b45309;
+  border-color: #fbbf24;
+  color: #ffffff;
   box-shadow: none;
 }
 
-.btn.ready-toggle.ready-not-ready:hover:not(:disabled) {
-  background: #475569;
+.btn.ready-toggle.ready-unready:hover:not(:disabled) {
+  background: #92400e;
 }
 
 .btn.ready-toggle.ready-inactive {
@@ -3454,6 +3459,38 @@ html[data-layout="sheet"] .ready-bar {
   font-size: 11px;
   color: #64748b;
   text-align: center;
+}
+
+.ready-hint .ready-status {
+  color: #cbd5e1;
+}
+
+.ready-hint-unready .ready-status {
+  color: #4ade80;
+}
+
+.lobby-start-card .ready-hint {
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+/* Phone dock: the state above, the action of a press below */
+.dock-ready {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+}
+
+.dock-ready-status {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.dock-ready-label {
+  font-weight: 800;
 }
 
 .btn.btn-danger {
