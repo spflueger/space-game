@@ -77,8 +77,8 @@ export function GalleryCard({
         </span>
         <span class="gallery-card-name">{def.name}</span>
         {count !== undefined && <span class="gallery-card-count">×{count}</span>}
+        <CardBubbles cardId={cardId} large={large} />
       </div>
-      <CardBubbles cardId={cardId} large={large} />
       <ul class="gallery-card-fx">
         {cardEffectLines(cardId).map((l, i) => (
           <li key={`${l.keyword}-${i}`} class={`gallery-card-line-${l.keyword}`}>
@@ -89,7 +89,6 @@ export function GalleryCard({
           </li>
         ))}
       </ul>
-      <div class="gallery-card-kind">{colour.name}</div>
       {note && <div class="gallery-card-note">{note}</div>}
     </div>
   );

@@ -94,7 +94,6 @@ function CardTile({
   title?: string;
   showCost?: boolean;
 }) {
-  const [explainText, setExplainText] = useState<string | null>(null);
   const def = cardDef(cardId);
   if (!def) return null;
   const category = cardCategory(cardId);
@@ -123,14 +122,12 @@ function CardTile({
         aria-label={title ?? `${def.name}: ${cardText(cardId)}`}
         style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
       >
+        <div class="card-tile-head">
+          <CardBubbles cardId={cardId} />
+        </div>
         <CardArt cardId={cardId} class="card-tile-art" />
-        <CardBubbles cardId={cardId} onExplain={(b) => setExplainText(b ? b.how : null)} />
         <span class="card-name">{def.name}</span>
-        {explainText ? (
-          <span class="card-bubble-how">{explainText}</span>
-        ) : (
-          <span class="card-effects">{cardFaceText(cardId)}</span>
-        )}
+        <span class="card-effects">{cardFaceText(cardId)}</span>
         {allyText(cardId) && <span class="card-ally">{allyText(cardId)}</span>}
         {showCost && <span class="card-cost">◈ {def.cost}</span>}
       </button>

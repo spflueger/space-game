@@ -2659,11 +2659,18 @@ html[data-layout="side"] .lobby-container {
 .card-tile.card-active {
   outline: 2px solid #facc15;
 }
+.card-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin-bottom: 2px;
+}
 .card-name {
   font-size: 12px;
   font-weight: 700;
 }
-/* Icon bubbles (DDR-010 §5): action cost, category, destruction type, Ally; tap or hover explains */
+/* Icon bubbles (DDR-010 §5): action cost, role/colour, category, destruction type, Ally */
 .card-bubbles {
   position: relative;
   display: flex;
@@ -2673,7 +2680,7 @@ html[data-layout="side"] .lobby-container {
 }
 .card-bubbles-large {
   gap: 5px;
-  margin: 2px 0 4px;
+  margin-left: auto;
 }
 .card-bubble {
   position: relative;
@@ -2689,7 +2696,6 @@ html[data-layout="side"] .lobby-container {
   font-size: 10px;
   line-height: 1;
   color: #cbd5e1;
-  cursor: help;
   user-select: none;
 }
 .card-bubble-lg {
@@ -2702,6 +2708,22 @@ html[data-layout="side"] .lobby-container {
 .card-bubble-actions {
   color: #facc15;
   border-color: rgba(250, 204, 21, 0.4);
+}
+.card-bubble-role.card-role-military {
+  color: #ff6b5e;
+  border-color: rgba(255, 107, 94, 0.4);
+}
+.card-bubble-role.card-role-industry {
+  color: #46c38a;
+  border-color: rgba(70, 195, 138, 0.4);
+}
+.card-bubble-role.card-role-commerce {
+  color: #f2c14e;
+  border-color: rgba(242, 193, 78, 0.4);
+}
+.card-bubble-role.card-role-intel {
+  color: #6aa7ff;
+  border-color: rgba(106, 167, 255, 0.4);
 }
 .card-bubble-category.card-category-permanent {
   color: #38bdf8;
@@ -2722,43 +2744,6 @@ html[data-layout="side"] .lobby-container {
 .card-bubble-ally {
   color: #a5b4fc;
   border-color: rgba(165, 180, 252, 0.4);
-}
-.card-bubble-tooltip {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  min-width: 130px;
-  max-width: 220px;
-  padding: 6px 9px;
-  border-radius: 6px;
-  background: #090e1a;
-  border: 1px solid #38bdf8;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85), 0 0 12px rgba(56, 189, 248, 0.3);
-  font-size: 11px;
-  line-height: 1.35;
-  color: #e2e8f0;
-  text-align: left;
-  white-space: normal;
-  pointer-events: none;
-  z-index: 500;
-  animation: hud-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.card-bubble-tooltip::after {
-  content: "";
-  position: absolute;
-  bottom: -4px;
-  left: 50%;
-  transform: translateX(-50%) rotate(45deg);
-  width: 7px;
-  height: 7px;
-  background: #090e1a;
-  border-right: 1px solid #38bdf8;
-  border-bottom: 1px solid #38bdf8;
-}
-.card-bubble-how {
-  font-size: 9px;
-  color: #e2e8f0;
 }
 .card-effects {
   font-size: 10px;
@@ -2979,12 +2964,6 @@ html[data-layout="side"] .lobby-container {
 .gallery-card-how {
   color: #94a3b8;
   line-height: 1.35;
-}
-
-.gallery-card-kind {
-  font-size: 12px;
-  font-style: italic;
-  color: #94a3b8;
 }
 
 .cards-btn {

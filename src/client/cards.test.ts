@@ -214,23 +214,23 @@ describe("client: instant draws (DDR-010 §3)", () => {
 describe("client: card face icon bubbles (DDR-010 §5)", () => {
   const bubbles = (id: string) => cardBubbles(id).map((b) => `${b.kind}:${b.icon}${b.label}`);
 
-  it("shows action cost and category on every card", () => {
-    expect(bubbles("supply")).toEqual(["actions:⚡1", "category:↻"]);
-    expect(bubbles("trade")).toEqual(["actions:⚡0", "category:↻"]);
-    expect(bubbles("mercenaryContract")).toEqual(["actions:⚡1", "category:✕"]);
+  it("shows action cost, role and category on every card", () => {
+    expect(bubbles("supply")).toEqual(["actions:⚡1", "role:⚙", "category:↻"]);
+    expect(bubbles("trade")).toEqual(["actions:⚡0", "role:◈", "category:↻"]);
+    expect(bubbles("mercenaryContract")).toEqual(["actions:⚡1", "role:◈", "category:✕"]);
     // The Production Beacon is equipment with its own rules: no destruction bubble
-    expect(bubbles("productionBeacon")).toEqual(["actions:⚡1", "category:🛡"]);
+    expect(bubbles("productionBeacon")).toEqual(["actions:⚡1", "role:⚙", "category:🛡"]);
   });
 
   it("shows the destruction type of an equip card and the Ally of a card that has one", () => {
-    expect(bubbles("laserTower")).toEqual(["actions:⚡1", "category:🛡", "destroy:♥4"]);
-    expect(bubbles("longRangeScanner")).toEqual(["actions:⚡1", "category:🛡", "destroy:⚑"]);
-    expect(bubbles("raider")).toEqual(["actions:⚡1", "category:↻", "ally:✚"]);
-    expect(cardBubbles("raider")[2]!.how).toBe(
+    expect(bubbles("laserTower")).toEqual(["actions:⚡1", "role:⚔", "category:🛡", "destroy:♥4"]);
+    expect(bubbles("longRangeScanner")).toEqual(["actions:⚡1", "role:👁", "category:🛡", "destroy:⚑"]);
+    expect(bubbles("raider")).toEqual(["actions:⚡1", "role:⚔", "category:↻", "ally:✚"]);
+    expect(cardBubbles("raider")[3]!.how).toBe(
       "Ally: +1 Assault: once more when you play another Military card in the same round, with the same targets."
     );
     expect(cardBubbles("trade")[0]!.how).toBe("Free to play: uses no action.");
-    expect(cardBubbles("laserTower")[2]!.how).toContain("Destroyed (out of the game) at 0 lives");
+    expect(cardBubbles("laserTower")[3]!.how).toContain("Destroyed (out of the game) at 0 lives");
     for (const id of ["supply", "laserTower", "raider", "mercenaryContract"]) {
       for (const b of cardBubbles(id)) expect(b.how.length).toBeGreaterThan(10);
     }
