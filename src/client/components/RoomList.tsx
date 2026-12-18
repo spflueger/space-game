@@ -5,6 +5,8 @@ import { apiFetch } from "../playerId.js";
 interface RoomListProps {
   /** Opens a room this player is in, or joins a waiting room */
   onEnter: (gameId: string, action: "open" | "join") => Promise<void> | void;
+  /** Watches a casual room without a seat (SPEC §3.5 "Watching") */
+  onWatch?: (gameId: string) => Promise<void> | void;
   /** Closes a waiting room this player hosts */
   onClose: (gameId: string) => Promise<void>;
   /** Room currently open in this tab, highlighted */
@@ -17,7 +19,7 @@ interface RoomListProps {
  * Every room on the server with its status (SPEC §7.1): waiting rooms can be joined while they
  * have an open seat, the host can close a waiting room, and a player's own rooms come first.
  */
-export function RoomList({ onEnter, onClose, currentGameId = null, pollMs = 3000 }: RoomListProps) {
+export function RoomList({ onEnter, onWatch, onClose, currentGameId = null, pollMs = 3000 }: RoomListProps) {
   const [rooms, setRooms] = useState<RoomSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -73,6 +75,7 @@ export function RoomList({ onEnter, onClose, currentGameId = null, pollMs = 3000
                   <div class="room-title">
                     {row.title}
                     {row.mine && <span class="room-mine">You're in</span>}
+                    {row.watching && <span class="room-mine">👁 Watching</span>}
                   </div>
                   <div class="room-details">{row.details}</div>
                 </div>
@@ -86,6 +89,17 @@ export function RoomList({ onEnter, onClose, currentGameId = null, pollMs = 3000
                       onClick={() => run(row.id, () => onEnter(row.id, row.action!))}
                     >
                       {row.action === "open" ? "Open" : "Join"}
+                    </button>
+                  )}
+                  {row.canWatch && onWatch && (
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      disabled={busy === row.id}
+                      title="Watch this game without a seat"
+                      onClick={() => run(row.id, () => onWatch(row.id))}
+                    >
+                      👁 Watch
                     </button>
                   )}
                   {row.canClose && (

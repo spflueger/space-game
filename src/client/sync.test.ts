@@ -133,6 +133,22 @@ describe("room list rows", () => {
     expect(roomRow({ ...base, phase: "completed", mySeatId: "player-1" })).toMatchObject({ action: "open", canClose: false, statusLabel: "Completed" });
   });
 
+  it("offers Watch for casual rooms with room for a watcher, and Open for rooms this player watches", () => {
+    expect(roomRow({ ...base, canWatch: true })).toMatchObject({ action: "join", canWatch: true, watching: false });
+    expect(roomRow({ ...base, phase: "active", canWatch: true })).toMatchObject({ action: null, canWatch: true });
+    // Competitive or full rooms say canWatch: false
+    expect(roomRow({ ...base, canWatch: false }).canWatch).toBe(false);
+    // Players in a seat never get Watch
+    expect(roomRow({ ...base, mySeatId: "player-1", canWatch: true }).canWatch).toBe(false);
+    const watched = roomRow({ ...base, phase: "active", watching: true, canWatch: true, spectatorCount: 2 });
+    expect(watched).toMatchObject({ action: "open", watching: true, canWatch: false });
+    expect(watched.details).toContain("👁 2");
+    expect(sortRooms([{ ...base, id: "game-x", createdAt: 9 }, { ...base, id: "game-w", watching: true, createdAt: 1 }]).map((r) => r.id)).toEqual([
+      "game-w",
+      "game-x",
+    ]);
+  });
+
   it("sorts own rooms first, then waiting, active and completed, newest first", () => {
     const rooms: RoomSummary[] = [
       { ...base, id: "game-q", phase: "completed", createdAt: 100 },
