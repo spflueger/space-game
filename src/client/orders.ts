@@ -22,12 +22,14 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
   for (const id of Object.keys(view.planets)) {
     allocatedForces[id] = 0;
   }
+  // The round's locked plays (DDR-010 §3) already used or gave actions
+  const budget = view.actionBudget - (view.cards?.locked ?? []).reduce((n, o) => n + playNetActions(o.cardId, o.mode), 0);
 
   return {
     playerId: view.playerId,
-    totalBudget: view.actionBudget,
+    totalBudget: budget,
     spentBudget: 0,
-    remainingBudget: view.actionBudget,
+    remainingBudget: budget,
     allocatedForcesByPlanet: allocatedForces,
     orders: [],
     retreatCostsAction: view.retreatCostsAction ?? false,

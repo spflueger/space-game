@@ -15,7 +15,7 @@ import {
 } from "../../engine/cards.js";
 import { DEFAULT_COMBOS, comboText } from "../../engine/combos.js";
 import { keywordHandler } from "../../engine/keywords.js";
-import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
+import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, isInstantPlay, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
@@ -38,6 +38,8 @@ interface CardPanelProps {
   onBuy: (cardId: string) => void;
   /** The player picked the effect of a two-effect card (DDR-009 §1) */
   onChooseMode?: (mode: CardPlayMode) => void;
+  /** Confirms a Draw play picked by click: it resolves at once and locks (DDR-010 §3) */
+  onConfirmInstant?: () => void;
   /** Reroll the market offers now (DDR-009 §10) */
   onReroll?: () => void;
   onCancelTargeting: () => void;
@@ -142,6 +144,7 @@ export function CardPanel({
   onHandCard,
   onBuy,
   onChooseMode,
+  onConfirmInstant,
   onReroll,
   onCancelTargeting,
   readOnly,
@@ -203,9 +206,21 @@ export function CardPanel({
           </button>
         </div>
       )}
+      {targeting?.confirming && onConfirmInstant && (
+        <div class="card-targeting" id="card-instant-confirm">
+          {targetingName}: draws at once, cannot be undone
+          <button type="button" class="btn btn-primary btn-sm" id="card-instant-play" onClick={onConfirmInstant}>
+            Draw now
+          </button>
+          <button type="button" class="btn btn-secondary card-cancel" onClick={onCancelTargeting}>
+            Cancel
+          </button>
+        </div>
+      )}
       {targeting && need && (
         <div class="card-targeting" id="card-targeting">
           {targetingName}: {need.label}, {TARGET_PROMPT[need.target!]}
+          {isInstantPlay(targeting.cardId, targeting.mode) ? " · draws at once, cannot be undone" : ""}
           <button type="button" class="btn btn-secondary card-cancel" onClick={onCancelTargeting}>
             Cancel
           </button>
@@ -257,6 +272,21 @@ export function CardPanel({
           {combos.oneMore.map((c) => (
             <span key={c} class="card-combo-next">
               ✚ One more {CARD_COLOUR_NAMES[c]} card: each {CARD_COLOUR_NAMES[c]} card played adds {comboLine(c)}
+            </span>
+          ))}
+        </div>
+      )}
+      {(cards.locked ?? []).length > 0 && (
+        <div class="card-queued-row" id="card-locked">
+          {(cards.locked ?? []).map((o, i) => (
+            <span
+              key={`locked-${i}`}
+              class="card-queued card-queued-play card-queued-locked"
+              data-card={o.cardId}
+              title="Played at once (Draw): it cannot be undone"
+            >
+              <span class="card-queued-name">🔒 {cardDef(o.cardId)?.name ?? o.cardId}</span>
+              <span class="card-queued-detail">locked</span>
             </span>
           ))}
         </div>

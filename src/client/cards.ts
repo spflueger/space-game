@@ -28,6 +28,8 @@ export interface CardTargeting {
   targets: Record<string, string>;
   mode?: CardPlayMode;
   choosing?: boolean;
+  /** A Draw play picked by click waits for an explicit confirm: it locks (DDR-010 §3) */
+  confirming?: boolean;
 }
 
 /** The next keyword the player has to pick a target for, or null when the play is complete. */
@@ -68,6 +70,12 @@ export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order
     const i = left.indexOf(id);
     if (i >= 0) left.splice(i, 1);
   };
+  // Locked plays (DDR-010 §3): their cards already left the hand, their hand-card targets go too
+  for (const o of view.cards?.locked ?? []) {
+    for (const [k, t] of Object.entries(o.targets ?? {})) {
+      if (keywordHandler(k)?.target === "handCard") take(t);
+    }
+  }
   for (const o of orders) {
     if (o.type !== "PLAY_CARD") continue;
     take(o.cardId);
@@ -84,7 +92,8 @@ export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order
  */
 export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): number {
   let credits = view.cards?.bank ?? 0;
-  for (const o of orders) {
+  const locked = view.cards?.locked ?? [];
+  for (const o of [...locked, ...orders]) {
     if (o.type === "PLAY_CARD") {
       const e = playEffects(o.cardId, o.mode);
       credits += (e.credits ?? 0) - (e.pay ?? 0);
@@ -92,7 +101,7 @@ export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Or
     if (o.type === "BUY_CARD") credits -= cardDef(o.cardId)?.cost ?? 0;
     if (o.type === "RELOCATE_CAPITAL") credits -= CAPITAL_RELOCATION_COST;
   }
-  for (const b of comboBonuses(draftedPlays(orders))) if (b.handler.id === "credits") credits += b.amount;
+  for (const b of comboBonuses([...locked, ...draftedPlays(orders)])) if (b.handler.id === "credits") credits += b.amount;
   return credits;
 }
 
@@ -366,4 +375,23 @@ export function summarizeCards(ids: readonly string[]): string {
   return [...countCards(ids).entries()]
     .map(([id, n]) => `${n > 1 ? `${n}× ` : ""}${cardDef(id)?.name ?? id}`)
     .join(", ");
+}
+
+/** Whether a play of this card resolves at once on the server and locks (Draw, DDR-010 §3). */
+export function isInstantPlay(cardId: string, mode?: CardPlayMode): boolean {
+  return (playEffects(cardId, mode).draw ?? 0) > 0;
+}
+
+/**
+ * Checks a fully targeted Draw play against the draft like a queued play (hand, actions, Credits)
+ * and returns the order to send to the server's instant play, or why it cannot be played.
+ */
+export function instantPlayOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  t: CardTargeting
+): { ok: true; order: PlayCardOrder } | { ok: false; error: string } {
+  const res = addPlayCardOrder(state, view, t);
+  if (!res.success) return { ok: false, error: res.error ?? "Card play failed" };
+  return { ok: true, order: res.nextState.orders[res.nextState.orders.length - 1] as PlayCardOrder };
 }

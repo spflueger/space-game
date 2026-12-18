@@ -9,10 +9,12 @@ import {
   creditsLeft,
   equipmentBadges,
   handLeft,
+  instantPlayOrder,
+  isInstantPlay,
   nextCardTarget,
   offersLeft,
 } from "./cards.js";
-import { createOrderDraftState, removeDraftOrder } from "./orders.js";
+import { createOrderDraftState, draftFromOrders, removeDraftOrder } from "./orders.js";
 import { formatOrderDisplay } from "./render.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -162,5 +164,47 @@ describe("client equip cards and colour combos (DDR-007)", () => {
       active: ["commerce"],
       oneMore: ["industry"],
     });
+  });
+});
+
+describe("client: instant draws (DDR-010 §3)", () => {
+  const lockedView = () => {
+    const v = view();
+    v.cards!.hand = ["supply", "trade", "recycler", "supply"];
+    v.cards!.locked = [
+      { type: "PLAY_CARD", playerId: "p1", planetId: "", cardId: "logisticsHub", targets: {}, locked: true },
+      { type: "PLAY_CARD", playerId: "p1", planetId: "", cardId: "recycle", targets: { scrap: "recycler" }, locked: true },
+    ];
+    return v;
+  };
+
+  it("knows which plays resolve at once", () => {
+    expect(isInstantPlay("surveyDrone")).toBe(true);
+    expect(isInstantPlay("logisticsHub")).toBe(true);
+    expect(isInstantPlay("supply")).toBe(false);
+  });
+
+  it("counts the locked plays in the budget, the hand and the Credits, and never as undoable orders", () => {
+    const v = lockedView();
+    const d = createOrderDraftState(v);
+    // 2 actions; the Hub used 1 and gave 2, the Recycle used 1
+    expect(d.totalBudget).toBe(2);
+    expect(d.remainingBudget).toBe(2);
+    // Recycle's Scrap target left the hand with it
+    expect(handLeft(v, [])).toEqual(["supply", "trade", "supply"]);
+    // Bank 1, + the Commerce combo of the two locked Commerce cards (DDR-007 §4)
+    expect(creditsLeft(v, [])).toBe(3);
+    expect(d.orders).toEqual([]);
+    expect(draftFromOrders(v, []).remainingBudget).toBe(2);
+  });
+
+  it("checks a Draw play like a queued play and returns the order to send", () => {
+    const v = view();
+    v.cards!.hand = ["surveyDrone", "supply"];
+    const d = createOrderDraftState(v);
+    const ok = instantPlayOrder(d, v, { cardId: "surveyDrone", targets: {} });
+    expect(ok).toEqual({ ok: true, order: { type: "PLAY_CARD", playerId: "p1", planetId: "", cardId: "surveyDrone", targets: {} } });
+    const broke = { ...d, remainingBudget: 0 };
+    expect(instantPlayOrder(broke, v, { cardId: "surveyDrone", targets: {} })).toEqual({ ok: false, error: "Needs 1 action, 0 left" });
   });
 });
