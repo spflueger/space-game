@@ -5,7 +5,28 @@ import path from "node:path";
 import os from "node:os";
 import { createHttpServer } from "./http.js";
 
-function makeRequest(
+/**
+ * Creating or joining a room needs a registered player (SPEC §7.1). A test call without a player id
+ * acts as a new player: it registers one first and returns its id in the body as `playerId`.
+ */
+async function makeRequest(
+  port: number,
+  path: string,
+  options?: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: any;
+  }
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: any }> {
+  const seats = (options?.method ?? "GET") === "POST" && (path === "/api/games" || path.endsWith("/join"));
+  if (!seats || options?.headers?.["x-player-id"] !== undefined) return rawRequest(port, path, options);
+  const playerId = (await rawRequest(port, "/api/players", { method: "POST", body: {} })).body.playerId as string;
+  const res = await rawRequest(port, path, { ...options, headers: { ...options?.headers, "x-player-id": playerId } });
+  if (res.status < 300 && res.body && typeof res.body === "object") res.body.playerId = playerId;
+  return res;
+}
+
+function rawRequest(
   port: number,
   path: string,
   options?: {
@@ -110,24 +131,28 @@ describe("HTTP API", () => {
       body: { humanPlayerCount: 1 },
     });
     expect(createRes.status).toBe(201);
-    const { gameId, token, seatId } = createRes.body;
+    const { gameId, playerId, seatId } = createRes.body;
     expect(gameId).toBeDefined();
-    expect(token).toBeDefined();
+    expect(playerId).toBeDefined();
     expect(seatId).toBe("player-1");
 
-    // 2. Query state without token -> 401
+    // 2. Query state without playerId -> 401
     const unauthRes = await makeRequest(port, `/api/games/${gameId}/state`);
     expect(unauthRes.status).toBe(401);
 
-    // 3. Query state with wrong token -> 403
+    // 3. Query state with an unknown player id -> 401, with a player who has no seat here -> 403
     const badTokenRes = await makeRequest(port, `/api/games/${gameId}/state`, {
-      headers: { "x-player-token": "wrong-token" },
+      headers: { "x-player-id": "wrong-id" },
     });
-    expect(badTokenRes.status).toBe(403);
+    expect(badTokenRes.status).toBe(401);
+    expect(badTokenRes.body.code).toBe("unknown_player");
+    const stranger = (await makeRequest(port, "/api/players", { method: "POST", body: {} })).body.playerId;
+    const notSeated = await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-id": stranger } });
+    expect(notSeated.status).toBe(403);
 
-    // 4. Query state with correct token -> 200 and fog-filtered view
+    // 4. Query state with correct playerId -> 200 and fog-filtered view
     const stateRes = await makeRequest(port, `/api/games/${gameId}/state`, {
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
     });
     expect(stateRes.status).toBe(200);
     expect(stateRes.body.view.playerId).toBe("player-1");
@@ -143,12 +168,12 @@ describe("HTTP API", () => {
       method: "POST",
       body: { startInLobby: false },
     });
-    const { gameId, token } = createRes.body;
+    const { gameId, playerId } = createRes.body;
 
     // Submit invalid orders (exceeding budget)
     const invalidOrders = await makeRequest(port, `/api/games/${gameId}/orders`, {
       method: "POST",
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
       body: {
         orders: [
           { type: "GENERATE", playerId: "player-1", planetId: "p-0-0" },
@@ -162,7 +187,7 @@ describe("HTTP API", () => {
     // Submit valid order
     const validOrderRes = await makeRequest(port, `/api/games/${gameId}/orders`, {
       method: "POST",
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
       body: {
         orders: [{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }],
       },
@@ -172,7 +197,7 @@ describe("HTTP API", () => {
     // Mark ready
     const readyRes = await makeRequest(port, `/api/games/${gameId}/ready`, {
       method: "POST",
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
     });
     expect(readyRes.status).toBe(200);
     expect(readyRes.body.success).toBe(true);
@@ -180,7 +205,7 @@ describe("HTTP API", () => {
     // Unready via POST /unready
     const unreadyRes = await makeRequest(port, `/api/games/${gameId}/unready`, {
       method: "POST",
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
     });
     expect(unreadyRes.status).toBe(200);
     expect(unreadyRes.body.ready).toBe(false);
@@ -188,11 +213,11 @@ describe("HTTP API", () => {
     // Submitting modified orders resets ready status
     await makeRequest(port, `/api/games/${gameId}/ready`, {
       method: "POST",
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
     });
     const orderRes = await makeRequest(port, `/api/games/${gameId}/orders`, {
       method: "POST",
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
       body: {
         orders: [{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }],
       },
@@ -206,12 +231,12 @@ describe("HTTP API", () => {
       method: "POST",
       body: { startInLobby: false },
     });
-    const { gameId, token } = createRes.body;
-    const post = (sub: string, headers: Record<string, string> = { "x-player-token": token }) =>
+    const { gameId, playerId } = createRes.body;
+    const post = (sub: string, headers: Record<string, string> = { "x-player-id": playerId }) =>
       makeRequest(port, `/api/games/${gameId}/${sub}`, { method: "POST", headers });
 
     expect((await post("pause", {})).status).toBe(401);
-    expect((await post("pause", { "x-player-token": "nope" })).status).toBe(403);
+    expect((await post("pause", { "x-player-id": "nope" })).status).toBe(401);
     expect((await post("resume")).status).toBe(409); // not paused yet
 
     const pauseRes = await post("pause");
@@ -222,7 +247,7 @@ describe("HTTP API", () => {
 
     // Ready while paused does not resolve the round
     await post("ready");
-    const state = await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-token": token } });
+    const state = await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-id": playerId } });
     expect(state.body.roundInfo).toMatchObject({ round: 1, paused: true, pausedBy: "player-1" });
 
     // Resume: everyone is still ready, so the round resolves right away
@@ -233,24 +258,24 @@ describe("HTTP API", () => {
   });
 
   describe("DEV game history", () => {
-    it("requires a valid player token", async () => {
+    it("requires a player seated in this game", async () => {
       const { body } = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
       const { gameId } = body;
       expect((await makeRequest(port, `/api/games/${gameId}/history`)).status).toBe(401);
-      const wrong = await makeRequest(port, `/api/games/${gameId}/history`, { headers: { "x-player-token": "nope" } });
-      expect(wrong.status).toBe(403);
+      const wrong = await makeRequest(port, `/api/games/${gameId}/history`, { headers: { "x-player-id": "nope" } });
+      expect(wrong.status).toBe(401);
       const other = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
       const crossGame = await makeRequest(port, `/api/games/${gameId}/history`, {
-        headers: { "x-player-token": other.body.token },
+        headers: { "x-player-id": other.body.playerId },
       });
       expect(crossGame.status).toBe(403);
       expect((await makeRequest(port, `/api/games/${gameId}/history?download=1`)).status).toBe(401);
     });
 
-    it("returns config, seats without tokens, every round record and the current state", async () => {
+    it("returns config, seats without player ids, every round record and the current state", async () => {
       const { body } = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
-      const { gameId, token } = body;
-      const headers = { "x-player-token": token };
+      const { gameId, playerId } = body;
+      const headers = { "x-player-id": playerId };
       await makeRequest(port, `/api/games/${gameId}/orders`, {
         method: "POST",
         headers,
@@ -276,9 +301,9 @@ describe("HTTP API", () => {
 
     it("offers the record as a download", async () => {
       const { body } = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
-      const { gameId, token } = body;
+      const { gameId, playerId } = body;
       const download = await makeRequest(port, `/api/games/${gameId}/history?download=1`, {
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
       expect(download.status).toBe(200);
       expect(download.headers["content-disposition"]).toBe(
@@ -290,31 +315,31 @@ describe("HTTP API", () => {
   });
 
   describe("DEV viewer indicator (T99)", () => {
-    it("tells every player which seat fetched hidden data, without tokens", async () => {
+    it("tells every player which seat fetched hidden data, without player ids", async () => {
       const { body } = await makeRequest(port, "/api/games", {
         method: "POST",
         body: { startInLobby: false, humanPlayerCount: 2 },
       });
-      const { gameId, token } = body;
+      const { gameId, playerId } = body;
       const lobbyBefore = await makeRequest(port, `/api/games/${gameId}/lobby`);
       expect(lobbyBefore.body.seats["player-1"].devViewing).toBe(false);
       expect(lobbyBefore.body.seats["player-2"].devViewing).toBe(false);
 
       // A normal state request does not count
-      await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-token": token } });
+      await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-id": playerId } });
       expect((await makeRequest(port, `/api/games/${gameId}/lobby`)).body.seats["player-1"].devViewing).toBe(false);
 
-      await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, { headers: { "x-player-token": token } });
+      await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, { headers: { "x-player-id": playerId } });
       const lobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
       expect(lobby.body.seats["player-1"].devViewing).toBe(true);
       expect(lobby.body.seats["player-2"].devViewing).toBe(false);
-      expect(JSON.stringify(lobby.body.seats)).not.toContain(token);
+      expect(JSON.stringify(lobby.body.seats)).not.toContain(playerId);
     });
 
     it("counts the history endpoint as DEV view too", async () => {
       const { body } = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
-      const { gameId, token } = body;
-      await makeRequest(port, `/api/games/${gameId}/history`, { headers: { "x-player-token": token } });
+      const { gameId, playerId } = body;
+      await makeRequest(port, `/api/games/${gameId}/history`, { headers: { "x-player-id": playerId } });
       const lobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
       expect(lobby.body.seats["player-1"].devViewing).toBe(true);
     });
@@ -326,13 +351,13 @@ describe("HTTP API", () => {
         method: "POST",
         body: { startInLobby: false, config: { cardMode: "commandDeck" } },
       });
-      const { gameId, token } = body;
-      const normal = await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-token": token } });
+      const { gameId, playerId } = body;
+      const normal = await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-id": playerId } });
       expect(normal.body.view.cards.hand).toHaveLength(5);
       expect(normal.body.view.allCards).toBeUndefined();
       expect(normal.body.view.cardMode).toBe("commandDeck");
 
-      const dev = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, { headers: { "x-player-token": token } });
+      const dev = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, { headers: { "x-player-id": playerId } });
       expect(Object.keys(dev.body.view.allCards).sort()).toEqual(["player-1", "player-2"]);
 
       const hand: string[] = normal.body.view.cards.hand;
@@ -342,14 +367,14 @@ describe("HTTP API", () => {
         : [{ type: "PLAY_CARD", playerId: "player-1", planetId: "p-0-0", cardId: hand[0], targets: { produce: "p-0-0", assault: "p-1-0" } }];
       const res = await makeRequest(port, `/api/games/${gameId}/orders`, {
         method: "POST",
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
         body: { orders },
       });
       expect(res.status).toBe(200);
 
       const gen = await makeRequest(port, `/api/games/${gameId}/orders`, {
         method: "POST",
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
         body: { orders: [{ type: "GENERATE", playerId: "player-1", planetId: "p-0-0" }] },
       });
       expect(gen.status).toBe(400);
@@ -377,7 +402,7 @@ describe("HTTP API", () => {
       },
     });
     expect(ok.status).toBe(201);
-    const st = await makeRequest(port, `/api/games/${ok.body.gameId}/state`, { headers: { "x-player-token": ok.body.token } });
+    const st = await makeRequest(port, `/api/games/${ok.body.gameId}/state`, { headers: { "x-player-id": ok.body.playerId } });
     expect(new Set(st.body.view.cards.hand)).toEqual(new Set(["strike"]));
     expect(st.body.view.cards.offers).toEqual(["courier", "courier", "courier"]);
   });
@@ -406,11 +431,11 @@ describe("HTTP API", () => {
       method: "POST",
       body: { startInLobby: false },
     });
-    const { gameId, token } = createRes.body;
+    const { gameId, playerId } = createRes.body;
 
     // 1. Get state normally -> enemy ownership and forces masked under fog
     const normalState = await makeRequest(port, `/api/games/${gameId}/state`, {
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
     });
     // Find the enemy home planet (p-1-0 in 2-player game)
     const enemyPlanetId = "p-1-0";
@@ -419,14 +444,14 @@ describe("HTTP API", () => {
 
     // 2. Get state with revealAll=true -> enemy forces and ownership revealed
     const devState = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, {
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
     });
     expect(devState.body.view.planets[enemyPlanetId].ownerId).toBe("player-2");
     expect(devState.body.view.planets[enemyPlanetId].forces).toBeGreaterThan(0);
 
     // 3. GET /api/games/:id/config
     const configRes = await makeRequest(port, `/api/games/${gameId}/config`, {
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
     });
     expect(configRes.status).toBe(200);
     expect(configRes.body.config.startingForces).toBeDefined();
@@ -434,7 +459,7 @@ describe("HTTP API", () => {
     // 4. POST /api/games/:id/restart with new config
     const restartRes = await makeRequest(port, `/api/games/${gameId}/restart`, {
       method: "POST",
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
       body: {
         config: {
           startingForces: 25,
@@ -448,7 +473,7 @@ describe("HTTP API", () => {
 
     // 5. Query state after restart -> player-1 home has 25 forces
     const restartedState = await makeRequest(port, `/api/games/${gameId}/state`, {
-      headers: { "x-player-token": restartRes.body.token },
+      headers: { "x-player-id": playerId },
     });
     const ownPlanetId = Object.keys(restartedState.body.view.planets).find(
       (id) => restartedState.body.view.planets[id].ownerId === "player-1"
@@ -476,11 +501,11 @@ describe("HTTP API", () => {
 
     // 2. Restart existing game with invalid config (e.g. fractional extraRoutes and negative forces)
     const validGame = await makeRequest(port, "/api/games", { method: "POST" });
-    const { gameId, token } = validGame.body;
+    const { gameId, playerId } = validGame.body;
 
     const invalidRestart = await makeRequest(port, `/api/games/${gameId}/restart`, {
       method: "POST",
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
       body: {
         config: {
           extraRoutes: 2.5,
@@ -496,27 +521,27 @@ describe("HTTP API", () => {
 
     // Ensure session is not destroyed if restart failed
     const checkState = await makeRequest(port, `/api/games/${gameId}/state`, {
-      headers: { "x-player-token": token },
+      headers: { "x-player-id": playerId },
     });
     expect(checkState.status).toBe(200);
   });
 
   describe("battle log (eventLog)", () => {
-    const playRound = async (gameId: string, token: string, planetId: string) => {
+    const playRound = async (gameId: string, playerId: string, planetId: string) => {
       await makeRequest(port, `/api/games/${gameId}/orders`, {
         method: "POST",
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
         body: { orders: [{ type: "GENERATE", playerId: "player-1", planetId }] },
       });
       await makeRequest(port, `/api/games/${gameId}/ready`, {
         method: "POST",
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
     };
 
-    const homePlanetId = async (gameId: string, token: string) => {
+    const homePlanetId = async (gameId: string, playerId: string) => {
       const res = await makeRequest(port, `/api/games/${gameId}/state`, {
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
       return Object.keys(res.body.view.planets).find((id) => res.body.view.planets[id].ownerId === "player-1")!;
     };
@@ -527,7 +552,7 @@ describe("HTTP API", () => {
         body: { startInLobby: false },
       });
       const state = await makeRequest(port, `/api/games/${body.gameId}/state`, {
-        headers: { "x-player-token": body.token },
+        headers: { "x-player-id": body.playerId },
       });
       expect(state.body.eventLog).toEqual([]);
       expect(state.body).not.toHaveProperty("lastEvents");
@@ -538,13 +563,13 @@ describe("HTTP API", () => {
         method: "POST",
         body: { startInLobby: false },
       });
-      const { gameId, token } = body;
-      const home = await homePlanetId(gameId, token);
+      const { gameId, playerId } = body;
+      const home = await homePlanetId(gameId, playerId);
 
-      await playRound(gameId, token, home);
+      await playRound(gameId, playerId, home);
 
       const state = await makeRequest(port, `/api/games/${gameId}/state`, {
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
       const log = state.body.eventLog as Array<{ type: string; round: number; playerId?: string }>;
 
@@ -559,20 +584,20 @@ describe("HTTP API", () => {
         method: "POST",
         body: { startInLobby: false },
       });
-      const { gameId, token } = body;
-      const home = await homePlanetId(gameId, token);
+      const { gameId, playerId } = body;
+      const home = await homePlanetId(gameId, playerId);
 
-      await playRound(gameId, token, home);
+      await playRound(gameId, playerId, home);
 
       const dev = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, {
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
       const actors = new Set((dev.body.eventLog as Array<{ playerId?: string }>).map((e) => e.playerId));
       expect(actors.has("player-1")).toBe(true);
       expect(actors.has("player-2")).toBe(true);
 
       const normal = await makeRequest(port, `/api/games/${gameId}/state`, {
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
       expect(dev.body.eventLog.length).toBeGreaterThan(normal.body.eventLog.length);
     });
@@ -582,19 +607,19 @@ describe("HTTP API", () => {
         method: "POST",
         body: { startInLobby: false },
       });
-      const { gameId, token } = body;
-      const home = await homePlanetId(gameId, token);
-      await playRound(gameId, token, home);
+      const { gameId, playerId } = body;
+      const home = await homePlanetId(gameId, playerId);
+      await playRound(gameId, playerId, home);
 
       const restart = await makeRequest(port, `/api/games/${gameId}/restart`, {
         method: "POST",
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
         body: { config: { seed: 7 } },
       });
       expect(restart.status).toBe(200);
 
       const state = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, {
-        headers: { "x-player-token": restart.body.token },
+        headers: { "x-player-id": playerId },
       });
       expect(state.body.eventLog).toEqual([]);
     });
@@ -624,10 +649,10 @@ describe("HTTP API", () => {
         method: "POST",
         body: { startInLobby: false },
       });
-      const { gameId, token } = body;
+      const { gameId, playerId } = body;
 
       const state = await makeRequest(prodPort, `/api/games/${gameId}/state?revealAll=true`, {
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
 
       expect(state.status).toBe(200);
@@ -644,21 +669,21 @@ describe("HTTP API", () => {
 
     it("never marks anyone as DEV viewer without DEV_MODE", async () => {
       const { body } = await makeRequest(prodPort, "/api/games", { method: "POST", body: { startInLobby: false } });
-      const { gameId, token } = body;
-      const headers = { "x-player-token": token };
+      const { gameId, playerId } = body;
+      const headers = { "x-player-id": playerId };
       await makeRequest(prodPort, `/api/games/${gameId}/state?revealAll=true`, { headers });
       await makeRequest(prodPort, `/api/games/${gameId}/history`, { headers });
       const lobby = await makeRequest(prodPort, `/api/games/${gameId}/lobby`);
       expect(lobby.body.seats["player-1"].devViewing).toBe(false);
     });
 
-    it("never sends the history without DEV_MODE, even with a valid token", async () => {
+    it("never sends the history without DEV_MODE, even to a seated player", async () => {
       const { body } = await makeRequest(prodPort, "/api/games", {
         method: "POST",
         body: { startInLobby: false },
       });
-      const { gameId, token } = body;
-      const headers = { "x-player-token": token };
+      const { gameId, playerId } = body;
+      const headers = { "x-player-id": playerId };
       const history = await makeRequest(prodPort, `/api/games/${gameId}/history`, { headers });
       expect(history.status).toBe(403);
       expect(history.body.rounds).toBeUndefined();
@@ -672,8 +697,8 @@ describe("HTTP API", () => {
         method: "POST",
         body: { startInLobby: false },
       });
-      const { gameId, token } = body;
-      const headers = { "x-player-token": token };
+      const { gameId, playerId } = body;
+      const headers = { "x-player-id": playerId };
       // Play two rounds so the bot (player-2) has sent orders, fleets and generated forces
       for (let i = 0; i < 2; i++) {
         await makeRequest(prodPort, `/api/games/${gameId}/ready`, { method: "POST", headers, body: {} });
@@ -708,10 +733,10 @@ describe("HTTP API", () => {
         method: "POST",
         body: { startInLobby: false },
       });
-      const { gameId, token } = body;
+      const { gameId, playerId } = body;
 
       const state = await makeRequest(port, `/api/games/${gameId}/state?revealAll=true`, {
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
 
       expect(state.status).toBe(200);
@@ -737,7 +762,7 @@ describe("HTTP API", () => {
           method: "POST",
           body: { humanPlayerCount: 1, config: { playerCount: 3, planetCount: 9, maxRounds: 1 } },
         });
-        return { gameId: createRes.body.gameId as string, hostToken: createRes.body.token as string };
+        return { gameId: createRes.body.gameId as string, hostId: createRes.body.playerId as string };
       };
 
       it("claims a bot seat in the lobby", async () => {
@@ -749,10 +774,10 @@ describe("HTTP API", () => {
       });
 
       it("rejects a seatless join with 409 on an in-progress game and keeps the bot seats", async () => {
-        const { gameId, hostToken } = await createLobby();
+        const { gameId, hostId } = await createLobby();
         await makeRequest(port, `/api/games/${gameId}/start`, {
           method: "POST",
-          headers: { "x-player-token": hostToken },
+          headers: { "x-player-id": hostId },
         });
 
         const res = await joinAs(gameId);
@@ -766,14 +791,14 @@ describe("HTTP API", () => {
       });
 
       it("rejects a seatless join with 409 on a finished game", async () => {
-        const { gameId, hostToken } = await createLobby();
+        const { gameId, hostId } = await createLobby();
         await makeRequest(port, `/api/games/${gameId}/start`, {
           method: "POST",
-          headers: { "x-player-token": hostToken },
+          headers: { "x-player-id": hostId },
         });
         await makeRequest(port, `/api/games/${gameId}/ready`, {
           method: "POST",
-          headers: { "x-player-token": hostToken },
+          headers: { "x-player-id": hostId },
         });
         const lobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
         expect(lobby.body.status).toBe("game_over");
@@ -784,69 +809,68 @@ describe("HTTP API", () => {
         expect(after.body.seats["player-2"].isBot).toBe(true);
       });
 
-      it("still returns the seat for a join with a valid token (rejoin path)", async () => {
-        const { gameId, hostToken } = await createLobby();
+      it("still returns the seat for a join with a valid playerId (rejoin path)", async () => {
+        const { gameId, hostId } = await createLobby();
         await makeRequest(port, `/api/games/${gameId}/start`, {
           method: "POST",
-          headers: { "x-player-token": hostToken },
+          headers: { "x-player-id": hostId },
         });
 
-        const res = await joinAs(gameId, { "x-player-token": hostToken });
+        const res = await joinAs(gameId, { "x-player-id": hostId });
         expect(res.status).toBe(200);
         expect(res.body.seatId).toBe("player-1");
-        expect(res.body.token).toBe(hostToken);
         expect(res.body.status).toBe("in_progress");
       });
 
-      it("treats an unknown token like no token (409 on a running game)", async () => {
-        const { gameId, hostToken } = await createLobby();
+      it("rejects an unknown player id (401)", async () => {
+        const { gameId, hostId } = await createLobby();
         await makeRequest(port, `/api/games/${gameId}/start`, {
           method: "POST",
-          headers: { "x-player-token": hostToken },
+          headers: { "x-player-id": hostId },
         });
-        const res = await joinAs(gameId, { "x-player-token": "token-from-another-game" });
-        expect(res.status).toBe(409);
+        const res = await joinAs(gameId, { "x-player-id": "token-from-another-game" });
+        expect(res.status).toBe(401);
       });
     });
 
-    it("never sends seat login tokens in seat lists, only the caller's own token", async () => {
+    it("never sends the owners' player ids in seat lists", async () => {
       const createRes = await makeRequest(port, "/api/games", {
         method: "POST",
         body: { startInLobby: true, config: { playerCount: 3, planetCount: 9 } },
       });
-      const { gameId, token: hostToken } = createRes.body;
+      const { gameId, playerId: hostId } = createRes.body;
       const seatTokens = (seats: Record<string, any>) =>
-        Object.values(seats).filter((s) => "token" in s);
+        Object.values(seats).filter((s) => "token" in s || "ownerId" in s);
       expect(seatTokens(createRes.body.seats)).toHaveLength(0);
 
-      // A second player joins: they get their own token and nobody else's
+      // A second player joins: they get their own playerId and nobody else's
       const joinRes = await makeRequest(port, `/api/games/${gameId}/join`, {
         method: "POST",
-        body: { name: "Mallory", fresh: true },
+        body: { name: "Mallory" },
       });
       expect(joinRes.status).toBe(200);
-      const guestToken = joinRes.body.token;
-      expect(guestToken).toBeTruthy();
-      expect(guestToken).not.toBe(hostToken);
+      const guestId = joinRes.body.playerId;
+      expect(guestId).toBeTruthy();
+      expect(guestId).not.toBe(hostId);
       expect(seatTokens(joinRes.body.seats)).toHaveLength(0);
-      expect(JSON.stringify(joinRes.body)).not.toContain(hostToken);
+      expect(JSON.stringify(joinRes.body)).not.toContain(hostId);
 
-      // The public lobby (no token) and the lobby actions of a guest leak no tokens either
+      // The public lobby (no playerId) and the lobby actions of a guest leak no player ids either
       const lobbyRes = await makeRequest(port, `/api/games/${gameId}/lobby`);
       expect(seatTokens(lobbyRes.body.seats)).toHaveLength(0);
-      expect(JSON.stringify(lobbyRes.body)).not.toContain(hostToken);
-      expect(JSON.stringify(lobbyRes.body)).not.toContain(guestToken);
+      expect(JSON.stringify(lobbyRes.body)).not.toContain(hostId);
+      expect(JSON.stringify(lobbyRes.body)).not.toContain(guestId);
 
       const readyRes = await makeRequest(port, `/api/games/${gameId}/lobby/ready`, {
         method: "POST",
-        headers: { "x-player-token": guestToken },
+        headers: { "x-player-id": guestId },
         body: { ready: true },
       });
       expect(readyRes.status).toBe(200);
-      expect(JSON.stringify(readyRes.body)).not.toContain(hostToken);
+      expect(JSON.stringify(readyRes.body)).not.toContain(hostId);
     });
 
-    it("provides GET /lobby without token, and supports POST /join and /slot", async () => {
+    it("provides GET /lobby without playerId, and supports POST /join and /slot", async () => {
       // 1. Create game starting in lobby with 3 players
       const createRes = await makeRequest(port, "/api/games", {
         method: "POST",
@@ -857,7 +881,7 @@ describe("HTTP API", () => {
       });
       const { gameId } = createRes.body;
 
-      // 2. Fetch lobby publicly without token
+      // 2. Fetch lobby publicly without playerId
       const lobbyRes = await makeRequest(port, `/api/games/${gameId}/lobby`);
       expect(lobbyRes.status).toBe(200);
       expect(lobbyRes.body.status).toBe("lobby");
@@ -880,12 +904,12 @@ describe("HTTP API", () => {
       expect(joinRes.status).toBe(200);
       expect(joinRes.body.seatId).toBe("player-2");
       expect(joinRes.body.name).toBe("Star Captain");
-      const player2Token = joinRes.body.token;
+      const player2Id = joinRes.body.playerId;
 
       // 4. Update slot or toggle bot
       const slotRes = await makeRequest(port, `/api/games/${gameId}/slot`, {
         method: "POST",
-        headers: { "x-player-token": player2Token },
+        headers: { "x-player-id": player2Id },
         body: { seatId: "player-3", isBot: false, name: "Lieutenant Eva" },
       });
       expect(slotRes.status).toBe(200);
@@ -895,7 +919,7 @@ describe("HTTP API", () => {
       // 5. Update config in lobby via POST /config
       const configRes = await makeRequest(port, `/api/games/${gameId}/config`, {
         method: "POST",
-        headers: { "x-player-token": player2Token },
+        headers: { "x-player-id": player2Id },
         body: { config: { roundDurationSeconds: 45 } },
       });
       expect(configRes.status).toBe(200);
@@ -904,7 +928,7 @@ describe("HTTP API", () => {
       // 6. Start game via POST /start
       const startRes = await makeRequest(port, `/api/games/${gameId}/start`, {
         method: "POST",
-        headers: { "x-player-token": player2Token },
+        headers: { "x-player-id": player2Id },
       });
       expect(startRes.status).toBe(200);
       expect(startRes.body.status).toBe("in_progress");
@@ -912,7 +936,7 @@ describe("HTTP API", () => {
       // 7. Verify slot changes are now blocked
       const blockedSlot = await makeRequest(port, `/api/games/${gameId}/slot`, {
         method: "POST",
-        headers: { "x-player-token": player2Token },
+        headers: { "x-player-id": player2Id },
         body: { seatId: "player-3", isBot: true },
       });
       expect(blockedSlot.status).toBe(400);
@@ -920,23 +944,24 @@ describe("HTTP API", () => {
       // 8. Quit game via POST /quit
       const quitRes = await makeRequest(port, `/api/games/${gameId}/quit`, {
         method: "POST",
-        headers: { "x-player-token": player2Token },
+        headers: { "x-player-id": player2Id },
       });
       expect(quitRes.status).toBe(200);
       expect(quitRes.body.success).toBe(true);
 
-      // Fetch state: player-2 seat is now a bot
+      // Player-2's seat is now a bot, and player-2 no longer has a seat here
       const state = await makeRequest(port, `/api/games/${gameId}/state`, {
-        headers: { "x-player-token": player2Token },
+        headers: { "x-player-id": player2Id },
       });
-      expect(state.status).toBe(200);
-      expect(state.body.seat.name).toContain("Resigned");
+      expect(state.status).toBe(403);
+      const lobbyAfterQuit = await makeRequest(port, `/api/games/${gameId}/lobby`);
+      expect(lobbyAfterQuit.body.seats["player-2"].name).toContain("Resigned");
 
       // 9. Reset match back to lobby via POST /reset by creator (player-1)
-      const player1Token = createRes.body.token;
+      const player1Id = createRes.body.playerId;
       const resetRes = await makeRequest(port, `/api/games/${gameId}/reset`, {
         method: "POST",
-        headers: { "x-player-token": player1Token },
+        headers: { "x-player-id": player1Id },
       });
       expect(resetRes.status).toBe(200);
       expect(resetRes.body.status).toBe("lobby");
@@ -952,13 +977,13 @@ describe("HTTP API", () => {
         method: "POST",
         body: { name: "Host Commander" },
       });
-      const { gameId, token: hostToken } = createRes.body;
+      const { gameId, playerId: hostId } = createRes.body;
       expect(createRes.body.name).toBe("Host Commander");
 
       // 2. Add bot via /bots
       const addBotRes = await makeRequest(port, `/api/games/${gameId}/bots`, {
         method: "POST",
-        headers: { "x-player-token": hostToken },
+        headers: { "x-player-id": hostId },
         body: { action: "add" },
       });
       expect(addBotRes.status).toBe(200);
@@ -969,12 +994,12 @@ describe("HTTP API", () => {
         method: "POST",
         body: { name: "Guest" },
       });
-      const guestToken = joinRes.body.token;
+      const guestId = joinRes.body.playerId;
 
       // 4. Host kicks guest player
       const kickRes = await makeRequest(port, `/api/games/${gameId}/kick`, {
         method: "POST",
-        headers: { "x-player-token": hostToken },
+        headers: { "x-player-id": hostId },
         body: { seatId: "player-2" },
       });
       expect(kickRes.status).toBe(200);
@@ -983,7 +1008,7 @@ describe("HTTP API", () => {
       // 5. Host toggles lobby ready
       const readyRes = await makeRequest(port, `/api/games/${gameId}/lobby/ready`, {
         method: "POST",
-        headers: { "x-player-token": hostToken },
+        headers: { "x-player-id": hostId },
         body: { ready: true },
       });
       expect(readyRes.status).toBe(200);
@@ -992,14 +1017,14 @@ describe("HTTP API", () => {
       // 6. Host starts game
       const startRes = await makeRequest(port, `/api/games/${gameId}/start`, {
         method: "POST",
-        headers: { "x-player-token": hostToken },
+        headers: { "x-player-id": hostId },
       });
       expect(startRes.status).toBe(200);
 
       // 7. Host temporarily steps away (quit with permanent: false)
       const quitTemp = await makeRequest(port, `/api/games/${gameId}/quit`, {
         method: "POST",
-        headers: { "x-player-token": hostToken },
+        headers: { "x-player-id": hostId },
         body: { permanent: false },
       });
       expect(quitTemp.status).toBe(200);
@@ -1008,7 +1033,7 @@ describe("HTTP API", () => {
       // 8. Host rejoins
       const rejoinRes = await makeRequest(port, `/api/games/${gameId}/rejoin`, {
         method: "POST",
-        headers: { "x-player-token": hostToken },
+        headers: { "x-player-id": hostId },
       });
       expect(rejoinRes.status).toBe(200);
       expect(rejoinRes.body.seat.id).toBe("player-1");
@@ -1016,7 +1041,7 @@ describe("HTTP API", () => {
       // 9. Host permanently leaves -> last human leaves -> game is deleted
       const quitPerm = await makeRequest(port, `/api/games/${gameId}/quit`, {
         method: "POST",
-        headers: { "x-player-token": hostToken },
+        headers: { "x-player-id": hostId },
         body: { permanent: true },
       });
       expect(quitPerm.status).toBe(200);
@@ -1036,11 +1061,8 @@ describe("HTTP API", () => {
           config: { playerCount: 3, planetCount: 9 },
         },
       });
-      const { gameId, token: hostToken } = createRes.body;
-      expect(createRes.body.token).toBeDefined();
-
-      // Tokens should not be predictable "token-player-n"
-      expect(hostToken).not.toBe("token-player-1");
+      const { gameId, playerId: hostId } = createRes.body;
+      expect(createRes.body.playerId).toBeDefined();
 
       // Join claiming specific seat: player-3
       const joinRes = await makeRequest(port, `/api/games/${gameId}/join`, {
@@ -1051,7 +1073,7 @@ describe("HTTP API", () => {
       expect(joinRes.body.seatId).toBe("player-3");
       expect(joinRes.body.seats["player-3"].isBot).toBe(false);
       expect(joinRes.body.seats["player-2"].isBot).toBe(true);
-      const guestToken = joinRes.body.token;
+      const guestId = joinRes.body.playerId;
 
       // Another player trying to claim player-3 is rejected with 409
       const conflictRes = await makeRequest(port, `/api/games/${gameId}/join`, {
@@ -1063,7 +1085,7 @@ describe("HTTP API", () => {
       // Guest switches from player-3 to player-2 using POST /claim-slot
       const switchRes = await makeRequest(port, `/api/games/${gameId}/claim-slot`, {
         method: "POST",
-        headers: { "x-player-token": guestToken },
+        headers: { "x-player-id": guestId },
         body: { seatId: "player-2" },
       });
       expect(switchRes.status).toBe(200);
@@ -1118,13 +1140,13 @@ describe("HTTP API", () => {
         method: "POST",
         body: { humanPlayerCount: 1 },
       });
-      return { gameId: res.body.gameId as string, token: res.body.token as string };
+      return { gameId: res.body.gameId as string, playerId: res.body.playerId as string };
     };
 
-    const startGame = async (gameId: string, token: string) => {
+    const startGame = async (gameId: string, playerId: string) => {
       const res = await makeRequest(timeoutPort, `/api/games/${gameId}/start`, {
         method: "POST",
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
       expect(res.status).toBe(200);
     };
@@ -1135,19 +1157,19 @@ describe("HTTP API", () => {
     };
 
     it("hands the host role to an online player when the host's tab is gone (SPEC §6)", async () => {
-      const { gameId, token } = await createGame();
+      const { gameId, playerId } = await createGame();
       const join = await makeRequest(timeoutPort, `/api/games/${gameId}/join`, {
         method: "POST",
         body: { name: "Friend" },
       });
       expect(join.status).toBe(200);
-      const friendToken = join.body.token as string;
+      const friendToken = join.body.playerId as string;
       const friendSeat = join.body.seatId as string;
 
       const lobby = async () => (await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`)).body;
-      const poll = (t: string) => makeRequest(timeoutPort, `/api/games/${gameId}/state`, { headers: { "x-player-token": t } });
+      const poll = (t: string) => makeRequest(timeoutPort, `/api/games/${gameId}/state`, { headers: { "x-player-id": t } });
 
-      await poll(token);
+      await poll(playerId);
       await poll(friendToken);
       let body = await lobby();
       expect(body.creatorSeatId).toBe("player-1");
@@ -1180,12 +1202,12 @@ describe("HTTP API", () => {
     });
 
     it("resets the timer on lobby adjustments by a human", async () => {
-      const { gameId, token } = await createGame();
+      const { gameId, playerId } = await createGame();
 
       clock.currentTime += 3 * MIN;
       const updateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/config`, {
         method: "POST",
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
         body: { config: { roundDurationSeconds: 40 } },
       });
       expect(updateRes.status).toBe(200);
@@ -1199,8 +1221,8 @@ describe("HTTP API", () => {
     });
 
     it("cleans up an in-progress game nobody has touched for 5 minutes", async () => {
-      const { gameId, token } = await createGame();
-      await startGame(gameId, token);
+      const { gameId, playerId } = await createGame();
+      await startGame(gameId, playerId);
 
       clock.currentTime += TIMEOUT_MS - 1000;
       expect(await gameExists(gameId)).toBe(true);
@@ -1208,19 +1230,19 @@ describe("HTTP API", () => {
       clock.currentTime += 1000;
       expect(await gameExists(gameId)).toBe(false);
       const stateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/state`, {
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
       expect(stateRes.status).toBe(404);
     });
 
     it("keeps an in-progress game alive while its human polls /state", async () => {
-      const { gameId, token } = await createGame();
-      await startGame(gameId, token);
+      const { gameId, playerId } = await createGame();
+      await startGame(gameId, playerId);
 
       for (let i = 0; i < 8; i++) {
         clock.currentTime += 2 * MIN;
         const stateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/state`, {
-          headers: { "x-player-token": token },
+          headers: { "x-player-id": playerId },
         });
         expect(stateRes.status).toBe(200);
       }
@@ -1233,8 +1255,8 @@ describe("HTTP API", () => {
     });
 
     it("does not keep an in-progress game alive via public /lobby polling or the games list", async () => {
-      const { gameId, token } = await createGame();
-      await startGame(gameId, token);
+      const { gameId, playerId } = await createGame();
+      await startGame(gameId, playerId);
 
       for (let i = 0; i < 2; i++) {
         clock.currentTime += 2 * MIN;
@@ -1250,12 +1272,12 @@ describe("HTTP API", () => {
         method: "POST",
         body: { humanPlayerCount: 1, config: { maxRounds: 1 } },
       });
-      const { gameId, token } = res.body;
-      await startGame(gameId, token);
+      const { gameId, playerId } = res.body;
+      await startGame(gameId, playerId);
 
       const readyRes = await makeRequest(timeoutPort, `/api/games/${gameId}/ready`, {
         method: "POST",
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
       });
       expect(readyRes.status).toBe(200);
       const lobby = await makeRequest(timeoutPort, `/api/games/${gameId}/lobby`);
@@ -1270,8 +1292,8 @@ describe("HTTP API", () => {
         method: "POST",
         body: { humanPlayerCount: 1, config: { roundDurationSeconds: 30 } },
       });
-      const { gameId, token } = res.body;
-      await startGame(gameId, token);
+      const { gameId, playerId } = res.body;
+      await startGame(gameId, playerId);
 
       clock.currentTime += 5 * 30 * 1000 - 1000;
       expect(await gameExists(gameId)).toBe(true);
@@ -1284,8 +1306,8 @@ describe("HTTP API", () => {
         method: "POST",
         body: { humanPlayerCount: 1, config: { roundDurationSeconds: 600 } },
       });
-      const { gameId, token } = res.body;
-      await startGame(gameId, token);
+      const { gameId, playerId } = res.body;
+      await startGame(gameId, playerId);
 
       // 5 rounds would be 50 minutes
       clock.currentTime += 15 * MIN - 1000;
@@ -1295,10 +1317,10 @@ describe("HTTP API", () => {
     });
 
     it("follows a round duration changed in the lobby", async () => {
-      const { gameId, token } = await createGame();
+      const { gameId, playerId } = await createGame();
       const cfgRes = await makeRequest(timeoutPort, `/api/games/${gameId}/config`, {
         method: "POST",
-        headers: { "x-player-token": token },
+        headers: { "x-player-id": playerId },
         body: { config: { roundDurationSeconds: 120 } },
       });
       expect(cfgRes.status).toBe(200);
@@ -1311,17 +1333,17 @@ describe("HTTP API", () => {
     });
 
     it("does not count requests from a resigned (bot) seat as human presence", async () => {
-      const { gameId, token: hostToken } = await createGame();
+      const { gameId, playerId: hostId } = await createGame();
       const joinRes = await makeRequest(timeoutPort, `/api/games/${gameId}/join`, {
         method: "POST",
         body: { name: "Guest" },
       });
-      const guestToken = joinRes.body.token;
-      await startGame(gameId, hostToken);
+      const guestId = joinRes.body.playerId;
+      await startGame(gameId, hostId);
 
       const quitRes = await makeRequest(timeoutPort, `/api/games/${gameId}/quit`, {
         method: "POST",
-        headers: { "x-player-token": guestToken },
+        headers: { "x-player-id": guestId },
         body: { permanent: true },
       });
       expect(quitRes.body.gameDeleted).toBe(false);
@@ -1330,9 +1352,9 @@ describe("HTTP API", () => {
       for (let i = 0; i < 2; i++) {
         clock.currentTime += 2 * MIN;
         const stateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/state`, {
-          headers: { "x-player-token": guestToken },
+          headers: { "x-player-id": guestId },
         });
-        expect(stateRes.status).toBe(200);
+        expect(stateRes.status).toBe(403);
       }
       clock.currentTime += 2 * MIN;
       expect(await gameExists(gameId)).toBe(false);

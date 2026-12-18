@@ -1,31 +1,30 @@
 import http from "node:http";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type GameConfig, DEFAULT_CONFIG, validateConfig } from "../config.js";
 import { GameSession, type PlayerSeat, type SessionStatus } from "./session.js";
-import { cleanName, parseCookies, PROFILE_COOKIE, profileCookie, ProfileStore, type Profile } from "./identity.js";
+import { cleanName, PLAYER_ID_HEADER, PlayerStore, type Player } from "./identity.js";
 import { validateOrders } from "../engine/orders.js";
 import { filterEventsForPlayer } from "../engine/log.js";
 import { allCardsView, equipmentViews } from "../engine/view.js";
 import type { Order } from "../types.js";
 
 /**
- * A seat as other players may see it: never includes the login token. `devViewing` tells every
- * player that this seat currently uses the DEV view and sees hidden data (T99).
+ * A seat as other players may see it: never includes the owner's player id, which is that
+ * player's credential. `devViewing` tells every player that this seat currently uses the DEV view
+ * and sees hidden data (T99).
  */
-export type PublicSeat = Omit<PlayerSeat, "token" | "profileId"> & { devViewing: boolean };
+export type PublicSeat = Omit<PlayerSeat, "ownerId"> & { devViewing: boolean };
 
-/**
- * Strips login tokens from the seat list before it goes into a response. Every player receives
- * only their own token, in the top-level `token` field of the join/claim/create response.
- */
+/** Strips the owners' player ids from the seat list before it goes into a response. */
 export function publicSeats(
   seats: Readonly<Record<string, PlayerSeat>>,
   devViewers: ReadonlySet<string> = new Set()
 ): Record<string, PublicSeat> {
   const result: Record<string, PublicSeat> = {};
   for (const [id, seat] of Object.entries(seats)) {
-    const { token: _token, profileId: _profileId, ...rest } = seat;
+    const { ownerId: _ownerId, ...rest } = seat;
     result[id] = { ...rest, devViewing: devViewers.has(id) };
   }
   return result;
@@ -47,11 +46,19 @@ export interface HttpServerOptions {
   maxRooms?: number;
 }
 
+/** A new random room id, `game-` and 6 base-36 characters (SPEC §7.1). */
+export function newRoomId(taken: (id: string) => boolean): string {
+  for (;;) {
+    const id = `game-${crypto.randomBytes(6).readUIntBE(0, 6).toString(36).slice(-6).padStart(6, "0")}`;
+    if (!taken(id)) return id;
+  }
+}
+
 /** How the room list names a room's status (SPEC §7.1 "Identity and rooms"). */
 export type RoomPhase = "waiting" | "active" | "completed";
 
 export /**
- * Public map structure for the lobby preview (no token required). Planet owners are the starting
+ * Public map structure for the lobby preview (no player id required). Planet owners are the starting
  * capitals only before the game starts; while it runs they are withheld, since the live owners and
  * other players' home planets are fog-of-war information (SPEC §3.4).
  */
@@ -88,8 +95,11 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
   const maxInactivityTimeoutMs = options?.maxInactivityTimeoutMs ?? 15 * 60 * 1000;
   const maxRooms = options?.maxRooms ?? 50;
   const clockNow = (): number => (options?.sessionTimeoutClock ? options.sessionTimeoutClock.now() : Date.now());
-  const profiles = new ProfileStore({ now: clockNow });
-  let nextGameId = 1;
+  const players = new PlayerStore({ now: clockNow });
+  /** When each room was created (room list order); kept across restarts of its match */
+  const createdAt = new Map<string, number>();
+  /** Room ids ever used, so a stale link never opens another room */
+  const usedRoomIds = new Set<string>();
 
   /** Read per sweep, because the round duration can still change while a game is in the lobby. */
   const inactivityTimeoutMs = (session: GameSession): number =>
@@ -102,13 +112,14 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       if (idleTime >= inactivityTimeoutMs(session)) {
         session.destroy();
         sessions.delete(id);
+        createdAt.delete(id);
       }
     }
   };
 
   const cleanupInterval = setInterval(() => {
     cleanupInactiveGames();
-    profiles.prune();
+    players.prune();
   }, 10_000);
   if (typeof (cleanupInterval as any).unref === "function") {
     (cleanupInterval as any).unref();
@@ -159,38 +170,11 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       });
     };
 
-    // Helper: get bearer or header token
-    const getToken = (): string | null => {
-      const authHeader = req.headers.authorization;
-      if (authHeader && authHeader.startsWith("Bearer ")) {
-        return authHeader.substring(7).trim();
-      }
-      const tokenHeader = req.headers["x-player-token"];
-      if (typeof tokenHeader === "string") {
-        return tokenHeader.trim();
-      }
-      return parsedUrl.searchParams.get("token");
-    };
-
-    // Browser profile identity (identity.ts): resolved from the HttpOnly cookie only. `ensureProfile`
-    // creates one (and sets the cookie) for requests that seat a player.
-    const forwardedProto = req.headers["x-forwarded-proto"];
-    const secureRequest =
-      (typeof forwardedProto === "string" && forwardedProto.split(",")[0]!.trim() === "https") ||
-      Boolean((req.socket as { encrypted?: boolean }).encrypted);
-    const cookieSecret = parseCookies(req.headers.cookie)[PROFILE_COOKIE];
-    let profile: Profile | undefined = profiles.resolve(cookieSecret);
-    if (profile && cookieSecret) {
-      // Sliding expiry: every request renews the cookie's lifetime
-      res.setHeader("Set-Cookie", profileCookie(cookieSecret, secureRequest));
-    }
-    const ensureProfile = (): Profile => {
-      if (profile) return profile;
-      const created = profiles.create();
-      res.setHeader("Set-Cookie", profileCookie(created.secret, secureRequest));
-      profile = created.profile;
-      return profile;
-    };
+    // Player identity (identity.ts): the player id the client sends with every request
+    const playerHeader = req.headers[PLAYER_ID_HEADER];
+    const me: Player | undefined = players.get(typeof playerHeader === "string" ? playerHeader.trim() : undefined);
+    const unknownPlayer = () =>
+      sendJson(401, { error: "Unknown player: register with POST /api/players first", code: "unknown_player" });
 
     // 2. API Routes
     if (pathname.startsWith("/api/")) {
@@ -200,7 +184,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         const gamesList = Array.from(sessions.entries()).map(([id, s]) => {
           const seats = Object.values(s.getSeats());
           const host = s.getSeats()[s.getCreatorSeatId()];
-          const mine = profile ? s.getSeatByProfile(profile.id) : undefined;
+          const mine = s.getSeatByOwner(me?.id);
           return {
             id,
             status: s.getStatus(),
@@ -215,28 +199,35 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             hostName: host && !host.isBot ? host.name : null,
             hostOnline: s.isOnline(s.getCreatorSeatId()),
             mySeatId: mine?.id ?? null,
+            createdAt: createdAt.get(id) ?? 0,
           };
         });
         return sendJson(200, { games: gamesList, maxRooms });
       }
 
-      // This browser profile: its name and its seats in every room (SPEC §7.1). Seat tokens are
-      // handed out here only to the profile the seat is bound to, so every tab of the same browser
-      // profile acts as the same player, and another browser profile never sees them.
-      if (pathname === "/api/session" && (method === "GET" || method === "POST")) {
+      // Register a player: POST /api/players { name }
+      if (method === "POST" && pathname === "/api/players") {
+        readBody((body) => {
+          const player = players.register(body?.name);
+          sendJson(201, { playerId: player.id, name: player.name });
+        });
+        return;
+      }
+
+      // This player: name and seats in every room (GET), or a new name (POST)
+      if (pathname === "/api/players/me" && (method === "GET" || method === "POST")) {
+        if (!me) return unknownPlayer();
         const respond = () => {
-          const me = ensureProfile();
           const rooms = Array.from(sessions.entries()).flatMap(([id, s]) => {
-            const seat = s.getSeatByProfile(me.id);
+            const seat = s.getSeatByOwner(me.id);
             return seat
-              ? [{ gameId: id, seatId: seat.id, name: seat.name, token: seat.token, status: s.getStatus(), phase: roomPhase(s.getStatus()) }]
+              ? [{ gameId: id, seatId: seat.id, name: seat.name, status: s.getStatus(), phase: roomPhase(s.getStatus()) }]
               : [];
           });
-          return sendJson(200, { name: me.name, rooms });
+          return sendJson(200, { playerId: me.id, name: me.name, rooms });
         };
         if (method === "GET") return respond();
         readBody((body) => {
-          const me = ensureProfile();
           const name = cleanName(body?.name);
           if (name) me.name = name;
           respond();
@@ -246,6 +237,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
       // Create new game: POST /api/games
       if (method === "POST" && pathname === "/api/games") {
+        if (!me) return unknownPlayer();
         readBody((body) => {
           if (sessions.size >= maxRooms) {
             return sendError(409, `The server already has ${maxRooms} rooms; close or finish one first`);
@@ -274,27 +266,25 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             return sendJson(400, { error: `Failed to initialize game: ${msg}` });
           }
 
-          const me = ensureProfile();
           const requestedName = cleanName(body.name) || me.name;
           if (requestedName) {
             session.setPlayerName("player-1", requestedName);
             me.name = requestedName;
           }
-          session.bindProfile("player-1", me.id);
+          session.setOwner("player-1", me.id);
 
-          const gameId = `game-${nextGameId++}`;
+          const gameId = newRoomId((id) => usedRoomIds.has(id));
+          usedRoomIds.add(gameId);
           sessions.set(gameId, session);
+          createdAt.set(gameId, clockNow());
 
-          const seats = session.getSeats();
-          const firstHuman = Object.values(seats).find((s) => !s.isBot);
-
+          const seat = session.getSeats()["player-1"]!;
           return sendJson(201, {
             gameId,
-            seatId: firstHuman?.id ?? "player-1",
-            name: firstHuman?.name ?? "Player 1",
-            token: firstHuman?.token ?? "",
+            seatId: seat.id,
+            name: seat.name,
             status: session.getStatus(),
-            seats: publicSeats(seats),
+            seats: publicSeats(session.getSeats()),
           });
         });
         return;
@@ -314,19 +304,15 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendError(404, `Game '${gameId}' not found`);
       }
 
-      // The seat of this browser profile in this room, from the validated cookie only
-      const profileSeat = profile ? session.getSeatByProfile(profile.id) : undefined;
+      // The seat this player owns in this room, if any
+      const mySeat = session.getSeatByOwner(me?.id);
 
       // Presence and host handover (SPEC §6): every request from a seated human marks it online;
       // a host who has been gone for a while hands the host role to an online human.
-      {
-        const presenceToken = getToken();
-        const presenceSeat = (presenceToken ? session.getSeatByToken(presenceToken) : undefined) ?? profileSeat;
-        if (presenceSeat && !presenceSeat.isBot) session.markSeen(presenceSeat.id);
-        session.refreshHost();
-      }
+      if (mySeat) session.markSeen(mySeat.id);
+      session.refreshHost();
 
-      // 2a. Public Lobby / Session endpoints (no token required)
+      // 2a. Public Lobby / Session endpoints (no player id required)
       if (method === "GET" && subpath === "lobby") {
         return sendJson(200, {
           gameId,
@@ -337,8 +323,8 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           creatorSeatId: session.getCreatorSeatId(),
           onlineSeatIds: session.getOnlineSeatIds(),
           devMode,
-          // This browser profile's seat here, so a new tab continues as the same player
-          you: profileSeat ? { seatId: profileSeat.id, name: profileSeat.name, token: profileSeat.token } : null,
+          // This player's seat here, or null
+          mySeatId: mySeat?.id ?? null,
           mapPreview: mapPreviewData(session),
         });
       }
@@ -350,103 +336,60 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
       // Join game: POST /api/games/:id/join
       if (method === "POST" && subpath === "join") {
+        if (!me) return unknownPlayer();
         readBody((body) => {
-          const me = ensureProfile();
           const requestedName = cleanName(body.name);
           if (requestedName) me.name = requestedName;
           const requestedSeatId = typeof body.seatId === "string" ? body.seatId.trim() : undefined;
-          const fresh = Boolean(body.fresh);
-          const seats = session.getSeats();
+          const joined = (seat: PlayerSeat) =>
+            sendJson(200, {
+              success: true,
+              seatId: seat.id,
+              name: seat.name,
+              status: session.getStatus(),
+              seats: publicSeats(session.getSeats(), session.getDevViewers()),
+            });
 
-          // 1. A seat this player already holds: by its token (unless forcing a fresh join), or by
-          //    the browser profile. One browser profile is one player, so `fresh` never gives a
-          //    second seat to a profile that holds one already.
-          const existingToken = getToken();
-          const tokenSeat = existingToken && !fresh ? session.getSeatByToken(existingToken) : undefined;
-          const heldSeat = (tokenSeat && !tokenSeat.isBot ? tokenSeat : undefined) ?? session.getSeatByProfile(me.id);
-          {
-            const existingSeat = heldSeat;
-            if (existingSeat) {
-              // A seat held by token alone joins this browser profile; another profile's seat stays theirs
-              if (!existingSeat.profileId) session.bindProfile(existingSeat.id, me.id);
-              if (!existingSeat.isBot) session.touchActivity();
-
-              // If a different seat was requested, attempt to switch to it
-              if (requestedSeatId && requestedSeatId !== existingSeat.id) {
-                if (session.getStatus() !== "lobby") {
-                  return sendError(409, "Cannot switch seats while game is in progress");
-                }
-                const switchRes = session.switchSeat(existingSeat.id, requestedSeatId);
-                if (!switchRes.success || !switchRes.seat) {
-                  return sendError(409, switchRes.error ?? "Failed to switch seat");
-                }
-                if (requestedName) {
-                  session.setPlayerName(switchRes.seat.id, requestedName);
-                }
-                return sendJson(200, {
-                  success: true,
-                  seatId: switchRes.seat.id,
-                  name: switchRes.seat.name,
-                  token: switchRes.seat.token,
-                  status: session.getStatus(),
-                  seats: publicSeats(session.getSeats(), session.getDevViewers()),
-                });
+          // 1. A seat this player holds already: joining again returns it (or switches, in the lobby)
+          if (mySeat) {
+            session.touchActivity();
+            if (requestedSeatId && requestedSeatId !== mySeat.id) {
+              const switchRes = session.switchSeat(mySeat.id, requestedSeatId);
+              if (!switchRes.success || !switchRes.seat) {
+                return sendError(409, switchRes.error ?? "Failed to switch seat");
               }
-
-              if (requestedName) {
-                session.setPlayerName(existingSeat.id, requestedName);
-              }
-              return sendJson(200, {
-                success: true,
-                seatId: existingSeat.id,
-                name: existingSeat.name,
-                token: existingSeat.token,
-                status: session.getStatus(),
-                seats: publicSeats(session.getSeats(), session.getDevViewers()),
-              });
+              if (requestedName) session.setPlayerName(switchRes.seat.id, requestedName);
+              return joined(switchRes.seat);
             }
+            if (requestedName) session.setPlayerName(mySeat.id, requestedName);
+            return joined(mySeat);
           }
 
           // 2. New seats are only handed out in the lobby. Once the match runs, a seat cannot be
-          //    switched from bot to human, so a token for it would not work.
+          //    switched from bot to human.
           if (session.getStatus() !== "lobby") {
             return sendError(409, "Game already started");
           }
 
-          // 3. Find bot seat to claim
-          const targetSeatId = requestedSeatId ?? Object.values(seats).find((s) => s.isBot)?.id;
+          // 3. Take the requested bot seat, or the first one
+          const targetSeatId = requestedSeatId ?? Object.values(session.getSeats()).find((s) => s.isBot)?.id;
           if (!targetSeatId) {
             return sendError(409, "Game is full, no available player slots");
           }
-
           const claimRes = session.claimSeat(targetSeatId, requestedName || me.name || undefined);
           if (!claimRes.success || !claimRes.seat) {
             return sendError(409, claimRes.error ?? "Failed to claim seat");
           }
-          session.bindProfile(claimRes.seat.id, me.id);
-
-          return sendJson(200, {
-            success: true,
-            seatId: claimRes.seat.id,
-            name: claimRes.seat.name,
-            token: claimRes.seat.token,
-            status: session.getStatus(),
-            seats: publicSeats(session.getSeats(), session.getDevViewers()),
-          });
+          session.setOwner(claimRes.seat.id, me.id);
+          return joined(claimRes.seat);
         });
         return;
       }
 
-      // 2b. Authenticated endpoints: a seat token, or the seat of this browser profile
-      const requestToken = getToken();
-      const seat = (requestToken ? session.getSeatByToken(requestToken) : undefined) ?? profileSeat;
-      if (!seat) {
-        if (!requestToken) return sendError(401, "Missing authentication token");
-        return sendError(403, "Invalid player token for this game");
-      }
-      const token = seat.token;
-      // A token used from a browser profile binds the seat to it (e.g. a seat from before cookies)
-      if (profile && !seat.isBot && !seat.profileId) session.bindProfile(seat.id, profile.id);
+      // 2b. Endpoints for the seat this player owns in this room
+      if (!me) return unknownPlayer();
+      if (!mySeat) return sendError(403, "You have no seat in this game");
+      const seat = mySeat;
 
       // A seated human is still around: keeps the game from being cleaned up.
       if (!seat.isBot) session.touchActivity();
@@ -467,7 +410,6 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             success: true,
             seatId: switchRes.seat.id,
             name: switchRes.seat.name,
-            token: switchRes.seat.token,
             seats: publicSeats(session.getSeats(), session.getDevViewers()),
           });
         });
@@ -569,6 +511,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         }
         session.destroy();
         sessions.delete(gameId);
+        createdAt.delete(gameId);
         return sendJson(200, { success: true, gameId, closed: true });
       }
 
@@ -611,8 +554,8 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
       // POST /api/games/:id/rejoin
       if (method === "POST" && subpath === "rejoin") {
-        const rejoinedSeat = session.rejoinGame(token);
-        if (!rejoinedSeat) return sendError(404, "Seat not found for this token");
+        const rejoinedSeat = session.rejoinGame(seat.id);
+        if (!rejoinedSeat) return sendError(404, "Seat not found");
         return sendJson(200, {
           success: true,
           seat: { id: rejoinedSeat.id, name: rejoinedSeat.name, isAway: false },
@@ -631,6 +574,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           if (permanent && session.getHumanCount() === 0) {
             session.destroy();
             sessions.delete(gameId);
+            createdAt.delete(gameId);
             gameDeleted = true;
           }
 
@@ -716,7 +660,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
       // GET /api/games/:id/history (DEV mode only, SPEC §3.7): full, unfiltered game record.
       // Hidden data leaves the server only here, and only when the server runs in DEV_MODE, the
-      // request carries a valid token for this game (checked above) and the client asks for it.
+      // request comes from a player seated in this game (checked above) and the client asks for it.
       if (method === "GET" && subpath === "history") {
         if (!devMode) {
           return sendError(403, "The game history is only available when the server runs in DEV_MODE");
@@ -804,13 +748,12 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
           const seats = newSession.getSeats();
           const firstHuman = Object.values(seats).find((s) => !s.isBot);
-          if (firstHuman && profile) newSession.bindProfile(firstHuman.id, profile.id);
+          if (firstHuman) newSession.setOwner(firstHuman.id, me.id);
 
           return sendJson(200, {
             success: true,
             gameId,
             seatId: firstHuman?.id ?? "player-1",
-            token: firstHuman?.token ?? "",
             seats: publicSeats(seats),
             config: newConfig,
           });

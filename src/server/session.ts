@@ -9,7 +9,6 @@ import type { GameState, Order, RoundRecord, TurnEvent } from "../types.js";
 
 export type { RoundRecord } from "../types.js";
 import { createRng, type Rng } from "../utils/prng.js";
-import crypto from "node:crypto";
 
 export interface Clock {
   now(): number;
@@ -39,14 +38,13 @@ export interface PlayerSeat {
   id: string;
   name: string;
   isBot: boolean;
-  token: string;
   ready: boolean;
   isAway?: boolean;
   /**
-   * Server-side browser profile that holds this seat (identity.ts). Never sent to clients and never
-   * taken from a request body: it is set from the validated profile cookie only.
+   * Player id (identity.ts) that holds this human seat. Bot seats have none. Never sent to other
+   * players: the player id is the player's only credential.
    */
-  profileId?: string;
+  ownerId?: string;
   /** The player surrendered (SPEC §3.5): they may watch, never act */
   surrendered?: boolean;
 }
@@ -83,7 +81,6 @@ export class GameSession {
   private readonly clock: Clock;
   private rng: Rng;
   private readonly seats: Record<string, PlayerSeat> = {};
-  private readonly tokenGen: (seatId: string) => string;
   private pendingOrders: Record<string, Order[]> = {};
   private roundEndsAt: number = 0;
   private currentTimeoutId: unknown = null;
@@ -107,7 +104,6 @@ export class GameSession {
     options?: {
       clock?: Clock;
       humanPlayerCount?: number;
-      sessionTokenGenerator?: (seatId: string) => string;
       startInLobby?: boolean;
       creatorSeatId?: string;
     }
@@ -121,7 +117,6 @@ export class GameSession {
     // The creator has just made the request that created the game
     this.lastSeenAt[this.creatorSeatId] = this.lastActivityAt;
 
-    this.tokenGen = options?.sessionTokenGenerator ?? (() => crypto.randomUUID());
     const humanCount = options?.humanPlayerCount ?? 1;
 
     for (let s = 1; s <= config.playerCount; s++) {
@@ -131,7 +126,6 @@ export class GameSession {
         id: seatId,
         name: isBot ? `Bot ${s}` : `Player ${s}`,
         isBot,
-        token: this.tokenGen(seatId),
         ready: false,
       };
     }
@@ -180,27 +174,23 @@ export class GameSession {
     return this.seats;
   }
 
-  public getSeatByToken(token: string): PlayerSeat | undefined {
-    return Object.values(this.seats).find((s) => s.token === token);
-  }
-
-  /** The human seat held by a browser profile in this room, if any (one seat per profile). */
-  public getSeatByProfile(profileId: string): PlayerSeat | undefined {
-    if (!profileId) return undefined;
-    return Object.values(this.seats).find((s) => !s.isBot && s.profileId === profileId);
+  /** The human seat a player holds in this room, if any (one seat per player). */
+  public getSeatByOwner(playerId: string | undefined): PlayerSeat | undefined {
+    if (!playerId) return undefined;
+    return Object.values(this.seats).find((s) => !s.isBot && s.ownerId === playerId);
   }
 
   /**
-   * Binds a human seat to a browser profile, so every tab of that browser profile acts as this
-   * seat. A profile holds at most one seat per room: an older binding in this room is dropped.
+   * Gives a human seat to a player. A player holds at most one seat per room: an older one in this
+   * room loses its owner.
    */
-  public bindProfile(seatId: string, profileId: string): boolean {
+  public setOwner(seatId: string, playerId: string): boolean {
     const seat = this.seats[seatId];
-    if (!seat || seat.isBot || !profileId) return false;
+    if (!seat || seat.isBot || !playerId) return false;
     for (const other of Object.values(this.seats)) {
-      if (other !== seat && other.profileId === profileId) delete other.profileId;
+      if (other !== seat && other.ownerId === playerId) delete other.ownerId;
     }
-    seat.profileId = profileId;
+    seat.ownerId = playerId;
     return true;
   }
 
@@ -287,8 +277,7 @@ export class GameSession {
     if (!seat) return false;
     seat.isBot = isBot;
     seat.ready = false;
-    seat.token = this.tokenGen(seatId);
-    delete seat.profileId;
+    delete seat.ownerId;
     if (isBot && !seat.name.startsWith("Bot")) {
       const idx = seatId.replace("player-", "");
       seat.name = `Bot ${idx}`;
@@ -314,8 +303,7 @@ export class GameSession {
     }
     seat.isBot = false;
     seat.ready = false;
-    seat.token = this.tokenGen(seatId);
-    delete seat.profileId;
+    delete seat.ownerId;
     if (name?.trim()) {
       seat.name = name.trim();
     }
@@ -351,20 +339,18 @@ export class GameSession {
     // Vacate previous seat back to a bot
     const fromIdx = fromSeatId.replace("player-", "");
     const playerName = fromSeat.name;
-    const profileId = fromSeat.profileId;
-    delete fromSeat.profileId;
+    const ownerId = fromSeat.ownerId;
+    delete fromSeat.ownerId;
     fromSeat.isBot = true;
     fromSeat.name = `Bot ${fromIdx}`;
     fromSeat.ready = false;
-    fromSeat.token = this.tokenGen(fromSeatId);
 
     // Claim target seat
     toSeat.isBot = false;
     toSeat.name = playerName;
     toSeat.ready = false;
-    toSeat.token = this.tokenGen(toSeatId);
-    if (profileId) toSeat.profileId = profileId;
-    else delete toSeat.profileId;
+    if (ownerId) toSeat.ownerId = ownerId;
+    else delete toSeat.ownerId;
 
     // If the room creator moved, keep creator seat in sync
     if (this.creatorSeatId === fromSeatId) {
@@ -394,7 +380,6 @@ export class GameSession {
           id: seatId,
           name: `Bot ${s}`,
           isBot: true,
-          token: this.tokenGen(seatId),
           ready: false,
         };
       }
@@ -522,9 +507,8 @@ export class GameSession {
     seat.isBot = true;
     seat.name = `Bot ${idx}`;
     seat.ready = false;
-    // Issue a new token and drop the profile so the kicked player can no longer act as this seat
-    seat.token = this.tokenGen(seatId);
-    delete seat.profileId;
+    // The kicked player can no longer act as this seat
+    delete seat.ownerId;
     this.syncPlayerNames();
     this.touchActivity();
     return true;
@@ -614,10 +598,10 @@ export class GameSession {
       seat.isAway = false;
       const idx = seatId.replace("player-", "");
       seat.name = `Bot ${idx} (Resigned)`;
-      delete seat.profileId;
+      delete seat.ownerId;
       this.syncPlayerNames();
     } else {
-      // Temporarily away: bot plays on their behalf, but player can rejoin with same token
+      // Temporarily away: bot plays on their behalf, but the player can rejoin
       seat.isAway = true;
       seat.ready = false;
     }
@@ -633,8 +617,8 @@ export class GameSession {
     return true;
   }
 
-  public rejoinGame(token: string): PlayerSeat | undefined {
-    const seat = Object.values(this.seats).find((s) => s.token === token);
+  public rejoinGame(seatId: string): PlayerSeat | undefined {
+    const seat = this.seats[seatId];
     if (!seat) return undefined;
     seat.isAway = false;
     return seat;
