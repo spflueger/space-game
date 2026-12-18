@@ -901,3 +901,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/orders.ts`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
   - Build: a Draw play calls the endpoint (hint "cannot be undone"), locked chips without ×, drawn cards fly in
   - Tests: client order helpers keep locked plays out of the undoable list
+- [x] **T131. Equipment destruction types** ([DDR-010 §4](../decisions/domain/DDR-010-command-deck-rebuild.md#4-equipment-destruction-types))
+  - Files: `src/engine/equip.ts`, `src/engine/cards.ts`, `src/engine/keywords.ts`
+  - Build: `equip.destroy` = `lives` | `planetLost` | `attacked`; destroyed → removed for good, ran out → discard pile
+  - Tests: each type in a battle and on a conquest
