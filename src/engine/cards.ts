@@ -412,6 +412,7 @@ export function clonePlayerCards(c: PlayerCards): PlayerCards {
     market: [...(c.market ?? [])],
     extraDraw: c.extraDraw,
     ...(c.rerolls ? { rerolls: c.rerolls } : {}),
+    ...(c.locked && c.locked.length > 0 ? { locked: c.locked.map((o) => ({ ...o, targets: { ...(o.targets ?? {}) } })) } : {}),
   };
 }
 

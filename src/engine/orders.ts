@@ -98,11 +98,14 @@ export function validateOrders(
   // +Actions plays (DDR-010 §2) raise the budget for every order of the round, and their own
   // action cost is set aside before the other orders. Start from every such play in the list; when
   // one is rejected, run again with only the accepted ones (the set only shrinks, so this ends).
-  const gives = (o: Order): o is PlayCardOrder => o.type === "PLAY_CARD" && (playEffects(o.cardId, o.mode).gainActions ?? 0) > 0;
+  // Locked plays (DDR-010 §3) were paid while planning: their cost is set aside too.
+  const gain = (o: Order): number => (o.type === "PLAY_CARD" ? (playEffects(o.cardId, o.mode).gainActions ?? 0) : 0);
+  const gives = (o: Order): o is PlayCardOrder => gain(o) > 0;
+  const lockedCost = orders.reduce((n, o) => n + (o.type === "PLAY_CARD" && o.locked && gain(o) === 0 ? cardActionCost(o.cardId) : 0), 0);
   let gainPlays = orders.filter(gives);
   for (;;) {
     const bonus = gainPlays.reduce((n, o) => n + (playEffects(o.cardId, o.mode).gainActions ?? 0), 0);
-    const reserve = gainPlays.reduce((n, o) => n + cardActionCost(o.cardId), 0);
+    const reserve = lockedCost + gainPlays.reduce((n, o) => n + cardActionCost(o.cardId), 0);
     const result = validateOrdersWithBonus(state, playerId, orders, config, bonus, reserve);
     const accepted = result.acceptedOrders.filter(gives);
     if (accepted.length >= gainPlays.length) return result;
@@ -443,9 +446,15 @@ function validateCardOrders(
     beaconPlayed: false,
   };
   const acceptedPlays: PlayCardOrder[] = [];
-  // Plays that give actions first, so their actions are there for the others (DDR-010 §2)
+  // Locked plays first (paid while planning, DDR-010 §3), then plays that give actions, so their
+  // actions are there for the others (DDR-010 §2)
   const gain = (o: CardOrder) => (o.type === "PLAY_CARD" ? (playEffects(o.cardId, o.mode).gainActions ?? 0) : 0);
-  const playsFirst = [...cardOrders.filter((o) => gain(o) > 0), ...cardOrders.filter((o) => gain(o) === 0)];
+  const isLocked = (o: CardOrder) => o.type === "PLAY_CARD" && o.locked === true;
+  const playsFirst = [
+    ...cardOrders.filter(isLocked),
+    ...cardOrders.filter((o) => !isLocked(o) && gain(o) > 0),
+    ...cardOrders.filter((o) => !isLocked(o) && gain(o) === 0),
+  ];
 
   for (const order of playsFirst) {
     if (order.type !== "PLAY_CARD") continue;
@@ -454,7 +463,9 @@ function validateCardOrders(
       rejected.push({ order, reason: `Unknown card '${order.cardId}'` });
       continue;
     }
-    if ((ctx.handLeft.get(def.id) ?? 0) <= 0) {
+    // A locked play's card already left the hand (DDR-010 §3)
+    const inHand = order.locked !== true;
+    if (inHand && (ctx.handLeft.get(def.id) ?? 0) <= 0) {
       rejected.push({ order, reason: `Card '${def.name}' is not in the hand` });
       continue;
     }
@@ -467,7 +478,7 @@ function validateCardOrders(
       continue;
     }
     // The played card leaves the hand first, so Scrap cannot name the card itself
-    ctx.handLeft.set(def.id, ctx.handLeft.get(def.id)! - 1);
+    if (inHand) ctx.handLeft.set(def.id, ctx.handLeft.get(def.id)! - 1);
     // One effect per play (DDR-009 §1): the primary one or the alternative, never both
     const effects = playEffects(def.id, order.mode);
     const keywords = cardKeywords(effects);
@@ -482,13 +493,15 @@ function validateCardOrders(
       else reason = handler.check?.(ctx, amount, target) ?? null;
       if (reason && !reason.startsWith(def.name)) reason = `${def.name}: ${reason}`;
     }
+    // A Draw play resolves at once while planning and locks (DDR-010 §3): never as a normal order
+    if (!reason && !order.locked && (effects.draw ?? 0) > 0) reason = `${def.name}: a Draw card is played at once, not as an order`;
     // Its action cost (DDR-010 §2); the budget already holds the +Actions of the round's plays
     const cost = cardActionCost(def.id);
     if (!reason && cost > ctx.actionsLeft) {
       reason = `${def.name}: needs ${cost} action${cost === 1 ? "" : "s"}, ${ctx.actionsLeft} left`;
     }
     if (reason) {
-      ctx.handLeft.set(def.id, ctx.handLeft.get(def.id)! + 1);
+      if (inHand) ctx.handLeft.set(def.id, ctx.handLeft.get(def.id)! + 1);
       rejected.push({ order, reason });
       continue;
     }

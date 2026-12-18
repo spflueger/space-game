@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T128. Instant draws in the engine** ([DDR-010 §3](../decisions/domain/DDR-010-command-deck-rebuild.md#3-instant-draws))
-  - Files: new `src/engine/instant.ts`, `src/engine/index.ts`, `src/types.ts`
-  - Build: `instantPlay(state, playerId, order, config)` validates, removes the card, draws N (seeded reshuffle), stores the play in `PlayerCards.locked`; `resolveTurn` resolves locked plays with the others and clears them
-  - Tests: draw with reshuffle, locked play's other effects at resolution, determinism, budget counts locked plays
 - [ ] **T129. Instant draws: server, bots** ([DDR-010 §3](../decisions/domain/DDR-010-command-deck-rebuild.md#3-instant-draws))
   - Files: `src/server/session.ts`, `src/server/http.ts`, `src/bot/greedy-bot.ts`
   - Build: `POST /api/games/:id/instant-play`; bots play draw cards first, then plan; view shows locked plays

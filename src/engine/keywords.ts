@@ -301,12 +301,14 @@ const credits: KeywordHandler = {
   },
 };
 
-/** Draw N (DDR-004 §4): N extra cards at the next refill. */
+/** Draw N (DDR-010 §3): N cards at once while planning; the play locks (instant.ts). */
 const draw: KeywordHandler = {
   id: "draw",
   label: "Draw",
-  how: (n) => `${n} extra card${n === 1 ? "" : "s"} at the next refill.`,
+  how: (n) => `Draw ${n} card${n === 1 ? "" : "s"} at once; the play cannot be undone.`,
   onPlay(ctx, n, play) {
+    // A card's Draw acted when it was played (DDR-010 §3); only a combo's Draw comes at the refill
+    if (play.locked) return;
     const pc = ctx.cards[play.playerId];
     if (pc) pc.extraDraw += n;
   },
