@@ -925,3 +925,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/view.ts`, `src/bot/greedy-bot.ts`, client market component, lobby
   - Build: row visible to all, own bids only; bots bid cost + premium; row UI with bid +/-; lobby switch; no reroll in this mode
   - Tests: view hides others' bids, bot bids valid
+- [x] **T138. Card face bubbles, gallery card bubbles and long-press zoom** ([DDR-010 §5](../decisions/domain/DDR-010-command-deck-rebuild.md#5-card-faces-colours-and-ally-effects))
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/components/CardGallery.tsx`, `src/client/components/CardBubbles.tsx`, `src/client/App.tsx`, `src/client/style.css`, `src/client/cardGallery.ts`
+  - Build: icon bubbles across hand tiles, market cards, gallery and zoom; rich styled tooltip on bubble hover/tap; drop category bullet from effect lines; long-press (~400ms) on touch opens pinned card zoom without playing
+  - Tests: `npm test` green, cardGallery tests updated

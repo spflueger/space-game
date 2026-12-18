@@ -1516,9 +1516,28 @@ export function App() {
           : `↩ ${dragLatestRef.current.view?.planets[key]?.name ?? key}`;
       const cardId = mode === "play" ? key : "";
 
+      // Long-press detection (~400ms) on touch: opens card zoom modal instead of dragging or playing
+      let longPressTimer: number | null = null;
+      let didLongPress = false;
+      if (mode === "play" && evt.pointerType !== "mouse" && target) {
+        longPressTimer = window.setTimeout(() => {
+          longPressTimer = null;
+          if (dragging) return;
+          didLongPress = true;
+          suppressCardClickRef.current = true;
+          window.setTimeout(() => (suppressCardClickRef.current = false), 50);
+          zoomHandlers.info(key, target, "hand");
+        }, 400);
+      }
+
       const onMove = (e: PointerEvent) => {
         if (e.pointerId !== pointerId) return;
         if (!dragging && !isDrag(e.clientX - startX, e.clientY - startY)) return;
+        if (longPressTimer !== null) {
+          window.clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
+        if (didLongPress) return;
         if (!dragging) {
           dragging = true;
           setCardZoom(null);
@@ -1529,9 +1548,14 @@ export function App() {
       };
       const finish = (e: PointerEvent, cancelled: boolean) => {
         if (e.pointerId !== pointerId) return;
+        if (longPressTimer !== null) {
+          window.clearTimeout(longPressTimer);
+          longPressTimer = null;
+        }
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", onUp);
         window.removeEventListener("pointercancel", onCancel);
+        if (didLongPress) return;
         if (!dragging) return;
         // The click that follows this pointerup belongs to the drag
         suppressCardClickRef.current = true;
@@ -1576,7 +1600,7 @@ export function App() {
       window.addEventListener("pointerup", onUp);
       window.addEventListener("pointercancel", onCancel);
     },
-    [planetAtClientPoint, snapBackCardDrag, handleOrdersChanged, handleOrderError, animateCardPlay]
+    [planetAtClientPoint, snapBackCardDrag, handleOrdersChanged, handleOrderError, animateCardPlay, zoomHandlers]
   );
 
   // One-click quit: immediate view transition to lobby, server informed (seat is temporarily away)

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { cardDef } from "../../engine/cards.js";
 import { CARD_COLOURS, cardEffectLines, type GalleryTab } from "../cardGallery.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers } from "./CardZoom.js";
+import { CardBubbles } from "./CardBubbles.js";
 
 /** Keyword icons of the card tiles. */
 const KEYWORD_ICON: Readonly<Record<string, string>> = {
@@ -77,6 +78,7 @@ export function GalleryCard({
         <span class="gallery-card-name">{def.name}</span>
         {count !== undefined && <span class="gallery-card-count">×{count}</span>}
       </div>
+      <CardBubbles cardId={cardId} large={large} />
       <ul class="gallery-card-fx">
         {cardEffectLines(cardId).map((l, i) => (
           <li key={`${l.keyword}-${i}`} class={`gallery-card-line-${l.keyword}`}>

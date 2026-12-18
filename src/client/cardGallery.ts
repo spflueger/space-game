@@ -169,15 +169,7 @@ export function cardEffectLines(
         how: spec ? `${equipEffect(cardId)?.how ?? ""} ${handler.how(amount)}`.trim() : handler.how(amount),
       };
     });
-  const category = cardCategory(cardId);
   const lines = [
-    {
-      keyword: "category",
-      label: CARD_CATEGORY_NAMES[category],
-      amount: 0,
-      title: CARD_CATEGORY_NAMES[category],
-      how: CARD_CATEGORY_HELP[category],
-    },
     ...(def.secondary
       ? [{ keyword: "mode", label: modeLabel(cardId, "primary"), amount: 0, title: modeLabel(cardId, "primary"), how: "Choose this effect or the alternative, never both." }]
       : []),
