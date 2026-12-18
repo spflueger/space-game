@@ -929,3 +929,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/CardPanel.tsx`, `src/client/components/CardGallery.tsx`, `src/client/components/CardBubbles.tsx`, `src/client/App.tsx`, `src/client/style.css`, `src/client/cardGallery.ts`
   - Build: icon bubbles across hand tiles, market cards, gallery and zoom; rich styled tooltip on bubble hover/tap; drop category bullet from effect lines; long-press (~400ms) on touch opens pinned card zoom without playing
   - Tests: `npm test` green, cardGallery tests updated
+- [x] **T139. Horizontal swipe shelves for trade row and consumables** ([DDR-010 §7](../decisions/domain/DDR-010-command-deck-rebuild.md#7-market-modes))
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/style.css`
+  - Build: horizontal scrollable shelves for trade row cards and fixed-price supplies; clear sub-header for supplies; prevents awkward multi-row wrapping on narrow/mobile viewports
+  - Tests: `npm test` and `npm run check` green

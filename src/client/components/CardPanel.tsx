@@ -387,7 +387,7 @@ function TradeRowMarket({
   const row = view.tradeRow!;
   return (
     <>
-      <div class="card-row" id="card-market">
+      <div class="card-shelf" id="card-market">
         {row.row.length === 0 && <span class="card-empty">The trade row is empty</span>}
         {row.row.map((id, slot) => {
           const def = cardDef(id);
@@ -435,22 +435,27 @@ function TradeRowMarket({
         })}
       </div>
       {row.consumables.length > 0 && (
-        <div class="card-row" id="card-consumables">
-          {row.consumables.map((id) => {
-            const cost = cardDef(id)?.cost ?? 0;
-            return (
-              <CardTile
-                key={id}
-                cardId={id}
-                showCost
-                disabled={readOnly || cost > credits}
-                title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Always on sale, no bids. Goes to your discard pile.`}
-                onClick={() => onBuy(id)}
-                zoom={zoom}
-                source="market"
-              />
-            );
-          })}
+        <div class="card-shelf-sub">
+          <div class="card-shelf-title">
+            Supplies <span class="card-shelf-submeta">Fixed price · always available</span>
+          </div>
+          <div class="card-shelf" id="card-consumables">
+            {row.consumables.map((id) => {
+              const cost = cardDef(id)?.cost ?? 0;
+              return (
+                <CardTile
+                  key={id}
+                  cardId={id}
+                  showCost
+                  disabled={readOnly || cost > credits}
+                  title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Always on sale, no bids. Goes to your discard pile.`}
+                  onClick={() => onBuy(id)}
+                  zoom={zoom}
+                  source="market"
+                />
+              );
+            })}
+          </div>
         </div>
       )}
     </>

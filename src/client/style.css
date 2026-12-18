@@ -2588,6 +2588,50 @@ html[data-layout="side"] .lobby-container {
   flex-wrap: wrap;
   gap: 6px;
 }
+.card-shelf {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 4px 2px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #38bdf8 transparent;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+}
+.card-shelf::-webkit-scrollbar {
+  height: 4px;
+}
+.card-shelf::-webkit-scrollbar-track {
+  background: transparent;
+}
+.card-shelf::-webkit-scrollbar-thumb {
+  background: rgba(56, 189, 248, 0.4);
+  border-radius: 2px;
+}
+.card-shelf-sub {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(56, 189, 248, 0.2);
+}
+.card-shelf-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #7dd3fc;
+  margin: 4px 0 2px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.card-shelf-submeta {
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: #94a3b8;
+}
 .card-tile {
   display: flex;
   flex-direction: column;
