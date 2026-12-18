@@ -29,7 +29,7 @@ describe("Command Deck (DDR-004)", () => {
     hand,
     discard: [],
     bank: 0,
-    offers: ["courier", "foundry", "dreadnought"],
+    offers: ["courier", "strikeWing", "dreadnought"],
     market: ["raider", "raider"],
     extraDraw: 0,
     ...extra,
@@ -58,7 +58,7 @@ describe("Command Deck (DDR-004)", () => {
     isGameOver: false,
     winnerId: null,
     cards: {
-      "player-1": cards(["supply", "supply", "trade", "strike", "industrialHub"]),
+      "player-1": cards(["supply", "supply", "trade", "strike", "assemblyLine"]),
       "player-2": cards(["trade", "trade", "supply", "supply", "supply"]),
     },
   });
@@ -155,17 +155,17 @@ describe("Command Deck (DDR-004)", () => {
     s.cards!["player-1"]!.bank = 1;
     const { nextState, events } = resolveTurn(
       s,
-      { "player-1": [play("industrialHub", { produceTarget: "b" }), play("trade"), buy("courier")] },
+      { "player-1": [play("assemblyLine", { produceTarget: "b" }), play("trade"), buy("courier")] },
       config,
       5
     );
     // b: 2 + 1 production + 3 from the card
     expect(nextState.planets.b!.forces).toBe(6);
     const c = nextState.cards!["player-1"]!;
-    expect(c.bank).toBe(1); // 1 + 2 (Trade) - 2
-    expect(c.discard).toEqual(expect.arrayContaining(["industrialHub", "trade", "courier"]));
+    expect(c.bank).toBe(0); // 1 + 2 (Trade) - 3
+    expect(c.discard).toEqual(expect.arrayContaining(["assemblyLine", "trade", "courier"]));
     expect(events.some((e) => e.type === "CARD_BOUGHT" && e.data?.cardId === "courier")).toBe(true);
-    expect(events.some((e) => e.type === "GENERATE_APPLIED" && e.data?.card === "industrialHub" && e.data?.forces === 3)).toBe(true);
+    expect(events.some((e) => e.type === "GENERATE_APPLIED" && e.data?.card === "assemblyLine" && e.data?.forces === 3)).toBe(true);
   });
 
   it("discards the whole hand, draws 5 new cards (DDR-010 §1) and renews the offers", () => {
@@ -173,7 +173,7 @@ describe("Command Deck (DDR-004)", () => {
     const { nextState } = resolveTurn(s, { "player-1": [play("trade")] }, config, 5);
     const c = nextState.cards!["player-1"]!;
     expect(c.hand).toHaveLength(5);
-    expect(c.discard).toEqual(expect.arrayContaining(["trade", "strike", "industrialHub"]));
+    expect(c.discard).toEqual(expect.arrayContaining(["trade", "strike", "assemblyLine"]));
     expect(c.offers).toHaveLength(3);
   });
 
@@ -194,20 +194,20 @@ describe("Command Deck (DDR-004)", () => {
     const { nextState } = resolveTurn(s, { "player-1": [buy("courier")] }, config, 5);
     // The Courier is gone for good; the empty market deck is restocked with the room's consumables (DDR-009 §10)
     expect(nextState.cards!["player-1"]!.offers).not.toContain("courier");
-    expect(new Set(nextState.cards!["player-1"]!.offers)).toEqual(new Set(["mercenaryContract"]));
+    expect(new Set(nextState.cards!["player-1"]!.offers)).toEqual(new Set(["mercenaryContract", "scoutProbe"]));
     const after2 = [...nextState.cards!["player-2"]!.offers, ...nextState.cards!["player-2"]!.market].sort();
     expect(after2).toEqual(before2);
     // Unbought offers go back: player-1 keeps 5 market cards when nothing is bought
     const s2 = state();
     const r2 = resolveTurn(s2, {}, config, 5);
     const c = r2.nextState.cards!["player-1"]!;
-    expect([...c.offers, ...c.market].sort()).toEqual(["courier", "dreadnought", "foundry", "raider", "raider"]);
+    expect([...c.offers, ...c.market].sort()).toEqual(["courier", "dreadnought", "raider", "raider", "strikeWing"]);
     expect(resolveTurn(state(), {}, config, 5)).toEqual(r2);
   });
 
   it("Draw acts at once and locks the play; Scrap removes a card from the game (DDR-010 §3)", () => {
     const s = state();
-    s.cards!["player-1"]!.hand = ["surveyDrone", "recycler", "strike", "supply", "supply"];
+    s.cards!["player-1"]!.hand = ["surveyDrone", "salvageYard", "strike", "supply", "supply"];
     // As an order a Draw card is refused: it is played at once
     expect(validateOrders(s, "player-1", [play("surveyDrone")], config).rejectedOrders[0]!.reason).toContain("played at once");
     const r = instantPlay(s, "player-1", play("surveyDrone") as never, config);
@@ -218,9 +218,9 @@ describe("Command Deck (DDR-004)", () => {
     expect(locked.locked).toEqual([expect.objectContaining({ cardId: "surveyDrone", locked: true })]);
     // A client order that claims to be locked is ignored
     const fake = { ...play("supply", { produceTarget: "a" }), locked: true } as Order;
-    const { nextState, events } = resolveTurn(r.nextState, { "player-1": [fake, play("recycler", { scrapCardId: "strike" })] }, config, 5);
+    const { nextState, events } = resolveTurn(r.nextState, { "player-1": [fake, play("salvageYard", { scrapCardId: "strike" })] }, config, 5);
     const c = nextState.cards!["player-1"]!;
-    expect(events.filter((e) => e.type === "CARD_PLAYED").map((e) => e.data!.cardId)).toEqual(["surveyDrone", "recycler"]);
+    expect(events.filter((e) => e.type === "CARD_PLAYED").map((e) => e.data!.cardId)).toEqual(["surveyDrone", "salvageYard"]);
     // The whole hand went to the discard pile; a fresh 5 and no extras: the draw already happened
     expect(c.hand).toHaveLength(5);
     expect(c.locked).toBeUndefined();
@@ -236,7 +236,7 @@ describe("Command Deck (DDR-004)", () => {
     const attack: Order = { type: "SEND_FORCES", playerId: "player-1", planetId: "a", toPlanetId: "e", forces: 1 };
     const { nextState, events } = resolveTurn(
       s,
-      { "player-1": [attack, play("strike", { assaultTarget: "e" }), play("industrialHub", { produceTarget: "a" })] },
+      { "player-1": [attack, play("strike", { assaultTarget: "e" }), play("assemblyLine", { produceTarget: "a" })] },
       config,
       5
     );
@@ -288,11 +288,11 @@ describe("Command Deck (DDR-004)", () => {
     const s = state();
     const v2 = getPlayerView(s, "player-2", config);
     expect(v2.cards?.hand).toEqual(["trade", "trade", "supply", "supply", "supply"]);
-    expect(JSON.stringify(v2)).not.toContain("industrialHub");
+    expect(JSON.stringify(v2)).not.toContain("assemblyLine");
     expect(v2.allCards).toBeUndefined();
-    const { events } = resolveTurn(s, { "player-1": [play("industrialHub", { produceTarget: "b" }), buy("courier")] }, config, 5);
+    const { events } = resolveTurn(s, { "player-1": [play("assemblyLine", { produceTarget: "b" }), buy("courier")] }, config, 5);
     const log2 = filterEventsForPlayer(events, "player-2");
-    expect(JSON.stringify(log2)).not.toContain("industrialHub");
+    expect(JSON.stringify(log2)).not.toContain("assemblyLine");
     expect(JSON.stringify(log2)).not.toContain("courier");
     // The DEV helper shows everyone's
     expect(Object.keys(allCardsView(s, config)!)).toEqual(["player-1", "player-2"]);
@@ -304,19 +304,19 @@ describe("Command Deck (DDR-004)", () => {
       ...s.cards!["player-1"]!,
       draw: ["strike", "megaForge", "supply", "courier", "supply"],
       discard: ["trade", "assemblyLine"],
-      market: ["bombardFrigate", "battleCruiser", "raider"],
+      market: ["shipyard", "commandCenter", "raider"],
     };
-    s.cards!["player-2"] = { ...s.cards!["player-2"]!, draw: ["supply"], discard: [], market: ["recycler"] };
+    s.cards!["player-2"] = { ...s.cards!["player-2"]!, draw: ["supply"], discard: [], market: ["salvageYard"] };
     const v1 = getPlayerView(s, "player-1", config);
     expect(v1.cards!.drawSorted).toEqual(["courier", "megaForge", "strike", "supply", "supply"]);
     expect(v1.cards!.discardSorted).toEqual(["assemblyLine", "trade"]);
-    expect(v1.cards!.marketSorted).toEqual(["battleCruiser", "bombardFrigate", "raider"]);
+    expect(v1.cards!.marketSorted).toEqual(["commandCenter", "raider", "shipyard"]);
     // The opponent gets only their own piles, nothing of player-1's
     const v2 = getPlayerView(s, "player-2", config);
     expect(v2.cards!.drawSorted).toEqual(["supply"]);
-    expect(v2.cards!.marketSorted).toEqual(["recycler"]);
+    expect(v2.cards!.marketSorted).toEqual(["salvageYard"]);
     expect(v2.allCards).toBeUndefined();
-    for (const id of ["megaForge", "bombardFrigate", "battleCruiser", "assemblyLine"]) {
+    for (const id of ["megaForge", "shipyard", "commandCenter", "assemblyLine"]) {
       expect(JSON.stringify(v2)).not.toContain(id);
     }
     // Sorting hides the draw order: two shuffles of one pile give the same view
@@ -330,7 +330,7 @@ describe("Command Deck (DDR-004)", () => {
     expect(Object.keys(st.cards!)).toEqual(["player-1", "player-2"]);
     for (const c of Object.values(st.cards!)) {
       expect(c.hand).toHaveLength(5);
-      expect(c.draw).toHaveLength(11);
+      expect(c.draw).toHaveLength(5);
     }
     expect(createInitialState({ ...DEFAULT_CONFIG, seed: 4 }).cards).toBeUndefined();
   });

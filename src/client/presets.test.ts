@@ -10,7 +10,7 @@ import {
   type PresetStorage,
 } from "./presets.js";
 import { CLASSIC_RULES, NEW_RULES } from "../config.js";
-import { COMMAND_DECK_MARKET } from "../engine/cards.js";
+import { DEFAULT_MARKET_DECK } from "../engine/cards.js";
 
 function memoryStorage(): PresetStorage & { data: Record<string, string> } {
   const data: Record<string, string> = {};
@@ -28,11 +28,11 @@ describe("game mode presets and deck settings (DDR-004, DDR-005)", () => {
     for (const p of BUILT_IN_PRESETS) {
       expect(matchingPreset({ ...p.values, seed: 3 }, BUILT_IN_PRESETS)).toBe(p.name);
     }
-    expect(matchingPreset({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", marketDeck: COMMAND_DECK_MARKET }, BUILT_IN_PRESETS)).toBe(
+    expect(matchingPreset({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", marketDeck: DEFAULT_MARKET_DECK }, BUILT_IN_PRESETS)).toBe(
       "Command Deck"
     );
-    // The preset's market adds the equip cards at 1 copy each (DDR-007 §3)
-    expect(COMMAND_DECK_MARKET).toMatchObject({ longRangeScanner: 1, autoFactory: 1, laserTower: 1, courier: 3 });
+    // The default market has the equip cards by their price (DDR-010 §8)
+    expect(DEFAULT_MARKET_DECK).toMatchObject({ longRangeScanner: 2, autoFactory: 2, laserTower: 2, courier: 3 });
   });
 
   it("saves the deck count tables with a custom preset and compares them by content", () => {

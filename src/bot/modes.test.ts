@@ -45,7 +45,7 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
     expect(orders.some((o) => o.type === "SEND_FORCES" && o.toPlanetId === HILL_PLANET_ID)).toBe(true);
   });
 
-  it("buys the most expensive affordable offer and uses a card's alternative when the primary has no target", () => {
+  it("buys the most expensive affordable offer, keeps a card without a target, uses an alternative", () => {
     const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 3 } as GameConfig;
     const state = createInitialState(config);
     state.cards!["player-1"] = {
@@ -53,22 +53,30 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
       hand: ["strike", "trade", "courier"],
       discard: [],
       bank: 2,
-      offers: ["courier", "bombardFrigate", "megaForge"],
+      offers: ["courier", "shipyard", "megaForge"],
       market: [],
       extraDraw: 0,
     };
     const orders = botCardOrders(getPlayerView(state, "player-1", config), "player-1", config, []);
-    // No attack this round: the Strike uses its alternative effect, Produce 1 (DDR-009 §1)
+    // No attack this round: the Strike has no target and stays in the hand
     const plays = orders.filter((o): o is PlayCardOrder => o.type === "PLAY_CARD");
-    expect(plays.map((o) => o.cardId).sort()).toEqual(["courier", "strike", "trade"]);
-    expect(plays.find((o) => o.cardId === "strike")!.mode).toBe("secondary");
-    // 2 + 2 + 2 = 6 credits, + 1 from the Courier's Ally with the Trade (DDR-010 §5) = 7:
-    // Produce first while few planets is Mega Forge (6); the 1 left buys nothing
+    expect(plays.map((o) => o.cardId).sort()).toEqual(["courier", "trade"]);
+    // 2 + 2 + 3 = 7 credits, + 1 from the Courier's Ally with the Trade (DDR-010 §5) = 8:
+    // Produce first while few planets is Mega Forge (6); the 2 left buy nothing
     const buys = orders.filter((o) => o.type === "BUY_CARD").map((o) => (o as { cardId: string }).cardId);
     expect(buys).toEqual(["megaForge"]);
     expect(validateOrders(state, "player-1", orders, config).rejectedOrders).toEqual([]);
-  });
 
+    // Recon Drone: nothing to Reveal next door, so it hides the bot's Move with its Stealth alternative
+    const view = getPlayerView(state, "player-1", config);
+    for (const p of Object.values(view.planets)) if (p.forces === null) p.forces = 1;
+    view.cards!.hand = ["reconDrone"];
+    const own = Object.values(view.planets).find((p) => p.ownerId === "player-1")!;
+    const to = view.routes.find((r) => r.from === own.id)!.to;
+    const withMove = botCardOrders(view, "player-1", config, [], [{ from: own.id, to, forces: 3 }]);
+    const drone = withMove.find((o): o is PlayCardOrder => o.type === "PLAY_CARD")!;
+    expect(drone).toMatchObject({ cardId: "reconDrone", mode: "secondary", targets: { stealth: `${own.id}>${to}` } });
+  });
   it("puts an equip card on its most threatened border planet (DDR-007 §6)", () => {
     const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 3 } as GameConfig;
     const state = createInitialState(config);

@@ -104,28 +104,14 @@ const ART: Readonly<Record<string, string>> = {
     coin(44, 36, 14) + coin(76, 36, 14) + `<path d="M56 24 q4 -6 8 0 M64 48 q-4 6 -8 0" stroke="#e2e8f0" stroke-width="2" fill="none" stroke-linecap="round"/>`,
     "commerce"
   ),
-  recycle: frame(
-    // Three arrows chasing each other round a card
-    `<rect x="50" y="24" width="20" height="26" rx="2" fill="${HULL.base}"/><rect x="50" y="24" width="20" height="6" fill="${HULL.lit}"/>` +
-      `<path d="M38 36 A22 22 0 0 1 60 14 M82 36 A22 22 0 0 1 60 58 M60 58 A22 22 0 0 1 38 36" stroke="#eab308" stroke-width="3" fill="none" stroke-linecap="round"/>` +
-      `<path d="M60 10 L66 14 L60 18 Z M60 54 L54 58 L60 62 Z" fill="#eab308"/>`,
-    "commerce"
-  ),
-  recon: frame(
+  reconDrone: frame(
     // A probe sweeping a planet with a scan cone
     planet(84, 40, 13, "#6aa7ff") +
       `<path d="M30 30 L72 26 L72 54 Z" fill="#6aa7ff" opacity="0.25"/>` +
       `<rect x="22" y="26" width="12" height="8" rx="2" fill="${HULL.base}"/><rect x="22" y="26" width="12" height="3" fill="${HULL.lit}"/>`,
     "intel"
   ),
-  stealth: frame(
-    // A dim fighter half hidden in a dark cloud
-    `<ellipse cx="60" cy="38" rx="40" ry="16" fill="#0c1330" opacity="0.9"/>` +
-      `<g opacity="0.45">${fighter(58, 36, 16)}</g>` +
-      `<path d="M24 30 H40 M20 38 H38 M26 46 H40" stroke="#6aa7ff" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>`,
-    "intel"
-  ),
-  fortify: frame(
+  shieldGenerator: frame(
     // A shield dome over a planet
     planet(60, 46, 12, "#46c38a") +
       `<path d="M34 50 A26 26 0 0 1 86 50" stroke="#ff6b5e" stroke-width="3" fill="none"/>` +
@@ -173,50 +159,28 @@ const ART: Readonly<Record<string, string>> = {
     fighter(40, 30, 14) + `<path d="M56 30 H84" stroke="#ff6b5e" stroke-width="2.5" stroke-linecap="round"/>` + coin(86, 46, 10),
     "military"
   ),
-  foundry: frame(
-    // A furnace with a glowing mouth and a crucible
-    `<path d="M30 56 L36 20 H66 L72 56 Z" fill="${HULL.base}"/><path d="M36 20 H66 L64 28 H38 Z" fill="${HULL.lit}"/>` +
-      `<rect x="42" y="34" width="18" height="14" rx="3" fill="#ff9f3b"/><rect x="45" y="37" width="12" height="8" rx="2" fill="#ffe08a"/>` +
-      `<path d="M80 40 H100 L96 54 H84 Z" fill="${HULL.dark}"/><ellipse cx="90" cy="40" rx="10" ry="3" fill="#ff9f3b"/>` +
-      coin(100, 22, 7),
-    "industry"
-  ),
   strikeWing: frame(fighter(40, 22, 11) + fighter(58, 38, 13) + fighter(40, 54, 11), "military"),
-  recycler: frame(
+  salvageYard: frame(
     // Recycling arrows around a card
     `<rect x="50" y="22" width="20" height="28" rx="3" fill="${HULL.base}"/><rect x="50" y="22" width="20" height="6" rx="2" fill="${HULL.lit}"/>` +
       `<path d="M40 36 A22 22 0 0 1 76 18" stroke="#46c38a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M76 12 L82 20 L72 22 Z" fill="#46c38a"/>` +
       `<path d="M80 36 A22 22 0 0 1 44 54" stroke="#46c38a" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M44 60 L38 52 L48 50 Z" fill="#46c38a"/>`,
     "commerce"
   ),
-  industrialHub: frame(
+  commandCenter: frame(
     // An orbital station: ring, core, solar arms
     `<rect x="14" y="32" width="26" height="8" fill="#6aa7ff"/><rect x="80" y="32" width="26" height="8" fill="#6aa7ff"/>` +
       `<rect x="14" y="32" width="26" height="2.5" fill="#bcd6ff"/><rect x="80" y="32" width="26" height="2.5" fill="#bcd6ff"/>` +
       `<circle cx="60" cy="36" r="20" fill="none" stroke="${HULL.base}" stroke-width="6"/>` +
       `<path d="M44 26 A20 20 0 0 1 70 18" stroke="${HULL.lit}" stroke-width="3" fill="none"/>` +
       `<circle cx="60" cy="36" r="9" fill="${HULL.dark}"/><circle cx="58" cy="34" r="5" fill="#46c38a"/>`,
-    "industry"
-  ),
-  bombardFrigate: frame(
-    capital(36, 26, 40, 12) +
-      `<path d="M58 30 L84 48" stroke="#ff6b5e" stroke-width="3" stroke-linecap="round"/>` +
-      planet(94, 56, 16, "#5b7bb5") +
-      `<circle cx="86" cy="50" r="6" fill="#ffd2a1"/><circle cx="86" cy="50" r="3" fill="#ffffff"/>`,
-    "military"
+    "commerce"
   ),
   surveyDrone: frame(
     `<circle cx="46" cy="38" r="10" fill="${HULL.base}"/><path d="M38 32 A10 10 0 0 1 50 28" stroke="${HULL.lit}" stroke-width="3" fill="none"/>` +
       `<circle cx="46" cy="38" r="4" fill="#6aa7ff"/><path d="M36 38 H24 M56 38 H62" stroke="${HULL.dark}" stroke-width="3"/>` +
       `<path d="M68 26 A16 16 0 0 1 68 50 M76 20 A24 24 0 0 1 76 56 M84 14 A32 32 0 0 1 84 62" stroke="#6aa7ff" stroke-width="2.5" fill="none" stroke-linecap="round"/>`,
     "intel"
-  ),
-  battleCruiser: frame(
-    capital(52, 34, 64, 18) +
-      `<rect x="40" y="22" width="12" height="6" fill="${HULL.dark}"/><rect x="40" y="22" width="12" height="2" fill="${HULL.lit}"/>` +
-      `<path d="M84 34 H108" stroke="#ff6b5e" stroke-width="2.5" stroke-linecap="round"/>` +
-      `<circle cx="28" cy="52" r="5" fill="#46c38a" opacity="0.8"/><path d="M28 48 v8 M24 52 h8" stroke="#0c1330" stroke-width="2"/>`,
-    "military"
   ),
   dreadnought: frame(
     capital(56, 36, 92, 26) +
@@ -232,6 +196,14 @@ const ART: Readonly<Record<string, string>> = {
       `<rect x="50" y="34" width="20" height="14" rx="3" fill="#ff9f3b"/><rect x="54" y="37" width="12" height="8" rx="2" fill="#ffe08a"/>` +
       `<circle cx="88" cy="20" r="2" fill="#ffe08a"/><circle cx="94" cy="28" r="1.5" fill="#ff9f3b"/><circle cx="30" cy="18" r="1.8" fill="#ffe08a"/><circle cx="24" cy="28" r="1.4" fill="#ff9f3b"/>`,
     "industry"
+  ),
+  scoutProbe: frame(
+    // A small probe falling towards an unknown planet
+    planet(84, 44, 14, "#3a4a6b") +
+      `<text x="84" y="50" font-size="16" font-weight="700" text-anchor="middle" fill="#bcd6ff">?</text>` +
+      `<circle cx="36" cy="26" r="6" fill="${HULL.base}"/><circle cx="36" cy="26" r="2.5" fill="#6aa7ff"/>` +
+      `<path d="M42 30 L66 40" stroke="#6aa7ff" stroke-width="2" stroke-dasharray="3 3" stroke-linecap="round"/>`,
+    "intel"
   ),
   // Equip cards (DDR-007): an installation standing on a planet's surface
   longRangeScanner: frame(
@@ -252,6 +224,15 @@ const ART: Readonly<Record<string, string>> = {
       `<circle cx="84" cy="34" r="3" fill="${HULL.lit}"/><circle cx="78" cy="52" r="3.5" fill="${HULL.dark}"/>` +
       `<path d="M96 24 L102 28 L96 32" stroke="#46c38a" stroke-width="2" fill="none"/>` +
       fighter(100, 16, 6),
+    "industry"
+  ),
+  shipyard: frame(
+    // A dock gantry on the planet's surface with two fresh fighters lifting off
+    planet(50, 92, 44, "#3a4a6b") +
+      `<path d="M24 52 V24 H40 V52 M24 30 H40 M24 40 H40" stroke="${HULL.base}" stroke-width="3" fill="none"/>` +
+      `<path d="M60 52 V24 H76 V52 M60 30 H76 M60 40 H76" stroke="${HULL.base}" stroke-width="3" fill="none"/>` +
+      fighter(88, 26, 8) +
+      fighter(100, 42, 8),
     "industry"
   ),
   laserTower: frame(
