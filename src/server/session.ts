@@ -49,6 +49,18 @@ export interface PlayerSeat {
   surrendered?: boolean;
 }
 
+/** Default most watchers per room (SPEC §3.5 "Watching"); resigned players do not count. */
+export const DEFAULT_MAX_SPECTATORS = 5;
+
+/** A player who watches a room without a seat (SPEC §3.5 "Watching"). */
+export interface Spectator {
+  /** Public id (`spectator-N`), never the player id */
+  id: string;
+  name: string;
+  /** Resigned from a seat of this room: watches outside the limit */
+  resigned: boolean;
+}
+
 export interface SurrenderResult {
   success: boolean;
   error?: string;
@@ -98,6 +110,10 @@ export class GameSession {
   private readonly lastSeenAt: Record<string, number> = {};
   /** Surrenders that take effect at the start of the next resolution, in request order (SPEC §3.5) */
   private pendingSurrenders: string[] = [];
+  /** Watchers by player id (SPEC §3.5 "Watching") */
+  private readonly spectators = new Map<string, Spectator>();
+  private nextSpectatorNumber = 1;
+  private readonly maxSpectators: number;
 
   constructor(
     config: GameConfig,
@@ -106,6 +122,8 @@ export class GameSession {
       humanPlayerCount?: number;
       startInLobby?: boolean;
       creatorSeatId?: string;
+      /** Most watchers outside the resigned players (default DEFAULT_MAX_SPECTATORS) */
+      maxSpectators?: number;
     }
   ) {
     this.config = config;
@@ -113,6 +131,7 @@ export class GameSession {
     this.rng = createRng(config.seed);
     this.state = createInitialState(config);
     this.creatorSeatId = options?.creatorSeatId ?? "player-1";
+    this.maxSpectators = options?.maxSpectators ?? DEFAULT_MAX_SPECTATORS;
     this.lastActivityAt = this.clock.now();
     // The creator has just made the request that created the game
     this.lastSeenAt[this.creatorSeatId] = this.lastActivityAt;
@@ -191,6 +210,8 @@ export class GameSession {
       if (other !== seat && other.ownerId === playerId) delete other.ownerId;
     }
     seat.ownerId = playerId;
+    // Taking a seat ends watching (SPEC §3.5 "Watching")
+    this.spectators.delete(playerId);
     return true;
   }
 
@@ -369,6 +390,8 @@ export class GameSession {
   public updateConfig(newConfig: Partial<GameConfig>): boolean {
     if (this.status !== "lobby") return false;
     this.config = { ...this.config, ...newConfig };
+    // Competitive rooms allow no watchers
+    if (!this.watchingAllowed()) this.spectators.clear();
     this.rng = createRng(this.config.seed);
     this.state = createInitialState(this.config);
 
@@ -583,6 +606,67 @@ export class GameSession {
     this.touchActivity();
     this.startRound();
     return true;
+  }
+
+  /** Casual rooms may be watched; competitive rooms never (SPEC §3.5 "Watching"). */
+  public watchingAllowed(): boolean {
+    return (this.config.matchType ?? "casual") !== "competitive";
+  }
+
+  /** Watchers who count toward the limit (resigned players do not). */
+  private countedSpectators(): number {
+    return [...this.spectators.values()].filter((s) => !s.resigned).length;
+  }
+
+  /** Whether one more outside watcher fits. */
+  public canWatch(): boolean {
+    return this.watchingAllowed() && this.countedSpectators() < this.maxSpectators;
+  }
+
+  /**
+   * Lets a player watch without a seat. A player in a seat cannot watch; watching again is a no-op.
+   * `resigned` watchers (left their seat in this room) do not count toward the limit.
+   */
+  public addSpectator(
+    playerId: string,
+    name: string,
+    options?: { resigned?: boolean }
+  ): { success: boolean; spectator?: Spectator; error?: string } {
+    if (!playerId) return { success: false, error: "Missing player" };
+    if (!this.watchingAllowed()) return { success: false, error: "Competitive games cannot be watched" };
+    if (this.getSeatByOwner(playerId)) return { success: false, error: "You have a seat in this game" };
+    const existing = this.spectators.get(playerId);
+    if (existing) return { success: true, spectator: existing };
+    const resigned = options?.resigned === true;
+    if (!resigned && this.countedSpectators() >= this.maxSpectators) {
+      return { success: false, error: `This game already has ${this.maxSpectators} spectators` };
+    }
+    const spectator: Spectator = { id: `spectator-${this.nextSpectatorNumber++}`, name: name || "Spectator", resigned };
+    this.spectators.set(playerId, spectator);
+    return { success: true, spectator };
+  }
+
+  /** Stops a player watching. Returns whether they were watching. */
+  public removeSpectator(playerId: string): boolean {
+    return this.spectators.delete(playerId);
+  }
+
+  /** Removes a watcher by public id (the host's remove button). */
+  public kickSpectator(spectatorId: string): boolean {
+    for (const [playerId, s] of this.spectators) {
+      if (s.id === spectatorId) return this.spectators.delete(playerId);
+    }
+    return false;
+  }
+
+  /** The watcher entry of a player, if they watch this room. */
+  public getSpectator(playerId: string | undefined): Spectator | undefined {
+    return playerId ? this.spectators.get(playerId) : undefined;
+  }
+
+  /** Every watcher in joining order, without player ids. */
+  public getSpectators(): Spectator[] {
+    return [...this.spectators.values()].map((s) => ({ ...s }));
   }
 
   public quitGame(seatId: string, options?: { permanent?: boolean }): boolean {

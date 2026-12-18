@@ -7,7 +7,7 @@ import { GameSession, type PlayerSeat, type SessionStatus } from "./session.js";
 import { cleanName, PLAYER_ID_HEADER, PlayerStore, type Player } from "./identity.js";
 import { validateOrders } from "../engine/orders.js";
 import { filterEventsForPlayer } from "../engine/log.js";
-import { allCardsView, equipmentViews } from "../engine/view.js";
+import { allCardsView, equipmentViews, type PlayerView } from "../engine/view.js";
 import type { Order } from "../types.js";
 
 /**
@@ -44,6 +44,8 @@ export interface HttpServerOptions {
   maxInactivityTimeoutMs?: number;
   /** Most rooms at once, all statuses together; creating one more is refused (409). Default: 50. */
   maxRooms?: number;
+  /** Most watchers per room, resigned players not counted (SPEC §3.5 "Watching"). Default: 5. */
+  maxSpectators?: number;
 }
 
 /** A new random room id, `game-` and 6 base-36 characters (SPEC §7.1). */
@@ -81,6 +83,31 @@ function mapPreviewData(session: GameSession) {
       ...(r.extra ? { extra: true } : {}),
     })),
   };
+}
+
+/**
+ * Fills a view with the whole map: true owners and forces, every siege and all equipment. Used for
+ * the DEV view and for spectators (SPEC §3.5); never adds anyone's cards.
+ */
+function revealMap(session: GameSession, view: PlayerView): void {
+  const rawState = session.getState();
+  for (const [pId, p] of Object.entries(rawState.planets)) {
+    if (view.planets[pId]) {
+      view.planets[pId]!.forces = p.forces;
+      view.planets[pId]!.ownerId = p.ownerId;
+    }
+  }
+  // Sieges of all players (DDR-003 §4)
+  for (const [pId, siege] of Object.entries(rawState.sieges ?? {})) {
+    if (view.planets[pId]) {
+      view.planets[pId]!.contested = true;
+      view.planets[pId]!.landed = { ...siege.landed };
+    }
+  }
+  // Equipment on every planet (DDR-007 §5)
+  for (const eq of equipmentViews(rawState)) {
+    if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
+  }
 }
 
 function roomPhase(status: SessionStatus): RoomPhase {
@@ -185,6 +212,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           const seats = Object.values(s.getSeats());
           const host = s.getSeats()[s.getCreatorSeatId()];
           const mine = s.getSeatByOwner(me?.id);
+          const status = s.getStatus();
           return {
             id,
             status: s.getStatus(),
@@ -200,6 +228,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             hostOnline: s.isOnline(s.getCreatorSeatId()),
             mySeatId: mine?.id ?? null,
             createdAt: createdAt.get(id) ?? 0,
+            spectatorCount: s.getSpectators().length,
+            canWatch: status !== "game_over" && s.canWatch(),
+            watching: s.getSpectator(me?.id) !== undefined,
           };
         });
         return sendJson(200, { games: gamesList, maxRooms });
@@ -218,11 +249,13 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       if (pathname === "/api/players/me" && (method === "GET" || method === "POST")) {
         if (!me) return unknownPlayer();
         const respond = () => {
-          const rooms = Array.from(sessions.entries()).flatMap(([id, s]) => {
+          type MyRoom = { gameId: string; seatId: string | null; watching?: boolean; name: string; status: SessionStatus; phase: RoomPhase };
+          const rooms = Array.from(sessions.entries()).flatMap(([id, s]): MyRoom[] => {
             const seat = s.getSeatByOwner(me.id);
-            return seat
-              ? [{ gameId: id, seatId: seat.id, name: seat.name, status: s.getStatus(), phase: roomPhase(s.getStatus()) }]
-              : [];
+            const watching = s.getSpectator(me.id);
+            if (seat) return [{ gameId: id, seatId: seat.id, name: seat.name, status: s.getStatus(), phase: roomPhase(s.getStatus()) }];
+            if (watching) return [{ gameId: id, seatId: null, watching: true, name: watching.name, status: s.getStatus(), phase: roomPhase(s.getStatus()) }];
+            return [];
           });
           return sendJson(200, { playerId: me.id, name: me.name, rooms });
         };
@@ -260,6 +293,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
               humanPlayerCount: body.humanPlayerCount ?? 1,
               startInLobby: body.startInLobby ?? true,
               creatorSeatId: "player-1",
+              maxSpectators: options?.maxSpectators,
             });
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : String(err);
@@ -304,8 +338,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendError(404, `Game '${gameId}' not found`);
       }
 
-      // The seat this player owns in this room, if any
+      // The seat this player owns in this room, or their watcher entry (SPEC §3.5 "Watching")
       const mySeat = session.getSeatByOwner(me?.id);
+      const myWatch = mySeat ? undefined : session.getSpectator(me?.id);
 
       // Presence and host handover (SPEC §6): every request from a seated human marks it online;
       // a host who has been gone for a while hands the host role to an online human.
@@ -325,6 +360,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           devMode,
           // This player's seat here, or null
           mySeatId: mySeat?.id ?? null,
+          spectators: session.getSpectators().map(({ id, name, resigned }) => ({ id, name, resigned })),
+          mySpectatorId: myWatch?.id ?? null,
+          canWatch: session.getStatus() !== "game_over" && session.canWatch(),
           mapPreview: mapPreviewData(session),
         });
       }
@@ -386,9 +424,39 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return;
       }
 
+      // Watching without a seat (SPEC §3.5 "Watching")
+      if (method === "POST" && subpath === "watch") {
+        if (!me) return unknownPlayer();
+        if (session.getStatus() === "game_over") return sendError(409, "This game is over");
+        const res = session.addSpectator(me.id, me.name);
+        if (!res.success || !res.spectator) return sendError(409, res.error ?? "Cannot watch this game");
+        return sendJson(200, { success: true, spectatorId: res.spectator.id, spectators: session.getSpectators() });
+      }
+      if (method === "POST" && subpath === "unwatch") {
+        if (!me) return unknownPlayer();
+        return sendJson(200, { success: true, watching: false, wasWatching: session.removeSpectator(me.id) });
+      }
+      if (method === "GET" && (subpath === "state" || subpath === "") && myWatch) {
+        const view = session.getPlayerView(myWatch.id);
+        revealMap(session, view);
+        return sendJson(200, {
+          seat: { id: "", name: myWatch.name, ready: false, surrendered: false },
+          watching: true,
+          spectator: true,
+          spectatorReveal: true,
+          roundInfo: session.getRoundInfo(),
+          view,
+          eventLog: [...session.getEventHistory()],
+          pendingOrders: [],
+          seats: publicSeats(session.getSeats(), session.getDevViewers()),
+          creatorSeatId: session.getCreatorSeatId(),
+          devMode,
+        });
+      }
+
       // 2b. Endpoints for the seat this player owns in this room
       if (!me) return unknownPlayer();
-      if (!mySeat) return sendError(403, "You have no seat in this game");
+      if (!mySeat) return sendError(403, myWatch ? "Spectators cannot do this" : "You have no seat in this game");
       const seat = mySeat;
 
       // A seated human is still around: keeps the game from being cleaned up.
@@ -461,6 +529,10 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           const isCreator = seat.id === session.getCreatorSeatId();
           if (!isCreator && !devMode) {
             return sendError(403, "Only the game creator can kick players");
+          }
+          if (typeof body.spectatorId === "string") {
+            if (!session.kickSpectator(body.spectatorId)) return sendError(404, "No such spectator");
+            return sendJson(200, { success: true, spectators: session.getSpectators() });
           }
           const targetSeatId = body.seatId;
           if (!targetSeatId) return sendError(400, "Missing 'seatId' to kick");
@@ -567,6 +639,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       if (method === "POST" && subpath === "quit") {
         readBody((body) => {
           const permanent = body?.permanent !== false;
+          const name = seat.name;
           session.quitGame(seat.id, { permanent });
 
           // Auto-cleanup: If all human players have left permanently, delete the game session
@@ -577,8 +650,11 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             createdAt.delete(gameId);
             gameDeleted = true;
           }
+          // A resigned player watches on in a casual room (SPEC §3.5 "Watching")
+          const watching = permanent && !gameDeleted && session.addSpectator(me.id, name, { resigned: true }).success;
 
           return sendJson(200, {
+            watching,
             success: true,
             message: permanent ? "Left game permanently" : "Stepped away to lobby",
             status: session.getStatus(),
@@ -614,27 +690,10 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         if (revealAll) {
           // Everyone sees who looks at hidden data through the DEV view (T99); spectators are out
           if (devReveal) session.markDevView(seat.id);
-          const rawState = session.getState();
-          for (const [pId, p] of Object.entries(rawState.planets)) {
-            if (view.planets[pId]) {
-              view.planets[pId]!.forces = p.forces;
-              view.planets[pId]!.ownerId = p.ownerId;
-            }
-          }
-          // Sieges of all players (DDR-003 §4), only in this gated DEV view
-          for (const [pId, siege] of Object.entries(rawState.sieges ?? {})) {
-            if (view.planets[pId]) {
-              view.planets[pId]!.contested = true;
-              view.planets[pId]!.landed = { ...siege.landed };
-            }
-          }
-          // Equipment on every planet (DDR-007 §5), only in this gated DEV view
-          for (const eq of equipmentViews(rawState)) {
-            if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
-          }
+          revealMap(session, view);
           // Every player's cards (DDR-004 §7), only in this gated DEV view
           if (devReveal) {
-            const allCards = allCardsView(rawState, session.getConfig());
+            const allCards = allCardsView(session.getState(), session.getConfig());
             if (allCards) view.allCards = allCards;
           }
         }
@@ -737,6 +796,7 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
               clock: options?.sessionTimeoutClock,
               humanPlayerCount: body.humanPlayerCount ?? 1,
               startInLobby: body.startInLobby ?? false,
+              maxSpectators: options?.maxSpectators,
             });
           } catch (err: unknown) {
             const msg = err instanceof Error ? err.message : String(err);

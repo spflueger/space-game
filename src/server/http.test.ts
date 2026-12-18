@@ -949,11 +949,13 @@ describe("HTTP API", () => {
       expect(quitRes.status).toBe(200);
       expect(quitRes.body.success).toBe(true);
 
-      // Player-2's seat is now a bot, and player-2 no longer has a seat here
+      // Player-2's seat is now a bot, and player-2 watches on (casual room, SPEC §3.5 "Watching")
+      expect(quitRes.body.watching).toBe(true);
       const state = await makeRequest(port, `/api/games/${gameId}/state`, {
         headers: { "x-player-id": player2Id },
       });
-      expect(state.status).toBe(403);
+      expect(state.status).toBe(200);
+      expect(state.body.watching).toBe(true);
       const lobbyAfterQuit = await makeRequest(port, `/api/games/${gameId}/lobby`);
       expect(lobbyAfterQuit.body.seats["player-2"].name).toContain("Resigned");
 
@@ -1332,7 +1334,7 @@ describe("HTTP API", () => {
       expect(await gameExists(gameId)).toBe(false);
     });
 
-    it("does not count requests from a resigned (bot) seat as human presence", async () => {
+    it("does not count requests from a resigned player who watches on as human presence", async () => {
       const { gameId, playerId: hostId } = await createGame();
       const joinRes = await makeRequest(timeoutPort, `/api/games/${gameId}/join`, {
         method: "POST",
@@ -1354,7 +1356,7 @@ describe("HTTP API", () => {
         const stateRes = await makeRequest(timeoutPort, `/api/games/${gameId}/state`, {
           headers: { "x-player-id": guestId },
         });
-        expect(stateRes.status).toBe(403);
+        expect(stateRes.body.watching).toBe(true);
       }
       clock.currentTime += 2 * MIN;
       expect(await gameExists(gameId)).toBe(false);
