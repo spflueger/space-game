@@ -87,17 +87,30 @@ describe("equip cards (DDR-007)", () => {
     forces,
   });
 
-  it("has three equip cards with 2–6 lives, a known effect and text", () => {
+  /** Copies of a card in a player's hand, draw and discard pile */
+  const copies = (st: GameState, cardId: string, playerId = "player-1"): number => {
+    const pc = st.cards![playerId]!;
+    return [...pc.hand, ...pc.draw, ...pc.discard].filter((c) => c === cardId).length;
+  };
+
+  it("has three equip cards with a destruction type (DDR-010 §4), a known effect and text", () => {
     const equips = Object.values(CARDS).filter((c) => c.equip);
     expect(equips.map((c) => c.id).sort()).toEqual(["autoFactory", "laserTower", "longRangeScanner"]);
+    expect(Object.fromEntries(equips.map((c) => [c.id, c.equip!.destroy]))).toEqual({
+      autoFactory: "planetLost",
+      laserTower: "lives",
+      longRangeScanner: "planetLost",
+    });
     for (const c of equips) {
-      expect(c.equip!.lives).toBeGreaterThanOrEqual(2);
-      expect(c.equip!.lives).toBeLessThanOrEqual(6);
+      if (c.equip!.destroy === "lives") {
+        expect(c.equip!.lives).toBeGreaterThanOrEqual(2);
+        expect(c.equip!.lives).toBeLessThanOrEqual(6);
+      } else expect(c.equip!.lives).toBeUndefined();
       expect(EQUIP_EFFECTS[c.equip!.effect]).toBeDefined();
       expect(c.effects).toEqual({ equip: 1 });
     }
     expect(equipText("laserTower")).toBe("Equip: Defender's edge · 5 lives · 4 rounds");
-    expect(cardText("longRangeScanner")).toBe("Equip: Scan +1 step · 4 lives · 3 rounds");
+    expect(cardText("longRangeScanner")).toBe("Equip: Scan +1 step · lost with the planet · 3 rounds");
     expect(cardText("raider")).toBe("Assault 1 · Credits 1");
   });
 
@@ -139,27 +152,27 @@ describe("equip cards (DDR-007)", () => {
     expect(filterEventsForPlayer(r.events, "player-2").some((e) => e.type === "EQUIP_REMOVED")).toBe(false);
   });
 
-  it("takes the hits on the defender first, then leaves when its lives are gone", () => {
+  it("lives: takes the hits on the defender first, then is destroyed for good when its lives are gone", () => {
     const s = state();
     s.planets.b!.forces = 3;
-    s.equipment = { b: { cardId: "autoFactory", ownerId: "player-1", lives: 3, roundsLeft: 3 } };
+    s.equipment = { b: { cardId: "laserTower", ownerId: "player-1", lives: 3, roundsLeft: 3 } };
     // 20 attackers against 3 defenders and 3 lives: all 6 hits are needed to take B
     const r = resolveTurn(s, { "player-2": [send("c", "b", 19)] }, config);
     const battle = r.events.find((e) => e.type === "BATTLE_RESOLVED")!;
     expect(battle.data!.defenderLosses).toBe(3);
     expect(r.nextState.planets.b!.ownerId).toBe("player-2");
     const destroyed = r.events.find((e) => e.type === "EQUIP_DESTROYED")!;
-    expect(destroyed.data).toMatchObject({ cardId: "autoFactory", absorbed: 3, livesLeft: 0 });
+    expect(destroyed.data).toMatchObject({ cardId: "laserTower", absorbed: 3, livesLeft: 0, reason: "lives" });
     // The attacker learns about the hits on it, an uninvolved player would not
     expect(filterEventsForPlayer(r.events, "player-2").some((e) => e.type === "EQUIP_DESTROYED")).toBe(true);
     expect(r.nextState.equipment).toBeUndefined();
-    expect(r.nextState.cards!["player-1"]!.discard).toContain("autoFactory");
+    expect(copies(r.nextState, "laserTower")).toBe(copies(s, "laserTower")); // only the hand copy
   });
 
-  it("keeps its remaining lives after a battle and leaves when the planet changes owner", () => {
+  it("lives: keeps its remaining lives after a held battle, is destroyed when the planet is lost", () => {
     const s = state();
     s.planets.b!.forces = 1;
-    s.equipment = { b: { cardId: "longRangeScanner", ownerId: "player-1", lives: 6, roundsLeft: 3 } };
+    s.equipment = { b: { cardId: "laserTower", ownerId: "player-1", lives: 6, roundsLeft: 3 } };
     // A held defence: 1 attacker against 1 defender with 6 lives
     const held = resolveTurn(s, { "player-2": [send("c", "b", 1)] }, config);
     expect(held.nextState.planets.b!.ownerId).toBe("player-1");
@@ -169,15 +182,45 @@ describe("equip cards (DDR-007)", () => {
     expect(left!.roundsLeft).toBe(2);
     expect(s.equipment.b!.lives).toBe(6); // the input state is untouched
 
-    // Conquered with a big wave before the lives run out? Then it leaves for the owner's discard pile
+    // Conquered with a big wave before the lives run out: destroyed, out of the game
     const s2 = state();
     s2.planets.b!.forces = 0;
-    s2.equipment = { b: { cardId: "longRangeScanner", ownerId: "player-1", lives: 4, roundsLeft: 3 } };
+    s2.equipment = { b: { cardId: "laserTower", ownerId: "player-1", lives: 4, roundsLeft: 3 } };
+    const lost = resolveTurn(s2, { "player-2": [send("c", "b", 9)] }, config);
+    expect(lost.nextState.planets.b!.ownerId).toBe("player-2");
+    expect(lost.nextState.equipment).toBeUndefined();
+    expect(copies(lost.nextState, "laserTower")).toBe(copies(s2, "laserTower"));
+  });
+
+  it("planetLost: takes no hits and survives a held battle, is destroyed for good on a conquest", () => {
+    const s = state();
+    s.planets.b!.forces = 3;
+    s.equipment = { b: { cardId: "longRangeScanner", ownerId: "player-1", lives: 0, roundsLeft: 3 } };
+    const held = resolveTurn(s, { "player-2": [send("c", "b", 1)] }, config);
+    expect(held.nextState.planets.b!.ownerId).toBe("player-1");
+    expect(held.nextState.equipment?.b).toEqual({ cardId: "longRangeScanner", ownerId: "player-1", lives: 0, roundsLeft: 2 });
+    expect(held.events.some((e) => e.type === "EQUIP_HIT" || e.type === "EQUIP_DESTROYED")).toBe(false);
+
+    const s2 = state();
+    s2.planets.b!.forces = 0;
+    s2.equipment = { b: { cardId: "longRangeScanner", ownerId: "player-1", lives: 0, roundsLeft: 3 } };
     const lost = resolveTurn(s2, { "player-2": [send("c", "b", 5)] }, config);
     expect(lost.nextState.planets.b!.ownerId).toBe("player-2");
     expect(lost.nextState.equipment).toBeUndefined();
-    expect(lost.nextState.cards!["player-1"]!.discard).toContain("longRangeScanner");
-    expect(lost.events.find((e) => e.type === "EQUIP_REMOVED")!.data).toMatchObject({ reason: "owner" });
+    // Not back in the deck: the copy in the hand is the only one
+    expect(copies(lost.nextState, "longRangeScanner")).toBe(copies(s2, "longRangeScanner"));
+    const removed = lost.events.find((e) => e.type === "EQUIP_REMOVED")!;
+    expect(removed.data).toMatchObject({ reason: "owner" });
+    expect(removed.description).toContain("destroyed");
+  });
+
+  it("planetLost: its rounds run out to the discard pile", () => {
+    const s = state();
+    s.equipment = { b: { cardId: "autoFactory", ownerId: "player-1", lives: 0, roundsLeft: 1 } };
+    const r = resolveTurn(s, {}, config);
+    expect(r.nextState.equipment).toBeUndefined();
+    expect(r.nextState.cards!["player-1"]!.discard.filter((c) => c === "autoFactory")).toHaveLength(2); // + the hand copy
+    expect(r.events.find((e) => e.type === "EQUIP_REMOVED")!.data).toMatchObject({ reason: "rounds" });
   });
 
   it("works in the Duel model with sieges too", () => {

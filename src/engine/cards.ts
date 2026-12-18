@@ -28,12 +28,21 @@ export const CARD_COLOUR_NAMES: Readonly<Record<CardColour, string>> = Object.fr
  */
 export type CardEffects = Readonly<Record<string, number | undefined>>;
 
-/** The equip data of an equip card (DDR-007 §1): effect handler id (equip.ts), lives and rounds. */
+/**
+ * How an equip card is destroyed (DDR-010 §4). A destroyed card leaves the game for good:
+ * - `lives`: its lives take the hits on the defender first; destroyed at 0 lives or when the planet is lost
+ * - `planetLost`: destroyed only when the planet changes owner
+ * - `attacked`: destroyed at the start of the first battle on its planet, before it acts there
+ */
+export type EquipDestroy = "lives" | "planetLost" | "attacked";
+
+/** The equip data of an equip card (DDR-007 §1, DDR-010 §4): effect handler id (equip.ts), destruction type, lives and rounds. */
 export interface EquipSpec {
   effect: string;
-  /** Hits on the defender it takes first, 2–6 */
-  lives: number;
-  /** Rounds it acts, the round it is played in included */
+  destroy: EquipDestroy;
+  /** Hits on the defender it takes first, 2–6; only for destruction type `lives` */
+  lives?: number;
+  /** Rounds it acts, the round it is played in included; then it goes to the discard pile */
   rounds: number;
 }
 
@@ -112,7 +121,7 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     cost: 4,
     colour: "intel",
     effects: { equip: 1 },
-    equip: { effect: "scanner", lives: 4, rounds: 3 },
+    equip: { effect: "scanner", destroy: "planetLost", rounds: 3 },
   },
   autoFactory: {
     id: "autoFactory",
@@ -121,7 +130,7 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     colour: "industry",
     effects: { equip: 1 },
     // Rounds count the install round: 1 unit at once, then 1 in each of the next 3 rounds (DDR-009 §8)
-    equip: { effect: "autoFactory", lives: 3, rounds: 4 },
+    equip: { effect: "autoFactory", destroy: "planetLost", rounds: 4 },
     secondary: { scrapSelf: 1, produce: 2 },
     secondaryLabel: "Scrap to produce",
   },
@@ -162,7 +171,7 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     cost: 5,
     colour: "military",
     effects: { equip: 1 },
-    equip: { effect: "laserTower", lives: 5, rounds: 4 },
+    equip: { effect: "laserTower", destroy: "lives", lives: 5, rounds: 4 },
   },
 } satisfies Record<string, CardDef>);
 

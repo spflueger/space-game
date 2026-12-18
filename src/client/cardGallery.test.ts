@@ -93,7 +93,7 @@ describe("card gallery (DDR-004)", () => {
   it("shows an equip card's effect, lives and rounds, and where it lies (DDR-007)", () => {
     const [category, equip, combo] = cardEffectLines("longRangeScanner");
     expect(category!.label).toBe("Equipment");
-    expect(equip!.title).toBe("Equip · 4 lives · 3 rounds");
+    expect(equip!.title).toBe("Equip · lost with the planet · 3 rounds");
     expect(equip!.how).toContain("Scan from this planet reaches 1 route step further");
     expect(combo!.title).toBe("Combo: +1 Draw");
     // A military equip card without Assault has no combo

@@ -1,12 +1,14 @@
 import type { Equipment, GenerateOrder, Planet, PlayCardOrder } from "../types.js";
 import { createRng } from "../utils/prng.js";
 import type { BattleHooks } from "./combat.js";
-import { cardDef, type EquipSpec } from "./cards.js";
+import { cardDef, type EquipDestroy, type EquipSpec } from "./cards.js";
 import type { RoundContext, ValidateContext } from "./keywords.js";
 
 /**
- * Equip cards (DDR-007 §1–§3). An equip card is played onto an own planet and lies there for a
- * number of rounds; its lives take hits on the defender first. What it does besides is an effect
+ * Equip cards (DDR-007 §1–§3, DDR-010 §4). An equip card is played onto an own planet and lies
+ * there for a number of rounds, then goes to the discard pile. How it is destroyed (out of the game
+ * for good) is its destruction type: `lives` take hits on the defender first, `planetLost` falls
+ * with the planet, `attacked` falls at the first battle on its planet. What it does besides is an effect
  * handler in EQUIP_EFFECTS with hooks. The round code knows no single effect: the `equip` keyword
  * (keywords.ts) calls the functions of this module from its timing hooks.
  *
@@ -69,11 +71,21 @@ export function equipEffect(cardId: string): EquipEffect | undefined {
   return spec && Object.prototype.hasOwnProperty.call(EQUIP_EFFECTS, spec.effect) ? EQUIP_EFFECTS[spec.effect] : undefined;
 }
 
-/** Short card text, e.g. "Equip: Scan +1 step · 4 lives · 3 rounds". */
+/** Short text of a destruction type (DDR-010 §4), e.g. "5 lives" or "lost with the planet". */
+export function equipDestroyText(spec: Pick<EquipSpec, "destroy" | "lives">): string {
+  const texts: Record<EquipDestroy, string> = {
+    lives: `${spec.lives ?? 0} lives`,
+    planetLost: "lost with the planet",
+    attacked: "destroyed when attacked",
+  };
+  return texts[spec.destroy];
+}
+
+/** Short card text, e.g. "Equip: Defender's edge · 5 lives · 4 rounds". */
 export function equipText(cardId: string): string {
   const spec = equipSpec(cardId);
   if (!spec) return "";
-  return `Equip: ${equipEffect(cardId)?.short ?? spec.effect} · ${spec.lives} lives · ${spec.rounds} rounds`;
+  return `Equip: ${equipEffect(cardId)?.short ?? spec.effect} · ${equipDestroyText(spec)} · ${spec.rounds} rounds`;
 }
 
 /** Why `target` cannot take this equip card now (validation), or null. */
@@ -87,24 +99,31 @@ export function equipCheck(ctx: ValidateContext, target: string | undefined): st
 /** Equipment in this round that still acts for the planet's current owner. */
 function activeOn(ctx: RoundContext, planet: Pick<Planet, "id" | "ownerId">): Equipment | undefined {
   const eq = ctx.equipment[planet.id];
-  return eq && eq.ownerId === planet.ownerId && eq.lives > 0 ? eq : undefined;
+  if (!eq || eq.ownerId !== planet.ownerId) return undefined;
+  return equipSpec(eq.cardId)?.destroy !== "lives" || eq.lives > 0 ? eq : undefined;
 }
 
 interface EquipScratch {
-  /** planet id → hits taken this round and the attackers that dealt them */
-  hits: Record<string, { cardId: string; ownerId: string; absorbed: number; attackers: Set<string>; destroyed: boolean }>;
+  /** planet id → hits taken this round and the attackers that dealt them; `attacked`: destroyed by a battle */
+  hits: Record<
+    string,
+    { cardId: string; ownerId: string; absorbed: number; attackers: Set<string>; destroyed: boolean; attacked?: boolean }
+  >;
 }
 
 function scratch(ctx: RoundContext): EquipScratch {
   return (ctx.scratch.equip ??= { hits: {} }) as EquipScratch;
 }
 
-/** The card leaves the planet for its owner's discard pile (DDR-007 §1). */
-function removeEquipment(ctx: RoundContext, planetId: string): Equipment | undefined {
+/**
+ * The card leaves the planet (DDR-010 §4): ran out → the owner's discard pile; destroyed → out of
+ * the game for good.
+ */
+function removeEquipment(ctx: RoundContext, planetId: string, destroyed: boolean): Equipment | undefined {
   const eq = ctx.equipment[planetId];
   if (!eq) return undefined;
   delete ctx.equipment[planetId];
-  ctx.cards[eq.ownerId]?.discard.push(eq.cardId);
+  if (!destroyed) ctx.cards[eq.ownerId]?.discard.push(eq.cardId);
   return eq;
 }
 
@@ -112,7 +131,8 @@ function removeEquipment(ctx: RoundContext, planetId: string): Equipment | undef
 export function placeEquipment(ctx: RoundContext, play: PlayCardOrder, planetId: string): void {
   const spec = equipSpec(play.cardId);
   if (!spec) return;
-  ctx.equipment[planetId] = { cardId: play.cardId, ownerId: play.playerId, lives: spec.lives, roundsLeft: spec.rounds };
+  const lives = spec.destroy === "lives" ? (spec.lives ?? 0) : 0;
+  ctx.equipment[planetId] = { cardId: play.cardId, ownerId: play.playerId, lives, roundsLeft: spec.rounds };
 }
 
 /** Production orders of the equipment (Auto Factory), seeded, in planet id order. */
@@ -136,18 +156,34 @@ export function equipmentScanBonus(ctx: RoundContext, planetId: string, playerId
 }
 
 /**
- * Battle hooks of the equipment on `planet` (DDR-007 §2): its lives take the hits on the defender
- * first, one life per hit; at 0 lives it leaves for the discard pile at once. Only while the
- * planet's current owner is the player who played it.
+ * Battle hooks of the equipment on `planet` (DDR-007 §2, DDR-010 §4), only while the planet's
+ * current owner is the player who played it. Type `attacked`: destroyed at once, before it acts in
+ * this battle. Type `lives`: its lives take the hits on the defender first, one life per hit; at 0
+ * lives it is destroyed at once. Type `planetLost`: acts, takes no hits.
  */
 export function equipmentBattleHooks(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks | undefined {
   const eq = activeOn(ctx, planet);
   if (!eq) return undefined;
   const effect = equipEffect(eq.cardId);
+  const destroy = equipSpec(eq.cardId)?.destroy;
   const planetId = planet.id;
+  if (destroy === "attacked") {
+    scratch(ctx).hits[planetId] = {
+      cardId: eq.cardId,
+      ownerId: eq.ownerId,
+      absorbed: 0,
+      attackers: new Set(colours),
+      destroyed: true,
+      attacked: true,
+    };
+    removeEquipment(ctx, planetId, true);
+    return undefined;
+  }
+  const edge = effect?.defenderEdge ? { defenderEdge: true } : {};
+  if (destroy !== "lives") return effect?.defenderEdge ? edge : undefined;
   let live = eq;
   return {
-    ...(effect?.defenderEdge ? { defenderEdge: true } : {}),
+    ...edge,
     absorbDefenderHits(hits: number): number {
       if (ctx.equipment[planetId] !== live || hits <= 0) return hits;
       const taken = Math.min(hits, live.lives);
@@ -166,7 +202,7 @@ export function equipmentBattleHooks(ctx: RoundContext, planet: Planet, colours:
       ctx.equipment[planetId] = next;
       if (next.lives <= 0) {
         log.destroyed = true;
-        removeEquipment(ctx, planetId);
+        removeEquipment(ctx, planetId, true);
       }
       return hits - taken;
     },
@@ -174,9 +210,10 @@ export function equipmentBattleHooks(ctx: RoundContext, planet: Planet, colours:
 }
 
 /**
- * End of round (DDR-007 §1): the hit reports of this round, then equipment whose planet changed
- * owner leaves, then every other piece loses a round and leaves at 0. Leaving = to the owner's
- * discard pile. Planets in id order, so the events are deterministic.
+ * End of round (DDR-007 §1, DDR-010 §4): the hit and destruction reports of this round, then
+ * equipment whose planet changed owner is destroyed (out of the game), then every other piece
+ * loses a round and goes to the owner's discard pile at 0. Planets in id order, so the events are
+ * deterministic.
  */
 export function settleEquipment(ctx: RoundContext, planets: Readonly<Record<string, Planet>>): void {
   const name = (cardId: string) => cardDef(cardId)?.name ?? cardId;
@@ -187,22 +224,24 @@ export function settleEquipment(ctx: RoundContext, planets: Readonly<Record<stri
       round: ctx.round,
       playerId: h.ownerId,
       planetId,
-      description: h.destroyed
-        ? `${ctx.playerName(h.ownerId)}'s ${name(h.cardId)} on ${ctx.planetName(planetId)} took ${h.absorbed} hit${h.absorbed === 1 ? "" : "s"} and was destroyed (to the discard pile)`
+      description: h.attacked
+        ? `${ctx.playerName(h.ownerId)}'s ${name(h.cardId)} on ${ctx.planetName(planetId)} was destroyed by the attack (out of the game)`
+        : h.destroyed
+        ? `${ctx.playerName(h.ownerId)}'s ${name(h.cardId)} on ${ctx.planetName(planetId)} took ${h.absorbed} hit${h.absorbed === 1 ? "" : "s"} and was destroyed (out of the game)`
         : `${ctx.playerName(h.ownerId)}'s ${name(h.cardId)} on ${ctx.planetName(planetId)} took ${h.absorbed} hit${h.absorbed === 1 ? "" : "s"} (${left} ${left === 1 ? "life" : "lives"} left)`,
-      data: { cardId: h.cardId, absorbed: h.absorbed, livesLeft: left, visibleTo: [h.ownerId, ...[...h.attackers].sort()] },
+      data: { cardId: h.cardId, absorbed: h.absorbed, livesLeft: left, reason: h.attacked ? "attacked" : "lives", visibleTo: [h.ownerId, ...[...h.attackers].sort()] },
     });
   }
   for (const planetId of Object.keys(ctx.equipment).sort()) {
     const eq = ctx.equipment[planetId]!;
     if (planets[planetId]?.ownerId !== eq.ownerId) {
-      removeEquipment(ctx, planetId);
+      removeEquipment(ctx, planetId, true);
       ctx.events.push({
         type: "EQUIP_REMOVED",
         round: ctx.round,
         playerId: eq.ownerId,
         planetId,
-        description: `${ctx.playerName(eq.ownerId)}'s ${name(eq.cardId)} left ${ctx.planetName(planetId)}: the planet changed owner (to the discard pile)`,
+        description: `${ctx.playerName(eq.ownerId)}'s ${name(eq.cardId)} on ${ctx.planetName(planetId)} was destroyed: the planet changed owner (out of the game)`,
         data: { cardId: eq.cardId, reason: "owner" },
       });
       continue;
@@ -210,7 +249,7 @@ export function settleEquipment(ctx: RoundContext, planets: Readonly<Record<stri
     const next = { ...eq, roundsLeft: eq.roundsLeft - 1 };
     ctx.equipment[planetId] = next;
     if (next.roundsLeft <= 0) {
-      removeEquipment(ctx, planetId);
+      removeEquipment(ctx, planetId, false);
       ctx.events.push({
         type: "EQUIP_REMOVED",
         round: ctx.round,

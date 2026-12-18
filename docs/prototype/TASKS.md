@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T131. Equipment destruction types** ([DDR-010 §4](../decisions/domain/DDR-010-command-deck-rebuild.md#4-equipment-destruction-types))
-  - Files: `src/engine/equip.ts`, `src/engine/cards.ts`, `src/engine/keywords.ts`
-  - Build: `equip.destroy` = `lives` | `planetLost` | `attacked`; destroyed → removed for good, ran out → discard pile
-  - Tests: each type in a battle and on a conquest
 - [ ] **T132. Ally effects replace colour combos** ([DDR-010 §5](../decisions/domain/DDR-010-command-deck-rebuild.md#5-card-faces-colours-and-ally-effects))
   - Files: `src/engine/combos.ts`, `src/engine/cards.ts`, client combo hints
   - Build: only cards with an `ally` field get a bonus (another card of the colour played this round); remove default colour combos and ✚ hints
