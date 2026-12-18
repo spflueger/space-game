@@ -30,8 +30,23 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
     examples: ["scatter → irregular, evenly spaced positions", "ring → regular rings, planets offset like a honeycomb"],
   },
   extraRoutes: {
-    summary: "Share of extra routes added on top of the routes that connect every planet (0–1).",
-    examples: ["0 → a sparse network with dead ends and chokepoints", "0.3 → default", "1 → every short neighbour link, many attack paths"],
+    summary:
+      "Extra route groups (0–4) on top of the base network. Each group adds the same short link between neighbouring planets in every sector, so the map stays symmetric. More routes mean more mobility and attack paths and fewer chokepoints; routes never cross and Warp dead ends are kept.",
+    examples: [
+      "0 → only the base network: clear chokepoints, slow flanking",
+      "2 → default: a few local shortcuts",
+      "4 → most mobility, chokepoints are easier to bypass",
+    ],
+  },
+  capitalPlacement: {
+    summary:
+      "Where the starting capitals sit. Every placement is rotated to every player, and each capital gets 3–4 routes in different directions where the map allows it.",
+    examples: [
+      "Outer Edge → capitals at the rim, a safe back, expansion inwards",
+      "Inner Ring → default: halfway in, neighbours on all sides",
+      "Near Center → close to the middle, early contact",
+      "Random Symmetric → a seeded spot, the same for every player",
+    ],
   },
   routeDistance: {
     summary: "Rounds a fleet needs to fly along one route.",

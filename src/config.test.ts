@@ -38,18 +38,21 @@ describe("GameConfig and validation", () => {
     expect(float.some((e) => e.field === "planetCount")).toBe(true);
   });
 
-  it("rejects extraRoutes outside [0, 1]", () => {
-    const below = validateConfig({ ...DEFAULT_CONFIG, extraRoutes: -0.1 });
-    expect(below.some((e) => e.field === "extraRoutes")).toBe(true);
+  it("accepts 0–4 whole extra route groups and rejects anything else", () => {
+    for (const bad of [-1, 5, 0.3, Number.NaN]) {
+      const errors = validateConfig({ ...DEFAULT_CONFIG, extraRoutes: bad });
+      expect(errors.some((e) => e.field === "extraRoutes"), String(bad)).toBe(true);
+    }
+    for (const ok of [0, 1, 2, 3, 4]) expect(validateConfig({ ...DEFAULT_CONFIG, extraRoutes: ok })).toEqual([]);
+  });
 
-    const above = validateConfig({ ...DEFAULT_CONFIG, extraRoutes: 1.1 });
-    expect(above.some((e) => e.field === "extraRoutes")).toBe(true);
-
-    const validZero = validateConfig({ ...DEFAULT_CONFIG, extraRoutes: 0 });
-    expect(validZero).toEqual([]);
-
-    const validOne = validateConfig({ ...DEFAULT_CONFIG, extraRoutes: 1 });
-    expect(validOne).toEqual([]);
+  it("accepts the four capital placements, Inner Ring by default", () => {
+    expect(DEFAULT_CONFIG.capitalPlacement).toBe("innerRing");
+    for (const capitalPlacement of ["outerEdge", "innerRing", "nearCenter", "randomSymmetric"] as const) {
+      expect(validateConfig({ ...DEFAULT_CONFIG, capitalPlacement })).toEqual([]);
+    }
+    const bad = validateConfig({ ...DEFAULT_CONFIG, capitalPlacement: "corner" as GameConfig["capitalPlacement"] });
+    expect(bad.map((e) => e.field)).toEqual(["capitalPlacement"]);
   });
 
   it("rejects invalid distribution", () => {

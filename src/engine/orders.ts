@@ -6,15 +6,20 @@ import type {
   KeepCardOrder,
   Order,
   PlayCardOrder,
+  RelocateCapitalOrder,
   RetreatOrder,
   SendForcesOrder,
 } from "../types.js";
 import { cardDef, countCards, playEffects } from "./cards.js";
 import { comboBonuses } from "./combos.js";
 import { cardKeywords, keywordHandler, moveKey, type ValidateContext } from "./keywords.js";
+import { CAPITAL_RELOCATION_COST, relocationRejection } from "./capital.js";
 
-/** Card orders: no action of their own (a card may use actions through its Action keyword). */
-type CardOrder = PlayCardOrder | BuyCardOrder | DiscardCardOrder | KeepCardOrder;
+/**
+ * Card orders: no action of their own (a card may use actions through its Action keyword). A
+ * capital relocation is checked with them, because it is paid from the same Credits.
+ */
+type CardOrder = PlayCardOrder | BuyCardOrder | DiscardCardOrder | KeepCardOrder | RelocateCapitalOrder;
 
 /** Validation settings of the Command Deck. */
 type CardValidationConfig = Partial<
@@ -111,23 +116,37 @@ export function validateOrders(
   const retreatCosts = config.retreatCostsAction ?? false;
   const retreatedFrom = new Set<string>();
 
-  // Build adjacency set for fast lookup: `${from}-->${to}`
+  // Build adjacency set for fast lookup: `${from}-->${to}`; Warp routes also by themselves
   const adjacency = new Set<string>();
+  const warpRoutes = new Set<string>();
   for (const route of state.routes) {
     adjacency.add(`${route.from}-->${route.to}`);
+    if (route.warp) warpRoutes.add(`${route.from}-->${route.to}`);
   }
 
   for (let i = 0; i < orders.length; i++) {
     const order = orders[i]!;
 
-    if (order.type === "PLAY_CARD" || order.type === "BUY_CARD" || order.type === "DISCARD_CARD" || order.type === "KEEP_CARD") {
+    if (
+      order.type === "PLAY_CARD" ||
+      order.type === "BUY_CARD" ||
+      order.type === "DISCARD_CARD" ||
+      order.type === "KEEP_CARD" ||
+      order.type === "RELOCATE_CAPITAL"
+    ) {
       if (order.playerId !== playerId) {
         rejectedOrders.push({
           order,
           reason: `Order playerId '${order.playerId}' does not match submitting player '${playerId}'`,
         });
       } else if (!cardMode) {
-        rejectedOrders.push({ order, reason: "Cards are only played in the Command Deck mode" });
+        rejectedOrders.push({
+          order,
+          reason:
+            order.type === "RELOCATE_CAPITAL"
+              ? "Capital relocation costs Credits, which exist only in the Command Deck mode"
+              : "Cards are only played in the Command Deck mode",
+        });
       } else {
         cardOrders.push(order);
       }
@@ -163,7 +182,7 @@ export function validateOrders(
     }
 
     if (order.type === "RETREAT") {
-      const reason = retreatRejection(state, playerId, order as RetreatOrder, adjacency, retreatedFrom);
+      const reason = retreatRejection(state, playerId, order as RetreatOrder, adjacency, retreatedFrom, warpRoutes);
       if (reason) {
         rejectedOrders.push({ order, reason });
         continue;
@@ -212,6 +231,12 @@ export function validateOrders(
           order,
           reason: `No route exists between '${order.planetId}' and '${sendOrder.toPlanetId}'`,
         });
+        continue;
+      }
+
+      // A Warp route is usable only from a Warp planet the mover controls (origin checked above)
+      if (warpRoutes.has(`${order.planetId}-->${sendOrder.toPlanetId}`) && !originPlanet.warp) {
+        rejectedOrders.push({ order, reason: "A Warp route can only be used from a Warp planet you control" });
         continue;
       }
 
@@ -327,7 +352,8 @@ function retreatRejection(
   playerId: string,
   order: RetreatOrder,
   adjacency: Set<string>,
-  retreatedFrom: Set<string>
+  retreatedFrom: Set<string>,
+  warpRoutes: ReadonlySet<string> = new Set()
 ): string | null {
   if (!state.planets[order.planetId]) return `Planet '${order.planetId}' does not exist`;
   if ((state.sieges?.[order.planetId]?.landed[playerId] ?? 0) <= 0) {
@@ -337,6 +363,10 @@ function retreatRejection(
   if (!state.planets[order.toPlanetId]) return `Destination planet '${order.toPlanetId}' does not exist`;
   if (!adjacency.has(`${order.planetId}-->${order.toPlanetId}`)) {
     return `No route exists between '${order.planetId}' and '${order.toPlanetId}'`;
+  }
+  // A Warp route needs a Warp planet the player controls; a besieging force does not control it
+  if (warpRoutes.has(`${order.planetId}-->${order.toPlanetId}`)) {
+    return "A Warp route can only be used from a Warp planet you control";
   }
   return null;
 }
@@ -425,6 +455,20 @@ function validateCardOrders(
   }
   // Colour combos (DDR-007 §4) book like plays, so a combo's Credits pay for this round's buys
   for (const bonus of comboBonuses(acceptedPlays)) bonus.handler.book?.(ctx, bonus.amount, bonus.target);
+
+  // Capital relocation (SPEC §3.11): paid from the same Credits, before the buys
+  let relocating = false;
+  for (const order of cardOrders) {
+    if (order.type !== "RELOCATE_CAPITAL") continue;
+    const reason = relocationRejection(state, playerId, order, ctx.credits, relocating);
+    if (reason) {
+      rejected.push({ order, reason });
+      continue;
+    }
+    relocating = true;
+    ctx.credits -= CAPITAL_RELOCATION_COST;
+    accepted.push(order);
+  }
 
   const offers = countCards(cards.offers);
   for (const order of cardOrders) {

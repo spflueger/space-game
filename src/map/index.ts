@@ -4,16 +4,16 @@ import { createRng } from "../utils/prng.js";
 import { handSize, newPlayerCards } from "../engine/cards.js";
 import { initialSectorBonus } from "../engine/sectorBonus.js";
 import { generateLayout } from "./layout.js";
-import { generateRoutes, isMapFair } from "./routes.js";
+import { addWarpRoutes, generateRoutes, isMapFair } from "./routes.js";
 
 export { generateLayout } from "./layout.js";
-export { generateRoutes, isMapFair } from "./routes.js";
+export { addWarpRoutes, generateRoutes, isMapFair } from "./routes.js";
 
 /**
  * Creates the initial GameState (round 1) for a game session given a valid GameConfig.
  *
- * Composes layout and routes, validates fairness, and populates player records, empty fleets,
- * and empty scan intel.
+ * Composes layout, normal routes, the Hill and the Warp routes, validates fairness, and populates
+ * player records, empty fleets, and empty scan intel.
  *
  * Throws an Error if the generated map does not pass the fairness check.
  */
@@ -21,6 +21,8 @@ export function createInitialState(config: GameConfig): GameState {
   const { planets } = generateLayout(config);
   const routes = generateRoutes(planets, config);
   const hill = (config.victoryCondition ?? "elimination") === "hill" ? addHill(planets, routes, config) : undefined;
+  // Dead ends of the finished normal route graph become Warp planets (after the Hill's routes)
+  addWarpRoutes(planets, routes, config);
 
   if (!isMapFair({ planets, routes })) {
     throw new Error(`Generated map is unfair for seed ${config.seed}`);

@@ -1,15 +1,34 @@
-import { PLAYER_COLORS } from "../render.js";
+import { PLAYER_COLORS, WARP_COLOR } from "../render.js";
 
 export interface LobbyMapPlanet {
   id: string;
   name: string;
   ownerId: string | null;
   position?: { x: number; y: number };
+  /** Warp planet (a dead end linked by Warp routes) */
+  warp?: boolean;
 }
 
 export interface LobbyMapRoute {
   from: string;
   to: string;
+  /** Warp route between Warp planets */
+  warp?: boolean;
+  /** One of the extra route groups */
+  extra?: boolean;
+}
+
+/** Colour of the extra route groups in the preview. */
+const EXTRA_ROUTE_COLOR = "#2dd4bf";
+
+/** Counts for the preview legend: Warp planets, Warp routes, extra routes (undirected). */
+export function previewMapCounts(mapData: Pick<LobbyMapData, "planets" | "routes">): { warpPlanets: number; warpRoutes: number; extraRoutes: number } {
+  const unique = deduplicatePreviewRoutes(mapData.routes);
+  return {
+    warpPlanets: mapData.planets.filter((p) => p.warp).length,
+    warpRoutes: unique.filter((r) => r.warp).length,
+    extraRoutes: unique.filter((r) => r.extra && !r.warp).length,
+  };
 }
 
 export interface LobbyMapData {
@@ -72,7 +91,8 @@ export function deduplicatePreviewRoutes(routes: LobbyMapRoute[]): LobbyMapRoute
   const unique: LobbyMapRoute[] = [];
 
   for (const r of routes) {
-    const key = [r.from, r.to].sort().join("<->");
+    // A Warp route is its own lane, never merged with a normal route between the same planets
+    const key = [r.from, r.to].sort().join("<->") + (r.warp ? "|warp" : "");
     if (!seen.has(key)) {
       seen.add(key);
       unique.push(r);
@@ -96,6 +116,7 @@ export function LobbyMapPreview({ mapData, distribution, seed }: LobbyMapPreview
   const uniqueRoutes = deduplicatePreviewRoutes(mapData.routes);
   const homeCount = mapData.planets.filter((p) => p.ownerId).length;
   const neutralCount = mapData.planets.length - homeCount;
+  const counts = previewMapCounts(mapData);
 
   return (
     <div class="lobby-map-preview-card">
@@ -108,7 +129,13 @@ export function LobbyMapPreview({ mapData, distribution, seed }: LobbyMapPreview
           <span>•</span>
           <span>{mapData.planets.length} Planets</span>
           <span>•</span>
-          <span>{uniqueRoutes.length} Hyperspace Routes</span>
+          <span>{uniqueRoutes.length - counts.warpRoutes} Hyperspace Routes</span>
+          {counts.warpRoutes > 0 && (
+            <>
+              <span>•</span>
+              <span>{counts.warpRoutes} Warp Routes</span>
+            </>
+          )}
         </div>
       </div>
 
@@ -152,17 +179,20 @@ export function LobbyMapPreview({ mapData, distribution, seed }: LobbyMapPreview
               const from = projected[route.from];
               const to = projected[route.to];
               if (!from || !to) return null;
+              const kind = route.warp ? "warp" : route.extra ? "extra" : "normal";
               return (
                 <line
-                  key={`${route.from}-${route.to}`}
+                  key={`${route.from}-${route.to}-${kind}`}
+                  class={`preview-route preview-route-${kind}`}
                   x1={from.x}
                   y1={from.y}
                   x2={to.x}
                   y2={to.y}
-                  stroke="#334155"
-                  stroke-width="2"
+                  stroke={kind === "warp" ? WARP_COLOR : kind === "extra" ? EXTRA_ROUTE_COLOR : "#334155"}
+                  stroke-width={kind === "normal" ? "2" : "2.5"}
                   stroke-linecap="round"
-                  stroke-opacity="0.8"
+                  stroke-opacity={kind === "warp" ? "0.75" : "0.8"}
+                  {...(kind === "warp" ? { "stroke-dasharray": "10 7" } : {})}
                 />
               );
             })}
@@ -177,8 +207,22 @@ export function LobbyMapPreview({ mapData, distribution, seed }: LobbyMapPreview
               return (
                 <g key={planet.id} class={`preview-planet-group ${isHome ? "preview-planet-home" : ""}`}>
                   <title>
-                    {planet.name} {isHome ? `(Home: ${planet.ownerId})` : "(Neutral Sector)"}
+                    {planet.name} {isHome ? `(Capital: ${planet.ownerId})` : planet.warp ? "(Warp planet)" : "(Neutral Sector)"}
                   </title>
+
+                  {/* Warp planet ring */}
+                  {planet.warp && (
+                    <circle
+                      class="preview-warp-ring"
+                      cx={p.x}
+                      cy={p.y}
+                      r={p.radius + 7}
+                      stroke={WARP_COLOR}
+                      stroke-width="2"
+                      stroke-dasharray="5 4"
+                      fill="none"
+                    />
+                  )}
 
                   {/* Outer orbit/home aura */}
                   {isHome && (
@@ -241,8 +285,20 @@ export function LobbyMapPreview({ mapData, distribution, seed }: LobbyMapPreview
         <div class="preview-legend">
           <span class="legend-item">
             <span class="legend-dot" style={{ background: "#4a90e2" }} />
-            <span>Homes ({homeCount})</span>
+            <span>Capitals ({homeCount})</span>
           </span>
+          {counts.warpPlanets > 0 && (
+            <span class="legend-item" title="Dead ends linked by Warp routes; a jump costs a normal Move action">
+              <span class="legend-dot" style={{ background: WARP_COLOR }} />
+              <span>Warp ({counts.warpPlanets})</span>
+            </span>
+          )}
+          {counts.extraRoutes > 0 && (
+            <span class="legend-item" title="Routes of the extra route groups">
+              <span class="legend-dot" style={{ background: EXTRA_ROUTE_COLOR }} />
+              <span>Extra routes ({counts.extraRoutes})</span>
+            </span>
+          )}
           <span class="legend-item">
             <span class="legend-dot" style={{ background: "#64748b" }} />
             <span>Neutral Outposts ({neutralCount})</span>

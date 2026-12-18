@@ -21,3 +21,4 @@ Routes are interstellar lanes connecting pairs of planets.
 ### Rules
 - Fleets can only move between planets directly connected by a route.
 - Routes are bidirectional unless specifically defined otherwise.
+- Prototype: special **Warp routes** between dead-end Warp planets, usable only from a Warp planet the mover controls, are defined in [Prototype Spec §4](../prototype/SPEC.md#4-map).

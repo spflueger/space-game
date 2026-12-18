@@ -1,5 +1,6 @@
 import type { GameConfig } from "../config.js";
 import type { Beacon, GameState, Planet, Route } from "../types.js";
+import { capitalOf } from "./capital.js";
 
 /**
  * Capital-centred passive production (DDR-009 §5, §7). In the Command Deck mode a planet gets its
@@ -11,6 +12,8 @@ import type { Beacon, GameState, Planet, Route } from "../types.js";
  * A Beacon adds at most `beaconMaxExtraPlanets` planets per round, the nearest to its centre first,
  * then by planet id, so the choice is deterministic. A planet is in a network at most once, so
  * overlapping networks never produce twice. Enemy and neutral planets are never in a network.
+ * The capital is the active one (`capitalOf`: a relocation moves the network when it takes effect).
+ * Networks follow normal routes only: a Warp route is no production connection.
  * Pure.
  */
 
@@ -63,6 +66,7 @@ export function playerNetwork(
   config: NetworkConfig
 ): PlayerNetwork {
   const own = (id: string) => planets[id]?.ownerId === playerId;
+  routes = routes.filter((r) => !r.warp);
   const holdsCapital = !!capitalId && own(capitalId);
   const radius = config.capitalProductionRadius ?? 1;
   const base = new Set<string>();
@@ -104,7 +108,7 @@ export function passiveProducers(
   if ((config.capitalProductionRadius ?? 1) < 0) return null;
   const result = new Set<string>();
   for (const pId of Object.keys(state.players).sort()) {
-    const net = playerNetwork(state.planets, state.routes, pId, state.players[pId]?.homePlanetId, beacons?.[pId], config);
+    const net = playerNetwork(state.planets, state.routes, pId, capitalOf(state.players[pId]), beacons?.[pId], config);
     for (const id of [...net.base, ...net.beacon]) result.add(id);
   }
   return result;

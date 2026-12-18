@@ -4,6 +4,7 @@ import type {
   DiscardCardOrder,
   KeepCardOrder,
   MusterOrder,
+  RelocateCapitalOrder,
   Fleet,
   GameState,
   GenerateOrder,
@@ -43,6 +44,7 @@ import {
   restockCards,
 } from "./cards.js";
 import { passiveProducers } from "./network.js";
+import { awardCapitalCaptures, capitalsOf, settleRelocations, startRelocations } from "./capital.js";
 import { KEYWORDS, cardKeywords, keywordBattleHooks, keywordHandler, type RoundContext } from "./keywords.js";
 import { comboBonuses } from "./combos.js";
 import type { BattleHooks } from "./combat.js";
@@ -101,6 +103,7 @@ export function resolveTurn(
   const validDiscardOrders: DiscardCardOrder[] = [];
   const validKeepOrders: KeepCardOrder[] = [];
   const validMusterOrders: MusterOrder[] = [];
+  const validRelocateOrders: RelocateCapitalOrder[] = [];
   const cardMode = (config.cardMode ?? "off") === "commandDeck" && state.cards !== undefined;
 
   // Sort players for deterministic iteration order
@@ -144,6 +147,8 @@ export function resolveTurn(
         validKeepOrders.push(order);
       } else if (order.type === "MUSTER") {
         validMusterOrders.push(order);
+      } else if (order.type === "RELOCATE_CAPITAL") {
+        validRelocateOrders.push(order);
       }
     }
 
@@ -170,11 +175,7 @@ export function resolveTurn(
     seed,
     equipment: { ...(state.equipment ?? {}) },
     beacons: { ...(state.beacons ?? {}) },
-    capitals: Object.fromEntries(
-      Object.entries(state.players)
-        .filter(([, p]) => p.homePlanetId !== undefined)
-        .map(([id, p]) => [id, p.homePlanetId!])
-    ),
+    capitals: capitalsOf(state.players),
   };
   /** Each player's resolved plays in order, for the colour combos */
   const playsByPlayer: Record<string, PlayCardOrder[]> = {};
@@ -826,6 +827,11 @@ export function resolveTurn(
     }
   }
 
+  // 5a. Capital capture reward (SPEC §3.11): once per capital owner, Credits exist only with cards
+  const capitalRewardsClaimed = cardMode
+    ? awardCapitalCaptures(cardCtx.capitals, state.players, lostPlanetOwnerById, planetsWorking, cardsNext, round, events, playerName)
+    : new Set<string>();
+
   // 5b. Production delay after a conquest (DDR-003 §7): no production in rounds r .. r+N
   const productionDelay = config.conquestProductionDelayRounds ?? 0;
   if (productionDelay > 0) {
@@ -1045,6 +1051,11 @@ export function resolveTurn(
     }
   }
 
+  // 7a. Capital relocations ordered this round are paid before the buys (SPEC §3.11)
+  const newRelocations = cardMode
+    ? startRelocations(validRelocateOrders, cardsNext, round, events, { player: playerName, planet: planetName })
+    : {};
+
   // 7b. Card buys at the end of the round, after production (DDR-004 §5, §6); keyword endOfRound hooks
   for (const order of validBuyOrders) {
     const def = cardDef(order.cardId);
@@ -1106,6 +1117,14 @@ export function resolveTurn(
       });
     }
   }
+
+  // 8a. Capitals (SPEC §3.11): spent capture rewards, new relocations, then every pending relocation
+  // is checked: cancelled if its destination is lost, done after its two full rounds
+  for (const pId of capitalRewardsClaimed) updatedPlayers[pId] = { ...updatedPlayers[pId]!, capitalRewardClaimed: true };
+  for (const [pId, relocation] of Object.entries(newRelocations)) {
+    if (updatedPlayers[pId]) updatedPlayers[pId] = { ...updatedPlayers[pId]!, capitalRelocation: relocation };
+  }
+  settleRelocations(updatedPlayers, planetsAfterProduction, cardCtx.beacons, round, events, playerName);
 
   // Check victory
   const activePlayers = Object.values(updatedPlayers).filter((p) => p.isAlive);

@@ -382,6 +382,25 @@ describe("HTTP API", () => {
     expect(st.body.view.cards.offers).toEqual(["courier", "courier", "courier"]);
   });
 
+  it("withholds planet owners from the public map preview while the game runs", async () => {
+    const lobbyGame = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: true } });
+    const lobbyPreview = await makeRequest(port, `/api/games/${lobbyGame.body.gameId}/map-preview`);
+    // Before the start the preview shows the starting capitals
+    expect(lobbyPreview.body.planets.filter((p: { ownerId: string | null }) => p.ownerId)).toHaveLength(2);
+
+    const running = await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } });
+    const { gameId } = running.body;
+    const preview = await makeRequest(port, `/api/games/${gameId}/map-preview`);
+    const lobby = await makeRequest(port, `/api/games/${gameId}/lobby`);
+    expect(lobby.body.status).toBe("in_progress");
+    for (const planets of [preview.body.planets, lobby.body.mapPreview.planets]) {
+      expect(planets.length).toBeGreaterThan(0);
+      expect(planets.every((p: { ownerId: string | null }) => p.ownerId === null)).toBe(true);
+    }
+    // The map structure itself stays public
+    expect(preview.body.routes.length).toBeGreaterThan(0);
+  });
+
   it("supports dev mode revealAll and game restart with config update", async () => {
     const createRes = await makeRequest(port, "/api/games", {
       method: "POST",
@@ -455,7 +474,7 @@ describe("HTTP API", () => {
       { field: "planetCount", message: "planetCount (13) must be divisible by playerCount (2)" },
     ]);
 
-    // 2. Restart existing game with invalid config (e.g. extraRoutes > 1 and negative forces)
+    // 2. Restart existing game with invalid config (e.g. fractional extraRoutes and negative forces)
     const validGame = await makeRequest(port, "/api/games", { method: "POST" });
     const { gameId, token } = validGame.body;
 
@@ -471,7 +490,7 @@ describe("HTTP API", () => {
     });
     expect(invalidRestart.status).toBe(400);
     expect(invalidRestart.body.error).toContain("Invalid game config:");
-    expect(invalidRestart.body.error).toContain("extraRoutes must be a number between 0 and 1");
+    expect(invalidRestart.body.error).toContain("extraRoutes must be a whole number of route groups between 0 and 4");
     expect(invalidRestart.body.error).toContain("startingForces must be an integer > 0");
     expect(invalidRestart.body.details.length).toBe(2);
 

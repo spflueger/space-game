@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import type { EquipmentView, PlayerView } from "../../engine/view.js";
 import { cardDef } from "../../engine/cards.js";
 import { equipEffect } from "../../engine/equip.js";
+import { CAPITAL_RELOCATION_COST, capitalOf, relocationRoundsLeft } from "../../engine/capital.js";
 
 interface PlanetActionPanelProps {
   selectedPlanetId: string | null;
@@ -19,6 +20,32 @@ interface PlanetActionPanelProps {
   onRetreat?: (targetPlanetId: string) => void;
   /** Whether a RETREAT from the selected planet is already queued */
   retreatQueued?: boolean;
+  /** Command Deck: queue or take back moving the capital to the selected planet (SPEC §3.11) */
+  onRelocateCapital?: () => void;
+  /** Whether moving the capital to the selected planet is queued */
+  relocationQueued?: boolean;
+  /** Why the capital cannot move to the selected planet now, or null */
+  relocationBlocked?: string | null;
+}
+
+/**
+ * The capital line of an own planet (SPEC §3.11): the capital itself, the pending relocation's
+ * destination with its rounds left, or null for any other planet.
+ */
+export function planetCapitalStatus(
+  view: Pick<PlayerView, "players" | "playerId" | "round">,
+  planetId: string
+): string | null {
+  const me = view.players[view.playerId];
+  const relocation = me?.capitalRelocation;
+  if (relocation?.planetId === planetId) {
+    const left = relocationRoundsLeft(relocation, view.round);
+    return `🏛 Capital moves here after ${left} more round${left === 1 ? "" : "s"} (this one included)`;
+  }
+  if (capitalOf(me) === planetId) {
+    return relocation ? "🏛 Your capital (keeps its benefits until the relocation completes)" : "🏛 Your capital";
+  }
+  return null;
 }
 
 /**
@@ -65,6 +92,9 @@ export function PlanetActionPanel({
   onSendForces,
   onRetreat,
   retreatQueued = false,
+  onRelocateCapital,
+  relocationQueued = false,
+  relocationBlocked = null,
 }: PlanetActionPanelProps) {
   const [targetId, setTargetId] = useState<string>("");
   const [sendAmount, setSendAmount] = useState<number>(1);
@@ -86,8 +116,9 @@ export function PlanetActionPanel({
 
   if (planet && !isOwned && landedHere > 0) {
     // Siege (DDR-003 §4/§6): our landed force on someone else's planet can only retreat
+    // A Warp route needs a Warp planet you control: no retreat over it
     const neighbours = view.routes
-      .filter((r) => r.from === selectedPlanetId)
+      .filter((r) => r.from === selectedPlanetId && !r.warp)
       .map((r) => view.planets[r.to])
       .filter((p): p is NonNullable<typeof p> => Boolean(p));
     const retreatTarget = targetId && neighbours.some((p) => p.id === targetId) ? targetId : (neighbours[0]?.id ?? "");
@@ -245,6 +276,34 @@ export function PlanetActionPanel({
             📡 Scan
           </button>
         </div>
+
+        {(() => {
+          const status = planetCapitalStatus(view, planet.id);
+          const canOffer = view.cardMode === "commandDeck" && onRelocateCapital && !status;
+          if (!status && !canOffer) return null;
+          return (
+            <div id="planet-capital" style={{ fontSize: "11px", color: "#94a3b8", margin: "0 0 10px" }}>
+              {status && <p style={{ margin: "0 0 4px" }}>{status}</p>}
+              {canOffer && (
+                <button
+                  type="button"
+                  class={`btn btn-secondary btn-sm${relocationQueued ? " btn-active" : ""}`}
+                  id="btn-relocate-capital"
+                  onClick={onRelocateCapital}
+                  disabled={!relocationQueued && !!relocationBlocked}
+                  title={
+                    relocationBlocked && !relocationQueued
+                      ? relocationBlocked
+                      : `Move your capital here: ${CAPITAL_RELOCATION_COST} Credits, no action. It takes effect after 2 full rounds; your current capital keeps its benefits until then. Cancelled (no refund) if you lose this planet first.`
+                  }
+                  style={{ width: "100%" }}
+                >
+                  🏛 {relocationQueued ? "Capital move queued ✓" : `Move capital here (${CAPITAL_RELOCATION_COST} ◈)`}
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         <div id="send-forces-form" style={{ marginTop: "10px", borderTop: "1px solid #1e293b", paddingTop: "10px" }}>
           <label style={{ fontSize: "11px", fontWeight: "700", color: "#94a3b8", display: "block", marginBottom: "4px" }}>

@@ -1,6 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type { Beacon, Equipment, Fleet, GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, TurnEvent } from "../types.js";
 import type { BattleHooks } from "./combat.js";
+import { capitalOf } from "./capital.js";
 import {
   equipCheck,
   equipmentBattleHooks,
@@ -86,7 +87,7 @@ export interface RoundContext {
   equipment: Record<string, Equipment>;
   /** Next round's Production Beacons by player id (mutable, DDR-009 §7) */
   beacons: Record<string, Beacon>;
-  /** Each player's capital (original home planet) by player id */
+  /** Each player's active capital at the start of the round by player id (capital.ts) */
   capitals: Record<string, string>;
 }
 
@@ -487,7 +488,7 @@ const fortify: KeywordHandler = {
 
 /** Beacon equipment state while validating: the player's capital, if they hold it. */
 function heldCapital(ctx: ValidateContext): string | null {
-  const capital = ctx.state.players?.[ctx.playerId]?.homePlanetId;
+  const capital = capitalOf(ctx.state.players?.[ctx.playerId]);
   return capital && ctx.state.planets[capital]?.ownerId === ctx.playerId ? capital : null;
 }
 
@@ -559,7 +560,7 @@ const outpost: KeywordHandler = {
   check(ctx, _n, target) {
     const t = target ? ctx.state.planets[target] : undefined;
     if (!t || t.ownerId !== ctx.playerId) return "Forward Outpost needs an own planet";
-    if (t.id === ctx.state.players?.[ctx.playerId]?.homePlanetId) return "Forward Outpost needs a planet other than your capital";
+    if (t.id === capitalOf(ctx.state.players?.[ctx.playerId])) return "Forward Outpost needs a planet other than your capital";
     return beaconCheck(ctx);
   },
   book(ctx) {

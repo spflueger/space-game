@@ -13,12 +13,25 @@ export interface Planet {
    * GENERATE are blocked while `round <= productionBlockedUntilRound`.
    */
   productionBlockedUntilRound?: number;
+  /**
+   * Warp planet: a dead end of the normal route graph, linked to the Warp planets of the same
+   * group by Warp routes (map generation, at most 2 per player).
+   */
+  warp?: true;
 }
 
 export interface Route {
   from: string;
   to: string;
   distance: number;
+  /**
+   * Warp route between two Warp planets. A move over it costs a normal Move action and needs the
+   * Warp planet it starts from (the player's own planet). It is not a normal connection: it does not
+   * count for dead ends or the capital's production network.
+   */
+  warp?: true;
+  /** One of the `extraRoutes` symmetric route groups added on top of the map's base routes */
+  extra?: true;
 }
 
 export interface Player {
@@ -29,6 +42,28 @@ export interface Player {
   homePlanetId?: string;
   /** The player gave up (SPEC §3.5 Surrender); `isAlive` is false from then on */
   surrendered?: boolean;
+  /**
+   * The active capital when it is not the home planet (capital relocation). The capital is
+   * `capitalPlanetId ?? homePlanetId`; use `capitalOf` (engine/capital.ts).
+   */
+  capitalPlanetId?: string;
+  /** A pending capital relocation (at most one) */
+  capitalRelocation?: CapitalRelocation;
+  /**
+   * This player's capital has given its one-time capture reward. Tracked by the original capital
+   * owner, so recaptures and relocations never pay again.
+   */
+  capitalRewardClaimed?: true;
+}
+
+/** A capital relocation ordered and paid for, waiting for its two full rounds. */
+export interface CapitalRelocation {
+  /** The planet that becomes the capital */
+  planetId: string;
+  /** The round the relocation was ordered in */
+  orderedRound: number;
+  /** The relocation takes effect at the end of this round's resolution (orderedRound + 2) */
+  activatesAfterRound: number;
 }
 
 export interface Fleet {
@@ -51,7 +86,8 @@ export type OrderType =
   | "BUY_CARD"
   | "DISCARD_CARD"
   | "KEEP_CARD"
-  | "MUSTER";
+  | "MUSTER"
+  | "RELOCATE_CAPITAL";
 
 export interface BaseOrder {
   type: OrderType;
@@ -85,6 +121,14 @@ export interface GenerateOrder extends BaseOrder {
  */
 export interface MusterOrder extends BaseOrder {
   type: "MUSTER";
+}
+
+/**
+ * Moves the player's capital to `planetId`, an own planet (Command Deck, where Credits exist).
+ * Costs `capitalRelocationCost` Credits, no action, and takes effect after two full rounds.
+ */
+export interface RelocateCapitalOrder extends BaseOrder {
+  type: "RELOCATE_CAPITAL";
 }
 
 export interface ScanOrder extends BaseOrder {
@@ -150,7 +194,8 @@ export type Order =
   | BuyCardOrder
   | DiscardCardOrder
   | KeepCardOrder
-  | MusterOrder;
+  | MusterOrder
+  | RelocateCapitalOrder;
 
 export interface TurnEvent {
   type: string;

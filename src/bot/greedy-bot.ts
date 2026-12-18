@@ -4,6 +4,7 @@ import type { CardPlayMode, Order, PlayCardOrder } from "../types.js";
 import { cardDef, hasSecondary, playEffects } from "../engine/cards.js";
 import { comboBonuses } from "../engine/combos.js";
 import { cardKeywords } from "../engine/keywords.js";
+import { capitalOf } from "../engine/capital.js";
 import type { Rng } from "../utils/prng.js";
 
 /**
@@ -310,7 +311,7 @@ export function botCardOrders(
     }
     return [...ids].sort()[0] ?? null;
   };
-  const capital = view.players[playerId]?.homePlanetId;
+  const capital = capitalOf(view.players[playerId]);
   const outpostTarget = (): string | null =>
     producers.find((p) => p.id !== capital && !(view.network?.base ?? []).includes(p.id))?.id ?? null;
   const stealthed = new Set<string>();

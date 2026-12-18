@@ -3,6 +3,7 @@ import type { PlayerView } from "../engine/view.js";
 import type { OrderDraftState } from "./orders.js";
 import { RESOURCE_NAME, cardDef, countCards, playEffects, type CardColour } from "../engine/cards.js";
 import { comboBonuses, comboColours } from "../engine/combos.js";
+import { CAPITAL_RELOCATION_COST, capitalOf } from "../engine/capital.js";
 import { cardKeywords, keywordHandler, moveKey, type KeywordHandler, type TargetKind } from "../engine/keywords.js";
 
 /**
@@ -91,6 +92,7 @@ export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Or
       credits += (e.credits ?? 0) - (e.pay ?? 0);
     }
     if (o.type === "BUY_CARD") credits -= cardDef(o.cardId)?.cost ?? 0;
+    if (o.type === "RELOCATE_CAPITAL") credits -= CAPITAL_RELOCATION_COST;
   }
   for (const b of comboBonuses(draftedPlays(orders))) if (b.handler.id === "credits") credits += b.amount;
   return credits;
@@ -204,7 +206,7 @@ export function cardTargetError(
       if (max > 0 && produceCount(orders, planetId) >= max) return `At most ${max} production cards per planet per round`;
     }
     if (need.id === "outpost") {
-      if (planetId === view.players[view.playerId]?.homePlanetId) return "Forward Outpost needs a planet other than your capital";
+      if (planetId === capitalOf(view.players[view.playerId])) return "Forward Outpost needs a planet other than your capital";
     }
     return null;
   }
@@ -343,6 +345,8 @@ export function dropUnpaidBuys(orders: Order[], bank: number): Order[] {
         i--;
       }
     }
+    // Then a capital relocation (SPEC §3.11), which is paid from the same Credits
+    if (i < 0) i = result.findIndex((o) => o.type === "RELOCATE_CAPITAL");
     if (i < 0) break;
     result.splice(i, 1);
   }
