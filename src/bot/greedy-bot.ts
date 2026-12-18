@@ -338,6 +338,8 @@ export function botCardOrders(
   /** Targets for one effect of a card, or null when it cannot be used now. */
   const plan = (cardId: string, mode: CardPlayMode): { targets: Record<string, string>; handCards: string[] } | null => {
     const e = playEffects(cardId, mode);
+    // Draw cards are played at once by the server, not as orders (DDR-010 §3)
+    if ((e.draw ?? 0) > 0) return null;
     // Its action cost (DDR-010 §2); +Actions of the same play count
     if (playNetActions(cardId, mode) > actions || cardActionCost(cardId) > actions + (e.gainActions ?? 0)) return null;
     const targets: Record<string, string> = {};

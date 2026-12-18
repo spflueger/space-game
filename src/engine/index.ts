@@ -23,6 +23,7 @@ import { createRng } from "../utils/prng.js";
 import { resolveBattle, type CombatSide } from "./combat.js";
 import { advanceFleets, executeDepartures, groupArrivalsByPlanet } from "./movement.js";
 import { validateOrders } from "./orders.js";
+import { withLockedPlays } from "./instant.js";
 import { applyProduction, resolveScans } from "./production.js";
 import { resolvePlanetBattle } from "./siege.js";
 import { autoGenerateOrders } from "./autoGenerate.js";
@@ -109,7 +110,8 @@ export function resolveTurn(
     (config.autoGenerate ?? "off") === "off" || cardMode ? null : createRng(seed + 0x9e3779b9);
 
   for (const pId of playerIds) {
-    const rawOrders = ordersByPlayer[pId] || [];
+    // The round's locked plays come from the state (DDR-010 §3); a client cannot send one
+    const rawOrders = withLockedPlays(cardMode ? state : {}, pId, ordersByPlayer[pId] || []);
     const validation = validateOrders(state, pId, rawOrders, config);
 
     for (const rej of validation.rejectedOrders) {
@@ -168,12 +170,19 @@ export function resolveTurn(
     beacons: { ...(state.beacons ?? {}) },
     capitals: capitalsOf(state.players),
   };
+  // A locked play that is not valid any more (it should not happen) still frees its card
+  for (const [pId, pc] of Object.entries(cardsNext)) {
+    const accepted = validPlayOrders.filter((v) => v.locked && v.playerId === pId).map((v) => v.cardId);
+    for (const o of pc.locked ?? []) if (!removeOne(accepted, o.cardId)) pc.discard.push(o.cardId);
+    delete pc.locked;
+  }
   /** Each player's resolved plays in order, for the colour combos */
   const playsByPlayer: Record<string, PlayCardOrder[]> = {};
   for (const order of validPlayOrders) {
     const def = cardDef(order.cardId);
     const pc = cardsNext[order.playerId];
-    if (!def || !pc || !removeOne(pc.hand, order.cardId)) continue;
+    // A locked play's card left the hand when it was played (DDR-010 §3)
+    if (!def || !pc || (!order.locked && !removeOne(pc.hand, order.cardId))) continue;
     (playsByPlayer[order.playerId] ??= []).push(order);
     // One effect per play (DDR-009 §1): the primary one or the alternative
     const keywords = cardKeywords(playEffects(def.id, order.mode));

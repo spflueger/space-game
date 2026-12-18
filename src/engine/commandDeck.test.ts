@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { resolveTurn } from "./index.js";
 import { validateOrders } from "./orders.js";
+import { instantPlay, withLockedPlays } from "./instant.js";
 import { getPlayerView, allCardsView } from "./view.js";
 import { filterEventsForPlayer } from "./log.js";
 import { DEFAULT_CONFIG, MODE_PRESETS, type GameConfig } from "../config.js";
@@ -97,27 +98,30 @@ describe("Command Deck (DDR-004)", () => {
     expect(v.acceptedOrders.map((o) => o.type)).toEqual(["SCAN", "PLAY_CARD", "PLAY_CARD"]);
   });
 
-  it("+Actions plays raise the round's budget, in any order (DDR-010 §2)", () => {
+  it("+Actions plays raise the round's budget, also when locked (DDR-010 §2, §3)", () => {
     const s = state();
     s.cards!["player-1"]!.hand = ["logisticsHub", "supply", "supply", "trade"];
+    s.cards!["player-1"]!.draw = ["strike"];
     const scan = (id: string): Order => ({ type: "SCAN", playerId: "player-1", planetId: id });
-    // 2 planets = 2 actions; the Hub costs 1 and gives 2: 4 in all for 3 Scans and the Hub
-    const hub = play("logisticsHub");
-    const v = validateOrders(s, "player-1", [scan("a"), scan("b"), scan("a"), scan("b"), hub], config);
-    expect(v.acceptedOrders.map((o) => o.type)).toEqual(["SCAN", "SCAN", "SCAN", "PLAY_CARD"]);
-    expect(v.rejectedOrders.map((r) => r.reason)).toEqual([expect.stringContaining("Action budget exceeded")]);
-    // Plays: the Hub pays first, then one Supply fits, wherever the Hub is in the list
-    const plays = [scan("a"), scan("b"), play("supply", { produceTarget: "a" }), play("supply", { produceTarget: "b" }), hub];
-    for (const list of [plays, [hub, ...plays.slice(0, 4)]]) {
-      const r = validateOrders(s, "player-1", list, config);
-      expect(r.acceptedOrders).toHaveLength(4);
-      expect(r.rejectedOrders.map((x) => x.reason)).toEqual(["Supply: needs 1 action, 0 left"]);
-    }
+    const r = instantPlay(s, "player-1", play("logisticsHub") as never, config);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.drawn).toEqual(["strike"]);
+    // 2 planets = 2 actions; the Hub cost 1 and gives 2: 3 left for Scans and Supplies
+    const v = validateOrders(r.nextState, "player-1", withLockedPlays(r.nextState, "player-1", [scan("a"), scan("b"), scan("a"), scan("b")]), config);
+    expect(v.rejectedOrders.map((x) => x.reason)).toEqual([expect.stringContaining("Action budget exceeded")]);
+    const orders = [scan("a"), scan("b"), play("supply", { produceTarget: "a" }), play("supply", { produceTarget: "b" })];
+    const { events } = resolveTurn(r.nextState, { "player-1": orders }, config, 5);
+    expect(events.filter((e) => e.type === "ORDER_REJECTED").map((e) => e.description)).toEqual([
+      "Order PLAY_CARD rejected: Supply: needs 1 action, 0 left",
+    ]);
+    // A second instant play must fit with the locked one
+    const twice = instantPlay(r.nextState, "player-1", play("logisticsHub") as never, config);
+    expect(twice.ok).toBe(false);
   });
 
   it("drops the +Actions of a rejected play from the budget (DDR-010 §2)", () => {
     const s = state();
-    // The Hub is not in the hand: its actions must not pay for the third Scan
+    // The Hub is not in the hand (and not locked): its actions must not pay for the third Scan
     s.cards!["player-1"]!.hand = ["trade"];
     const scan = (id: string): Order => ({ type: "SCAN", playerId: "player-1", planetId: id });
     const v = validateOrders(s, "player-1", [scan("a"), scan("b"), scan("a"), play("logisticsHub")], config);
@@ -201,20 +205,28 @@ describe("Command Deck (DDR-004)", () => {
     expect(resolveTurn(state(), {}, config, 5)).toEqual(r2);
   });
 
-  it("Draw adds cards above the hand size at the next refill, Scrap removes a card from the game", () => {
+  it("Draw acts at once and locks the play; Scrap removes a card from the game (DDR-010 §3)", () => {
     const s = state();
     s.cards!["player-1"]!.hand = ["surveyDrone", "recycler", "strike", "supply", "supply"];
-    const { nextState } = resolveTurn(
-      s,
-      { "player-1": [play("surveyDrone"), play("recycler", { scrapCardId: "strike" })] },
-      config,
-      5
-    );
+    // As an order a Draw card is refused: it is played at once
+    expect(validateOrders(s, "player-1", [play("surveyDrone")], config).rejectedOrders[0]!.reason).toContain("played at once");
+    const r = instantPlay(s, "player-1", play("surveyDrone") as never, config);
+    if (!r.ok) throw new Error(r.error);
+    const locked = r.nextState.cards!["player-1"]!;
+    expect(r.drawn).toHaveLength(2);
+    expect(locked.hand).toHaveLength(6);
+    expect(locked.locked).toEqual([expect.objectContaining({ cardId: "surveyDrone", locked: true })]);
+    // A client order that claims to be locked is ignored
+    const fake = { ...play("supply", { produceTarget: "a" }), locked: true } as Order;
+    const { nextState, events } = resolveTurn(r.nextState, { "player-1": [fake, play("recycler", { scrapCardId: "strike" })] }, config, 5);
     const c = nextState.cards!["player-1"]!;
-    // 2 kept + refill to 5 + 2 extra
-    expect(c.hand).toHaveLength(7);
+    expect(events.filter((e) => e.type === "CARD_PLAYED").map((e) => e.data!.cardId)).toEqual(["surveyDrone", "recycler"]);
+    // The whole hand went to the discard pile; a fresh 5 and no extras: the draw already happened
+    expect(c.hand).toHaveLength(5);
+    expect(c.locked).toBeUndefined();
     const all = [...c.hand, ...c.draw, ...c.discard];
     expect(all.filter((x) => x === "strike")).toHaveLength(0);
+    expect(all.filter((x) => x === "surveyDrone")).toHaveLength(1);
     expect(c.extraDraw).toBe(0);
   });
 

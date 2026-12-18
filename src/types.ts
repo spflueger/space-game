@@ -154,6 +154,11 @@ export interface PlayCardOrder extends BaseOrder {
   targets?: Record<string, string>;
   /** Which effect of a two-effect card is used: never both (default "primary") */
   mode?: CardPlayMode;
+  /**
+   * Set by the engine only: the play was resolved at once while planning (a Draw play, DDR-010 §3)
+   * and cannot be undone; its card already left the hand. Never accepted from a client.
+   */
+  locked?: boolean;
 }
 
 /** The effect of a card that a play uses: its primary effect or its alternative. */
@@ -252,6 +257,8 @@ export interface PlayerCards {
   extraDraw: number;
   /** Market rerolls made in the current round (reset at the refill) */
   rerolls?: number;
+  /** This round's plays resolved at once (Draw plays, DDR-010 §3): locked, their cards out of the hand */
+  locked?: PlayCardOrder[];
 }
 
 /**

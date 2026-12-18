@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveTurn } from "./index.js";
+import { instantPlay } from "./instant.js";
 import { validateOrders } from "./orders.js";
 import { getPlayerView } from "./view.js";
 import {
@@ -270,13 +271,18 @@ describe("hand (DDR-010 §1)", () => {
 
   it("Recycle removes another card for good and draws 1; its alternative removes itself", () => {
     const s = state(["recycle", "strike", "fortify"]);
-    const r1 = resolveTurn(s, { [P1]: [play("recycle", { scrap: "strike" })] }, config, 5);
+    // Draw plays are played at once and lock (DDR-010 §3)
+    const i1 = instantPlay(s, P1, play("recycle", { scrap: "strike" }) as never, config);
+    if (!i1.ok) throw new Error(i1.error);
+    const r1 = resolveTurn(i1.nextState, {}, config, 5);
     const c1 = r1.nextState.cards![P1]!;
     const all1 = [...c1.hand, ...c1.draw, ...c1.discard];
     expect(all1.filter((x) => x === "strike")).toHaveLength(0);
     expect(all1).toContain("recycle");
-    expect(c1.hand).toHaveLength(6); // 5 + 1 extra
-    const r2 = resolveTurn(s, { [P1]: [play("recycle", {}, "secondary")] }, config, 5);
+    expect(c1.hand).toHaveLength(5);
+    const i2 = instantPlay(s, P1, play("recycle", {}, "secondary") as never, config);
+    if (!i2.ok) throw new Error(i2.error);
+    const r2 = resolveTurn(i2.nextState, {}, config, 5);
     const c2 = r2.nextState.cards![P1]!;
     expect([...c2.hand, ...c2.draw, ...c2.discard]).not.toContain("recycle");
     expect(r2.events.find((e) => e.type === "CARD_PLAYED")!.description).toContain("leaves the game");
