@@ -893,3 +893,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: new `src/engine/instant.ts`, `src/engine/index.ts`, `src/types.ts`
   - Build: `instantPlay(state, playerId, order, config)` validates, removes the card, draws N (seeded reshuffle), stores the play in `PlayerCards.locked`; `resolveTurn` resolves locked plays with the others and clears them
   - Tests: draw with reshuffle, locked play's other effects at resolution, determinism, budget counts locked plays
+- [x] **T129. Instant draws: server, bots** ([DDR-010 §3](../decisions/domain/DDR-010-command-deck-rebuild.md#3-instant-draws))
+  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/bot/greedy-bot.ts`
+  - Build: `POST /api/games/:id/instant-play`; bots play draw cards first, then plan; view shows locked plays
+  - Tests: endpoint happy/error paths, bot draws then plays

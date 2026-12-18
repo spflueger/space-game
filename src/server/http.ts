@@ -6,9 +6,10 @@ import { type GameConfig, DEFAULT_CONFIG, validateConfig } from "../config.js";
 import { GameSession, type PlayerSeat, type SessionStatus } from "./session.js";
 import { cleanName, PLAYER_ID_HEADER, PlayerStore, type Player } from "./identity.js";
 import { validateOrders } from "../engine/orders.js";
+import { withLockedPlays } from "../engine/instant.js";
 import { filterEventsForPlayer } from "../engine/log.js";
 import { allCardsView, equipmentViews, type PlayerView } from "../engine/view.js";
-import type { Order } from "../types.js";
+import type { Order, PlayCardOrder } from "../types.js";
 
 /**
  * A seat as other players may see it: never includes the owner's player id, which is that
@@ -587,6 +588,24 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendJson(200, { success: true, gameId, closed: true });
       }
 
+      // POST /api/games/:id/instant-play (DDR-010 §3): a Draw play resolves at once and locks
+      if (method === "POST" && subpath === "instant-play") {
+        readBody((body) => {
+          const order = body.order as PlayCardOrder | undefined;
+          if (!order || typeof order !== "object" || order.type !== "PLAY_CARD" || typeof order.cardId !== "string") {
+            return sendError(400, "Request body must contain a PLAY_CARD 'order'");
+          }
+          const targets = order.targets;
+          if (targets !== undefined && (typeof targets !== "object" || targets === null || Object.values(targets).some((t) => typeof t !== "string"))) {
+            return sendError(400, "'targets' must map keywords to ids");
+          }
+          const result = session.instantPlay(seat.id, { ...order, playerId: seat.id });
+          if (!result.success) return sendError(409, result.error ?? "Cannot play that card now");
+          return sendJson(200, { success: true, drawn: result.drawn });
+        });
+        return;
+      }
+
       // POST /api/games/:id/reroll (DDR-009 §10): new market offers at once
       if (method === "POST" && subpath === "reroll") {
         const result = session.reroll(seat.id);
@@ -829,8 +848,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             return sendError(400, "Request body must contain 'orders' array");
           }
 
-          // Validate orders with engine
-          const validation = validateOrders(session.getState(), seat.id, orders, session.getConfig());
+          // Validate orders with engine, together with the round's locked plays (DDR-010 §3)
+          const state = session.getState();
+          const validation = validateOrders(state, seat.id, withLockedPlays(state, seat.id, orders), session.getConfig());
           if (!validation.valid) {
             return sendJson(400, {
               error: "Invalid orders submitted",
@@ -838,7 +858,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             });
           }
 
-          const success = session.submitOrders(seat.id, validation.acceptedOrders);
+          // The locked plays stay in the state; only the player's own orders are stored
+          const own = validation.acceptedOrders.filter((o) => !(o.type === "PLAY_CARD" && o.locked));
+          const success = session.submitOrders(seat.id, own);
           if (!success) {
             return sendError(400, "Game is over or orders cannot be accepted");
           }
