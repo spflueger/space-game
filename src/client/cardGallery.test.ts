@@ -79,24 +79,25 @@ describe("card gallery (DDR-004)", () => {
   });
 
   it("explains every keyword of a card", () => {
-    const lines = cardEffectLines("battleCruiser");
+    const lines = cardEffectLines("raider");
     expect(lines.map((l) => [l.label, l.amount])).toEqual([
       ["Permanent", 0],
-      ["Produce", 2],
-      ["Assault", 2],
-      ["Combo", 0],
+      ["Assault", 1],
+      ["Credits", 1],
+      ["Ally", 0],
     ]);
-    expect(lines[3]!.title).toBe("Combo: +1 Assault");
+    expect(lines[3]!.title).toBe("Ally: +1 Assault");
+    // No Ally bonus, no Ally line (DDR-010 §5)
+    expect(cardEffectLines("battleCruiser").map((l) => l.keyword)).toEqual(["category", "produce", "assault"]);
     for (const l of lines) expect(l.how.length).toBeGreaterThan(10);
   });
 
   it("shows an equip card's effect, lives and rounds, and where it lies (DDR-007)", () => {
-    const [category, equip, combo] = cardEffectLines("longRangeScanner");
+    const [category, equip, ally] = cardEffectLines("longRangeScanner");
     expect(category!.label).toBe("Equipment");
     expect(equip!.title).toBe("Equip · lost with the planet · 3 rounds");
     expect(equip!.how).toContain("Scan from this planet reaches 1 route step further");
-    expect(combo!.title).toBe("Combo: +1 Draw");
-    // A military equip card without Assault has no combo
+    expect(ally).toBeUndefined();
     expect(cardEffectLines("laserTower").map((l) => l.keyword)).toEqual(["category", "equip"]);
     const view = {
       cards: { ...cardsView(), equipped: [{ planetId: "p1", cardId: "laserTower", ownerId: "player-1", lives: 3, roundsLeft: 2 }] },

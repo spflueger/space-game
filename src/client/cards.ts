@@ -1,8 +1,8 @@
 import type { BuyCardOrder, CardPlayMode, Order, PlayCardOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import type { OrderDraftState } from "./orders.js";
-import { RESOURCE_NAME, cardDef, countCards, playEffects, playNetActions, type CardColour } from "../engine/cards.js";
-import { comboBonuses, comboColours } from "../engine/combos.js";
+import { RESOURCE_NAME, cardDef, countCards, playEffects, playNetActions } from "../engine/cards.js";
+import { allyBonuses } from "../engine/ally.js";
 import { CAPITAL_RELOCATION_COST, capitalOf } from "../engine/capital.js";
 import { cardKeywords, keywordHandler, moveKey, type KeywordHandler, type TargetKind } from "../engine/keywords.js";
 
@@ -87,7 +87,7 @@ export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order
 }
 
 /**
- * Bank + Credits of the drafted plays and their colour combos (DDR-007 §4) − Pay of the drafted
+ * Bank + Credits of the drafted plays and their Ally bonuses (DDR-010 §5) − Pay of the drafted
  * plays (Mercenary Contract, DDR-009 §11) − prices of the drafted buys.
  */
 export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): number {
@@ -101,23 +101,12 @@ export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Or
     if (o.type === "BUY_CARD") credits -= cardDef(o.cardId)?.cost ?? 0;
     if (o.type === "RELOCATE_CAPITAL") credits -= CAPITAL_RELOCATION_COST;
   }
-  for (const b of comboBonuses([...locked, ...draftedPlays(orders)])) if (b.handler.id === "credits") credits += b.amount;
+  for (const b of allyBonuses([...locked, ...draftedPlays(orders)])) if (b.handler.id === "credits") credits += b.amount;
   return credits;
 }
 
 function draftedPlays(orders: readonly Order[]): PlayCardOrder[] {
   return orders.filter((o): o is PlayCardOrder => o.type === "PLAY_CARD");
-}
-
-/**
- * The colour combo state of the draft (DDR-007 §4), for the hand bar: the colours that already
- * trigger (2+ plays) and those one more play would trigger (1 play), with the combo text.
- */
-export function comboHint(orders: readonly Order[]): { active: CardColour[]; oneMore: CardColour[] } {
-  const plays = draftedPlays(orders);
-  const active = comboColours(plays);
-  const played = new Set(plays.map((p) => cardDef(p.cardId)?.colour).filter((c): c is CardColour => !!c));
-  return { active, oneMore: [...played].filter((c) => !active.includes(c)) };
 }
 
 /** This round's offers minus the ones already bought in the draft. */

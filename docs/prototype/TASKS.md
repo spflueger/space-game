@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T132. Ally effects replace colour combos** ([DDR-010 §5](../decisions/domain/DDR-010-command-deck-rebuild.md#5-card-faces-colours-and-ally-effects))
-  - Files: `src/engine/combos.ts`, `src/engine/cards.ts`, client combo hints
-  - Build: only cards with an `ally` field get a bonus (another card of the colour played this round); remove default colour combos and ✚ hints
-  - Tests: ally triggers once, not without a partner card, same targets
 - [ ] **T133. Card faces with icon bubbles** ([DDR-010 §5](../decisions/domain/DDR-010-command-deck-rebuild.md#5-card-faces-colours-and-ally-effects))
   - Files: `src/client/cards.ts`, card components, `src/client/style.css`
   - Build: bubbles for action cost, category, destruction type, Ally; hover / tap explains; shorter card text; choice bar only for cards with an alternative

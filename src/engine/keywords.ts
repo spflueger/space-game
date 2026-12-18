@@ -14,7 +14,7 @@ import {
 /**
  * Card keyword handlers (DDR-004 §4). A card is data: a list of keyword amounts. Each keyword is a
  * handler with explicit timing hooks; the round code only calls the hooks in order and knows no
- * single keyword. A new keyword (a planet passive, a delayed bomb, a colour combo, …) is a new
+ * single keyword. A new keyword (a planet passive, a delayed bomb, an Ally bonus, …) is a new
  * handler in KEYWORDS, not a change of the round code.
  *
  * Timing of the hooks in one round:
@@ -27,7 +27,7 @@ import {
  *    `battle` hands the battle code its hooks for this battle (DDR-007 §2).
  * 5. `scanRadius` when the Scan orders are resolved: extra route steps from one planet.
  * 6. `endOfRound` after production and card buys, before the victory check and the refill.
- * Colour combos (DDR-007 §4, combos.ts) run `book` and `onPlay` once more with the combo amount.
+ * Ally bonuses (DDR-010 §5, ally.ts) run `book` and `onPlay` once more with the Ally amount.
  */
 
 /**
@@ -307,7 +307,7 @@ const draw: KeywordHandler = {
   label: "Draw",
   how: (n) => `Draw ${n} card${n === 1 ? "" : "s"} at once; the play cannot be undone.`,
   onPlay(ctx, n, play) {
-    // A card's Draw acted when it was played (DDR-010 §3); only a combo's Draw comes at the refill
+    // A card's Draw acted when it was played (DDR-010 §3); only an Ally Draw comes at the refill
     if (play.locked) return;
     const pc = ctx.cards[play.playerId];
     if (pc) pc.extraDraw += n;

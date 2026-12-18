@@ -5,7 +5,6 @@ import {
   cardHandTargetError,
   cardMarkers,
   cardTargetError,
-  comboHint,
   creditsLeft,
   equipmentBadges,
   handLeft,
@@ -154,16 +153,14 @@ describe("client equip cards and colour combos (DDR-007)", () => {
     ]);
   });
 
-  it("counts combo Credits and hints at the next combo", () => {
+  it("counts Ally Credits only for cards with an Ally bonus (DDR-010 §5)", () => {
     const v = view();
     expect(creditsLeft(v, [order("trade")])).toBe(3);
-    // Trade + Recycler (both commerce): bank 1 + 2 + 1, and +1 combo each
-    expect(creditsLeft(v, [order("trade"), order("recycler", { scrap: "supply" })])).toBe(1 + 2 + 1 + 2);
-    expect(comboHint([order("trade")])).toEqual({ active: [], oneMore: ["commerce"] });
-    expect(comboHint([order("trade"), order("recycler", { scrap: "supply" }), order("supply", { produce: "a" })])).toEqual({
-      active: ["commerce"],
-      oneMore: ["industry"],
-    });
+    // Trade + Recycler (both commerce, no Ally): bank 1 + 2 + 1, no bonus
+    expect(creditsLeft(v, [order("trade"), order("recycler", { scrap: "supply" })])).toBe(1 + 2 + 1);
+    // Courier (Ally +1 Credit) with Trade: bank 1 + 2 + 2 + 1
+    expect(creditsLeft(v, [order("trade"), order("courier")])).toBe(1 + 2 + 2 + 1);
+    expect(creditsLeft(v, [order("courier")])).toBe(1 + 2);
   });
 });
 
@@ -192,8 +189,8 @@ describe("client: instant draws (DDR-010 §3)", () => {
     expect(d.remainingBudget).toBe(2);
     // Recycle's Scrap target left the hand with it
     expect(handLeft(v, [])).toEqual(["supply", "trade", "supply"]);
-    // Bank 1, + the Commerce combo of the two locked Commerce cards (DDR-007 §4)
-    expect(creditsLeft(v, [])).toBe(3);
+    // Bank 1; the locked Commerce cards have no Ally bonus (DDR-010 §5)
+    expect(creditsLeft(v, [])).toBe(1);
     expect(d.orders).toEqual([]);
     expect(draftFromOrders(v, []).remainingBudget).toBe(2);
   });

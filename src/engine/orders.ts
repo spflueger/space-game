@@ -9,7 +9,7 @@ import type {
   SendForcesOrder,
 } from "../types.js";
 import { cardActionCost, cardDef, countCards, playEffects } from "./cards.js";
-import { comboBonuses } from "./combos.js";
+import { allyBonuses } from "./ally.js";
 import { cardKeywords, keywordHandler, moveKey, type ValidateContext } from "./keywords.js";
 import { CAPITAL_RELOCATION_COST, relocationRejection } from "./capital.js";
 
@@ -510,8 +510,8 @@ function validateCardOrders(
     accepted.push(order);
     acceptedPlays.push(order);
   }
-  // Colour combos (DDR-007 §4) book like plays, so a combo's Credits pay for this round's buys
-  for (const bonus of comboBonuses(acceptedPlays)) bonus.handler.book?.(ctx, bonus.amount, bonus.target);
+  // Ally bonuses (DDR-010 §5) book like plays, so their Credits pay for this round's buys
+  for (const bonus of allyBonuses(acceptedPlays)) bonus.handler.book?.(ctx, bonus.amount, bonus.target);
 
   // Capital relocation (SPEC §3.11): paid from the same Credits, before the buys
   let relocating = false;

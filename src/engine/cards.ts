@@ -86,10 +86,10 @@ export interface CardDef {
   /** Equip cards only (keyword `equip`): what lies on the planet (DDR-007 §1) */
   equip?: EquipSpec;
   /**
-   * Colour combo effect (DDR-007 §4), applied once when 2+ cards of this colour are played in one
-   * round. Missing: the colour's default (comboEffects in combos.ts); `{}` = no combo.
+   * Ally bonus (DDR-010 §5, ally.ts): keyword amounts that act once when another card of this
+   * colour is played in the same round. Missing: no bonus.
    */
-  combo?: CardEffects;
+  ally?: CardEffects;
 }
 
 export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
@@ -103,8 +103,8 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   fortify: { id: "fortify", name: "Fortify", cost: 0, colour: "military", effects: { fortify: 2 }, secondary: { produce: 1 } },
   // Market pool, first version (DDR-004 §5)
   assemblyLine: { id: "assemblyLine", name: "Assembly Line", cost: 2, colour: "industry", effects: { produce: 2 } },
-  courier: { id: "courier", name: "Courier", cost: 2, colour: "commerce", effects: { credits: 2 } },
-  raider: { id: "raider", name: "Raider", cost: 2, colour: "military", effects: { assault: 1, credits: 1 } },
+  courier: { id: "courier", name: "Courier", cost: 2, colour: "commerce", effects: { credits: 2 }, ally: { credits: 1 } },
+  raider: { id: "raider", name: "Raider", cost: 2, colour: "military", effects: { assault: 1, credits: 1 }, ally: { assault: 1 } },
   foundry: { id: "foundry", name: "Foundry", cost: 3, colour: "industry", effects: { produce: 2, credits: 1 } },
   strikeWing: { id: "strikeWing", name: "Strike Wing", cost: 3, colour: "military", effects: { assault: 2 } },
   recycler: { id: "recycler", name: "Recycler", cost: 3, colour: "commerce", effects: { credits: 1, scrap: 1 } },
@@ -113,7 +113,7 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   surveyDrone: { id: "surveyDrone", name: "Survey Drone", cost: 4, colour: "intel", effects: { credits: 1, draw: 2 } },
   battleCruiser: { id: "battleCruiser", name: "Battle Cruiser", cost: 5, colour: "military", effects: { assault: 2, produce: 2 } },
   dreadnought: { id: "dreadnought", name: "Dreadnought", cost: 6, colour: "military", effects: { assault: 4 } },
-  megaForge: { id: "megaForge", name: "Mega Forge", cost: 6, colour: "industry", effects: { produce: 4 } },
+  megaForge: { id: "megaForge", name: "Mega Forge", cost: 6, colour: "industry", effects: { produce: 4 }, ally: { produce: 1 } },
   // Equip cards (DDR-007 §3): market only, 0 copies in the default market deck
   longRangeScanner: {
     id: "longRangeScanner",

@@ -44,7 +44,7 @@ import {
 import { passiveProducers } from "./network.js";
 import { awardCapitalCaptures, capitalsOf, settleRelocations, startRelocations } from "./capital.js";
 import { KEYWORDS, cardKeywords, keywordBattleHooks, keywordHandler, type RoundContext } from "./keywords.js";
-import { comboBonuses } from "./combos.js";
+import { allyBonuses } from "./ally.js";
 import type { BattleHooks } from "./combat.js";
 import { sectorPreBattle, sectorProductionOrders, settleSectors, type SectorBattleContext } from "./sectorBonus.js";
 
@@ -176,7 +176,7 @@ export function resolveTurn(
     for (const o of pc.locked ?? []) if (!removeOne(accepted, o.cardId)) pc.discard.push(o.cardId);
     delete pc.locked;
   }
-  /** Each player's resolved plays in order, for the colour combos */
+  /** Each player's resolved plays in order, for the Ally bonuses */
   const playsByPlayer: Record<string, PlayCardOrder[]> = {};
   for (const order of validPlayOrders) {
     const def = cardDef(order.cardId);
@@ -209,10 +209,10 @@ export function resolveTurn(
       handler.onPlay?.(cardCtx, amount, order, targets[handler.id]);
     }
   }
-  // Colour combos (DDR-007 §4): 2+ plays of one colour, each such card's combo through the same hooks
+  // Ally bonuses (DDR-010 §5): a card with `ally` and another card of its colour, through the same hooks
   for (const pId of Object.keys(playsByPlayer).sort()) {
     const plays = playsByPlayer[pId]!;
-    const bonuses = comboBonuses(plays);
+    const bonuses = allyBonuses(plays);
     for (const b of bonuses) b.handler.onPlay?.(cardCtx, b.amount, plays[b.index]!, b.target);
     for (const colour of [...new Set(bonuses.map((b) => b.colour))]) {
       const mine = bonuses.filter((b) => b.colour === colour);
@@ -220,11 +220,11 @@ export function resolveTurn(
       const total: Record<string, number> = {};
       for (const b of mine) total[b.handler.id] = (total[b.handler.id] ?? 0) + b.amount;
       events.push({
-        type: "CARD_COMBO",
+        type: "CARD_ALLY",
         round,
         playerId: pId,
         description:
-          `${playerName(pId)}'s ${CARD_COLOUR_NAMES[colour]} combo: ` +
+          `${playerName(pId)}'s ${CARD_COLOUR_NAMES[colour]} Ally: ` +
           Object.entries(total)
             .map(([k, n]) => `+${n} ${keywordHandler(k)?.label ?? k}`)
             .join(", ") +

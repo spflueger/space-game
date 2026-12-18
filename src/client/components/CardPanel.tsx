@@ -3,7 +3,6 @@ import type { CardPlayMode, Order } from "../../types.js";
 import {
   CARD_CATEGORY_HELP,
   CARD_CATEGORY_NAMES,
-  CARD_COLOUR_NAMES,
   RESOURCE_NAME,
   cardCategory,
   cardDef,
@@ -13,9 +12,8 @@ import {
   modeText,
   type CardColour,
 } from "../../engine/cards.js";
-import { DEFAULT_COMBOS, comboText } from "../../engine/combos.js";
-import { keywordHandler } from "../../engine/keywords.js";
-import { TARGET_PROMPT, comboHint, creditsLeft, handLeft, isInstantPlay, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
+import { allyText } from "../../engine/ally.js";
+import { TARGET_PROMPT, creditsLeft, handLeft, isInstantPlay, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
@@ -67,10 +65,7 @@ function CardTile({
   zoom,
   source = "hand",
   drawDelayMs,
-  comboReady,
 }: {
-  /** Playing this card now triggers (or adds to) its colour's combo (DDR-007 §4) */
-  comboReady?: boolean;
   /** Set: the card flies in from the draw pile after this delay (refill animation) */
   drawDelayMs?: number;
   cardId: string;
@@ -106,9 +101,9 @@ function CardTile({
         title={
           zoom
             ? undefined
-            : (title ?? `${def.name}: ${cardText(cardId)}${comboText(cardId) ? `. ${comboText(cardId)}` : ""}. ${CARD_CATEGORY_HELP[category]}`)
+            : (title ?? `${def.name}: ${cardText(cardId)}${allyText(cardId) ? `. ${allyText(cardId)}` : ""}. ${CARD_CATEGORY_HELP[category]}`)
         }
-        aria-label={title ?? `${def.name}: ${cardText(cardId)}${comboReady ? ". Triggers a combo" : ""}`}
+        aria-label={title ?? `${def.name}: ${cardText(cardId)}`}
         style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
       >
         <CardArt cardId={cardId} class="card-tile-art" />
@@ -120,10 +115,9 @@ function CardTile({
           {CARD_CATEGORY_NAMES[category]}
         </span>
         <span class="card-effects">{cardText(cardId)}</span>
-        {comboText(cardId) && <span class="card-combo">{comboText(cardId)}</span>}
-        {comboReady && (
-          <span class="card-combo-ready" title="Play it: 2+ cards of this colour this round trigger their combo">
-            ✚
+        {allyText(cardId) && (
+          <span class="card-ally" title="Acts once when you play another card of this colour in the same round">
+            {allyText(cardId)}
           </span>
         )}
         {showCost && <span class="card-cost">◈ {def.cost}</span>}
@@ -163,13 +157,6 @@ export function CardPanel({
   const targetingName = targeting ? (cardDef(targeting.cardId)?.name ?? targeting.cardId) : "";
   const queued = queuedCardOrders(view, orders);
   const drawn = motion && orders.length === 0 ? Math.min(motion.drawn, hand.length) : 0;
-  // Colour combos (DDR-007 §4): which colours trigger already, which need one more card
-  const combos = comboHint(orders);
-  const comboColours = new Set<CardColour>([...combos.active, ...combos.oneMore]);
-  const comboLine = (c: CardColour) =>
-    Object.entries(DEFAULT_COMBOS[c])
-      .map(([k, n]) => `+${n} ${k === "credits" ? RESOURCE_NAME : (keywordHandler(k)?.label ?? k)}`)
-      .join(", ");
   const equipped = cards.equipped ?? [];
   const reroll = cards.reroll;
 
@@ -248,7 +235,6 @@ export function CardPanel({
             onClick={() => onHandCard(id)}
             onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
             zoom={zoom}
-            comboReady={!readOnly && comboColours.has(cardDef(id)!.colour) && comboText(id) !== ""}
           />
         ))}
         {(
@@ -262,20 +248,6 @@ export function CardPanel({
           </span>
         )}
       </div>
-      {(combos.active.length > 0 || combos.oneMore.length > 0) && (
-        <div class="card-combo-hint" id="card-combo-hint">
-          {combos.active.map((c) => (
-            <span key={c} class="card-combo-on">
-              ✚ {CARD_COLOUR_NAMES[c]} combo on: each {CARD_COLOUR_NAMES[c]} card played adds {comboLine(c)}
-            </span>
-          ))}
-          {combos.oneMore.map((c) => (
-            <span key={c} class="card-combo-next">
-              ✚ One more {CARD_COLOUR_NAMES[c]} card: each {CARD_COLOUR_NAMES[c]} card played adds {comboLine(c)}
-            </span>
-          ))}
-        </div>
-      )}
       {(cards.locked ?? []).length > 0 && (
         <div class="card-queued-row" id="card-locked">
           {(cards.locked ?? []).map((o, i) => (

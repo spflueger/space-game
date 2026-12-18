@@ -157,8 +157,8 @@ describe("primary and alternative effects (DDR-009 §1)", () => {
   it("uses one effect per play, never both", () => {
     const s = state(["supply", "supply"]);
     const { nextState, events } = resolveTurn(s, { [P1]: [play("supply", { produce: "c0" }), play("supply", {}, "secondary")] }, config, 5);
-    // Primary: +2 units (+1 from the Industry combo of two Industry plays); alternative: +1 Credit, no units
-    expect(gains(events, "c0").supply).toBe(2 + 1);
+    // Primary: +2 units (no colour combo, DDR-010 §5); alternative: +1 Credit, no units
+    expect(gains(events, "c0").supply).toBe(2);
     expect(nextState.cards![P1]!.bank).toBe(1);
     expect(events.filter((e) => e.type === "CARD_PLAYED").map((e) => e.description)).toEqual([
       "P1 played Supply (Primary), Produce C0",
@@ -307,8 +307,8 @@ describe("production limits, Muster and Mercenary Contract (DDR-009 §4, §6, §
     const v = validateOrders(s, P1, [play("supply", { produce: "c0" }), play("supply", { produce: "c0" }), muster("c0"), muster("c0"), muster("c4")], config);
     expect(v.rejectedOrders.map((r) => r.reason)).toEqual(["At most one Muster per planet per round"]);
     const { events } = resolveTurn(s, { [P1]: [play("supply", { produce: "c0" }), play("supply", { produce: "c0" }), muster("c0")] }, config, 5);
-    // Supply 2 + 2, Muster 1 (the Industry combo adds +1 per Supply on top, DDR-007 §4)
-    expect(gains(events, "c0")).toEqual({ supply: 2 + 2 + 2, muster: 1 });
+    // Supply 2 + 2, Muster 1
+    expect(gains(events, "c0")).toEqual({ supply: 2 + 2, muster: 1 });
     // Without a card mode there is no Muster
     expect(validateOrders(s, P1, [muster("c0")], { ...config, cardMode: "off" }).rejectedOrders).toHaveLength(1);
   });
@@ -320,8 +320,8 @@ describe("production limits, Muster and Mercenary Contract (DDR-009 §4, §6, §
     const v = validateOrders(s, P1, orders, config);
     expect(v.rejectedOrders).toEqual([]);
     const { nextState, events } = resolveTurn(s, { [P1]: orders }, config, 5);
-    // 2 + 2 Supply, 1 Muster, 3 Mercenary (and the Industry combo, +1 per Supply)
-    expect(gains(events, "c0")).toEqual({ supply: 6, muster: 1, mercenaryContract: 3 });
+    // 2 + 2 Supply, 1 Muster, 3 Mercenary
+    expect(gains(events, "c0")).toEqual({ supply: 4, muster: 1, mercenaryContract: 3 });
     const c = nextState.cards![P1]!;
     expect(c.bank).toBe(1);
     // Consumable: gone from the deck after the play
