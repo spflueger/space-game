@@ -279,6 +279,14 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
     summary: "Experimental. Cards offered in your market each round.",
     examples: ["3 → default", "6 → more choice when buying"],
   },
+  marketMode: {
+    summary: "Where cards are bought: your own market, or one shared trade row with blind bids (DDR-010 §7).",
+    examples: ["personal → default, own offers and rerolls", "tradeRow → everyone bids on the same face-up cards"],
+  },
+  tradeRowSize: {
+    summary: "Face-up cards in the shared trade row (only with the trade row).",
+    examples: ["5 → default", "3 → fewer cards, more contested bids"],
+  },
 };
 
 /** One line for a tooltip (title attribute): summary, then the examples. */

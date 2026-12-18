@@ -12,6 +12,7 @@ import { cardActionCost, cardDef, countCards, playEffects } from "./cards.js";
 import { allyBonuses } from "./ally.js";
 import { cardKeywords, keywordHandler, moveKey, type ValidateContext } from "./keywords.js";
 import { CAPITAL_RELOCATION_COST, relocationRejection } from "./capital.js";
+import { isTradeRow, tradeBuyPrice } from "./tradeRow.js";
 
 /**
  * Card orders: no action of their own (a card may use actions through its Action keyword). A
@@ -27,6 +28,9 @@ type CardValidationConfig = Partial<
     | "siegeBlocksPlanet"
     | "cardProductionPerPlanet"
     | "capitalProductionRadius"
+    | "cardMode"
+    | "marketMode"
+    | "marketDeck"
   >
 >;
 
@@ -76,7 +80,7 @@ export function actionBudget(state: Pick<GameState, "planets">, playerId: string
  */
 export function validateOrders(
   state: Pick<GameState, "planets" | "routes"> &
-    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons">>,
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons" | "tradeRow">>,
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
@@ -115,7 +119,7 @@ export function validateOrders(
 
 function validateOrdersWithBonus(
   state: Pick<GameState, "planets" | "routes"> &
-    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons">>,
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons" | "tradeRow">>,
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
@@ -417,7 +421,7 @@ function retreatRejection(
  */
 function validateCardOrders(
   state: Pick<GameState, "planets"> &
-    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "routes" | "players" | "beacons">>,
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "routes" | "players" | "beacons" | "tradeRow">>,
   playerId: string,
   cardOrders: CardOrder[],
   config: CardValidationConfig,
@@ -525,6 +529,27 @@ function validateCardOrders(
     relocating = true;
     ctx.credits -= CAPITAL_RELOCATION_COST;
     accepted.push(order);
+  }
+
+  // Trade row (DDR-010 §7): bids on row slots and fixed-price consumables, all within the Credits
+  if (isTradeRow(config)) {
+    const bidSlots = new Set<number>();
+    for (const order of cardOrders) {
+      if (order.type !== "BUY_CARD") continue;
+      const r = tradeBuyPrice(state.tradeRow, config.marketDeck ?? {}, order, bidSlots);
+      if ("reason" in r) {
+        rejected.push({ order, reason: r.reason });
+        continue;
+      }
+      if (r.price > ctx.credits) {
+        rejected.push({ order, reason: `${cardDef(order.cardId)!.name}: ${r.price} Credits, only ${ctx.credits} left` });
+        continue;
+      }
+      if (order.slot !== undefined) bidSlots.add(order.slot);
+      ctx.credits -= r.price;
+      accepted.push(order);
+    }
+    return;
   }
 
   const offers = countCards(cards.offers);

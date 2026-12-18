@@ -917,3 +917,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/engine/equip.ts`, `src/client/cardArt.ts`, `src/bot/greedy-bot.ts`
   - Build: DDR-010 card list, starting deck 5/3/2, market counts; new equip effects (Shipyard, Shield Generator); drop `cycle`, `scrapSelf`, `fortify` and removed cards; bot card choice by DDR-010 §9
   - Tests: deck sizes, each new card's effect, bot game finishes
+- [x] **T135. Trade row with blind bids: engine** ([DDR-010 §7](../decisions/domain/DDR-010-command-deck-rebuild.md#7-market-modes))
+  - Files: new `src/engine/tradeRow.ts`, `src/engine/index.ts`, `src/types.ts`, `src/config.ts`
+  - Build: `marketMode`, `tradeRowSize`; shared trade deck and row in the state; `BUY_CARD.bid` and row slot; bid resolution, ties, oldest card out, refill; always-available consumables; public log
+  - Tests: contested bid, tie by planets then rotating seat, budget check, refill order, determinism

@@ -11,7 +11,7 @@ import { clonePlayerCards, freeRerollsLeft, renewOffers, rerollCost, restockCard
  */
 
 export type RerollConfig = Pick<GameConfig, "seed"> &
-  Partial<Pick<GameConfig, "freeRerollRounds" | "rerollCosts" | "marketOffers" | "cardMode" | "marketDeck">>;
+  Partial<Pick<GameConfig, "freeRerollRounds" | "rerollCosts" | "marketOffers" | "cardMode" | "marketDeck" | "marketMode">>;
 
 export interface RerollInfo {
   /** Price of the next reroll in Credits (0 = free) */
@@ -45,6 +45,7 @@ export function rerollMarket(
 ): { ok: true; nextState: GameState; cost: number } | { ok: false; error: string } {
   if ((config.cardMode ?? "off") !== "commandDeck") return { ok: false, error: "The market exists only in the Command Deck mode" };
   if (state.isGameOver) return { ok: false, error: "The game is over" };
+  if (config.marketMode === "tradeRow") return { ok: false, error: "The trade row has no rerolls" };
   const cards = state.cards?.[playerId];
   if (!cards) return { ok: false, error: "This player has no cards" };
   if (!state.players[playerId]?.isAlive) return { ok: false, error: "You are out of the game" };

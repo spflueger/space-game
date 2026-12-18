@@ -164,10 +164,18 @@ export interface PlayCardOrder extends BaseOrder {
 /** The effect of a card that a play uses: its primary effect or its alternative. */
 export type CardPlayMode = "primary" | "secondary";
 
-/** Buys one of the player's market offers (DDR-004 §5). `planetId` is always "". */
+/**
+ * Buys one of the player's market offers (DDR-004 §5). `planetId` is always "". In the trade row
+ * (DDR-010 §7) a buy of a row card names its `slot` and carries a blind `bid` (≥ the printed cost,
+ * missing = the cost); a buy without a slot is an always-available consumable at its price.
+ */
 export interface BuyCardOrder extends BaseOrder {
   type: "BUY_CARD";
   cardId: string;
+  /** Trade row only: index of the row card at the start of the round */
+  slot?: number;
+  /** Trade row only: the blind bid in Credits */
+  bid?: number;
 }
 
 export type Order =
@@ -262,6 +270,16 @@ export interface PlayerCards {
 }
 
 /**
+ * The shared trade row (DDR-010 §7). The deck order is hidden data; the row is public.
+ */
+export interface TradeRow {
+  /** Trade deck, top card first */
+  deck: string[];
+  /** Face-up cards, oldest first; a new card joins at the end */
+  row: string[];
+}
+
+/**
  * An active Production Beacon (Command Deck equipment, one per player). Out of the owner's hand,
  * draw and discard pile while active; back to the discard pile when it expires.
  */
@@ -320,6 +338,8 @@ export interface GameState {
   sieges?: Record<string, Siege>;
   /** Command Deck cards per player (DDR-004). Hidden data: each player sees only their own. */
   cards?: Record<string, PlayerCards>;
+  /** The shared trade row of `marketMode: tradeRow` (DDR-010 §7) */
+  tradeRow?: TradeRow;
   /** King of the Hill (DDR-005 §2) */
   hill?: HillState;
   /** Named sub-sectors of the map (DDR-006), public map structure */
