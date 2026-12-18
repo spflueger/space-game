@@ -44,6 +44,7 @@ import {
 import { passiveProducers } from "./network.js";
 import { awardCapitalCaptures, capitalsOf, settleRelocations, startRelocations } from "./capital.js";
 import { KEYWORDS, cardKeywords, keywordBattleHooks, keywordHandler, type RoundContext } from "./keywords.js";
+import { isTradeRow, resolveTradeRow } from "./tradeRow.js";
 import { allyBonuses } from "./ally.js";
 import type { BattleHooks } from "./combat.js";
 import { sectorPreBattle, sectorProductionOrders, settleSectors, type SectorBattleContext } from "./sectorBonus.js";
@@ -1056,8 +1057,26 @@ export function resolveTurn(
     ? startRelocations(validRelocateOrders, cardsNext, round, events, { player: playerName, planet: planetName })
     : {};
 
-  // 7b. Card buys at the end of the round, after production (DDR-004 §5, §6); keyword endOfRound hooks
-  for (const order of validBuyOrders) {
+  // 7b. Card buys at the end of the round, after production (DDR-004 §5, §6); keyword endOfRound hooks.
+  // The trade row (DDR-010 §7) settles its blind bids instead of the personal market.
+  const tradeRowMode = cardMode && isTradeRow(config) && !!state.tradeRow;
+  const tradeRowNext = tradeRowMode
+    ? resolveTradeRow(
+        {
+          round,
+          players: Object.keys(state.players).sort(),
+          cards: cardsNext,
+          events,
+          playerName,
+          planetCount: (pId) => Object.values(planetsAfterProduction).filter((p) => p.ownerId === pId).length,
+        },
+        state.tradeRow!,
+        validBuyOrders,
+        config.marketDeck,
+        config.tradeRowSize ?? 5
+      )
+    : state.tradeRow;
+  for (const order of tradeRowMode ? [] : validBuyOrders) {
     const def = cardDef(order.cardId);
     const pc = cardsNext[order.playerId];
     if (!def || !pc || pc.bank < def.cost || !removeOne(pc.offers, order.cardId)) continue;
@@ -1234,7 +1253,7 @@ export function resolveTurn(
       if (!updatedPlayers[pId]?.isAlive) continue;
       endOfRoundRefill(pc, config.baseHandSize ?? 5, cardRng);
       delete pc.rerolls;
-      renewOffers(pc, cardRng, config.marketOffers, restockCards(config.marketDeck));
+      if (!tradeRowMode) renewOffers(pc, cardRng, config.marketOffers, restockCards(config.marketDeck));
     }
   }
 
@@ -1250,6 +1269,7 @@ export function resolveTurn(
     winnerId,
     ...(Object.keys(sieges).length > 0 ? { sieges } : {}),
     ...(state.cards ? { cards: cardsNext } : {}),
+    ...(tradeRowNext ? { tradeRow: tradeRowNext } : {}),
     ...(Object.keys(cardCtx.equipment).length > 0 ? { equipment: cardCtx.equipment } : {}),
     ...(Object.keys(cardCtx.beacons).length > 0 ? { beacons: cardCtx.beacons } : {}),
     ...(hillNext ? { hill: hillNext } : {}),

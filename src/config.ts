@@ -29,6 +29,8 @@ export type SectorBonusId = "credit" | "card" | "defence" | "production" | "scan
 export const SECTOR_BONUS_IDS: readonly SectorBonusId[] = Object.freeze(["credit", "card", "defence", "production", "scan"]);
 /** Duel tie rule (DDR-008 §1): 50/50 both or neither die, or a fixed outcome */
 export type DuelTieRuleSetting = "coin" | "defender" | "attacker" | "both" | "none";
+/** Market mode (DDR-010 §7): a personal market per player, or one shared trade row with blind bids */
+export type MarketMode = "personal" | "tradeRow";
 /** Risk tie rule (DDR-008 §2): who wins equal dice */
 export type RiskTieRuleSetting = "defender" | "attacker";
 /** How the sector bonuses change during a game (DDR-006 §9) */
@@ -186,6 +188,10 @@ export interface GameConfig {
   riskTieRule: RiskTieRuleSetting;
   /** NEW (DDR-008 §3): Command Deck, market offers per round (1–6) */
   marketOffers: number;
+  /** NEW (DDR-010 §7): personal market (default) or a shared trade row with blind bids */
+  marketMode: MarketMode;
+  /** NEW (DDR-010 §7): face-up cards of the trade row (1–10) */
+  tradeRowSize: number;
   /** Casual: players who are out spectate with full map visibility; competitive: they keep their fog (SPEC §3.5) */
   matchType: MatchType;
   // Command Deck balance (DDR-009). Card amounts and prices live in the card table (cards.ts).
@@ -296,7 +302,6 @@ export function experimentalRulesOn(config: Readonly<Partial<GameConfig>> | Read
 
 /** Game mode presets (DDR-005 §4), each on top of the New rules. */
 export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>>> = Object.freeze({
-  // The equip cards join this preset's market at 1 copy each (DDR-007 §3)
   "Command Deck": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", marketDeck: DEFAULT_MARKET_DECK }),
   "King of the Hill": Object.freeze({ ...NEW_RULES, victoryCondition: "hill" }),
   "Limited Moves": Object.freeze({ ...NEW_RULES, actionBudgetMode: "fixed", fixedActions: 3 }),
@@ -343,6 +348,8 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   baseHandSize: 5,
   startingDeck: DEFAULT_STARTING_DECK,
   marketDeck: DEFAULT_MARKET_DECK,
+  marketMode: "personal",
+  tradeRowSize: 5,
   hillStartForces: 10,
   hillPointsToWin: 10,
   fixedActions: 3,
@@ -672,6 +679,10 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({ field: "riskTieRule", message: "riskTieRule must be 'defender' or 'attacker'" });
   }
   intIn("marketOffers", 1, 6);
+  intIn("tradeRowSize", 1, 10);
+  if (config.marketMode !== undefined && config.marketMode !== "personal" && config.marketMode !== "tradeRow") {
+    errors.push({ field: "marketMode", message: "marketMode must be 'personal' or 'tradeRow'" });
+  }
   // Command Deck balance (DDR-009)
   intIn("cardProductionPerPlanet", 0, 20);
   intIn("capitalProductionRadius", -1, 10);

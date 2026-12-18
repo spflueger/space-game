@@ -2,6 +2,7 @@ import type { GameConfig } from "../config.js";
 import type { GameState, HillState, Planet, Player, PlayerCards, Route, SubSector } from "../types.js";
 import { createRng } from "../utils/prng.js";
 import { newPlayerCards } from "../engine/cards.js";
+import { initialTradeRow, isTradeRow } from "../engine/tradeRow.js";
 import { initialSectorBonus } from "../engine/sectorBonus.js";
 import { generateLayout } from "./layout.js";
 import { addWarpRoutes, generateRoutes, isMapFair } from "./routes.js";
@@ -42,13 +43,17 @@ export function createInitialState(config: GameConfig): GameState {
 
   // Command Deck (DDR-004 §3): shuffled starting deck, first hand and offers, own seeded stream
   let cards: Record<string, PlayerCards> | undefined;
+  let tradeRow: GameState["tradeRow"];
   if ((config.cardMode ?? "off") === "commandDeck") {
     const rng = createRng((config.seed ^ 0x5bd1e995) >>> 0);
     const size = config.baseHandSize ?? 5;
+    // Trade row (DDR-010 §7): no personal market, one shared row with its own seeded stream
+    const personalMarket = isTradeRow(config) ? {} : config.marketDeck;
     cards = {};
     for (const id of Object.keys(players).sort()) {
-      cards[id] = newPlayerCards(rng, size, config.startingDeck, config.marketDeck, config.marketOffers);
+      cards[id] = newPlayerCards(rng, size, config.startingDeck, personalMarket, config.marketOffers);
     }
+    tradeRow = initialTradeRow(config, config.playerCount, createRng((config.seed ^ 0x2c1b3c6d) >>> 0));
   }
 
   const subSectors = splitSubSectors(planets, config);
@@ -65,6 +70,7 @@ export function createInitialState(config: GameConfig): GameState {
     isGameOver: false,
     winnerId: null,
     ...(cards ? { cards } : {}),
+    ...(tradeRow ? { tradeRow } : {}),
     ...(hill ? { hill: { ...hill, points: Object.fromEntries(Object.keys(players).map((id) => [id, 0])) } } : {}),
     subSectors,
     ...(sectorBonus ? { sectorBonus } : {}),

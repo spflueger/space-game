@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T135. Trade row with blind bids: engine** ([DDR-010 §7](../decisions/domain/DDR-010-command-deck-rebuild.md#7-market-modes))
-  - Files: new `src/engine/tradeRow.ts`, `src/engine/index.ts`, `src/types.ts`, `src/config.ts`
-  - Build: `marketMode`, `tradeRowSize`; shared trade deck and row in the state; `BUY_CARD.bid` and row slot; bid resolution, ties, oldest card out, refill; always-available consumables; public log
-  - Tests: contested bid, tie by planets then rotating seat, budget check, refill order, determinism
 - [ ] **T136. Trade row: view, bots, client** ([DDR-010 §7](../decisions/domain/DDR-010-command-deck-rebuild.md#7-market-modes))
   - Files: `src/engine/view.ts`, `src/bot/greedy-bot.ts`, client market component, lobby
   - Build: row visible to all, own bids only; bots bid cost + premium; row UI with bid +/-; lobby switch; no reroll in this mode
