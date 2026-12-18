@@ -870,3 +870,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: 👁 Watch in the room list, watcher list with host remove in the lobby, stop watching, spectator banner "You are watching", game view for watchers; resign keeps watching in casual rooms.
   - Tests: room row actions for watchable, watched and competitive rooms.
   - Depends on: T122
+- [x] **T124. Ready buttons say what a press does** (owner request, 2026-12-18)
+  - Files: `src/client/readyState.ts`, `src/client/components/ReadyBar.tsx`, `src/client/components/SheetDock.tsx`, `src/client/components/Lobby.tsx`, `src/client/style.css` (+ tests)
+  - Build: label = action, colour = action: green "✓ Mark ready" / amber "✎ Change orders" in game, green "✓ Mark ready to play" / amber "✕ Cancel ready" in the lobby; the current state is shown beside the button (and above the label in the phone dock).
+  - Tests: button state per ready state, in game and lobby.

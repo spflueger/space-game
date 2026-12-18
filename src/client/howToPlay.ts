@@ -168,7 +168,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       icon: "🔄",
       title: "Each round",
       lines: [
-        `You have ${timeLimit} to give orders. Mark Ready to finish early.`,
+        `You have ${timeLimit} to give orders. Press Mark ready to finish early.`,
         `Then everyone's orders play out at once.${config?.crossingFleets === "skirmish" ? " Enemy fleets that cross on a route fight in space first." : ""}`,
         `${producers} ${production} per round${siegeBlocks ? (cards ? " (besieged: no production or Scan)" : " (besieged: no production, Generate or Scan)") : ""}.`,
       ],

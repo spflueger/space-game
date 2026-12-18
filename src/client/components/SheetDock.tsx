@@ -32,7 +32,7 @@ export function SheetDock({
   onToggleOpen,
   onToggleReady,
 }: SheetDockProps) {
-  // Same colours and words as the sidebar's Ready toggle: green = ready, grey = not ready
+  // Same words and colours as the sidebar's Ready toggle: the label is the action of a press
   const ready = readyButtonState({ isReady, isGameOver, spectator });
 
   return (
@@ -66,12 +66,12 @@ export function SheetDock({
         type="button"
         class={`btn dock-ready ready-toggle ready-${ready.tone}`}
         id="btn-dock-ready"
-        aria-pressed={ready.pressed}
         disabled={ready.disabled}
-        title={ready.hint}
+        title={`${ready.status}. ${ready.hint}`}
         onClick={onToggleReady}
       >
-        {ready.label}
+        <span class="dock-ready-status">{ready.status}</span>
+        <span class="dock-ready-label">{ready.label}</span>
       </button>
     </div>
   );

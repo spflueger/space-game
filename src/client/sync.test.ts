@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { addGenerateOrder, addSendForcesOrder, createOrderDraftState, draftFromOrders, sameOrders } from "./orders.js";
 import { createTabSync, TAB_CHANNEL } from "./tabSync.js";
-import { readyButtonState, readyRoster } from "./readyState.js";
+import { lobbyReadyButtonState, readyButtonState, readyRoster } from "./readyState.js";
 import { roomRow, sortRooms, type RoomSummary } from "./rooms.js";
 import { applyFormEdit } from "./components/AdminPanel.js";
 import { SETTING_HELP, settingHelpText } from "./settingHelp.js";
@@ -77,9 +77,14 @@ describe("tab sync channel", () => {
 });
 
 describe("Ready button state", () => {
-  it("is green when ready and neutral grey when not", () => {
-    expect(readyButtonState({ isReady: true, isGameOver: false, spectator: false })).toMatchObject({ tone: "ready", pressed: true, disabled: false });
-    expect(readyButtonState({ isReady: false, isGameOver: false, spectator: false })).toMatchObject({ tone: "not-ready", pressed: false, disabled: false });
+  it("names the action of a press, green to mark ready and amber to take it back", () => {
+    expect(readyButtonState({ isReady: false, isGameOver: false, spectator: false })).toMatchObject({ tone: "mark-ready", label: "✓ Mark ready", status: "Planning", disabled: false });
+    expect(readyButtonState({ isReady: true, isGameOver: false, spectator: false })).toMatchObject({ tone: "unready", label: "✎ Change orders", status: "✓ You are ready", disabled: false });
+  });
+
+  it("uses the same rule in the lobby", () => {
+    expect(lobbyReadyButtonState(false)).toMatchObject({ tone: "mark-ready", label: "✓ Mark ready to play" });
+    expect(lobbyReadyButtonState(true)).toMatchObject({ tone: "unready", label: "✕ Cancel ready" });
   });
 
   it("is off for spectators and after the game", () => {
