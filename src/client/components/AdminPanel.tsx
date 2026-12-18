@@ -140,6 +140,8 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     hillPointsToWin: config.hillPointsToWin ?? 10,
     actionBudgetMode: config.actionBudgetMode ?? NEW_RULES.actionBudgetMode,
     fixedActions: config.fixedActions ?? 3,
+    baseActions: config.baseActions ?? DEFAULT_CONFIG.baseActions,
+    planetsPerAction: config.planetsPerAction ?? DEFAULT_CONFIG.planetsPerAction,
     // Sector bonuses (DDR-006)
     sectorBonus: config.sectorBonus ?? NEW_RULES.sectorBonus,
     sectorBonusPool: [...(config.sectorBonusPool ?? DEFAULT_CONFIG.sectorBonusPool)],
@@ -387,8 +389,10 @@ export function AdminPanel({
       victoryCondition: formData.victoryCondition === "hill" ? "hill" : "elimination",
       hillStartForces: Number(formData.hillStartForces),
       hillPointsToWin: Number(formData.hillPointsToWin),
-      actionBudgetMode: formData.actionBudgetMode === "fixed" ? "fixed" : "perPlanet",
+      actionBudgetMode: formData.actionBudgetMode === "fixed" || formData.actionBudgetMode === "deck" ? formData.actionBudgetMode : "perPlanet",
       fixedActions: Number(formData.fixedActions),
+      baseActions: Number(formData.baseActions),
+      planetsPerAction: Number(formData.planetsPerAction),
       sectorBonus: formData.sectorBonus === true,
       sectorBonusPool: [...(formData.sectorBonusPool ?? [])],
       sectorBonusRotation: ["announce", "surprise", "constant"].includes(formData.sectorBonusRotation)
@@ -1021,8 +1025,27 @@ export function AdminPanel({
                   <select id="cfg-actionBudgetMode" name="actionBudgetMode" value={formData.actionBudgetMode ?? "perPlanet"} onChange={handleChange}>
                     <option value="perPlanet">per planet</option>
                     <option value="fixed">fixed (Limited Moves)</option>
+                    <option value="deck">base + planets (Command Deck)</option>
                   </select>
                 </div>
+                {formData.actionBudgetMode === "deck" && (
+                  <>
+                    <div class="admin-form-group" title={settingHelpText("baseActions")}>
+                      <label htmlFor="cfg-baseActions">
+                        Base Actions <NewTag />
+                      </label>
+                      <HelpTip field="baseActions" />
+                      <input type="number" id="cfg-baseActions" name="baseActions" min="0" max="50" value={formData.baseActions ?? 3} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("planetsPerAction")}>
+                      <label htmlFor="cfg-planetsPerAction">
+                        Planets per Extra Action <NewTag />
+                      </label>
+                      <HelpTip field="planetsPerAction" />
+                      <input type="number" id="cfg-planetsPerAction" name="planetsPerAction" min="1" max="100" value={formData.planetsPerAction ?? 4} onInput={handleChange} required />
+                    </div>
+                  </>
+                )}
                 {formData.actionBudgetMode === "fixed" && (
                   <div class="admin-form-group" title={settingHelpText("fixedActions")}>
                     <label htmlFor="cfg-fixedActions">

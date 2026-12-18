@@ -31,6 +31,8 @@ type HowToPlayConfig = Partial<
     | "hillPointsToWin"
     | "actionBudgetMode"
     | "fixedActions"
+    | "baseActions"
+    | "planetsPerAction"
     | "sectorBonus"
     | "duelMaxRatio"
     | "duelTieRule"
@@ -101,6 +103,8 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
   const hill = config?.victoryCondition === "hill";
   const hillPoints = known("hillPointsToWin");
   const fixedActions = config?.actionBudgetMode === "fixed" ? known("fixedActions") : null;
+  const deckActions =
+    config?.actionBudgetMode === "deck" ? { base: known("baseActions") ?? 3, per: known("planetsPerAction") ?? 4 } : null;
   /** "Generate" in the texts below, or the cards that replace it */
   const gen = (text: string) => (cards ? text.replace("production and Generate", "production and cards").replace("your Generate order", "your Produce card") : text);
 
@@ -175,7 +179,13 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       icon: "⚡",
       title: "Your orders",
       lines: [
-        `You get ${fixedActions !== null ? `${plural(fixedActions, "action")} per round` : `${actions} per planet you own`} (⚡ in the header). ${unusedActions}`,
+        `You get ${
+          fixedActions !== null
+            ? `${plural(fixedActions, "action")} per round`
+            : deckActions
+              ? `${plural(deckActions.base, "action")} + 1 per ${deckActions.per} planets`
+              : `${actions} per planet you own`
+        } (⚡ in the header). ${unusedActions}`,
         "Send: select your planet, then a neighbour (or drag to it). Tap a planned move's number to change it.",
         ...(cards
           ? [`Cards: drag onto a planet; unplayed cards are discarded at the end of the round. Buy with ◈ Credits, 🎲 rerolls offers.`]

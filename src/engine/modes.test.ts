@@ -39,6 +39,39 @@ describe("Limited Moves (DDR-005 §3)", () => {
   });
 });
 
+describe("deck action budget (DDR-010 §2)", () => {
+  const owned = (n: number) =>
+    Object.fromEntries(Array.from({ length: n }, (_, i) => [`x${i}`, { id: `x${i}`, name: `X${i}`, ownerId: "p1", forces: 1, productionRate: 1 }]));
+  const cfg = { actionsPerPlanet: 1, actionBudgetMode: "deck" as const, baseActions: 3, planetsPerAction: 4 };
+
+  it("gives baseActions plus one per planetsPerAction planets, and 0 without planets", () => {
+    expect([1, 3, 4, 7, 8, 9].map((n) => actionBudget({ planets: owned(n) }, "p1", cfg))).toEqual([3, 3, 4, 4, 5, 5]);
+    expect(actionBudget({ planets: owned(9) }, "p2", cfg)).toBe(0);
+    expect(actionBudget({ planets: owned(9) }, "p1", { ...cfg, baseActions: 0, planetsPerAction: 1 })).toBe(9);
+    // Defaults 3 and 4 when the fields are missing
+    expect(actionBudget({ planets: owned(4) }, "p1", { actionsPerPlanet: 1, actionBudgetMode: "deck" })).toBe(4);
+  });
+
+  it("is the budget of the Command Deck presets and is validated", () => {
+    expect(MODE_PRESETS["Command Deck"]!.actionBudgetMode).toBe("deck");
+    expect(MODE_PRESETS["Deck + Hill"]!.actionBudgetMode).toBe("deck");
+    expect(DEFAULT_CONFIG.actionBudgetMode).toBe("perPlanet");
+    const bad = { ...DEFAULT_CONFIG, actionBudgetMode: "deck", baseActions: -1, planetsPerAction: 0 } as GameConfig;
+    expect(validateConfig(bad).map((e) => e.field)).toEqual(["baseActions", "planetsPerAction"]);
+    expect(validateConfig({ ...DEFAULT_CONFIG, actionBudgetMode: "deck" })).toEqual([]);
+  });
+
+  it("limits the orders and shows the budget in the view", () => {
+    const planets = owned(4);
+    const full = { ...DEFAULT_CONFIG, ...cfg } as GameConfig;
+    const orders: Order[] = Object.keys(planets).map((id) => ({ type: "SCAN", playerId: "p1", planetId: id }));
+    orders.push({ type: "SCAN", playerId: "p1", planetId: "x0" });
+    expect(validateOrders({ planets, routes: [] }, "p1", orders, full).acceptedOrders).toHaveLength(4);
+    const state: GameState = { round: 1, planets, routes: [], players: { p1: { id: "p1", name: "P1", isAlive: true } }, fleets: [], scanIntel: {} };
+    expect(getPlayerView(state, "p1", full).actionBudget).toBe(4);
+  });
+});
+
 describe("King of the Hill (DDR-005 §2)", () => {
   const hillConfig = (seed: number, playerCount = 2): GameConfig =>
     ({

@@ -881,3 +881,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/engine/cards.ts`, `src/engine/index.ts`, `src/types.ts`, `src/config.ts`, client hand bar / order code
   - Build: end of round discards the whole hand, draws `baseHandSize`; remove `KEEP_CARD`, `DISCARD_CARD`, `maxRetainedCards`, `maxExtraDraws`, `maxHandSize`, `handSizeSteps`, guaranteed first card, 📌 and 🗑 UI; Draw keeps adding to `extraDraw` until T128
   - Tests: refill after a round with unplayed cards, reshuffle, old tests adapted
+- [x] **T126. Action budget `deck` mode** ([DDR-010 §2](../decisions/domain/DDR-010-command-deck-rebuild.md#2-actions))
+  - Files: `src/engine/orders.ts`, `src/config.ts`, `src/client/settingHelp.ts`
+  - Build: `actionBudgetMode: deck` = `baseActions` + floor(planets / `planetsPerAction`); Command Deck presets use it; lobby fields
+  - Tests: budget at 1, 4, 9 planets; presets

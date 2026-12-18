@@ -68,6 +68,8 @@ describe("howToPlaySections", () => {
     expect(deck).toContain("10 points win");
     const limited = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Limited Moves"] });
     expect(limited).toContain("You get 3 actions per round");
+    // DDR-010 §2: the Command Deck's base + planets budget
+    expect(deck).toContain("You get 3 actions + 1 per 4 planets");
   });
 
   it("follows the experimental dice rules (DDR-008)", () => {

@@ -41,22 +41,22 @@ export interface ValidationResult {
   rejectedOrders: OrderRejection[];
 }
 
+/** The settings an action budget needs. */
+export type ActionBudgetConfig = Pick<GameConfig, "actionsPerPlanet"> &
+  Partial<Pick<GameConfig, "actionBudgetMode" | "fixedActions" | "baseActions" | "planetsPerAction">>;
+
 /**
- * Calculates a player's action budget for the current round: actionsPerPlanet * planets owned at
- * round start, or with actionBudgetMode "fixed" (DDR-005 §3) `fixedActions` for every player who
- * owns a planet (0 without planets).
+ * Calculates a player's action budget for the current round from the planets owned at round
+ * start: actionsPerPlanet per planet; with actionBudgetMode "fixed" (DDR-005 §3) `fixedActions`;
+ * with "deck" (DDR-010 §2) `baseActions` + 1 per `planetsPerAction` planets. Always 0 without
+ * planets.
  */
-export function actionBudget(
-  state: Pick<GameState, "planets">,
-  playerId: string,
-  config: Pick<GameConfig, "actionsPerPlanet"> & Partial<Pick<GameConfig, "actionBudgetMode" | "fixedActions">>
-): number {
-  const ownedPlanetCount = Object.values(state.planets).filter(
-    (p) => p.ownerId === playerId
-  ).length;
-  if ((config.actionBudgetMode ?? "perPlanet") === "fixed") {
-    return ownedPlanetCount > 0 ? (config.fixedActions ?? 3) : 0;
-  }
+export function actionBudget(state: Pick<GameState, "planets">, playerId: string, config: ActionBudgetConfig): number {
+  const ownedPlanetCount = Object.values(state.planets).filter((p) => p.ownerId === playerId).length;
+  if (ownedPlanetCount === 0) return 0;
+  const mode = config.actionBudgetMode ?? "perPlanet";
+  if (mode === "fixed") return config.fixedActions ?? 3;
+  if (mode === "deck") return (config.baseActions ?? 3) + Math.floor(ownedPlanetCount / Math.max(1, config.planetsPerAction ?? 4));
   return ownedPlanetCount * config.actionsPerPlanet;
 }
 
@@ -89,6 +89,8 @@ export function validateOrders(
         | "cardMode"
         | "actionBudgetMode"
         | "fixedActions"
+        | "baseActions"
+        | "planetsPerAction"
       >
     > &
     CardValidationConfig
