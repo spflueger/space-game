@@ -22,7 +22,7 @@ const MARKET_POOL = marketCardIds();
 import type { PlayerCards } from "../types.js";
 
 describe("Command Deck card data (DDR-004)", () => {
-  it("has the 16-card starting deck of DDR-009 §1 and a 14-card market", () => {
+  it("has the 16-card starting deck of DDR-009 §1 and a 15-card market", () => {
     expect(STARTING_DECK).toHaveLength(16);
     const count = (id: string) => STARTING_DECK.filter((c) => c === id).length;
     expect({
@@ -39,7 +39,7 @@ describe("Command Deck card data (DDR-004)", () => {
     const colours: Record<string, number> = {};
     for (const id of STARTING_DECK) colours[CARDS[id]!.colour] = (colours[CARDS[id]!.colour] ?? 0) + 1;
     expect(colours).toEqual({ industry: 5, commerce: 3, intel: 4, military: 4 });
-    expect(MARKET_POOL).toHaveLength(14);
+    expect(MARKET_POOL).toHaveLength(15);
     for (const id of [...STARTING_DECK, ...MARKET_POOL]) expect(cardDef(id)?.id).toBe(id);
     for (const id of MARKET_POOL) expect(CARDS[id]!.cost).toBeGreaterThanOrEqual(2);
   });
@@ -51,7 +51,7 @@ describe("Command Deck card data (DDR-004)", () => {
       }
     }
     expect(KEYWORDS.map((k) => k.id)).toEqual([
-      "action",
+      "gainActions",
       "pay",
       "produce",
       "hire",

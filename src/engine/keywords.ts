@@ -208,17 +208,14 @@ const pay: KeywordHandler = {
   },
 };
 
-/** Action N (DDR-009 §4): the play uses N actions of the round's action budget. */
-const action: KeywordHandler = {
-  id: "action",
-  label: "Action",
-  how: (n) => `Uses ${n} action${n === 1 ? "" : "s"} of this round's budget.`,
-  check(ctx, n) {
-    return ctx.actionsLeft >= n ? null : `needs ${n} action${n === 1 ? "" : "s"}, ${ctx.actionsLeft} left`;
-  },
-  book(ctx, n) {
-    ctx.actionsLeft -= n;
-  },
+/**
+ * +N Actions (DDR-010 §2): N more actions this round. The order validation adds the actions of
+ * every accepted play to the budget (a total over the round, so the order of plays does not matter).
+ */
+const gainActions: KeywordHandler = {
+  id: "gainActions",
+  label: "+Actions",
+  how: (n) => `+${n} action${n === 1 ? "" : "s"} this round, for moves, scans or more cards.`,
 };
 
 interface AssaultScratch {
@@ -600,7 +597,7 @@ const equip: KeywordHandler = {
  * the Credits keyword comes from RESOURCE_NAME (cards.ts).
  */
 export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([
-  action,
+  gainActions,
   pay,
   produce,
   hire,

@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T127. Card action costs and +Actions** ([DDR-010 §2](../decisions/domain/DDR-010-command-deck-rebuild.md#2-actions))
-  - Files: `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/engine/orders.ts` (+ client action counter)
-  - Build: card field `actions`, keyword `gainActions`; total budget check over orders and plays; Mercenary's `action` keyword → `actions: 1`; card face shows the cost
-  - Tests: over-budget play rejected, +Actions makes room, order independence
 - [ ] **T128. Instant draws in the engine** ([DDR-010 §3](../decisions/domain/DDR-010-command-deck-rebuild.md#3-instant-draws))
   - Files: new `src/engine/instant.ts`, `src/engine/index.ts`, `src/types.ts`
   - Build: `instantPlay(state, playerId, order, config)` validates, removes the card, draws N (seeded reshuffle), stores the play in `PlayerCards.locked`; `resolveTurn` resolves locked plays with the others and clears them

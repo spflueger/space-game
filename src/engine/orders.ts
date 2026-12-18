@@ -8,7 +8,7 @@ import type {
   RetreatOrder,
   SendForcesOrder,
 } from "../types.js";
-import { cardDef, countCards, playEffects } from "./cards.js";
+import { cardActionCost, cardDef, countCards, playEffects } from "./cards.js";
 import { comboBonuses } from "./combos.js";
 import { cardKeywords, keywordHandler, moveKey, type ValidateContext } from "./keywords.js";
 import { CAPITAL_RELOCATION_COST, relocationRejection } from "./capital.js";
@@ -95,12 +95,50 @@ export function validateOrders(
     > &
     CardValidationConfig
 ): ValidationResult {
+  // +Actions plays (DDR-010 §2) raise the budget for every order of the round, and their own
+  // action cost is set aside before the other orders. Start from every such play in the list; when
+  // one is rejected, run again with only the accepted ones (the set only shrinks, so this ends).
+  const gives = (o: Order): o is PlayCardOrder => o.type === "PLAY_CARD" && (playEffects(o.cardId, o.mode).gainActions ?? 0) > 0;
+  let gainPlays = orders.filter(gives);
+  for (;;) {
+    const bonus = gainPlays.reduce((n, o) => n + (playEffects(o.cardId, o.mode).gainActions ?? 0), 0);
+    const reserve = gainPlays.reduce((n, o) => n + cardActionCost(o.cardId), 0);
+    const result = validateOrdersWithBonus(state, playerId, orders, config, bonus, reserve);
+    const accepted = result.acceptedOrders.filter(gives);
+    if (accepted.length >= gainPlays.length) return result;
+    gainPlays = accepted;
+  }
+}
+
+function validateOrdersWithBonus(
+  state: Pick<GameState, "planets" | "routes"> &
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons">>,
+  playerId: string,
+  orders: Order[],
+  config: Pick<GameConfig, "actionsPerPlanet"> &
+    Partial<
+      Pick<
+        GameConfig,
+        | "maxGeneratePerPlanet"
+        | "retreatCostsAction"
+        | "siegeBlocksPlanet"
+        | "cardMode"
+        | "actionBudgetMode"
+        | "fixedActions"
+        | "baseActions"
+        | "planetsPerAction"
+      >
+    > &
+    CardValidationConfig,
+  bonusActions: number,
+  reservedActions: number
+): ValidationResult {
   const cardMode = (config.cardMode ?? "off") === "commandDeck";
-  /** Card orders cost no action; they are checked after the other orders (DDR-004 §1, §5) */
+  /** Card orders are checked after the other orders, with the actions left (DDR-004 §5, DDR-010 §2) */
   const cardOrders: CardOrder[] = [];
   /** Planets that got a Muster this round (DDR-009 §6: once per planet) */
   const mustered = new Set<string>();
-  const budget = actionBudget(state, playerId, config);
+  const budget = actionBudget(state, playerId, config) + bonusActions;
   const acceptedOrders: Order[] = [];
   const rejectedOrders: OrderRejection[] = [];
 
@@ -160,8 +198,8 @@ export function validateOrders(
 
     const costsAction = order.type !== "RETREAT" || retreatCosts;
 
-    // Rule 1: Action budget limit
-    if (costsAction && spent >= budget) {
+    // Rule 1: Action budget limit, without the actions set aside for +Actions plays (DDR-010 §2)
+    if (costsAction && spent >= budget - reservedActions) {
       rejectedOrders.push({
         order,
         reason: `Action budget exceeded (maximum ${budget} actions allowed)`,
@@ -405,8 +443,11 @@ function validateCardOrders(
     beaconPlayed: false,
   };
   const acceptedPlays: PlayCardOrder[] = [];
+  // Plays that give actions first, so their actions are there for the others (DDR-010 §2)
+  const gain = (o: CardOrder) => (o.type === "PLAY_CARD" ? (playEffects(o.cardId, o.mode).gainActions ?? 0) : 0);
+  const playsFirst = [...cardOrders.filter((o) => gain(o) > 0), ...cardOrders.filter((o) => gain(o) === 0)];
 
-  for (const order of cardOrders) {
+  for (const order of playsFirst) {
     if (order.type !== "PLAY_CARD") continue;
     const def = cardDef(order.cardId);
     if (!def) {
@@ -441,11 +482,17 @@ function validateCardOrders(
       else reason = handler.check?.(ctx, amount, target) ?? null;
       if (reason && !reason.startsWith(def.name)) reason = `${def.name}: ${reason}`;
     }
+    // Its action cost (DDR-010 §2); the budget already holds the +Actions of the round's plays
+    const cost = cardActionCost(def.id);
+    if (!reason && cost > ctx.actionsLeft) {
+      reason = `${def.name}: needs ${cost} action${cost === 1 ? "" : "s"}, ${ctx.actionsLeft} left`;
+    }
     if (reason) {
       ctx.handLeft.set(def.id, ctx.handLeft.get(def.id)! + 1);
       rejected.push({ order, reason });
       continue;
     }
+    ctx.actionsLeft -= cost;
     for (const { handler, amount } of keywords) handler.book?.(ctx, amount, order.targets?.[handler.id]);
     accepted.push(order);
     acceptedPlays.push(order);

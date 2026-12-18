@@ -1,7 +1,7 @@
 import type { BuyCardOrder, CardPlayMode, Order, PlayCardOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import type { OrderDraftState } from "./orders.js";
-import { RESOURCE_NAME, cardDef, countCards, playEffects, type CardColour } from "../engine/cards.js";
+import { RESOURCE_NAME, cardDef, countCards, playEffects, playNetActions, type CardColour } from "../engine/cards.js";
 import { comboBonuses, comboColours } from "../engine/combos.js";
 import { CAPITAL_RELOCATION_COST, capitalOf } from "../engine/capital.js";
 import { cardKeywords, keywordHandler, moveKey, type KeywordHandler, type TargetKind } from "../engine/keywords.js";
@@ -219,9 +219,9 @@ export function addPlayCardOrder(
     targets: { ...t.targets },
     ...(t.mode === "secondary" ? { mode: "secondary" as const } : {}),
   };
-  // Cards with an Action keyword (Mercenary Contract) use actions; Pay needs the Credits
+  // A play uses its action cost and gives its +Actions (DDR-010 §2); Pay needs the Credits
   const e = playEffects(t.cardId, t.mode);
-  const actions = e.action ?? 0;
+  const actions = playNetActions(t.cardId, t.mode);
   if (actions > state.remainingBudget) {
     return { success: false, error: `Needs ${actions} action${actions === 1 ? "" : "s"}, ${state.remainingBudget} left`, nextState: state };
   }

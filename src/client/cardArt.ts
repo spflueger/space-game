@@ -162,6 +162,13 @@ const ART: Readonly<Record<string, string>> = {
       coin(86, 40, 10),
     "commerce"
   ),
+  logisticsHub: frame(
+    // A depot ring with two docked haulers and arrows of extra traffic
+    `<circle cx="60" cy="38" r="16" fill="none" stroke="${HULL.base}" stroke-width="5"/><circle cx="60" cy="38" r="6" fill="${HULL.lit}"/>` +
+      `<rect x="20" y="33" width="16" height="10" rx="3" fill="${HULL.base}"/><rect x="84" y="33" width="16" height="10" rx="3" fill="${HULL.base}"/>` +
+      `<path d="M28 20 l6 -6 l6 6 M80 56 l6 6 l6 -6" stroke="#6aa7ff" stroke-width="2.5" fill="none" stroke-linecap="round"/>`,
+    "commerce"
+  ),
   raider: frame(
     fighter(40, 30, 14) + `<path d="M56 30 H84" stroke="#ff6b5e" stroke-width="2.5" stroke-linecap="round"/>` + coin(86, 46, 10),
     "military"

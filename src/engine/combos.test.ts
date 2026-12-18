@@ -42,6 +42,9 @@ describe("colour combos (DDR-007 §4)", () => {
     productionTiming: "afterBattles",
     autoGenerate: "off",
     crossingFleets: "pass",
+    // Enough actions for every card play of a test (DDR-010 §2)
+    actionBudgetMode: "fixed",
+    fixedActions: 10,
     // No capitals in this fixture: every own planet produces (DDR-009 §5 network off)
     capitalProductionRadius: -1,
     sectorBonus: false,

@@ -8,6 +8,7 @@ import {
   cardCategory,
   cardDef,
   cardText,
+  cardActionCost,
   modeLabel,
   modeText,
   type CardColour,
@@ -110,6 +111,9 @@ function CardTile({
       >
         <CardArt cardId={cardId} class="card-tile-art" />
         <span class="card-name">{def.name}</span>
+        <span class="card-actions" title={`Uses ${cardActionCost(cardId)} action${cardActionCost(cardId) === 1 ? "" : "s"} when played`}>
+          ⚡{cardActionCost(cardId)}
+        </span>
         <span class={`card-category card-category-${category}`} title={CARD_CATEGORY_HELP[category]}>
           {CARD_CATEGORY_NAMES[category]}
         </span>

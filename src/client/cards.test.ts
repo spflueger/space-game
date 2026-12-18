@@ -45,12 +45,13 @@ function view(): PlayerView {
 }
 
 describe("client card drafting (DDR-004)", () => {
-  it("plays cards without spending actions and tracks hand and credits", () => {
+  it("plays cards for their action cost and tracks hand and credits (DDR-010 §2)", () => {
     const v = view();
     let d = createOrderDraftState(v);
     d = addPlayCardOrder(d, v, { cardId: "trade", targets: {} }).nextState;
     d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" } }).nextState;
-    expect(d.remainingBudget).toBe(2);
+    // Trade is free, Supply uses 1 of the 2 actions
+    expect(d.remainingBudget).toBe(1);
     expect(handLeft(v, d.orders)).toEqual(["recycler", "battleCruiser", "supply"]);
     expect(creditsLeft(v, d.orders)).toBe(3);
     const buy = addBuyCardOrder(d, v, "courier");
@@ -60,7 +61,25 @@ describe("client card drafting (DDR-004)", () => {
     // Removing the Trade drops the buy it paid for
     const removed = removeDraftOrder(buy.nextState, 0);
     expect(removed.orders.map((o) => o.type)).toEqual(["PLAY_CARD"]);
-    expect(removed.remainingBudget).toBe(2);
+    expect(removed.remainingBudget).toBe(1);
+  });
+
+  it("adds the actions of a +Actions play and keeps them while other orders use them (DDR-010 §2)", () => {
+    const v = view();
+    v.cards!.hand = ["logisticsHub", "supply", "supply"];
+    let d = createOrderDraftState(v);
+    d = addPlayCardOrder(d, v, { cardId: "logisticsHub", targets: {} }).nextState;
+    // 2 - 1 + 2
+    expect(d.remainingBudget).toBe(3);
+    d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" } }).nextState;
+    d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" } }).nextState;
+    expect(d.remainingBudget).toBe(1);
+    // A Scan uses the last action: taking the Hub back would leave the others without actions
+    d = { ...d, remainingBudget: 0, spentBudget: d.spentBudget + 1 };
+    expect(removeDraftOrder(d, 0)).toBe(d);
+    // Without the Supplies it can go
+    const light = removeDraftOrder(removeDraftOrder({ ...d, remainingBudget: 1 }, 2), 1);
+    expect(removeDraftOrder(light, 0).remainingBudget).toBe(2);
   });
 
   it("asks for each target in keyword order and checks it", () => {
