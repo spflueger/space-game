@@ -38,3 +38,4 @@ Details of the chosen formula, table, or algorithm.
 - [DDR-007: Equip Cards and Colour Combos](./DDR-007-equip-cards-and-colour-combos.md)
 - [DDR-008: Experimental Combat and Deck Parameters](./DDR-008-experimental-combat-and-deck-parameters.md)
 - [DDR-009: Command Deck Overhaul (Two-Effect Cards, Production Network, Market Rerolls)](./DDR-009-command-deck-overhaul.md)
+- [DDR-010: Command Deck Rebuild (Actions, Instant Draws, Trade Row with Blind Bids)](./DDR-010-command-deck-rebuild.md)

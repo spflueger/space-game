@@ -1,6 +1,6 @@
 # DDR-009: Command Deck Overhaul (Two-Effect Cards, Production Network, Market Rerolls)
 
-- **Status**: Accepted
+- **Status**: Superseded by [DDR-010](./DDR-010-command-deck-rebuild.md) (2026-12-18), except the sections DDR-010 keeps (§2, §5–§7, §9–§11)
 - **Date**: 2026-12-17
 - **Deciders**: Owner (card game overhaul request of 2026-12-17), drafted by Agent
 
