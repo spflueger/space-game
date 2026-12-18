@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import {
   addBuyCardOrder,
   addPlayCardOrder,
+  cardBubbles,
+  cardFaceText,
   cardHandTargetError,
   cardMarkers,
   cardTargetError,
@@ -13,6 +15,7 @@ import {
   nextCardTarget,
   offersLeft,
 } from "./cards.js";
+import { cardText } from "../engine/cards.js";
 import { createOrderDraftState, draftFromOrders, removeDraftOrder } from "./orders.js";
 import { formatOrderDisplay } from "./render.js";
 import type { PlayerView } from "../engine/view.js";
@@ -203,5 +206,38 @@ describe("client: instant draws (DDR-010 §3)", () => {
     expect(ok).toEqual({ ok: true, order: { type: "PLAY_CARD", playerId: "p1", planetId: "", cardId: "surveyDrone", targets: {} } });
     const broke = { ...d, remainingBudget: 0 };
     expect(instantPlayOrder(broke, v, { cardId: "surveyDrone", targets: {} })).toEqual({ ok: false, error: "Needs 1 action, 0 left" });
+  });
+});
+
+describe("client: card face icon bubbles (DDR-010 §5)", () => {
+  const bubbles = (id: string) => cardBubbles(id).map((b) => `${b.kind}:${b.icon}${b.label}`);
+
+  it("shows action cost and category on every card", () => {
+    expect(bubbles("supply")).toEqual(["actions:⚡1", "category:↻"]);
+    expect(bubbles("trade")).toEqual(["actions:⚡0", "category:↻"]);
+    expect(bubbles("mercenaryContract")).toEqual(["actions:⚡1", "category:✕"]);
+    // The Production Beacon is equipment with its own rules: no destruction bubble
+    expect(bubbles("productionBeacon")).toEqual(["actions:⚡1", "category:🛡"]);
+  });
+
+  it("shows the destruction type of an equip card and the Ally of a card that has one", () => {
+    expect(bubbles("laserTower")).toEqual(["actions:⚡1", "category:🛡", "destroy:♥5"]);
+    expect(bubbles("longRangeScanner")).toEqual(["actions:⚡1", "category:🛡", "destroy:⚑"]);
+    expect(bubbles("raider")).toEqual(["actions:⚡1", "category:↻", "ally:✚"]);
+    expect(cardBubbles("raider")[2]!.how).toBe(
+      "Ally: +1 Assault: once more when you play another Military card in the same round, with the same targets."
+    );
+    expect(cardBubbles("trade")[0]!.how).toBe("Free to play: uses no action.");
+    expect(cardBubbles("laserTower")[2]!.how).toContain("Destroyed (out of the game) at 0 lives");
+    for (const id of ["supply", "laserTower", "raider", "mercenaryContract"]) {
+      for (const b of cardBubbles(id)) expect(b.how.length).toBeGreaterThan(10);
+    }
+  });
+
+  it("keeps the face text short: lives and destruction live in the bubbles", () => {
+    expect(cardFaceText("laserTower")).toBe("Defender's edge · 4 rounds");
+    expect(cardFaceText("longRangeScanner")).toBe("Scan +1 step · 3 rounds");
+    expect(cardFaceText("supply")).toBe(cardText("supply"));
+    expect(cardBubbles("nope")).toEqual([]);
   });
 });

@@ -1,8 +1,22 @@
 import type { BuyCardOrder, CardPlayMode, Order, PlayCardOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import type { OrderDraftState } from "./orders.js";
-import { RESOURCE_NAME, cardDef, countCards, playEffects, playNetActions } from "../engine/cards.js";
-import { allyBonuses } from "../engine/ally.js";
+import {
+  CARD_CATEGORY_HELP,
+  CARD_COLOUR_NAMES,
+  RESOURCE_NAME,
+  cardActionCost,
+  cardCategory,
+  cardDef,
+  cardText,
+  countCards,
+  playEffects,
+  playNetActions,
+  type CardCategory,
+  type EquipDestroy,
+} from "../engine/cards.js";
+import { allyBonuses, allyText } from "../engine/ally.js";
+import { equipEffect, equipText } from "../engine/equip.js";
 import { CAPITAL_RELOCATION_COST, capitalOf } from "../engine/capital.js";
 import { cardKeywords, keywordHandler, moveKey, type KeywordHandler, type TargetKind } from "../engine/keywords.js";
 
@@ -383,4 +397,67 @@ export function instantPlayOrder(
   const res = addPlayCardOrder(state, view, t);
   if (!res.success) return { ok: false, error: res.error ?? "Card play failed" };
   return { ok: true, order: res.nextState.orders[res.nextState.orders.length - 1] as PlayCardOrder };
+}
+
+/**
+ * An icon bubble at the top of a card face (DDR-010 §5): action cost, category, destruction type
+ * of an equip card, Ally. `how` explains it on hover or tap.
+ */
+export interface CardBubble {
+  kind: "actions" | "category" | "destroy" | "ally";
+  icon: string;
+  /** Short text next to the icon, may be "" */
+  label: string;
+  how: string;
+}
+
+const CATEGORY_ICON: Readonly<Record<CardCategory, string>> = { permanent: "↻", consumable: "✕", equipment: "🛡" };
+
+const DESTROY_BUBBLE: Readonly<Record<EquipDestroy, { icon: string; how: (lives: number) => string }>> = {
+  lives: {
+    icon: "♥",
+    how: (n) => `${n} lives: they take the hits on your defenders first. Destroyed (out of the game) at 0 lives or when the planet is lost.`,
+  },
+  planetLost: { icon: "⚑", how: () => "Destroyed (out of the game) only when the planet changes owner." },
+  attacked: { icon: "⚔", how: () => "Destroyed (out of the game) at the start of the first battle on its planet, before it acts there." },
+};
+
+/** The icon bubbles of a card, in face order. */
+export function cardBubbles(cardId: string): CardBubble[] {
+  const def = cardDef(cardId);
+  if (!def) return [];
+  const acts = cardActionCost(cardId);
+  const category = cardCategory(cardId);
+  const bubbles: CardBubble[] = [
+    {
+      kind: "actions",
+      icon: "⚡",
+      label: String(acts),
+      how: acts === 0 ? "Free to play: uses no action." : `Uses ${acts} action${acts === 1 ? "" : "s"} when played.`,
+    },
+    { kind: "category", icon: CATEGORY_ICON[category], label: "", how: CARD_CATEGORY_HELP[category] },
+  ];
+  if (def.equip) {
+    const d = DESTROY_BUBBLE[def.equip.destroy];
+    const lives = def.equip.lives ?? 0;
+    bubbles.push({ kind: "destroy", icon: d.icon, label: def.equip.destroy === "lives" ? String(lives) : "", how: d.how(lives) });
+  }
+  const ally = allyText(cardId);
+  if (ally) {
+    bubbles.push({
+      kind: "ally",
+      icon: "✚",
+      label: "",
+      how: `${ally}: once more when you play another ${CARD_COLOUR_NAMES[def.colour]} card in the same round, with the same targets.`,
+    });
+  }
+  return bubbles;
+}
+
+/** The short text of a card face: the bubbles carry category, destruction type and lives. */
+export function cardFaceText(cardId: string): string {
+  const def = cardDef(cardId);
+  if (!def?.equip) return cardText(cardId);
+  const short = `${equipEffect(cardId)?.short ?? def.equip.effect} · ${def.equip.rounds} rounds`;
+  return cardText(cardId).replace(equipText(cardId), short);
 }

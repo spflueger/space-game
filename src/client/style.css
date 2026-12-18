@@ -2619,9 +2619,39 @@ html[data-layout="side"] .lobby-container {
   font-size: 12px;
   font-weight: 700;
 }
-.card-actions {
-  font-size: 10px;
+/* Icon bubbles (DDR-010 §5): action cost, category, destruction type, Ally; tap or hover explains */
+.card-bubbles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.card-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  font-size: 9px;
+  line-height: 1;
+  color: #cbd5e1;
+  cursor: help;
+}
+.card-bubble-actions {
   color: #facc15;
+}
+.card-bubble-destroy {
+  color: #f87171;
+}
+.card-bubble-ally {
+  color: #a5b4fc;
+}
+.card-bubble-how {
+  font-size: 9px;
+  color: #e2e8f0;
 }
 .card-effects {
   font-size: 10px;
