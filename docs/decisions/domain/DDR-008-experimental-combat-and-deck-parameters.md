@@ -1,6 +1,6 @@
 # DDR-008: Experimental Combat and Deck Parameters
 
-- **Status**: Accepted
+- **Status**: Accepted; §3 superseded by [DDR-010](./DDR-010-command-deck-rebuild.md) (2026-12-18)
 - **Date**: 2026-12-15
 - **Deciders**: Owner (approved as task 8 of 2026-12-15), drafted by Agent
 

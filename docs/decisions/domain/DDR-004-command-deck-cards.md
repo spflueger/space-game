@@ -1,6 +1,6 @@
 # DDR-004: Command Deck (Deck-Building Card Mode)
 
-- **Status**: Accepted (card list may still change after the card review, see O3)
+- **Status**: Accepted; §3–§5 superseded by [DDR-010](./DDR-010-command-deck-rebuild.md) (2026-12-18)
 - **Date**: 2026-12-15
 - **Deciders**: Playtest group (user decisions Q63–Q70 of 2026-12-15), drafted by Agent
 

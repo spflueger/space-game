@@ -1,6 +1,6 @@
 # DDR-007: Equip Cards and Colour Combos
 
-- **Status**: Accepted
+- **Status**: Accepted; §1 (where a card goes), §3 and §4 superseded by [DDR-010](./DDR-010-command-deck-rebuild.md) (2026-12-18)
 - **Date**: 2026-12-15
 - **Deciders**: Owner (design approved as task 7 of 2026-12-15), drafted by Agent
 
