@@ -2621,33 +2621,96 @@ html[data-layout="side"] .lobby-container {
 }
 /* Icon bubbles (DDR-010 §5): action cost, category, destruction type, Ally; tap or hover explains */
 .card-bubbles {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 3px;
+  align-items: center;
+}
+.card-bubbles-large {
+  gap: 5px;
+  margin: 2px 0 4px;
 }
 .card-bubble {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 1px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
+  gap: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
   background: #1e293b;
   border: 1px solid #334155;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1;
   color: #cbd5e1;
   cursor: help;
+  user-select: none;
+}
+.card-bubble-lg {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  font-size: 12px;
+  gap: 3px;
 }
 .card-bubble-actions {
   color: #facc15;
+  border-color: rgba(250, 204, 21, 0.4);
+}
+.card-bubble-category.card-category-permanent {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.4);
+}
+.card-bubble-category.card-category-consumable {
+  color: #fb923c;
+  border-color: rgba(251, 146, 60, 0.4);
+}
+.card-bubble-category.card-category-equipment {
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.4);
 }
 .card-bubble-destroy {
   color: #f87171;
+  border-color: rgba(248, 113, 113, 0.4);
 }
 .card-bubble-ally {
   color: #a5b4fc;
+  border-color: rgba(165, 180, 252, 0.4);
+}
+.card-bubble-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 130px;
+  max-width: 220px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  background: #090e1a;
+  border: 1px solid #38bdf8;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85), 0 0 12px rgba(56, 189, 248, 0.3);
+  font-size: 11px;
+  line-height: 1.35;
+  color: #e2e8f0;
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+  z-index: 500;
+  animation: hud-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.card-bubble-tooltip::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 7px;
+  height: 7px;
+  background: #090e1a;
+  border-right: 1px solid #38bdf8;
+  border-bottom: 1px solid #38bdf8;
 }
 .card-bubble-how {
   font-size: 9px;

@@ -77,24 +77,22 @@ describe("card gallery (DDR-004)", () => {
   it("explains every keyword of a card", () => {
     const lines = cardEffectLines("raider");
     expect(lines.map((l) => [l.label, l.amount])).toEqual([
-      ["Permanent", 0],
       ["Assault", 1],
       ["Credits", 1],
       ["Ally", 0],
     ]);
-    expect(lines[3]!.title).toBe("Ally: +1 Assault");
+    expect(lines[2]!.title).toBe("Ally: +1 Assault");
     // No Ally bonus, no Ally line (DDR-010 §5)
-    expect(cardEffectLines("strikeWing").map((l) => l.keyword)).toEqual(["category", "assault"]);
+    expect(cardEffectLines("strikeWing").map((l) => l.keyword)).toEqual(["assault"]);
     for (const l of lines) expect(l.how.length).toBeGreaterThan(10);
   });
 
   it("shows an equip card's effect, lives and rounds, and where it lies (DDR-007)", () => {
-    const [category, equip, ally] = cardEffectLines("longRangeScanner");
-    expect(category!.label).toBe("Equipment");
+    const [equip, ally] = cardEffectLines("longRangeScanner");
     expect(equip!.title).toBe("Equip · lost with the planet · 3 rounds");
     expect(equip!.how).toContain("Scan from this planet reaches 1 route step further");
     expect(ally).toBeUndefined();
-    expect(cardEffectLines("laserTower").map((l) => l.keyword)).toEqual(["category", "equip"]);
+    expect(cardEffectLines("laserTower").map((l) => l.keyword)).toEqual(["equip"]);
     const view = {
       cards: { ...cardsView(), equipped: [{ planetId: "p1", cardId: "laserTower", ownerId: "player-1", lives: 3, roundsLeft: 2 }] },
       players,
