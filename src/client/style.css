@@ -2991,6 +2991,24 @@ html[data-layout="side"] .lobby-container {
 .card-tile-wrap {
   position: relative;
   display: inline-flex;
+  flex-direction: column;
+}
+/* Trade row (DDR-010 §7): the blind bid under a row card, with − and + */
+.card-bid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 3px;
+}
+.card-bid-amount {
+  font-size: 12px;
+  font-weight: 700;
+  color: #facc15;
+}
+.card-bid-btn {
+  min-width: 26px;
+  padding: 2px 6px;
 }
 .card-info-btn {
   display: none;

@@ -112,7 +112,7 @@ export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Or
       const e = playEffects(o.cardId, o.mode);
       credits += (e.credits ?? 0) - (e.pay ?? 0);
     }
-    if (o.type === "BUY_CARD") credits -= cardDef(o.cardId)?.cost ?? 0;
+    if (o.type === "BUY_CARD") credits -= o.bid ?? cardDef(o.cardId)?.cost ?? 0;
     if (o.type === "RELOCATE_CAPITAL") credits -= CAPITAL_RELOCATION_COST;
   }
   for (const b of allyBonuses([...locked, ...draftedPlays(orders)])) if (b.handler.id === "credits") credits += b.amount;
@@ -253,22 +253,72 @@ export function addPlayCardOrder(
   };
 }
 
-/** Adds a buy of one of this round's offers (no action cost). */
+/**
+ * Adds a buy (no action cost). Personal market: one of this round's offers. Trade row (DDR-010 §7):
+ * with a `slot`, a blind bid on that row card at its printed cost (raise it with changeBid);
+ * without, an always-available consumable at its price.
+ */
 export function addBuyCardOrder(
   state: OrderDraftState,
   view: PlayerView,
-  cardId: string
+  cardId: string,
+  slot?: number
 ): { success: boolean; error?: string; nextState: OrderDraftState } {
   const def = cardDef(cardId);
-  if (!def || !offersLeft(view, state.orders).includes(cardId)) {
+  const row = view.tradeRow;
+  if (row) {
+    if (!def) return { success: false, error: "Unknown card", nextState: state };
+    if (slot === undefined ? !row.consumables.includes(cardId) : row.row[slot] !== cardId) {
+      return { success: false, error: "That card is not in the trade row", nextState: state };
+    }
+    if (slot !== undefined && bidOn(state.orders, slot)) {
+      return { success: false, error: `You already bid on ${def.name}`, nextState: state };
+    }
+  } else if (!def || !offersLeft(view, state.orders).includes(cardId)) {
     return { success: false, error: "That card is not on offer", nextState: state };
   }
   const credits = creditsLeft(view, state.orders);
   if (def.cost > credits) {
     return { success: false, error: `${def.name} costs ${def.cost}, you have ${credits}`, nextState: state };
   }
-  const order: BuyCardOrder = { type: "BUY_CARD", playerId: state.playerId, planetId: "", cardId };
+  const order: BuyCardOrder = {
+    type: "BUY_CARD",
+    playerId: state.playerId,
+    planetId: "",
+    cardId,
+    ...(row && slot !== undefined ? { slot, bid: def.cost } : {}),
+  };
   return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
+}
+
+/** The drafted bid on one trade-row slot (DDR-010 §7), if any. */
+export function bidOn(orders: readonly Order[], slot: number): BuyCardOrder | undefined {
+  return orders.find((o): o is BuyCardOrder => o.type === "BUY_CARD" && o.slot === slot);
+}
+
+/**
+ * Raises or lowers the drafted bid on a trade-row slot by `delta`: never below the printed cost,
+ * never above the Credits left.
+ */
+export function changeBid(
+  state: OrderDraftState,
+  view: PlayerView,
+  slot: number,
+  delta: number
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const order = bidOn(state.orders, slot);
+  const def = order && cardDef(order.cardId);
+  if (!order || !def) return { success: false, error: "No bid on that card", nextState: state };
+  const current = order.bid ?? def.cost;
+  const bid = current + delta;
+  if (bid < def.cost) return { success: false, error: `A bid on ${def.name} must be at least ${def.cost}`, nextState: state };
+  if (bid - current > creditsLeft(view, state.orders)) {
+    return { success: false, error: `Not enough ${RESOURCE_NAME} to bid ${bid}`, nextState: state };
+  }
+  return {
+    success: true,
+    nextState: { ...state, orders: state.orders.map((o) => (o === order ? { ...order, bid } : o)) },
+  };
 }
 
 /**

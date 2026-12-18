@@ -5,6 +5,20 @@ import { cardDef } from "./cards.js";
 import { rerollInfo, type RerollInfo } from "./market.js";
 import { playerNetwork } from "./network.js";
 import { capitalOf } from "./capital.js";
+import { isTradeRow, tradeRowConsumables } from "./tradeRow.js";
+
+/**
+ * The shared trade row as every player sees it (DDR-010 §7): the face-up cards and the deck size,
+ * never the deck order. Bids are blind: no view carries another player's bids.
+ */
+export interface TradeRowView {
+  /** Face-up cards, oldest first; a buy names a card's index as its slot */
+  row: string[];
+  /** Cards left in the shared trade deck */
+  deckCount: number;
+  /** Consumables always available next to the row at their printed price */
+  consumables: string[];
+}
 
 /** A player's own cards as the client sees them (DDR-004 §7): never another player's. */
 export interface CardsView {
@@ -141,6 +155,8 @@ export interface PlayerView {
   cardMode?: GameConfig["cardMode"];
   /** The viewer's own cards in the Command Deck mode. Never another player's (DDR-004 §7). */
   cards?: CardsView;
+  /** The shared trade row of `marketMode: tradeRow` (DDR-010 §7), public */
+  tradeRow?: TradeRowView;
   /** DEV views only (godView, revealAll): every player's cards */
   allCards?: Record<string, CardsView>;
   /** King of the Hill (DDR-005 §2), public */
@@ -238,6 +254,8 @@ export function getPlayerView(
       | "rerollCosts"
       | "cardProductionPerPlanet"
       | "musterUnits"
+      | "marketMode"
+      | "marketDeck"
       | "capitalProductionRadius"
       | "beaconCapitalRadius"
       | "beaconOutpostRadius"
@@ -361,6 +379,15 @@ export function getPlayerView(
     cardMode: config?.cardMode ?? "off",
     victoryCondition: config?.victoryCondition ?? "elimination",
     ...(ownCards ? { cards: cardsViewOf(state, playerId, ownCards, ownedCount, config) } : {}),
+    ...(state.tradeRow && isTradeRow(config ?? {})
+      ? {
+          tradeRow: {
+            row: [...state.tradeRow.row],
+            deckCount: state.tradeRow.deck.length,
+            consumables: tradeRowConsumables(config?.marketDeck ?? {}),
+          },
+        }
+      : {}),
     ...(cardMode
       ? { cardProductionPerPlanet: config?.cardProductionPerPlanet ?? 2, musterUnits: config?.musterUnits ?? 1 }
       : {}),

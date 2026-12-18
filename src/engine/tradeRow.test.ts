@@ -3,6 +3,7 @@ import { resolveTurn } from "./index.js";
 import { validateOrders } from "./orders.js";
 import { rerollMarket } from "./market.js";
 import { filterEventsForPlayer } from "./log.js";
+import { getPlayerView } from "./view.js";
 import { createInitialState } from "../map/index.js";
 import { DEFAULT_CONFIG, MODE_PRESETS, validateConfig, type GameConfig } from "../config.js";
 import { DEFAULT_MARKET_DECK } from "./cards.js";
@@ -172,6 +173,22 @@ describe("trade row (DDR-010 §7)", () => {
     expect(r.nextState.cards!["player-2"]!.bank).toBe(7);
     // A fixed-price buy is the buyer's own business
     expect(filterEventsForPlayer(r.events, "player-3").some((e) => e.type === "CARD_BOUGHT")).toBe(false);
+  });
+
+  it("shows the row to everyone, never the deck order or bids; absent in the personal market", () => {
+    const s = state();
+    const v1 = getPlayerView(s, "player-1", config);
+    const v2 = getPlayerView(s, "player-2", config);
+    expect(v1.tradeRow).toEqual({ row: ["courier", "dreadnought", "raider"], deckCount: 2, consumables: ["mercenaryContract", "scoutProbe"] });
+    expect(v2.tradeRow).toEqual(v1.tradeRow);
+    // Only the lines of bids already settled are public: nothing of the deck or pending bids is in the view
+    expect(JSON.stringify(v1)).not.toMatch(/megaForge|strikeWing/);
+    expect(JSON.stringify(v1)).not.toMatch(/"bid"/);
+    expect(getPlayerView(s, "player-1", { ...config, marketMode: "personal" }).tradeRow).toBeUndefined();
+    expect(getPlayerView({ ...s, tradeRow: undefined }, "player-1", config).tradeRow).toBeUndefined();
+    // The view is a copy: changing it leaves the game state alone
+    v1.tradeRow!.row.push("x");
+    expect(s.tradeRow!.row).toHaveLength(3);
   });
 
   it("is deterministic and leaves the input state alone", () => {

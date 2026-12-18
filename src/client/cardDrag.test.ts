@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { dropCardOnMap, isDrag, lastPlayOnPlanet, queuedCardOrders, undoCardOrder, validCardTargets } from "./cardDrag.js";
-import { addBuyCardOrder, addPlayCardOrder, handLeft, offersLeft } from "./cards.js";
+import { addBuyCardOrder, addPlayCardOrder, changeBid, handLeft, offersLeft } from "./cards.js";
 import { createOrderDraftState } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -92,5 +92,16 @@ describe("card drag and drop (SPEC §3.8.1)", () => {
     expect(undoCardOrder(d, 0).orders.map((o) => o.type)).toEqual(["PLAY_CARD"]);
     // Only card orders, valid indexes
     expect(undoCardOrder(d, 9)).toBe(d);
+  });
+
+  it("lists a trade-row bid with its amount and takes it back (DDR-010 §7)", () => {
+    const v = view();
+    v.tradeRow = { row: ["courier", "dreadnought"], deckCount: 1, consumables: [] };
+    v.cards!.bank = 9;
+    let d = createOrderDraftState(v);
+    d = addBuyCardOrder(d, v, "dreadnought", 1).nextState;
+    d = changeBid(d, v, 1, 2).nextState;
+    expect(queuedCardOrders(v, d.orders).map((q) => [q.name, q.detail])).toEqual([["Dreadnought", "bid 9"]]);
+    expect(undoCardOrder(d, 0).orders).toEqual([]);
   });
 });

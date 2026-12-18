@@ -21,6 +21,7 @@ import {
   isInstantPlay,
   nextCardTarget,
   offersLeft,
+  bidOn,
   type CardBubble,
   type CardTargeting,
 } from "../cards.js";
@@ -43,7 +44,10 @@ interface CardPanelProps {
   targeting: CardTargeting | null;
   /** A card of the hand was clicked (play it, or pick it as a Scrap target) */
   onHandCard: (cardId: string) => void;
-  onBuy: (cardId: string) => void;
+  /** Buy an offer; in the trade row a `slot` starts a bid on that row card (DDR-010 §7) */
+  onBuy: (cardId: string, slot?: number) => void;
+  /** Trade row: raise (+1) or lower (−1) the drafted bid on a slot */
+  onBidChange?: (slot: number, delta: number) => void;
   /** The player picked the effect of a two-effect card (DDR-009 §1) */
   onChooseMode?: (mode: CardPlayMode) => void;
   /** Confirms a Draw play picked by click: it resolves at once and locks (DDR-010 §3) */
@@ -75,7 +79,10 @@ function CardTile({
   zoom,
   source = "hand",
   drawDelayMs,
+  footer,
 }: {
+  /** Shown under the card, e.g. the bid controls of the trade row */
+  footer?: preact.ComponentChildren;
   /** Set: the card flies in from the draw pile after this delay (refill animation) */
   drawDelayMs?: number;
   cardId: string;
@@ -148,6 +155,7 @@ function CardTile({
         {showCost && <span class="card-cost">◈ {def.cost}</span>}
       </button>
       <CardInfoButton cardId={cardId} source={source} zoom={zoom} />
+      {footer}
     </span>
   );
 }
@@ -162,6 +170,7 @@ export function CardPanel({
   targeting,
   onHandCard,
   onBuy,
+  onBidChange,
   onChooseMode,
   onConfirmInstant,
   onReroll,
@@ -183,7 +192,8 @@ export function CardPanel({
   const queued = queuedCardOrders(view, orders);
   const drawn = motion && orders.length === 0 ? Math.min(motion.drawn, hand.length) : 0;
   const equipped = cards.equipped ?? [];
-  const reroll = cards.reroll;
+  const tradeRow = view.tradeRow;
+  const reroll = tradeRow ? undefined : cards.reroll;
 
   return (
     <div class="card-panel" id="card-panel">
@@ -315,9 +325,10 @@ export function CardPanel({
         </div>
       )}
       <h3 class="card-panel-title">
-        Market{" "}
+        {tradeRow ? "Trade row" : "Market"}{" "}
         <span class="card-panel-meta">
           {RESOURCE_NAME}: {credits}
+          {tradeRow ? ` · deck ${tradeRow.deckCount}` : ""}
           {cards.extraDraw > 0 ? ` · +${cards.extraDraw} cards next round` : ""}
         </span>
         {reroll && onReroll && (
@@ -338,24 +349,130 @@ export function CardPanel({
           </button>
         )}
       </h3>
+      {tradeRow ? (
+        <TradeRowMarket
+          view={view}
+          orders={orders}
+          credits={credits}
+          readOnly={readOnly || locked}
+          onBuy={onBuy}
+          onBidChange={onBidChange}
+          zoom={zoom}
+        />
+      ) : (
+        <div class="card-row" id="card-market">
+          {offers.length === 0 && <span class="card-empty">Nothing left on offer</span>}
+          {offers.map((id, i) => {
+            const cost = cardDef(id)?.cost ?? 0;
+            return (
+              <CardTile
+                key={`${id}-${i}`}
+                cardId={id}
+                showCost
+                disabled={readOnly || cost > credits}
+                title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Goes to your discard pile.`}
+                onClick={() => onBuy(id)}
+                zoom={zoom}
+                source="market"
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The shared trade row (DDR-010 §7): face-up cards everyone sees, a blind bid per card (the
+ * printed cost by default, +/- to change it), and the consumables always on sale at their price.
+ */
+function TradeRowMarket({
+  view,
+  orders,
+  credits,
+  readOnly,
+  onBuy,
+  onBidChange,
+  zoom,
+}: {
+  view: PlayerView;
+  orders: readonly Order[];
+  credits: number;
+  readOnly?: boolean;
+  onBuy: (cardId: string, slot?: number) => void;
+  onBidChange?: (slot: number, delta: number) => void;
+  zoom?: CardZoomHandlers;
+}) {
+  const row = view.tradeRow!;
+  return (
+    <>
       <div class="card-row" id="card-market">
-        {offers.length === 0 && <span class="card-empty">Nothing left on offer</span>}
-        {offers.map((id, i) => {
-          const cost = cardDef(id)?.cost ?? 0;
+        {row.row.length === 0 && <span class="card-empty">The trade row is empty</span>}
+        {row.row.map((id, slot) => {
+          const def = cardDef(id);
+          if (!def) return null;
+          const bid = bidOn(orders, slot);
+          const amount = bid?.bid ?? def.cost;
           return (
             <CardTile
-              key={`${id}-${i}`}
+              key={`${id}-${slot}`}
               cardId={id}
               showCost
-              disabled={readOnly || cost > credits}
-              title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Goes to your discard pile.`}
-              onClick={() => onBuy(id)}
+              active={!!bid}
+              disabled={readOnly || (!bid && def.cost > credits)}
+              title={`Bid on ${def.name} (at least ${def.cost} ${RESOURCE_NAME}): ${cardText(id)}. Highest bid wins at the end of the round and pays its bid; the others pay nothing.`}
+              onClick={bid ? undefined : () => onBuy(id, slot)}
               zoom={zoom}
               source="market"
+              footer={
+                bid && (
+                  <span class="card-bid" data-slot={slot}>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm card-bid-btn"
+                      aria-label={`Lower the bid on ${def.name}`}
+                      disabled={readOnly || amount <= def.cost || !onBidChange}
+                      onClick={() => onBidChange?.(slot, -1)}
+                    >
+                      −
+                    </button>
+                    <span class="card-bid-amount">◈ {amount}</span>
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm card-bid-btn"
+                      aria-label={`Raise the bid on ${def.name}`}
+                      disabled={readOnly || credits <= 0 || !onBidChange}
+                      onClick={() => onBidChange?.(slot, 1)}
+                    >
+                      +
+                    </button>
+                  </span>
+                )
+              }
             />
           );
         })}
       </div>
-    </div>
+      {row.consumables.length > 0 && (
+        <div class="card-row" id="card-consumables">
+          {row.consumables.map((id) => {
+            const cost = cardDef(id)?.cost ?? 0;
+            return (
+              <CardTile
+                key={id}
+                cardId={id}
+                showCost
+                disabled={readOnly || cost > credits}
+                title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Always on sale, no bids. Goes to your discard pile.`}
+                onClick={() => onBuy(id)}
+                zoom={zoom}
+                source="market"
+              />
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }

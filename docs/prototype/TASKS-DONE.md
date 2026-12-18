@@ -921,3 +921,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: new `src/engine/tradeRow.ts`, `src/engine/index.ts`, `src/types.ts`, `src/config.ts`
   - Build: `marketMode`, `tradeRowSize`; shared trade deck and row in the state; `BUY_CARD.bid` and row slot; bid resolution, ties, oldest card out, refill; always-available consumables; public log
   - Tests: contested bid, tie by planets then rotating seat, budget check, refill order, determinism
+- [x] **T136. Trade row: view, bots, client** ([DDR-010 §7](../decisions/domain/DDR-010-command-deck-rebuild.md#7-market-modes))
+  - Files: `src/engine/view.ts`, `src/bot/greedy-bot.ts`, client market component, lobby
+  - Build: row visible to all, own bids only; bots bid cost + premium; row UI with bid +/-; lobby switch; no reroll in this mode
+  - Tests: view hides others' bids, bot bids valid

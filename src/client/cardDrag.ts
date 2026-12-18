@@ -84,7 +84,9 @@ export function queuedCardOrders(view: Pick<PlayerView, "planets">, orders: read
     const mode = named ? `${modeLabel(o.cardId, (o as { mode?: "primary" | "secondary" }).mode ?? "primary")}: ` : "";
     const detail =
       o.type === "BUY_CARD"
-        ? "buy"
+        ? o.slot !== undefined
+          ? `bid ${o.bid ?? def?.cost ?? 0}`
+          : "buy"
         : mode +
             (Object.entries(o.targets ?? {})
               .map(([k, target]) => `${keywordHandler(k)?.label ?? k} ${targetName(target)}`)
