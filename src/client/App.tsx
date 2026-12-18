@@ -152,6 +152,8 @@ interface GameSessionState {
   spectator?: boolean;
   /** The server reveals the whole map to this spectator (casual game) */
   spectatorReveal?: boolean;
+  /** Watching without a seat (SPEC §3.5 "Watching") */
+  watching?: boolean;
   /** This seat's orders queued on the server, shared by every tab of the player */
   pendingOrders?: import("../types.js").Order[];
   /** Every seat with its public ready tick */
@@ -183,6 +185,9 @@ interface LobbyData {
   mapPreview?: import("./components/LobbyMapPreview.js").LobbyMapData;
   /** This player's seat in the room, from the player id (SPEC §7.1) */
   mySeatId?: string | null;
+  /** Watchers of the room and this player's watcher id (SPEC §3.5 "Watching") */
+  spectators?: Array<{ id: string; name: string; resigned?: boolean }>;
+  mySpectatorId?: string | null;
 }
 
 function loadStoredGameId(): string | null {
@@ -267,6 +272,8 @@ export function App() {
   }, []);
   /** This player's seat in the current room, as the server last named it (never stored) */
   const [currentSeatId, setCurrentSeatId] = useState<string | null>(null);
+  /** This player watches the current room without a seat (SPEC §3.5 "Watching"), from the server */
+  const [isWatching, setIsWatching] = useState(false);
   const [currentCommanderName, setCurrentCommanderName] = useState<string>(
     loadStoredCommanderName
   );
@@ -758,12 +765,14 @@ export function App() {
         setCurrentConfig(data.config);
         // The seat comes from the server only (SPEC §7.1)
         setCurrentSeatId(data.mySeatId ?? null);
+        setIsWatching(Boolean(data.mySpectatorId));
       } else if (res.status === 404) {
         // The room no longer exists (closed, deleted or the server restarted): back to the room list
         setCurrentGameId(null);
         setLobbyData(null);
         setSessionState(null);
         setCurrentSeatId(null);
+        setIsWatching(false);
         clearStoredAuth();
       }
     } catch (err) {
@@ -777,8 +786,8 @@ export function App() {
       return;
     }
 
-    // Not seated in this room: the public lobby only
-    if (!currentSeatId) {
+    // Neither seated nor watching in this room: the public lobby only
+    if (!currentSeatId && !isWatching) {
       await fetchLobby();
       return;
     }
@@ -789,6 +798,8 @@ export function App() {
       if (res.status === 403) {
         // No seat here any more (kicked, resigned, game recreated): the public lobby again
         setCurrentSeatId(null);
+        setIsWatching(false);
+        setSessionState(null);
         await fetchLobby();
         return;
       }
@@ -828,7 +839,7 @@ export function App() {
       console.error("Failed to fetch state:", err);
       await fetchLobby();
     }
-  }, [currentGameId, devView, currentSeatId, fetchLobby]);
+  }, [currentGameId, devView, currentSeatId, isWatching, fetchLobby]);
 
   const loadGameConfig = useCallback(async () => {
     if (!currentGameId) return;
@@ -885,6 +896,7 @@ export function App() {
   const handleShowRooms = useCallback(() => {
     setCurrentGameId(null);
     setCurrentSeatId(null);
+    setIsWatching(false);
     setSessionState(null);
     setLobbyData(null);
     setOrderDraft(null);
@@ -916,6 +928,26 @@ export function App() {
       notifyTabs(gameId);
     },
     [currentCommanderName, notifyTabs]
+  );
+
+  // Watch a casual room without a seat (SPEC §3.5 "Watching")
+  const handleWatchRoom = useCallback(
+    async (gameId: string) => {
+      const res = await apiFetch(`/api/games/${gameId}/watch`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Could not watch this room");
+        return;
+      }
+      setCurrentGameId(gameId);
+      setCurrentSeatId(null);
+      setIsWatching(true);
+      saveStoredAuth(gameId, currentCommanderName.trim());
+      setSessionState(null);
+      setOrderDraft(null);
+      setIsViewingLobby(false);
+    },
+    [currentCommanderName]
   );
 
   const handleCloseRoom = useCallback(
@@ -1570,28 +1602,63 @@ export function App() {
   // Leave active game permanently
   const handleLeavePermanently = useCallback(async () => {
     if (confirm("Permanently resign from this game? Your fleet will become a full CPU bot.")) {
+      let watching = false;
       try {
         if (currentGameId && currentSeatId) {
-          await apiFetch(`/api/games/${currentGameId}/quit`, {
+          const res = await apiFetch(`/api/games/${currentGameId}/quit`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
             },
             body: JSON.stringify({ permanent: true }),
           });
+          // In a casual room the resigned player watches on (SPEC §3.5 "Watching")
+          watching = (await res.json().catch(() => ({}))).watching === true;
         }
       } catch (err) {
         console.error("Leave permanently error:", err);
       } finally {
-        clearStoredAuth();
         setCurrentSeatId(null);
-        setCurrentGameId(null);
         setSessionState(null);
-        setIsViewingLobby(true);
+        setOrderDraft(null);
+        if (watching) {
+          setIsWatching(true);
+          setIsViewingLobby(false);
+        } else {
+          clearStoredAuth();
+          setCurrentGameId(null);
+          setIsViewingLobby(true);
+        }
         await fetchLobby();
       }
     }
   }, [currentGameId, currentSeatId, fetchLobby]);
+
+  // Stop watching: back to the room list
+  const handleStopWatching = useCallback(async () => {
+    if (currentGameId) {
+      await apiFetch(`/api/games/${currentGameId}/unwatch`, { method: "POST" }).catch(() => undefined);
+    }
+    handleShowRooms();
+  }, [currentGameId, handleShowRooms]);
+
+  // The host removes a watcher
+  const handleKickSpectator = useCallback(
+    async (spectatorId: string) => {
+      if (!currentGameId) return;
+      const res = await apiFetch(`/api/games/${currentGameId}/kick`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spectatorId }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || "Could not remove this spectator");
+      }
+      await fetchLobby();
+    },
+    [currentGameId, fetchLobby]
+  );
 
   const handleResetMatchToLobby = useCallback(async () => {
     if (confirm("End this active match and return all players to the lobby to configure a new game?")) {
@@ -2499,6 +2566,11 @@ export function App() {
           onlineSeatIds={lobbyData?.onlineSeatIds}
           onShowRooms={handleShowRooms}
           onEnterRoom={handleEnterRoom}
+          onWatchRoom={handleWatchRoom}
+          spectators={lobbyData?.spectators}
+          mySpectatorId={lobbyData?.mySpectatorId ?? null}
+          onKickSpectator={handleKickSpectator}
+          onStopWatching={handleStopWatching}
           onCloseRoom={handleCloseRoom}
         />
         {helpDialog}
@@ -2621,8 +2693,22 @@ export function App() {
         <div id="map-container" ref={attachMapContainer}>
           {spectator && (
             <div class="spectator-banner" role="status" id="spectator-banner">
-              👁 {sessionState?.seat.surrendered ? "You surrendered" : "You were eliminated"}. Spectating
+              👁{" "}
+              {sessionState?.watching
+                ? "You are watching"
+                : sessionState?.seat.surrendered
+                ? "You surrendered"
+                : "You were eliminated"}
+              . Spectating
               {sessionState?.spectatorReveal ? " with the whole map revealed." : " with your fog of war (competitive game)."}
+              {sessionState?.watching && (
+                <>
+                  {" "}
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-stop-watching" onClick={handleStopWatching}>
+                    Stop watching
+                  </button>
+                </>
+              )}
             </div>
           )}
           <div

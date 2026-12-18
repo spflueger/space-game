@@ -50,6 +50,16 @@ export interface LobbyProps {
   onShowRooms?: () => void;
   /** Opens a room this player is in, or joins a waiting room (room list) */
   onEnterRoom?: (gameId: string, action: "open" | "join") => Promise<void> | void;
+  /** Watches a room from the room list (SPEC §3.5 "Watching") */
+  onWatchRoom?: (gameId: string) => Promise<void> | void;
+  /** Watchers of this room, in joining order */
+  spectators?: Array<{ id: string; name: string; resigned?: boolean }>;
+  /** This player's watcher id in this room, if they watch */
+  mySpectatorId?: string | null;
+  /** The host removes a watcher */
+  onKickSpectator?: (spectatorId: string) => void;
+  /** This player stops watching */
+  onStopWatching?: () => void;
   /** Host: closes a waiting room */
   onCloseRoom?: (gameId: string) => Promise<void>;
 }
@@ -81,6 +91,11 @@ export function Lobby({
   onlineSeatIds,
   onShowRooms,
   onEnterRoom,
+  onWatchRoom,
+  spectators = [],
+  mySpectatorId = null,
+  onKickSpectator,
+  onStopWatching,
   onCloseRoom,
 }: LobbyProps) {
   const [nameInput, setNameInput] = useState(currentName || "");
@@ -137,7 +152,7 @@ export function Lobby({
             </svg>
             <h1 class="lobby-title" style={{ fontSize: "24px" }}>SPACE GAME</h1>
           </div>
-          {onEnterRoom && onCloseRoom && <RoomList onEnter={onEnterRoom} onClose={onCloseRoom} />}
+          {onEnterRoom && onCloseRoom && <RoomList onEnter={onEnterRoom} onWatch={onWatchRoom} onClose={onCloseRoom} />}
           <h2 class="room-create-title">Create a new room</h2>
           <p style={{ color: "#94a3b8", fontSize: "14px", marginBottom: "12px" }}>
             You become its host. Other rooms keep running; you can be in several at once.
@@ -402,6 +417,41 @@ export function Lobby({
               })}
             </div>
           </div>
+
+          {/* Watchers (SPEC §3.5 "Watching") */}
+          {(spectators.length > 0 || mySpectatorId) && (
+            <div class="lobby-card" id="lobby-spectators">
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px" }}>
+                <h3 class="lobby-card-title" style={{ margin: 0 }}>👁 Watching ({spectators.length})</h3>
+                {mySpectatorId && onStopWatching && (
+                  <button type="button" class="btn btn-secondary btn-sm" onClick={onStopWatching}>
+                    Stop watching
+                  </button>
+                )}
+              </div>
+              {mySpectatorId && !matchInProgress && (
+                <div style={{ fontSize: "13px", color: "#cbd5e1", marginTop: "8px" }}>
+                  You are watching. Take a free bot slot to play instead.
+                </div>
+              )}
+              <ul class="lobby-spectator-list" style={{ listStyle: "none", padding: 0, margin: "8px 0 0" }}>
+                {spectators.map((s) => (
+                  <li key={s.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "2px 0" }}>
+                    <span>
+                      {s.name}
+                      {s.id === mySpectatorId ? " (you)" : ""}
+                      {s.resigned ? " · resigned" : ""}
+                    </span>
+                    {isCreator && s.id !== mySpectatorId && onKickSpectator && (
+                      <button type="button" class="btn btn-secondary btn-sm" title={`Remove ${s.name}`} onClick={() => onKickSpectator(s.id)}>
+                        ✕
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* 3. Ready Toggle & Launch Operation Card */}
           {!matchInProgress && (
