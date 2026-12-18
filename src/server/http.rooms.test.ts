@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import http from "node:http";
 import { createHttpServer } from "./http.js";
-import { PROFILE_COOKIE } from "./identity.js";
 
 interface Res {
   status: number;
@@ -38,25 +37,20 @@ function request(
 }
 
 /**
- * A browser profile: one cookie jar shared by all its tabs. A tab is just another caller with the
- * same jar and no state of its own (no token), like a fresh tab, a reload or a browser restart.
+ * A browser: it registers a player id on its first call and sends it with every request, like the
+ * client keeps it in localStorage (SPEC §7.1). Every tab of the browser is just another call.
  */
-class BrowserProfile {
-  private cookie = "";
+class Browser {
+  private id = "";
   constructor(private readonly port: number) {}
 
-  async call(path: string, options: { method?: string; headers?: Record<string, string>; body?: unknown } = {}): Promise<Res> {
-    const res = await request(this.port, path, {
-      ...options,
-      headers: { ...(this.cookie ? { Cookie: this.cookie } : {}), ...options.headers },
-    });
-    const set = res.headers["set-cookie"]?.find((c) => c.startsWith(`${PROFILE_COOKIE}=`));
-    if (set) this.cookie = set.split(";")[0]!;
-    return res;
+  async playerId(): Promise<string> {
+    if (!this.id) this.id = (await request(this.port, "/api/players", { method: "POST", body: {} })).body.playerId;
+    return this.id;
   }
 
-  get cookieHeader(): string {
-    return this.cookie;
+  async call(path: string, options: { method?: string; headers?: Record<string, string>; body?: unknown } = {}): Promise<Res> {
+    return request(this.port, path, { ...options, headers: { "x-player-id": await this.playerId(), ...options.headers } });
   }
 }
 
@@ -74,98 +68,89 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  const createRoom = async (host: BrowserProfile, name: string, config: Record<string, unknown> = {}) => {
+  const createRoom = async (host: Browser, name: string, config: Record<string, unknown> = {}) => {
     const res = await host.call("/api/games", { method: "POST", body: { name, config: { roundDurationSeconds: 300, ...config } } });
     expect(res.status).toBe(201);
-    return res.body as { gameId: string; token: string; seatId: string };
+    return res.body as { gameId: string; seatId: string };
   };
 
-  describe("persistent player identity", () => {
-    it("sets an HttpOnly, SameSite profile cookie", async () => {
-      const res = await request(port, "/api/session");
-      const cookie = res.headers["set-cookie"]!.find((c) => c.startsWith(PROFILE_COOKIE))!;
-      expect(cookie).toContain("HttpOnly");
-      expect(cookie).toContain("SameSite=Lax");
-      expect(res.body).toEqual({ name: "", rooms: [] });
+  describe("player ids", () => {
+    it("registers a player with a server-generated id and a name", async () => {
+      const res = await request(port, "/api/players", { method: "POST", body: { name: " Ada " } });
+      expect(res.status).toBe(201);
+      expect(res.body.playerId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(res.body.name).toBe("Ada");
+      const me = await request(port, "/api/players/me", { headers: { "x-player-id": res.body.playerId } });
+      expect(me.body).toEqual({ playerId: res.body.playerId, name: "Ada", rooms: [] });
+      const renamed = await request(port, "/api/players/me", {
+        method: "POST",
+        headers: { "x-player-id": res.body.playerId },
+        body: { name: "Grace" },
+      });
+      expect(renamed.body.name).toBe("Grace");
     });
 
-    it("gives every tab of a browser profile the same seat, name and token, without any client-side login", async () => {
-      const browser = new BrowserProfile(port);
+    it("answers 401 to a missing or unknown player id", async () => {
+      expect((await request(port, "/api/players/me")).status).toBe(401);
+      const unknown = await request(port, "/api/games", { method: "POST", headers: { "x-player-id": "nobody" }, body: {} });
+      expect(unknown.status).toBe(401);
+      expect(unknown.body.code).toBe("unknown_player");
+    });
+
+    it("gives every tab of a browser the same seat, and joining again never a second one", async () => {
+      const browser = new Browser(port);
       const created = await createRoom(browser, "Ada");
 
-      // A second tab (or a reload, or a browser restart with the same profile) knows nothing but the cookie
-      const session = await browser.call("/api/session");
-      expect(session.body.name).toBe("Ada");
-      expect(session.body.rooms).toEqual([
-        expect.objectContaining({ gameId: created.gameId, seatId: "player-1", token: created.token, phase: "waiting" }),
-      ]);
-      const lobby = await browser.call(`/api/games/${created.gameId}/lobby`);
-      expect(lobby.body.you).toEqual({ seatId: "player-1", name: "Ada", token: created.token });
+      const me = await browser.call("/api/players/me");
+      expect(me.body.name).toBe("Ada");
+      expect(me.body.rooms).toEqual([expect.objectContaining({ gameId: created.gameId, seatId: "player-1", phase: "waiting" })]);
+      expect((await browser.call(`/api/games/${created.gameId}/lobby`)).body.mySeatId).toBe("player-1");
 
-      // Authenticated calls work by cookie alone, as the same seat
       const ready = await browser.call(`/api/games/${created.gameId}/lobby/ready`, { method: "POST", body: { ready: true } });
-      expect(ready.status).toBe(200);
       expect(ready.body.seatId).toBe("player-1");
 
-      // Joining again from another tab returns the same seat, never a second one
-      const again = await browser.call(`/api/games/${created.gameId}/join`, { method: "POST", body: { name: "Ada", fresh: true } });
+      const again = await browser.call(`/api/games/${created.gameId}/join`, { method: "POST", body: { name: "Ada" } });
       expect(again.body.seatId).toBe("player-1");
       const seats = (await browser.call(`/api/games/${created.gameId}/lobby`)).body.seats;
       expect(Object.values(seats).filter((s: any) => !s.isBot)).toHaveLength(1);
     });
 
-    it("keeps different browser profiles separate", async () => {
-      const alice = new BrowserProfile(port);
-      const bob = new BrowserProfile(port);
+    it("keeps different players separate", async () => {
+      const alice = new Browser(port);
+      const bob = new Browser(port);
       const { gameId } = await createRoom(alice, "Alice");
       const join = await bob.call(`/api/games/${gameId}/join`, { method: "POST", body: { name: "Bob" } });
       expect(join.body.seatId).toBe("player-2");
-      expect(alice.cookieHeader).not.toBe(bob.cookieHeader);
 
-      expect((await alice.call(`/api/games/${gameId}/lobby`)).body.you.seatId).toBe("player-1");
-      expect((await bob.call(`/api/games/${gameId}/lobby`)).body.you.seatId).toBe("player-2");
-      expect((await bob.call("/api/session")).body.rooms.map((r: any) => r.seatId)).toEqual(["player-2"]);
+      expect((await alice.call(`/api/games/${gameId}/lobby`)).body.mySeatId).toBe("player-1");
+      expect((await bob.call(`/api/games/${gameId}/lobby`)).body.mySeatId).toBe("player-2");
+      expect((await bob.call("/api/players/me")).body.rooms.map((r: any) => r.seatId)).toEqual(["player-2"]);
 
-      // A stranger without a cookie sees no seat and gets no token
-      const stranger = new BrowserProfile(port);
-      expect((await stranger.call(`/api/games/${gameId}/lobby`)).body.you).toBeNull();
-      expect((await stranger.call(`/api/games/${gameId}/state`)).status).toBe(401);
+      // Without a player id: no seat; a seat id as player id proves nothing
+      expect((await request(port, `/api/games/${gameId}/lobby`)).body.mySeatId).toBeNull();
+      expect((await request(port, `/api/games/${gameId}/state`)).status).toBe(401);
+      expect((await request(port, `/api/games/${gameId}/state`, { headers: { "x-player-id": "player-1" } })).status).toBe(401);
     });
 
-    it("never trusts a client-supplied player id or a forged cookie", async () => {
-      const owner = new BrowserProfile(port);
-      const { gameId } = await createRoom(owner, "Owner");
-
-      // Claiming to be player-1 in headers, query or body proves nothing
-      const spoof = await request(port, `/api/games/${gameId}/state?playerId=player-1`, {
-        headers: { "x-player-id": "player-1" },
-      });
-      expect(spoof.status).toBe(401);
-      const forged = await request(port, `/api/games/${gameId}/lobby/ready`, {
-        method: "POST",
-        headers: { Cookie: `${PROFILE_COOKIE}=${"A".repeat(43)}` },
-        body: { seatId: "player-1", playerId: "player-1", ready: true },
-      });
-      expect(forged.status).toBe(401);
-      // A new profile is issued for the forged cookie, with no seats
-      const forgedSession = await request(port, "/api/session", { headers: { Cookie: `${PROFILE_COOKIE}=${"A".repeat(43)}` } });
-      expect(forgedSession.body.rooms).toEqual([]);
-    });
-
-    it("loses the seat binding when the player is kicked", async () => {
-      const host = new BrowserProfile(port);
-      const guest = new BrowserProfile(port);
-      const { gameId, token } = await createRoom(host, "Host");
+    it("moves the seat with a seat switch and loses it when kicked", async () => {
+      const host = new Browser(port);
+      const guest = new Browser(port);
+      const { gameId } = await createRoom(host, "Host", { playerCount: 3, planetCount: 9 });
       await guest.call(`/api/games/${gameId}/join`, { method: "POST", body: { name: "Guest" } });
-      await host.call(`/api/games/${gameId}/kick`, { method: "POST", headers: { "x-player-token": token }, body: { seatId: "player-2" } });
-      expect((await guest.call(`/api/games/${gameId}/lobby`)).body.you).toBeNull();
-      expect((await guest.call("/api/session")).body.rooms).toEqual([]);
+      const moved = await guest.call(`/api/games/${gameId}/claim-slot`, { method: "POST", body: { seatId: "player-3" } });
+      expect(moved.body.seatId).toBe("player-3");
+      expect((await guest.call(`/api/games/${gameId}/lobby`)).body.mySeatId).toBe("player-3");
+
+      await host.call(`/api/games/${gameId}/kick`, { method: "POST", body: { seatId: "player-3" } });
+      expect((await guest.call(`/api/games/${gameId}/lobby`)).body.mySeatId).toBeNull();
+      expect((await guest.call("/api/players/me")).body.rooms).toEqual([]);
+      expect((await guest.call(`/api/games/${gameId}/state`)).status).toBe(403);
     });
 
     it("shares the queued orders and everyone's ready ticks with every tab", async () => {
-      const browser = new BrowserProfile(port);
+      const browser = new Browser(port);
       const { gameId } = await createRoom(browser, "Planner", { playerCount: 3, planetCount: 9 });
-      const other = new BrowserProfile(port);
+      const other = new Browser(port);
       await other.call(`/api/games/${gameId}/join`, { method: "POST", body: { name: "Other" } });
       await browser.call(`/api/games/${gameId}/lobby/ready`, { method: "POST", body: { ready: true } });
       await other.call(`/api/games/${gameId}/lobby/ready`, { method: "POST", body: { ready: true } });
@@ -177,25 +162,25 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
       expect((await browser.call(`/api/games/${gameId}/orders`, { method: "POST", body: { orders } })).status).toBe(200);
       await other.call(`/api/games/${gameId}/ready`, { method: "POST", body: { ready: true } });
 
-      // "Another tab": same cookie jar, fresh request
+      // "Another tab": same player id, fresh request
       const tab2 = await browser.call(`/api/games/${gameId}/state`);
       expect(tab2.body.pendingOrders).toEqual(orders);
       expect(tab2.body.seats["player-2"].ready).toBe(true);
       expect(tab2.body.seats["player-1"].ready).toBe(false);
-      expect(tab2.body.seats["player-1"].token).toBeUndefined();
-      expect(tab2.body.seats["player-1"].profileId).toBeUndefined();
+      expect(tab2.body.seats["player-1"].ownerId).toBeUndefined();
+      expect(JSON.stringify(tab2.body)).not.toContain(await other.playerId());
     });
   });
 
   describe("multiple rooms", () => {
     it("runs five rooms side by side without any interference", async () => {
-      const hosts = Array.from({ length: 5 }, () => new BrowserProfile(port));
-      const rooms: Array<{ gameId: string; token: string }> = [];
+      const hosts = Array.from({ length: 5 }, () => new Browser(port));
+      const rooms: Array<{ gameId: string }> = [];
       for (let i = 0; i < hosts.length; i++) {
         rooms.push(await createRoom(hosts[i]!, `Host ${i + 1}`, { seed: 100 + i, planetCount: 6 + 2 * i }));
       }
       expect(new Set(rooms.map((r) => r.gameId)).size).toBe(5);
-      expect(new Set(rooms.map((r) => r.token)).size).toBe(5);
+      expect(rooms.every((r) => /^game-[0-9a-z]{6}$/.test(r.gameId))).toBe(true);
 
       // Start rooms 0–3; room 4 stays waiting
       for (let i = 0; i < 4; i++) {
@@ -216,9 +201,9 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
       expect(rounds.map((l) => l.roundInfo.round)).toEqual([3, 2, 1, 1, 1]);
       expect(rounds.map((l) => l.config.planetCount)).toEqual([6, 8, 10, 12, 14]);
 
-      // Each room's state is its own: a player's token or cookie never works in another room
-      expect((await request(port, `/api/games/${rooms[2]!.gameId}/state`, { headers: { "x-player-token": rooms[3]!.token } })).status).toBe(403);
-      expect((await hosts[2]!.call(`/api/games/${rooms[3]!.gameId}/state`)).status).toBe(401);
+      // Each room's state is its own: a player's seat never works in another room
+      expect((await hosts[3]!.call(`/api/games/${rooms[2]!.gameId}/state`)).status).toBe(403);
+      expect((await hosts[2]!.call(`/api/games/${rooms[3]!.gameId}/state`)).status).toBe(403);
       expect((await hosts[2]!.call(`/api/games/${rooms[2]!.gameId}/state`)).body.seat.id).toBe("player-1");
 
       // The room list shows every room with its phase
@@ -228,22 +213,25 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
       expect(byId[rooms[0]!.gameId].mySeatId).toBe("player-1");
       expect(byId[rooms[1]!.gameId].mySeatId).toBeNull();
       expect(byId[rooms[4]!.gameId]).toMatchObject({ hostName: "Host 5", openSeats: 1 });
+      // Newer rooms have a later (or equal) creation time
+      const times = rooms.map((r) => byId[r.gameId].createdAt as number);
+      expect([...times].sort((x, y) => x - y)).toEqual(times);
     });
 
-    it("lets a player create a room while another room's host is AFK, and lets one profile hold seats in several rooms", async () => {
-      const afk = new BrowserProfile(port);
+    it("lets a player create a room while another room's host is AFK, and lets one player hold seats in several rooms", async () => {
+      const afk = new Browser(port);
       await createRoom(afk, "Afk");
-      const player = new BrowserProfile(port);
+      const player = new Browser(port);
       const a = await createRoom(player, "Busy");
       const b = await createRoom(player, "Busy");
       expect(a.gameId).not.toBe(b.gameId);
-      const rooms = (await player.call("/api/session")).body.rooms.map((r: any) => r.gameId);
+      const rooms = (await player.call("/api/players/me")).body.rooms.map((r: any) => r.gameId);
       expect(rooms).toEqual(expect.arrayContaining([a.gameId, b.gameId]));
     });
 
     it("lets only the host close a waiting room, and never a running one", async () => {
-      const host = new BrowserProfile(port);
-      const guest = new BrowserProfile(port);
+      const host = new Browser(port);
+      const guest = new Browser(port);
       const waiting = await createRoom(host, "Closer");
       await guest.call(`/api/games/${waiting.gameId}/join`, { method: "POST", body: { name: "Guest" } });
       expect((await guest.call(`/api/games/${waiting.gameId}/close`, { method: "POST" })).status).toBe(403);
@@ -261,8 +249,9 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
       await new Promise<void>((resolve) => small.listen(0, "127.0.0.1", () => resolve()));
       const smallPort = (small.address() as { port: number }).port;
       try {
-        for (let i = 0; i < 2; i++) expect((await request(smallPort, "/api/games", { method: "POST", body: {} })).status).toBe(201);
-        expect((await request(smallPort, "/api/games", { method: "POST", body: {} })).status).toBe(409);
+        const browser = new Browser(smallPort);
+        for (let i = 0; i < 2; i++) expect((await browser.call("/api/games", { method: "POST", body: {} })).status).toBe(201);
+        expect((await browser.call("/api/games", { method: "POST", body: {} })).status).toBe(409);
       } finally {
         await new Promise<void>((resolve) => small.close(() => resolve()));
       }
@@ -271,8 +260,8 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
 
   describe("surrender and spectators over HTTP", () => {
     const startThreePlayerGame = async (config: Record<string, unknown> = {}) => {
-      const p1 = new BrowserProfile(port);
-      const p2 = new BrowserProfile(port);
+      const p1 = new Browser(port);
+      const p2 = new Browser(port);
       const { gameId } = await createRoom(p1, "One", { playerCount: 3, planetCount: 9, ...config });
       await p2.call(`/api/games/${gameId}/join`, { method: "POST", body: { name: "Two" } });
       for (const p of [p1, p2]) await p.call(`/api/games/${gameId}/lobby/ready`, { method: "POST", body: { ready: true } });
@@ -342,14 +331,14 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
   describe("planet count validation on the server", () => {
     it("rejects planet counts that are not multiples of the player count or beyond 100", async () => {
       for (const [playerCount, planetCount] of [[4, 21], [4, 22], [3, 100], [2, 102], [4, 104]]) {
-        const res = await request(port, "/api/games", { method: "POST", body: { config: { playerCount, planetCount } } });
+        const res = await new Browser(port).call("/api/games", { method: "POST", body: { config: { playerCount, planetCount } } });
         expect(res.status).toBe(400);
         expect(res.body.details.map((d: any) => d.field)).toContain("planetCount");
       }
     });
 
     it("accepts the 100-planet maps and rejects an invalid lobby edit", async () => {
-      const host = new BrowserProfile(port);
+      const host = new Browser(port);
       const { gameId } = await createRoom(host, "Big", { playerCount: 4, planetCount: 100 });
       expect((await host.call(`/api/games/${gameId}/lobby`)).body.mapPreview.planets).toHaveLength(100);
       const bad = await host.call(`/api/games/${gameId}/config`, { method: "POST", body: { config: { playerCount: 3 } } });

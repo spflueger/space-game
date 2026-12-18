@@ -136,32 +136,32 @@ describe("GameSession surrender and spectators (SPEC §3.5)", () => {
   });
 });
 
-describe("GameSession profile binding", () => {
-  it("binds one seat per profile per room and moves the binding with a seat switch", () => {
+describe("GameSession seat owners", () => {
+  it("gives one seat per player per room and moves the owner with a seat switch", () => {
     const session = new GameSession(config, { humanPlayerCount: 1, startInLobby: true });
-    expect(session.bindProfile("player-1", "prof-a")).toBe(true);
-    expect(session.getSeatByProfile("prof-a")!.id).toBe("player-1");
+    expect(session.setOwner("player-1", "prof-a")).toBe(true);
+    expect(session.getSeatByOwner("prof-a")!.id).toBe("player-1");
     // Bots cannot be bound
-    expect(session.bindProfile("player-2", "prof-b")).toBe(false);
+    expect(session.setOwner("player-2", "prof-b")).toBe(false);
 
     session.switchSeat("player-1", "player-3");
-    expect(session.getSeatByProfile("prof-a")!.id).toBe("player-3");
-    expect(session.getSeats()["player-1"]!.profileId).toBeUndefined();
+    expect(session.getSeatByOwner("prof-a")!.id).toBe("player-3");
+    expect(session.getSeats()["player-1"]!.ownerId).toBeUndefined();
   });
 
-  it("drops the binding when a seat is kicked, turned into a bot or resigned", () => {
+  it("drops the owner when a seat is kicked, turned into a bot or resigned", () => {
     const session = new GameSession(config, { humanPlayerCount: 3, startInLobby: true });
-    session.bindProfile("player-2", "kicked");
-    session.bindProfile("player-3", "botted");
+    session.setOwner("player-2", "kicked");
+    session.setOwner("player-3", "botted");
     session.kickPlayer("player-2");
     session.setSeatType("player-3", true);
-    expect(session.getSeatByProfile("kicked")).toBeUndefined();
-    expect(session.getSeatByProfile("botted")).toBeUndefined();
+    expect(session.getSeatByOwner("kicked")).toBeUndefined();
+    expect(session.getSeatByOwner("botted")).toBeUndefined();
 
     const running = new GameSession(config, { humanPlayerCount: 2 });
-    running.bindProfile("player-2", "resigned");
+    running.setOwner("player-2", "resigned");
     running.quitGame("player-2", { permanent: true });
-    expect(running.getSeatByProfile("resigned")).toBeUndefined();
+    expect(running.getSeatByOwner("resigned")).toBeUndefined();
   });
 
   it("keeps planet counts valid when seats are added or removed at the 100-planet limit", () => {

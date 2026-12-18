@@ -176,17 +176,16 @@ describe("GameSession", () => {
     expect(session.getRoundInfo().round).toBe(2);
   });
 
-  it("retrieves player view and verifies seat token lookup", () => {
+  it("retrieves player view and finds a seat by its owner", () => {
     const clock = new FakeClock();
     const session = new GameSession(testConfig, { clock, humanPlayerCount: 1 });
 
-    const p1Token = session.getSeats()["player-1"]!.token;
-    expect(p1Token).toBeDefined();
-    // Default tokens are UUID-like random strings
-    expect(p1Token.length).toBeGreaterThan(10);
-    const seat1 = session.getSeatByToken(p1Token);
-    expect(seat1).toBeDefined();
-    expect(seat1!.id).toBe("player-1");
+    expect(session.getSeatByOwner("ada")).toBeUndefined();
+    expect(session.setOwner("player-1", "ada")).toBe(true);
+    expect(session.getSeatByOwner("ada")!.id).toBe("player-1");
+    expect(session.getSeatByOwner(undefined)).toBeUndefined();
+    // Bot seats have no owner
+    expect(session.setOwner("player-2", "ada")).toBe(false);
 
     const view = session.getPlayerView("player-1");
     expect(view.playerId).toBe("player-1");
@@ -640,8 +639,6 @@ describe("GameSession", () => {
     it("supports temporary quit and rejoin", () => {
       const clock = new FakeClock();
       const session = new GameSession(testConfig, { clock, humanPlayerCount: 2 });
-      const p1Token = session.getSeats()["player-1"]!.token;
-
       // Player 1 steps away (temporary quit)
       expect(session.quitGame("player-1", { permanent: false })).toBe(true);
       expect(session.getSeats()["player-1"]!.isAway).toBe(true);
@@ -651,8 +648,8 @@ describe("GameSession", () => {
       clock.advanceTime(10000);
       expect(session.getRoundInfo().round).toBe(2);
 
-      // Player 1 rejoins with token
-      const rejoined = session.rejoinGame(p1Token);
+      // Player 1 rejoins
+      const rejoined = session.rejoinGame("player-1");
       expect(rejoined).toBeDefined();
       expect(rejoined!.isAway).toBe(false);
       expect(rejoined!.id).toBe("player-1");
@@ -691,10 +688,9 @@ describe("GameSession", () => {
       expect(session.getLastActivityAt()).toBe(1055000);
     });
 
-    it("claims an available bot seat with a fresh token", () => {
+    it("claims an available bot seat", () => {
       const clock = new FakeClock();
       const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
-      const initialP2Token = session.getSeats()["player-2"]!.token;
 
       // Claim bot seat player-2
       const res = session.claimSeat("player-2", "Pilot Alex");
@@ -702,8 +698,6 @@ describe("GameSession", () => {
       expect(res.seat).toBeDefined();
       expect(res.seat!.isBot).toBe(false);
       expect(res.seat!.name).toBe("Pilot Alex");
-      // Assigned a fresh token
-      expect(res.seat!.token).not.toBe(initialP2Token);
 
       // Cannot claim already occupied human seat
       const duplicate = session.claimSeat("player-2", "Imposter");
@@ -724,18 +718,19 @@ describe("GameSession", () => {
         creatorSeatId: "player-1",
       });
 
-      // Player 1 switches to Player 2
-      const p1InitialToken = session.getSeats()["player-1"]!.token;
+      // Player 1 switches to Player 2 and takes their player id along
+      session.setOwner("player-1", "ada");
       const res = session.switchSeat("player-1", "player-2");
       expect(res.success).toBe(true);
       expect(res.seat!.id).toBe("player-2");
       expect(res.seat!.isBot).toBe(false);
 
-      // player-1 is now vacated to a Bot, with a rotated token
+      // player-1 is now vacated to a Bot without an owner
       const p1Seat = session.getSeats()["player-1"]!;
       expect(p1Seat.isBot).toBe(true);
       expect(p1Seat.name).toBe("Bot 1");
-      expect(p1Seat.token).not.toBe(p1InitialToken);
+      expect(p1Seat.ownerId).toBeUndefined();
+      expect(session.getSeatByOwner("ada")!.id).toBe("player-2");
 
       // Room creator moved with player-1 -> player-2
       expect(session.getCreatorSeatId()).toBe("player-2");
@@ -778,5 +773,39 @@ describe("DEV view bookkeeping (T99)", () => {
     const session = new GameSession(DEFAULT_CONFIG, { clock: new FakeClock(), humanPlayerCount: 1 });
     session.markDevView("player-99");
     expect(session.getDevViewers().size).toBe(0);
+  });
+});
+
+describe("seat owners (SPEC §7.1)", () => {
+  const config = { ...DEFAULT_CONFIG, playerCount: 3 } as GameConfig;
+
+  it("gives a player at most one seat per room", () => {
+    const session = new GameSession(config, { clock: new FakeClock(), humanPlayerCount: 2, startInLobby: true });
+    session.setOwner("player-1", "ada");
+    session.setOwner("player-2", "ada");
+    expect(session.getSeats()["player-1"]!.ownerId).toBeUndefined();
+    expect(session.getSeatByOwner("ada")!.id).toBe("player-2");
+  });
+
+  it("clears the owner when a seat is kicked, turned into a bot, claimed or resigned", () => {
+    const session = new GameSession(config, { clock: new FakeClock(), humanPlayerCount: 3, startInLobby: true });
+    session.setOwner("player-2", "bob");
+    session.setOwner("player-3", "cy");
+    expect(session.kickPlayer("player-2")).toBe(true);
+    expect(session.getSeatByOwner("bob")).toBeUndefined();
+    expect(session.setSeatType("player-3", true)).toBe(true);
+    expect(session.getSeatByOwner("cy")).toBeUndefined();
+    // A claimed bot seat starts without an owner until the server assigns one
+    expect(session.claimSeat("player-3").seat!.ownerId).toBeUndefined();
+    session.setOwner("player-3", "cy");
+    session.quitGame("player-3");
+    expect(session.getSeatByOwner("cy")).toBeUndefined();
+  });
+
+  it("keeps the owner of a player who only steps away", () => {
+    const session = new GameSession(config, { clock: new FakeClock(), humanPlayerCount: 2 });
+    session.setOwner("player-2", "bob");
+    session.quitGame("player-2", { permanent: false });
+    expect(session.getSeatByOwner("bob")!.id).toBe("player-2");
   });
 });
