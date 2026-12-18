@@ -12,6 +12,8 @@ export interface RoomSummary {
   hostName: string | null;
   hostOnline?: boolean;
   mySeatId: string | null;
+  /** Creation time (server clock), for the newest-first order */
+  createdAt?: number;
 }
 
 export interface RoomRow {
@@ -52,6 +54,5 @@ export function roomRow(room: RoomSummary): RoomRow {
 /** Rooms in display order: own rooms first, then waiting, active, completed; newest first within. */
 export function sortRooms(rooms: readonly RoomSummary[]): RoomSummary[] {
   const rank = (r: RoomSummary) => (r.mySeatId ? 0 : 1) * 10 + ["waiting", "active", "completed"].indexOf(r.phase);
-  const num = (id: string) => Number(id.replace(/\D/g, "")) || 0;
-  return [...rooms].sort((a, b) => rank(a) - rank(b) || num(b.id) - num(a.id));
+  return [...rooms].sort((a, b) => rank(a) - rank(b) || (b.createdAt ?? 0) - (a.createdAt ?? 0));
 }

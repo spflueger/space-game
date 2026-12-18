@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import { roomRow, sortRooms, type RoomSummary } from "../rooms.js";
+import { apiFetch } from "../playerId.js";
 
 interface RoomListProps {
   /** Opens a room this player is in, or joins a waiting room */
@@ -23,7 +24,7 @@ export function RoomList({ onEnter, onClose, currentGameId = null, pollMs = 3000
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/games");
+      const res = await apiFetch("/api/games");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setRooms(Array.isArray(data.games) ? sortRooms(data.games) : []);

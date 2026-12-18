@@ -135,13 +135,14 @@ describe("room list rows", () => {
 
   it("sorts own rooms first, then waiting, active and completed, newest first", () => {
     const rooms: RoomSummary[] = [
-      { ...base, id: "game-1", phase: "completed" },
-      { ...base, id: "game-2", phase: "active" },
-      { ...base, id: "game-3" },
-      { ...base, id: "game-4" },
-      { ...base, id: "game-5", phase: "active", mySeatId: "player-2" },
+      { ...base, id: "game-q", phase: "completed", createdAt: 100 },
+      { ...base, id: "game-c", phase: "active", createdAt: 200 },
+      { ...base, id: "game-z", createdAt: 300 },
+      { ...base, id: "game-a", createdAt: 400 },
+      { ...base, id: "game-m", phase: "active", mySeatId: "player-2", createdAt: 500 },
     ];
-    expect(sortRooms(rooms).map((r) => r.id)).toEqual(["game-5", "game-4", "game-3", "game-2", "game-1"]);
+    // Random room ids: the order comes from the creation time, never from the id
+    expect(sortRooms(rooms).map((r) => r.id)).toEqual(["game-m", "game-a", "game-z", "game-c", "game-q"]);
   });
 });
 

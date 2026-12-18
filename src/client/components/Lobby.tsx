@@ -46,10 +46,6 @@ export interface LobbyProps {
   onShowCards?: () => void;
   /** Human seats whose client polled recently; others get an "Offline" badge (SPEC §6) */
   onlineSeatIds?: string[];
-  /** A seat this browser held in this game, offered to a tab without its own login (SPEC §6) */
-  offeredSeat?: { seatId: string; name: string } | null;
-  onContinueAsSeat?: () => void;
-  onDismissSeatOffer?: () => void;
   /** Leaves this room's page for the room list (keeps the seat) */
   onShowRooms?: () => void;
   /** Opens a room this player is in, or joins a waiting room (room list) */
@@ -83,9 +79,6 @@ export function Lobby({
   onShowOptions,
   onShowCards,
   onlineSeatIds,
-  offeredSeat,
-  onContinueAsSeat,
-  onDismissSeatOffer,
   onShowRooms,
   onEnterRoom,
   onCloseRoom,
@@ -224,29 +217,6 @@ export function Lobby({
       </div>
 
       {errorMsg && <div class="lobby-alert-error">{errorMsg}</div>}
-
-      {/* Welcome back: this browser held a seat in this game, but this tab has no login (SPEC §6) */}
-      {offeredSeat && onContinueAsSeat && (
-        <div class="lobby-rejoin-banner" id="seat-offer">
-          <div>
-            <div style={{ fontWeight: 800, fontSize: "16px", color: "#38bdf8" }}>👋 Welcome back</div>
-            <div style={{ fontSize: "13px", color: "#cbd5e1" }}>
-              This browser played as <b>{offeredSeat.name || offeredSeat.seatId}</b> (seat{" "}
-              {offeredSeat.seatId.replace("player-", "#")}) in this game.
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: "8px" }}>
-            <button type="button" class="btn btn-primary" style={{ padding: "8px 16px", fontWeight: 700 }} onClick={onContinueAsSeat}>
-              Continue as {offeredSeat.name || offeredSeat.seatId}
-            </button>
-            {onDismissSeatOffer && (
-              <button type="button" class="btn btn-secondary btn-sm" onClick={onDismissSeatOffer}>
-                Not me
-              </button>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Rejoin Banner if Match is in Progress and Player holds a seat */}
       {matchInProgress && isJoined && onRejoinGame && (

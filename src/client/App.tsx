@@ -137,7 +137,7 @@ import {
 } from "./devHistory.js";
 import { HistoryPanel } from "./components/HistoryPanel.js";
 import { devViewerLabels } from "./devViewers.js";
-import { forgetSeat, recallSeat, rememberSeat, seatToOffer, type RememberedSeat } from "./seatMemory.js";
+import { apiFetch } from "./playerId.js";
 import { ReadyBar } from "./components/ReadyBar.js";
 import { SurrenderDialog } from "./components/SurrenderDialog.js";
 import { readyRoster } from "./readyState.js";
@@ -181,24 +181,8 @@ interface LobbyData {
   onlineSeatIds?: string[];
   devMode: boolean;
   mapPreview?: import("./components/LobbyMapPreview.js").LobbyMapData;
-  /** This browser profile's seat in the room, from the profile cookie (SPEC §7.1) */
-  you?: { seatId: string; name: string; token: string } | null;
-}
-
-function loadStoredToken(): string {
-  try {
-    return sessionStorage.getItem("space_game_token") || "";
-  } catch {
-    return "";
-  }
-}
-
-function loadStoredSeatId(): string | null {
-  try {
-    return sessionStorage.getItem("space_game_seat_id") || null;
-  } catch {
-    return null;
-  }
+  /** This player's seat in the room, from the player id (SPEC §7.1) */
+  mySeatId?: string | null;
 }
 
 function loadStoredGameId(): string | null {
@@ -225,19 +209,9 @@ function loadStoredCommanderName(): string {
   }
 }
 
-function saveStoredAuth(
-  gameId: string | null,
-  token: string,
-  seatId: string | null,
-  name: string
-) {
+/** The room this tab shows and the commander name, kept across reloads (identity: playerId.ts) */
+function saveStoredAuth(gameId: string | null, name: string) {
   try {
-    if (token) sessionStorage.setItem("space_game_token", token);
-    else sessionStorage.removeItem("space_game_token");
-
-    if (seatId) sessionStorage.setItem("space_game_seat_id", seatId);
-    else sessionStorage.removeItem("space_game_seat_id");
-
     if (gameId) {
       sessionStorage.setItem("space_game_game_id", gameId);
       localStorage.setItem("space_game_game_id", gameId);
@@ -245,13 +219,10 @@ function saveStoredAuth(
       sessionStorage.removeItem("space_game_game_id");
       localStorage.removeItem("space_game_game_id");
     }
-
     if (name) {
       sessionStorage.setItem("space_game_commander_name", name);
       localStorage.setItem("space_game_commander_name", name);
     }
-    // Also per browser, so a closed tab does not lock the player out of their seat (SPEC §6)
-    if (gameId && token && seatId) rememberSeat(localStorage, gameId, { token, seatId, name });
   } catch {
     // storage not available
   }
@@ -259,11 +230,7 @@ function saveStoredAuth(
 
 function clearStoredAuth() {
   try {
-    sessionStorage.removeItem("space_game_token");
-    sessionStorage.removeItem("space_game_seat_id");
     sessionStorage.removeItem("space_game_game_id");
-    localStorage.removeItem("space_game_token");
-    localStorage.removeItem("space_game_seat_id");
     localStorage.removeItem("space_game_game_id");
   } catch {
     // storage not available
@@ -272,10 +239,6 @@ function clearStoredAuth() {
 
 export function App() {
   const [currentGameId, setCurrentGameId] = useState<string | null>(loadStoredGameId);
-  const [playerToken, setPlayerToken] = useState<string>(loadStoredToken);
-  /** Latest token without re-creating the pollers (the lobby poll adopts the profile's seat) */
-  const playerTokenRef = useRef(playerToken);
-  playerTokenRef.current = playerToken;
   /** When this tab last changed its own order draft; server drafts never overwrite a fresh edit */
   const lastLocalEditRef = useRef(0);
   /** Spectators (SPEC §3.5) never queue orders; read by handleOrdersChanged */
@@ -302,7 +265,8 @@ export function App() {
       return !c;
     });
   }, []);
-  const [currentSeatId, setCurrentSeatId] = useState<string | null>(loadStoredSeatId);
+  /** This player's seat in the current room, as the server last named it (never stored) */
+  const [currentSeatId, setCurrentSeatId] = useState<string | null>(null);
   const [currentCommanderName, setCurrentCommanderName] = useState<string>(
     loadStoredCommanderName
   );
@@ -520,7 +484,7 @@ export function App() {
   }, [mapContainerEl]);
 
   const view = sessionState?.view ?? null;
-  const playerId = currentSeatId || sessionState?.seat.id || "player-1";
+  const playerId = sessionState?.seat.id ?? currentSeatId ?? "";
 
   // DEV history: the selected past round, shown on the map instead of the live view
   const devAvailable = sessionState?.devMode === true;
@@ -550,13 +514,13 @@ export function App() {
 
   const liveRoundNumber = sessionState?.roundInfo.round ?? null;
   const fetchHistory = useCallback(async () => {
-    if (!currentGameId || !playerToken) return;
+    if (!currentGameId || !currentSeatId) return;
     // Never asked for in the USER view: the URL only exists in the DEV view
     const { historyUrl } = devRequestUrls(currentGameId, devView);
     if (!historyUrl) return;
     setHistoryLoading(true);
     try {
-      const res = await fetch(historyUrl, { headers: { "x-player-token": playerToken } });
+      const res = await apiFetch(historyUrl);
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         setHistoryError(err.error || `History unavailable (${res.status})`);
@@ -570,7 +534,7 @@ export function App() {
     } finally {
       setHistoryLoading(false);
     }
-  }, [currentGameId, playerToken, devView]);
+  }, [currentGameId, currentSeatId, devView]);
 
   // Load the history when the DEV view opens and after every resolved round; drop it when it closes
   useEffect(() => {
@@ -589,11 +553,11 @@ export function App() {
   }, [sessionState, devAvailable, devView]);
 
   const handleDownloadRecord = useCallback(async () => {
-    if (!currentGameId || !playerToken) return;
+    if (!currentGameId || !currentSeatId) return;
     const { downloadUrl } = devRequestUrls(currentGameId, devView);
     if (!downloadUrl) return;
     try {
-      const res = await fetch(downloadUrl, { headers: { "x-player-token": playerToken } });
+      const res = await apiFetch(downloadUrl);
       if (!res.ok) {
         setHistoryError(`Download failed (${res.status})`);
         return;
@@ -610,7 +574,7 @@ export function App() {
       console.error("Download error:", err);
       setHistoryError("Download failed");
     }
-  }, [currentGameId, playerToken, devView]);
+  }, [currentGameId, currentSeatId, devView]);
 
   // Round replay: plays once when a newly resolved round shows up in the event log while watching.
   // The first log of a game (page load, rejoin) only sets the baseline, so nothing replays on load.
@@ -739,13 +703,12 @@ export function App() {
   );
 
   const syncOrders = useCallback(
-    async (draft: OrderDraftState, gameId: string, token: string) => {
+    async (draft: OrderDraftState, gameId: string) => {
       try {
-        const res = await fetch(`/api/games/${gameId}/orders`, {
+        const res = await apiFetch(`/api/games/${gameId}/orders`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-player-token": token,
           },
           body: JSON.stringify({ orders: draft.orders }),
         });
@@ -771,11 +734,11 @@ export function App() {
       soundEngine.click();
       setOrderDraft(newDraft);
       setIsReady(false);
-      if (currentGameId && playerToken) {
-        syncOrders(newDraft, currentGameId, playerToken);
+      if (currentGameId && currentSeatId) {
+        syncOrders(newDraft, currentGameId);
       }
     },
-    [currentGameId, playerToken, syncOrders]
+    [currentGameId, currentSeatId, syncOrders]
   );
 
   const fetchLobby = useCallback(async () => {
@@ -788,25 +751,18 @@ export function App() {
         return;
       }
 
-      const res = await fetch(`/api/games/${currentGameId}/lobby`);
+      const res = await apiFetch(`/api/games/${currentGameId}/lobby`);
       if (res.ok) {
         const data: LobbyData = await res.json();
         setLobbyData(data);
         setCurrentConfig(data.config);
-        // Same browser profile, same player (SPEC §7.1): continue as the profile's seat in any tab
-        if (data.you && data.you.token !== playerTokenRef.current) {
-          playerTokenRef.current = data.you.token;
-          setPlayerToken(data.you.token);
-          setCurrentSeatId(data.you.seatId);
-          setCurrentCommanderName((n) => n || data.you!.name);
-        }
+        // The seat comes from the server only (SPEC §7.1)
+        setCurrentSeatId(data.mySeatId ?? null);
       } else if (res.status === 404) {
         // The room no longer exists (closed, deleted or the server restarted): back to the room list
         setCurrentGameId(null);
         setLobbyData(null);
         setSessionState(null);
-        setPlayerToken("");
-        playerTokenRef.current = "";
         setCurrentSeatId(null);
         clearStoredAuth();
       }
@@ -821,27 +777,17 @@ export function App() {
       return;
     }
 
-    // If not authenticated with a token, fetch public lobby
-    if (!playerToken) {
+    // Not seated in this room: the public lobby only
+    if (!currentSeatId) {
       await fetchLobby();
       return;
     }
 
     try {
       const url = devRequestUrls(currentGameId, devView).stateUrl;
-      const res = await fetch(url, {
-        headers: { "x-player-token": playerToken },
-      });
+      const res = await apiFetch(url);
       if (res.status === 403) {
-        // The token no longer belongs to a seat (kicked, game recreated): log this tab out
-        try {
-          forgetSeat(localStorage, currentGameId);
-          sessionStorage.removeItem("space_game_token");
-          sessionStorage.removeItem("space_game_seat_id");
-        } catch {
-          // storage not available
-        }
-        setPlayerToken("");
+        // No seat here any more (kicked, resigned, game recreated): the public lobby again
         setCurrentSeatId(null);
         await fetchLobby();
         return;
@@ -875,23 +821,19 @@ export function App() {
             : draftFromOrders(data.view, serverOrders)
         );
       }
-      if (data.seat.id) {
-        setCurrentSeatId(data.seat.id);
-        saveStoredAuth(currentGameId, playerToken, data.seat.id, currentCommanderName);
-      }
+      if (data.seat.id) setCurrentSeatId(data.seat.id);
       setIsReady(data.seat.ready);
       await fetchLobby();
     } catch (err) {
       console.error("Failed to fetch state:", err);
       await fetchLobby();
     }
-  }, [currentGameId, devView, playerToken, fetchLobby]);
+  }, [currentGameId, devView, currentSeatId, fetchLobby]);
 
   const loadGameConfig = useCallback(async () => {
     if (!currentGameId) return;
     try {
-      const res = await fetch(`/api/games/${currentGameId}/config`, {
-        headers: playerToken ? { "x-player-token": playerToken } : undefined,
+      const res = await apiFetch(`/api/games/${currentGameId}/config`, {
       });
       if (!res.ok) return;
       const data = await res.json();
@@ -899,7 +841,7 @@ export function App() {
     } catch (err) {
       console.error("Failed to load config:", err);
     }
-  }, [currentGameId, playerToken]);
+  }, [currentGameId]);
 
   useEffect(() => {
     loadGameConfig().then(() => fetchState());
@@ -907,7 +849,7 @@ export function App() {
     return () => clearInterval(interval);
   }, [fetchState, loadGameConfig]);
 
-  // Tabs of this browser profile (SPEC §7.1): a change in one tab makes the others fetch at once
+  // Tabs of this browser (SPEC §7.1): a change in one tab makes the others fetch at once
   const fetchStateRef = useRef(fetchState);
   fetchStateRef.current = fetchState;
   const currentGameIdRef = useRef(currentGameId);
@@ -929,9 +871,9 @@ export function App() {
     };
   }, []);
 
-  // The commander name belongs to the browser profile and is the same in every tab
+  // The commander name belongs to the player and is the same in every tab
   useEffect(() => {
-    fetch("/api/session")
+    apiFetch("/api/players/me")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && typeof data.name === "string" && data.name) setCurrentCommanderName(data.name);
@@ -942,8 +884,6 @@ export function App() {
   // Room list (SPEC §7.1): leave the room view of this tab without giving up any seat
   const handleShowRooms = useCallback(() => {
     setCurrentGameId(null);
-    setPlayerToken("");
-    playerTokenRef.current = "";
     setCurrentSeatId(null);
     setSessionState(null);
     setLobbyData(null);
@@ -956,7 +896,7 @@ export function App() {
   const handleEnterRoom = useCallback(
     async (gameId: string, _action: "open" | "join") => {
       const name = currentCommanderName.trim();
-      const res = await fetch(`/api/games/${gameId}/join`, {
+      const res = await apiFetch(`/api/games/${gameId}/join`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(name ? { name } : {}),
@@ -967,11 +907,9 @@ export function App() {
         return;
       }
       setCurrentGameId(gameId);
-      setPlayerToken(data.token);
-      playerTokenRef.current = data.token;
       setCurrentSeatId(data.seatId);
       if (data.name) setCurrentCommanderName(data.name);
-      saveStoredAuth(gameId, data.token, data.seatId, data.name ?? name);
+      saveStoredAuth(gameId, data.name ?? name);
       setSessionState(null);
       setOrderDraft(null);
       setIsViewingLobby(false);
@@ -982,7 +920,7 @@ export function App() {
 
   const handleCloseRoom = useCallback(
     async (gameId: string) => {
-      const res = await fetch(`/api/games/${gameId}/close`, { method: "POST" });
+      const res = await apiFetch(`/api/games/${gameId}/close`, { method: "POST" });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         alert(err.error || "Could not close the room");
@@ -996,11 +934,10 @@ export function App() {
 
   /** Market reroll (DDR-009 §10): new offers at once; queued buys are dropped (their offers may be gone) */
   const handleReroll = useCallback(async () => {
-    if (!currentGameId || !playerToken || viewingPastRef.current || spectatorRef.current) return;
+    if (!currentGameId || !currentSeatId || viewingPastRef.current || spectatorRef.current) return;
     try {
-      const res = await fetch(`/api/games/${currentGameId}/reroll`, {
+      const res = await apiFetch(`/api/games/${currentGameId}/reroll`, {
         method: "POST",
-        headers: { "x-player-token": playerToken },
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1020,15 +957,14 @@ export function App() {
       notifyTabs(currentGameId);
       await fetchState();
     }
-  }, [currentGameId, playerToken, orderDraft, handleOrdersChanged, fetchState, notifyTabs, showTacticalToast]);
+  }, [currentGameId, currentSeatId, orderDraft, handleOrdersChanged, fetchState, notifyTabs, showTacticalToast]);
 
   const handleSurrender = useCallback(async () => {
     setSurrenderOpen(false);
-    if (!currentGameId || !playerToken) return;
+    if (!currentGameId || !currentSeatId) return;
     try {
-      const res = await fetch(`/api/games/${currentGameId}/surrender`, {
+      const res = await apiFetch(`/api/games/${currentGameId}/surrender`, {
         method: "POST",
-        headers: { "x-player-token": playerToken },
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -1040,12 +976,12 @@ export function App() {
       notifyTabs(currentGameId);
       await fetchState();
     }
-  }, [currentGameId, playerToken, fetchState, notifyTabs, showTacticalToast]);
+  }, [currentGameId, currentSeatId, fetchState, notifyTabs, showTacticalToast]);
 
   // Create game when none exists
   const handleCreateGame = useCallback(
     async (name: string) => {
-      const res = await fetch("/api/games", {
+      const res = await apiFetch("/api/games", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name }),
@@ -1056,10 +992,9 @@ export function App() {
       }
       const data = await res.json();
       setCurrentGameId(data.gameId);
-      setPlayerToken(data.token);
       setCurrentSeatId(data.seatId);
       setCurrentCommanderName(data.name);
-      saveStoredAuth(data.gameId, data.token, data.seatId, data.name);
+      saveStoredAuth(data.gameId, data.name);
       setIsViewingLobby(false);
       tabSyncRef.current?.post({ type: "name", name: data.name });
       await fetchLobby();
@@ -1071,11 +1006,10 @@ export function App() {
   const handleLobbyJoin = useCallback(
     async (name: string) => {
       if (!currentGameId) return;
-      const res = await fetch(`/api/games/${currentGameId}/join`, {
+      const res = await apiFetch(`/api/games/${currentGameId}/join`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(playerToken ? { "x-player-token": playerToken } : {}),
         },
         body: JSON.stringify({ name }),
       });
@@ -1084,13 +1018,12 @@ export function App() {
         throw new Error(err.error || "Failed to join game");
       }
       const data = await res.json();
-      setPlayerToken(data.token);
       setCurrentSeatId(data.seatId);
       setCurrentCommanderName(data.name);
-      saveStoredAuth(currentGameId, data.token, data.seatId, data.name);
+      saveStoredAuth(currentGameId, data.name);
       await fetchLobby();
     },
-    [currentGameId, playerToken, fetchLobby]
+    [currentGameId, currentSeatId, fetchLobby]
   );
 
   const handleClaimSlot = useCallback(
@@ -1098,13 +1031,12 @@ export function App() {
       if (!currentGameId) return;
       const name = currentCommanderName.trim() || "Commander";
       // If already seated, call /claim-slot to switch seats
-      if (playerToken && currentSeatId) {
+      if (currentSeatId) {
         try {
-          const res = await fetch(`/api/games/${currentGameId}/claim-slot`, {
+          const res = await apiFetch(`/api/games/${currentGameId}/claim-slot`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-player-token": playerToken,
             },
             body: JSON.stringify({ seatId, name }),
           });
@@ -1114,9 +1046,8 @@ export function App() {
             return;
           }
           const data = await res.json();
-          setPlayerToken(data.token);
           setCurrentSeatId(data.seatId);
-          saveStoredAuth(currentGameId, data.token, data.seatId, name);
+          saveStoredAuth(currentGameId, name);
           await fetchLobby();
         } catch (err: any) {
           console.error("Failed to switch slot:", err);
@@ -1124,10 +1055,10 @@ export function App() {
       } else {
         // Not seated: call /join with seatId
         try {
-          const res = await fetch(`/api/games/${currentGameId}/join`, {
+          const res = await apiFetch(`/api/games/${currentGameId}/join`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, seatId, fresh: true }),
+            body: JSON.stringify({ name, seatId }),
           });
           if (!res.ok) {
             const err = await res.json();
@@ -1135,27 +1066,25 @@ export function App() {
             return;
           }
           const data = await res.json();
-          setPlayerToken(data.token);
           setCurrentSeatId(data.seatId);
           setCurrentCommanderName(data.name);
-          saveStoredAuth(currentGameId, data.token, data.seatId, data.name);
+          saveStoredAuth(currentGameId, data.name);
           await fetchLobby();
         } catch (err: any) {
           console.error("Failed to take slot:", err);
         }
       }
     },
-    [currentGameId, playerToken, currentSeatId, currentCommanderName, fetchLobby]
+    [currentGameId, currentSeatId, currentCommanderName, fetchLobby]
   );
 
   const handleLobbyToggleSlot = useCallback(
     async (seatId: string, isBot: boolean) => {
-      if (!currentGameId || !playerToken) return;
-      const res = await fetch(`/api/games/${currentGameId}/slot`, {
+      if (!currentGameId || !currentSeatId) return;
+      const res = await apiFetch(`/api/games/${currentGameId}/slot`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-player-token": playerToken,
         },
         body: JSON.stringify({ seatId, isBot }),
       });
@@ -1163,17 +1092,16 @@ export function App() {
         await fetchLobby();
       }
     },
-    [currentGameId, playerToken, fetchLobby]
+    [currentGameId, currentSeatId, fetchLobby]
   );
 
   const handleKickPlayer = useCallback(
     async (seatId: string) => {
-      if (!currentGameId || !playerToken) return;
-      const res = await fetch(`/api/games/${currentGameId}/kick`, {
+      if (!currentGameId || !currentSeatId) return;
+      const res = await apiFetch(`/api/games/${currentGameId}/kick`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-player-token": playerToken,
         },
         body: JSON.stringify({ seatId }),
       });
@@ -1181,17 +1109,16 @@ export function App() {
         await fetchLobby();
       }
     },
-    [currentGameId, playerToken, fetchLobby]
+    [currentGameId, currentSeatId, fetchLobby]
   );
 
   const handleBotAction = useCallback(
     async (action: "add" | "remove") => {
-      if (!currentGameId || !playerToken) return;
-      const res = await fetch(`/api/games/${currentGameId}/bots`, {
+      if (!currentGameId || !currentSeatId) return;
+      const res = await apiFetch(`/api/games/${currentGameId}/bots`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-player-token": playerToken,
         },
         body: JSON.stringify({ action }),
       });
@@ -1199,17 +1126,16 @@ export function App() {
         await fetchLobby();
       }
     },
-    [currentGameId, playerToken, fetchLobby]
+    [currentGameId, currentSeatId, fetchLobby]
   );
 
   const handleToggleLobbyReady = useCallback(
     async (ready: boolean) => {
-      if (!currentGameId || !playerToken) return;
-      const res = await fetch(`/api/games/${currentGameId}/lobby/ready`, {
+      if (!currentGameId || !currentSeatId) return;
+      const res = await apiFetch(`/api/games/${currentGameId}/lobby/ready`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-player-token": playerToken,
         },
         body: JSON.stringify({ ready }),
       });
@@ -1218,19 +1144,18 @@ export function App() {
         await fetchLobby();
       }
     },
-    [currentGameId, playerToken, fetchLobby, notifyTabs]
+    [currentGameId, currentSeatId, fetchLobby, notifyTabs]
   );
 
   const handleLobbyUpdateConfig = useCallback(
     async (newConfig: Record<string, any>) => {
-      if (!currentGameId || !playerToken) {
+      if (!currentGameId || !currentSeatId) {
         return { ok: false, error: "Must join fleet before modifying configuration" };
       }
-      const res = await fetch(`/api/games/${currentGameId}/config`, {
+      const res = await apiFetch(`/api/games/${currentGameId}/config`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-player-token": playerToken,
         },
         body: JSON.stringify({ config: newConfig }),
       });
@@ -1241,18 +1166,15 @@ export function App() {
       await fetchLobby();
       return { ok: true };
     },
-    [currentGameId, playerToken, fetchLobby]
+    [currentGameId, currentSeatId, fetchLobby]
   );
 
   const handleLobbyStartGame = useCallback(async () => {
-    if (!currentGameId || !playerToken) {
+    if (!currentGameId || !currentSeatId) {
       throw new Error("Must join fleet before launching game");
     }
-    const res = await fetch(`/api/games/${currentGameId}/start`, {
+    const res = await apiFetch(`/api/games/${currentGameId}/start`, {
       method: "POST",
-      headers: {
-        "x-player-token": playerToken,
-      },
     });
     if (!res.ok) {
       const err = await res.json();
@@ -1260,7 +1182,7 @@ export function App() {
     }
     setIsViewingLobby(false);
     await fetchState();
-  }, [currentGameId, playerToken, fetchState]);
+  }, [currentGameId, currentSeatId, fetchState]);
 
   const clearSelection = useCallback(() => {
     setSelectedPlanetId(null);
@@ -1593,12 +1515,11 @@ export function App() {
     if (confirm("Step out to the lobby? Your fleet will be temporarily managed by a CPU bot until you rejoin.")) {
       setIsViewingLobby(true);
       try {
-        if (currentGameId && playerToken) {
-          await fetch(`/api/games/${currentGameId}/quit`, {
+        if (currentGameId && currentSeatId) {
+          await apiFetch(`/api/games/${currentGameId}/quit`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-player-token": playerToken,
             },
             body: JSON.stringify({ permanent: false }),
           });
@@ -1609,16 +1530,15 @@ export function App() {
         await fetchLobby();
       }
     }
-  }, [currentGameId, playerToken, fetchLobby]);
+  }, [currentGameId, currentSeatId, fetchLobby]);
 
   // Pause or resume the round timer for everyone (SPEC §6)
   const handleTogglePause = useCallback(async () => {
-    if (!currentGameId || !playerToken || !sessionState) return;
+    if (!currentGameId || !currentSeatId || !sessionState) return;
     const action = sessionState.roundInfo.paused ? "resume" : "pause";
     try {
-      const res = await fetch(`/api/games/${currentGameId}/${action}`, {
+      const res = await apiFetch(`/api/games/${currentGameId}/${action}`, {
         method: "POST",
-        headers: { "x-player-token": playerToken },
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -1629,40 +1549,14 @@ export function App() {
     } finally {
       await fetchState();
     }
-  }, [currentGameId, playerToken, sessionState, fetchState, showTacticalToast]);
+  }, [currentGameId, currentSeatId, sessionState, fetchState, showTacticalToast]);
 
   // Rejoin active match
-  // A seat this browser held in this game, offered to a tab without its own login (SPEC §6)
-  const [seatOfferDismissed, setSeatOfferDismissed] = useState(false);
-  let rememberedSeat: RememberedSeat | null = null;
-  try {
-    rememberedSeat = recallSeat(localStorage, currentGameId);
-  } catch {
-    rememberedSeat = null;
-  }
-  const offeredSeat = seatOfferDismissed ? null : seatToOffer(rememberedSeat, playerToken, lobbyData?.seats);
-  const handleContinueAsSeat = useCallback(() => {
-    if (!offeredSeat || !currentGameId) return;
-    setPlayerToken(offeredSeat.token);
-    setCurrentSeatId(offeredSeat.seatId);
-    if (offeredSeat.name) setCurrentCommanderName(offeredSeat.name);
-    saveStoredAuth(currentGameId, offeredSeat.token, offeredSeat.seatId, offeredSeat.name);
-  }, [offeredSeat, currentGameId]);
-  const handleDismissSeatOffer = useCallback(() => {
-    try {
-      if (currentGameId) forgetSeat(localStorage, currentGameId);
-    } catch {
-      // storage not available
-    }
-    setSeatOfferDismissed(true);
-  }, [currentGameId]);
-
   const handleRejoinGame = useCallback(async () => {
-    if (!currentGameId || !playerToken) return;
+    if (!currentGameId || !currentSeatId) return;
     try {
-      const res = await fetch(`/api/games/${currentGameId}/rejoin`, {
+      const res = await apiFetch(`/api/games/${currentGameId}/rejoin`, {
         method: "POST",
-        headers: { "x-player-token": playerToken },
       });
       if (res.ok) {
         setIsViewingLobby(false);
@@ -1671,18 +1565,17 @@ export function App() {
     } catch (err) {
       console.error("Rejoin error:", err);
     }
-  }, [currentGameId, playerToken, fetchState]);
+  }, [currentGameId, currentSeatId, fetchState]);
 
   // Leave active game permanently
   const handleLeavePermanently = useCallback(async () => {
     if (confirm("Permanently resign from this game? Your fleet will become a full CPU bot.")) {
       try {
-        if (currentGameId && playerToken) {
-          await fetch(`/api/games/${currentGameId}/quit`, {
+        if (currentGameId && currentSeatId) {
+          await apiFetch(`/api/games/${currentGameId}/quit`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
-              "x-player-token": playerToken,
             },
             body: JSON.stringify({ permanent: true }),
           });
@@ -1691,7 +1584,6 @@ export function App() {
         console.error("Leave permanently error:", err);
       } finally {
         clearStoredAuth();
-        setPlayerToken("");
         setCurrentSeatId(null);
         setCurrentGameId(null);
         setSessionState(null);
@@ -1699,15 +1591,14 @@ export function App() {
         await fetchLobby();
       }
     }
-  }, [currentGameId, playerToken, fetchLobby]);
+  }, [currentGameId, currentSeatId, fetchLobby]);
 
   const handleResetMatchToLobby = useCallback(async () => {
     if (confirm("End this active match and return all players to the lobby to configure a new game?")) {
       try {
-        if (currentGameId && playerToken) {
-          const res = await fetch(`/api/games/${currentGameId}/reset`, {
+        if (currentGameId && currentSeatId) {
+          const res = await apiFetch(`/api/games/${currentGameId}/reset`, {
             method: "POST",
-            headers: { "x-player-token": playerToken },
           });
           if (!res.ok) {
             const err = await res.json();
@@ -1725,7 +1616,7 @@ export function App() {
         await fetchLobby();
       }
     }
-  }, [currentGameId, playerToken, clearSelection, fetchLobby]);
+  }, [currentGameId, currentSeatId, clearSelection, fetchLobby]);
 
   const applySendForces = useCallback(
     (originId: string, targetId: string, amount: number): boolean => {
@@ -2359,13 +2250,12 @@ export function App() {
 
   // Ready toggle
   const handleToggleReady = useCallback(async () => {
-    if (!orderDraft || !currentGameId || !playerToken) return;
+    if (!orderDraft || !currentGameId || !currentSeatId) return;
 
     if (isReady) {
       try {
-        await fetch(`/api/games/${currentGameId}/unready`, {
+        await apiFetch(`/api/games/${currentGameId}/unready`, {
           method: "POST",
-          headers: { "x-player-token": playerToken },
         });
         setIsReady(false);
         notifyTabs(currentGameId);
@@ -2376,10 +2266,9 @@ export function App() {
     } else {
       try {
         soundEngine.click();
-        await syncOrders(orderDraft, currentGameId, playerToken);
-        await fetch(`/api/games/${currentGameId}/ready`, {
+        await syncOrders(orderDraft, currentGameId);
+        await apiFetch(`/api/games/${currentGameId}/ready`, {
           method: "POST",
-          headers: { "x-player-token": playerToken },
         });
         setIsReady(true);
         notifyTabs(currentGameId);
@@ -2388,17 +2277,16 @@ export function App() {
         console.error("Failed to mark ready:", err);
       }
     }
-  }, [orderDraft, currentGameId, playerToken, isReady, syncOrders, fetchState, notifyTabs]);
+  }, [orderDraft, currentGameId, currentSeatId, isReady, syncOrders, fetchState, notifyTabs]);
 
   // Restart game
   const handleRestart = useCallback(
     async (newConfig: Record<string, any>) => {
       try {
-        const res = await fetch(`/api/games/${currentGameId}/restart`, {
+        const res = await apiFetch(`/api/games/${currentGameId}/restart`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "x-player-token": playerToken,
           },
           body: JSON.stringify({
             config: newConfig,
@@ -2408,10 +2296,6 @@ export function App() {
         const data = await res.json();
         if (!res.ok) {
           return { ok: false, details: data.details, error: data.error };
-        }
-        if (data.token) {
-          setPlayerToken(data.token);
-          localStorage.setItem("space_game_token", data.token);
         }
         clearSelection();
         setOrderDraft(null);
@@ -2423,7 +2307,7 @@ export function App() {
         return { ok: false, error: "Network error while restarting game" };
       }
     },
-    [currentGameId, playerToken, clearSelection, logOpenState, fetchState, loadGameConfig]
+    [currentGameId, currentSeatId, clearSelection, logOpenState, fetchState, loadGameConfig]
   );
 
   const reachableIds = useMemo(
@@ -2613,9 +2497,6 @@ export function App() {
           onShowOptions={() => setOptionsOpen(true)}
           onShowCards={() => setGalleryOpen(true)}
           onlineSeatIds={lobbyData?.onlineSeatIds}
-          offeredSeat={offeredSeat ? { seatId: offeredSeat.seatId, name: offeredSeat.name } : null}
-          onContinueAsSeat={handleContinueAsSeat}
-          onDismissSeatOffer={handleDismissSeatOffer}
           onShowRooms={handleShowRooms}
           onEnterRoom={handleEnterRoom}
           onCloseRoom={handleCloseRoom}
