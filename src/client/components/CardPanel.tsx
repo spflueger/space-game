@@ -1,19 +1,29 @@
+import { useState } from "preact/hooks";
 import type { PlayerView } from "../../engine/view.js";
 import type { CardPlayMode, Order } from "../../types.js";
 import {
   CARD_CATEGORY_HELP,
-  CARD_CATEGORY_NAMES,
   RESOURCE_NAME,
   cardCategory,
   cardDef,
   cardText,
-  cardActionCost,
   modeLabel,
   modeText,
   type CardColour,
 } from "../../engine/cards.js";
 import { allyText } from "../../engine/ally.js";
-import { TARGET_PROMPT, creditsLeft, handLeft, isInstantPlay, nextCardTarget, offersLeft, type CardTargeting } from "../cards.js";
+import {
+  TARGET_PROMPT,
+  cardBubbles,
+  cardFaceText,
+  creditsLeft,
+  handLeft,
+  isInstantPlay,
+  nextCardTarget,
+  offersLeft,
+  type CardBubble,
+  type CardTargeting,
+} from "../cards.js";
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
@@ -78,6 +88,7 @@ function CardTile({
   title?: string;
   showCost?: boolean;
 }) {
+  const [explain, setExplain] = useState<CardBubble["kind"] | null>(null);
   const def = cardDef(cardId);
   if (!def) return null;
   const category = cardCategory(cardId);
@@ -107,19 +118,33 @@ function CardTile({
         style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
       >
         <CardArt cardId={cardId} class="card-tile-art" />
+        <span class="card-bubbles">
+          {cardBubbles(cardId).map((b) => (
+            <span
+              key={b.kind}
+              class={`card-bubble card-bubble-${b.kind}${b.kind === "category" ? ` card-category-${category}` : ""}`}
+              title={b.how}
+              onPointerDown={(e) => {
+                // A tap explains the bubble (touch has no hover); it neither plays nor drags the card
+                if (e.pointerType !== "mouse") e.stopPropagation();
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setExplain(explain === b.kind ? null : b.kind);
+              }}
+            >
+              {b.icon}
+              {b.label}
+            </span>
+          ))}
+        </span>
         <span class="card-name">{def.name}</span>
-        <span class="card-actions" title={`Uses ${cardActionCost(cardId)} action${cardActionCost(cardId) === 1 ? "" : "s"} when played`}>
-          ⚡{cardActionCost(cardId)}
-        </span>
-        <span class={`card-category card-category-${category}`} title={CARD_CATEGORY_HELP[category]}>
-          {CARD_CATEGORY_NAMES[category]}
-        </span>
-        <span class="card-effects">{cardText(cardId)}</span>
-        {allyText(cardId) && (
-          <span class="card-ally" title="Acts once when you play another card of this colour in the same round">
-            {allyText(cardId)}
-          </span>
+        {explain ? (
+          <span class="card-bubble-how">{cardBubbles(cardId).find((b) => b.kind === explain)?.how}</span>
+        ) : (
+          <span class="card-effects">{cardFaceText(cardId)}</span>
         )}
+        {allyText(cardId) && <span class="card-ally">{allyText(cardId)}</span>}
         {showCost && <span class="card-cost">◈ {def.cost}</span>}
       </button>
       <CardInfoButton cardId={cardId} source={source} zoom={zoom} />

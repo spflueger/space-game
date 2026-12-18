@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T133. Card faces with icon bubbles** ([DDR-010 §5](../decisions/domain/DDR-010-command-deck-rebuild.md#5-card-faces-colours-and-ally-effects))
-  - Files: `src/client/cards.ts`, card components, `src/client/style.css`
-  - Build: bubbles for action cost, category, destruction type, Ally; hover / tap explains; shorter card text; choice bar only for cards with an alternative
-  - Tests: bubble list per card in `cards.test.ts`
 - [ ] **T134. New card table and decks** ([DDR-010 §8](../decisions/domain/DDR-010-command-deck-rebuild.md#8-cards))
   - Files: `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/engine/equip.ts`, `src/client/cardArt.ts`, `src/bot/greedy-bot.ts`
   - Build: DDR-010 card list, starting deck 5/3/2, market counts; new equip effects (Shipyard, Shield Generator); drop `cycle`, `scrapSelf`, `fortify` and removed cards; bot card choice by DDR-010 §9

@@ -63,7 +63,7 @@ export const CARD_CATEGORY_NAMES: Readonly<Record<CardCategory, string>> = Objec
 export const CARD_CATEGORY_HELP: Readonly<Record<CardCategory, string>> = Object.freeze({
   permanent: "Permanent: back to your discard pile after a play, so it comes round again.",
   consumable: "Consumable: leaves the game when played. Buy it again for another copy.",
-  equipment: "Equipment: installed on the map; it leaves your deck while active and returns to your discard pile when it ends.",
+  equipment: "Equipment: installed on the map; it leaves your deck while active and returns to your discard pile when its rounds run out. Destroyed equipment leaves the game.",
 });
 
 export interface CardDef {
