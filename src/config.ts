@@ -22,7 +22,7 @@ export type CardMode = "off" | "commandDeck";
 /** How a game is won (DDR-005 §1) */
 export type VictoryCondition = "elimination" | "hill";
 /** Action budget per round (DDR-005 §3): per owned planet, or a fixed number */
-export type ActionBudgetMode = "perPlanet" | "fixed";
+export type ActionBudgetMode = "perPlanet" | "fixed" | "deck";
 /** The bonuses a sub-sector can give its holder (DDR-006 §8) */
 export type SectorBonusId = "credit" | "card" | "defence" | "production" | "scan";
 /** Every sector bonus, in display order */
@@ -159,6 +159,10 @@ export interface GameConfig {
   actionBudgetMode: ActionBudgetMode;
   /** NEW (DDR-005 §3): actions per round with actionBudgetMode "fixed" */
   fixedActions: number;
+  /** NEW (DDR-010 §2): actions per round with actionBudgetMode "deck", before the planet bonus */
+  baseActions: number;
+  /** NEW (DDR-010 §2): with actionBudgetMode "deck", one more action per this many owned planets */
+  planetsPerAction: number;
   /** NEW (DDR-006 §7): every sub-sector gives a bonus to the player who holds all its planets */
   sectorBonus: boolean;
   /** NEW (DDR-006 §8): the bonuses handed out to the sub-sectors (Credit and card need the Command Deck) */
@@ -293,10 +297,10 @@ export function experimentalRulesOn(config: Readonly<Partial<GameConfig>> | Read
 /** Game mode presets (DDR-005 §4), each on top of the New rules. */
 export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>>> = Object.freeze({
   // The equip cards join this preset's market at 1 copy each (DDR-007 §3)
-  "Command Deck": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", marketDeck: COMMAND_DECK_MARKET }),
+  "Command Deck": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", marketDeck: COMMAND_DECK_MARKET }),
   "King of the Hill": Object.freeze({ ...NEW_RULES, victoryCondition: "hill" }),
   "Limited Moves": Object.freeze({ ...NEW_RULES, actionBudgetMode: "fixed", fixedActions: 3 }),
-  "Deck + Hill": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", victoryCondition: "hill" }),
+  "Deck + Hill": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", victoryCondition: "hill" }),
   Sectors: Object.freeze({ ...NEW_RULES, sectorBonus: true }),
 } as Record<string, Partial<GameConfig>>);
 
@@ -342,6 +346,8 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   hillStartForces: 10,
   hillPointsToWin: 10,
   fixedActions: 3,
+  baseActions: 3,
+  planetsPerAction: 4,
   sectorBonusPool: SECTOR_BONUS_IDS,
   sectorBonusRotation: "announce",
   sectorBonusEveryRounds: 2,
@@ -622,10 +628,12 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   }
   intIn("hillStartForces", 0, 1000);
   intIn("hillPointsToWin", 1, 1000);
-  if (config.actionBudgetMode !== undefined && config.actionBudgetMode !== "perPlanet" && config.actionBudgetMode !== "fixed") {
-    errors.push({ field: "actionBudgetMode", message: "actionBudgetMode must be 'perPlanet' or 'fixed'" });
+  if (config.actionBudgetMode !== undefined && !["perPlanet", "fixed", "deck"].includes(config.actionBudgetMode)) {
+    errors.push({ field: "actionBudgetMode", message: "actionBudgetMode must be 'perPlanet', 'fixed' or 'deck'" });
   }
   intIn("fixedActions", 1, 50);
+  intIn("baseActions", 0, 50);
+  intIn("planetsPerAction", 1, 100);
   if (config.sectorBonus !== undefined && typeof config.sectorBonus !== "boolean") {
     errors.push({ field: "sectorBonus", message: "sectorBonus must be a boolean" });
   }

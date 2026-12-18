@@ -225,8 +225,10 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `victoryCondition` | `elimination` | NEW. `elimination` or `hill` (King of the Hill) |
 | `hillStartForces` | `10` | NEW. Neutral defenders on the Hill (0–1000) |
 | `hillPointsToWin` | `10` | NEW. Hill points to win (1–1000) |
-| `actionBudgetMode` | `perPlanet` | NEW. `perPlanet` or `fixed` (Limited Moves) |
+| `actionBudgetMode` | `perPlanet` | NEW. `perPlanet`, `fixed` (Limited Moves) or `deck` (the Command Deck presets: `baseActions` + 1 per `planetsPerAction` planets, [DDR-010 §2](../decisions/domain/DDR-010-command-deck-rebuild.md#2-actions)) |
 | `fixedActions` | `3` | NEW. Actions per round with `fixed` (1–50) |
+| `baseActions` | `3` | NEW. Actions per round with `deck`, before the planet bonus (0–50) |
+| `planetsPerAction` | `4` | NEW. With `deck`: one more action per this many owned planets (1–100) |
 | `sectorBonus` | `false` | NEW. Sector bonuses ([DDR-006](../decisions/domain/DDR-006-sub-sectors.md)) |
 | `sectorBonusPool` | all five | NEW. Any of `credit`, `card` (both Command Deck only), `defence`, `production`, `scan` |
 | `sectorBonusRotation` | `announce` | NEW. `announce`, `surprise` or `constant` |

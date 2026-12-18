@@ -221,7 +221,19 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
   },
   actionBudgetMode: {
     summary: "How many actions a player gets per round.",
-    examples: ["perPlanet → grows with your empire (default)", "fixed → everyone gets Fixed Actions, big empires lose their edge"],
+    examples: [
+      "perPlanet → grows with your empire (default)",
+      "fixed → everyone gets Fixed Actions, big empires lose their edge",
+      "deck → Base Actions plus one per few planets; card plays cost actions too (Command Deck)",
+    ],
+  },
+  baseActions: {
+    summary: "Actions per round with the base + planets budget, before the planet bonus.",
+    examples: ["3 → default", "5 → more card plays and moves early on"],
+  },
+  planetsPerAction: {
+    summary: "With the base + planets budget: one more action for every this many planets you own.",
+    examples: ["4 → default: 4 planets give 4 actions, 8 give 5", "100 → the budget hardly grows"],
   },
   fixedActions: {
     summary: "Actions per round with the fixed budget.",

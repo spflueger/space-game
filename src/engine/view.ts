@@ -225,6 +225,8 @@ export function getPlayerView(
       | "baseHandSize"
       | "actionBudgetMode"
       | "fixedActions"
+      | "baseActions"
+      | "planetsPerAction"
       | "hillPointsToWin"
       | "victoryCondition"
       | "sectorBonusRotation"
@@ -315,11 +317,13 @@ export function getPlayerView(
   // Fleets: only own fleets
   const ownFleets = state.fleets.filter((f) => f.ownerId === playerId).map((f) => ({ ...f }));
 
-  // Action budget: actionsPerPlanet (default 1) per planet owned at round start, as the engine validates it
+  // Action budget from the planets owned at round start, as the engine validates it
   const actionBudget = computeActionBudget(state, playerId, {
     actionsPerPlanet: config?.actionsPerPlanet ?? 1,
     actionBudgetMode: config?.actionBudgetMode,
     fixedActions: config?.fixedActions,
+    baseActions: config?.baseActions,
+    planetsPerAction: config?.planetsPerAction,
   });
   const ownCards = state.cards?.[playerId];
   const ownedCount = Object.values(state.planets).filter((p) => p.ownerId === playerId).length;

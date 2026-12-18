@@ -28,7 +28,7 @@ describe("game mode presets and deck settings (DDR-004, DDR-005)", () => {
     for (const p of BUILT_IN_PRESETS) {
       expect(matchingPreset({ ...p.values, seed: 3 }, BUILT_IN_PRESETS)).toBe(p.name);
     }
-    expect(matchingPreset({ ...NEW_RULES, cardMode: "commandDeck", marketDeck: COMMAND_DECK_MARKET }, BUILT_IN_PRESETS)).toBe(
+    expect(matchingPreset({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", marketDeck: COMMAND_DECK_MARKET }, BUILT_IN_PRESETS)).toBe(
       "Command Deck"
     );
     // The preset's market adds the equip cards at 1 copy each (DDR-007 §3)

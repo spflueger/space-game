@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T126. Action budget `deck` mode** ([DDR-010 §2](../decisions/domain/DDR-010-command-deck-rebuild.md#2-actions))
-  - Files: `src/engine/orders.ts`, `src/config.ts`, `src/client/settingHelp.ts`
-  - Build: `actionBudgetMode: deck` = `baseActions` + floor(planets / `planetsPerAction`); Command Deck presets use it; lobby fields
-  - Tests: budget at 1, 4, 9 planets; presets
 - [ ] **T127. Card action costs and +Actions** ([DDR-010 §2](../decisions/domain/DDR-010-command-deck-rebuild.md#2-actions))
   - Files: `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/engine/orders.ts` (+ client action counter)
   - Build: card field `actions`, keyword `gainActions`; total budget check over orders and plays; Mercenary's `action` keyword → `actions: 1`; card face shows the cost
