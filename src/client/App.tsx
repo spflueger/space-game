@@ -114,6 +114,8 @@ import {
   cardTargetError,
   equipmentBadges,
   creditsLeft,
+  instantPlayOrder,
+  isInstantPlay,
   nextCardTarget,
   withPlanetTarget,
   type CardTargeting,
@@ -813,6 +815,9 @@ export function App() {
           setOrderDraft(createOrderDraftState(data.view));
           setSelectedPlanetId(null);
           setActiveHud(null);
+        } else if (JSON.stringify(prev.view.cards?.locked ?? []) !== JSON.stringify(data.view.cards?.locked ?? [])) {
+          // A Draw play locked (DDR-010 §3): same orders, new hand and budget
+          setOrderDraft((d) => (d ? draftFromOrders(data.view, d.orders) : d));
         }
         // Keep the previous view object when the poll brought no change, so the map keeps its scene
         if (prev && JSON.stringify(prev.view) === JSON.stringify(data.view)) {
@@ -988,6 +993,36 @@ export function App() {
       await fetchState();
     }
   }, [currentGameId, currentSeatId, orderDraft, handleOrdersChanged, fetchState, notifyTabs, showTacticalToast]);
+
+  /**
+   * Instant draw (DDR-010 §3): a Draw play goes to the server at once and locks. The drawn cards
+   * arrive with the next state; the draft is rebuilt there with the new budget.
+   */
+  const handleInstantPlay = useCallback(
+    async (t: CardTargeting) => {
+      if (!currentGameId || !currentSeatId || !orderDraft || !view || viewingPastRef.current || spectatorRef.current) return;
+      const check = instantPlayOrder(orderDraft, view, t);
+      if (!check.ok) {
+        handleOrderError(check.error);
+        return;
+      }
+      try {
+        const res = await apiFetch(`/api/games/${currentGameId}/instant-play`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ order: check.order }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) showTacticalToast(data.error || "Could not play that card", "warning");
+      } catch (err) {
+        console.error("Instant play error:", err);
+      } finally {
+        notifyTabs(currentGameId);
+        await fetchState();
+      }
+    },
+    [currentGameId, currentSeatId, orderDraft, view, handleOrderError, fetchState, notifyTabs, showTacticalToast]
+  );
 
   const handleSurrender = useCallback(async () => {
     setSurrenderOpen(false);
@@ -1280,14 +1315,23 @@ export function App() {
         setCardTargeting(t);
         return;
       }
+      if (isInstantPlay(t.cardId, t.mode) && !t.confirming) {
+        // A click is easy to make by mistake: a locking play waits for a confirm (DDR-010 §3)
+        setCardTargeting({ ...t, confirming: true });
+        return;
+      }
       setCardTargeting(null);
+      if (isInstantPlay(t.cardId, t.mode)) {
+        void handleInstantPlay(t);
+        return;
+      }
       const res = addPlayCardOrder(orderDraft, view, t);
       if (res.success) {
         handleOrdersChanged(res.nextState);
         animateCardPlay(t.cardId, t.targets, centreOf(`#card-hand [data-card="${t.cardId}"]`));
       } else handleOrderError(res.error || "Card play failed");
     },
-    [orderDraft, view, handleOrdersChanged, handleOrderError, animateCardPlay]
+    [orderDraft, view, handleOrdersChanged, handleOrderError, animateCardPlay, handleInstantPlay]
   );
   const handleHandCard = useCallback(
     (cardId: string) => {
@@ -1499,6 +1543,10 @@ export function App() {
         setCardDrag(null);
         if (!outcome.complete) {
           setCardTargeting(outcome.targeting);
+          return;
+        }
+        if (isInstantPlay(key, outcome.targeting.mode)) {
+          void handleInstantPlay(outcome.targeting);
           return;
         }
         const res = addPlayCardOrder(draft, v, outcome.targeting);
@@ -3052,6 +3100,7 @@ export function App() {
                 onHandCard={handleHandCard}
                 onBuy={handleBuyCard}
                 onChooseMode={handleChooseMode}
+                onConfirmInstant={() => cardTargeting && advanceCardPlay({ ...cardTargeting, confirming: true })}
                 onReroll={handleReroll}
                 onCancelTargeting={() => setCardTargeting(null)}
                 readOnly={!!pastRound || (sessionState?.roundInfo.isGameOver ?? false)}

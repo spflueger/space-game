@@ -897,3 +897,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/server/session.ts`, `src/server/http.ts`, `src/bot/greedy-bot.ts`
   - Build: `POST /api/games/:id/instant-play`; bots play draw cards first, then plan; view shows locked plays
   - Tests: endpoint happy/error paths, bot draws then plays
+- [x] **T130. Instant draws: client** ([DDR-010 §3](../decisions/domain/DDR-010-command-deck-rebuild.md#3-instant-draws))
+  - Files: `src/client/orders.ts`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
+  - Build: a Draw play calls the endpoint (hint "cannot be undone"), locked chips without ×, drawn cards fly in
+  - Tests: client order helpers keep locked plays out of the undoable list

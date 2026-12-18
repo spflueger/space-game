@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T130. Instant draws: client** ([DDR-010 §3](../decisions/domain/DDR-010-command-deck-rebuild.md#3-instant-draws))
-  - Files: `src/client/orders.ts`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
-  - Build: a Draw play calls the endpoint (hint "cannot be undone"), locked chips without ×, drawn cards fly in
-  - Tests: client order helpers keep locked plays out of the undoable list
 - [ ] **T131. Equipment destruction types** ([DDR-010 §4](../decisions/domain/DDR-010-command-deck-rebuild.md#4-equipment-destruction-types))
   - Files: `src/engine/equip.ts`, `src/engine/cards.ts`, `src/engine/keywords.ts`
   - Build: `equip.destroy` = `lives` | `planetLost` | `attacked`; destroyed → removed for good, ran out → discard pile
