@@ -36,12 +36,11 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
 }
 
 /**
- * Actions an order uses from the budget: a RETREAT only if the room says so; buys, discards and
- * keeps never; a card play only through its Action keyword (DDR-004 §1, DDR-009 §4).
+ * Actions an order uses from the budget: a RETREAT only if the room says so; buys never; a card play only through its Action keyword (DDR-004 §1, DDR-009 §4).
  */
 export function orderActionCost(state: Pick<OrderDraftState, "retreatCostsAction">, order: Order): number {
   if (order.type === "PLAY_CARD") return playEffects(order.cardId, order.mode).action ?? 0;
-  if (order.type === "BUY_CARD" || order.type === "DISCARD_CARD" || order.type === "KEEP_CARD") return 0;
+  if (order.type === "BUY_CARD") return 0;
   if (order.type === "RELOCATE_CAPITAL") return 0;
   if (order.type === "RETREAT") return (state.retreatCostsAction ?? false) ? 1 : 0;
   return 1;

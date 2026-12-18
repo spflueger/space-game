@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { dropCardOnMap, isDrag, lastPlayOnPlanet, queuedCardOrders, undoCardOrder, validCardTargets } from "./cardDrag.js";
-import { addBuyCardOrder, addDiscardCardOrder, addPlayCardOrder, handLeft, offersLeft } from "./cards.js";
+import { addBuyCardOrder, addPlayCardOrder, handLeft, offersLeft } from "./cards.js";
 import { createOrderDraftState } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
 
@@ -95,16 +95,5 @@ describe("card drag and drop (SPEC §3.8.1)", () => {
     expect(undoCardOrder(d, 0).orders.map((o) => o.type)).toEqual(["PLAY_CARD"]);
     // Only card orders, valid indexes
     expect(undoCardOrder(d, 9)).toBe(d);
-  });
-
-  it("queues a voluntary discard from the hand and takes it back (DDR-004 §3)", () => {
-    const v = view();
-    let d = createOrderDraftState(v);
-    d = addDiscardCardOrder(d, v, "strike").nextState;
-    expect(handLeft(v, d.orders)).not.toContain("strike");
-    expect(d.remainingBudget).toBe(2);
-    expect(addDiscardCardOrder(d, v, "strike").success).toBe(false);
-    expect(queuedCardOrders(v, d.orders)).toEqual([{ index: 0, type: "DISCARD_CARD", cardId: "strike", name: "Strike", detail: "discard" }]);
-    expect(handLeft(v, undoCardOrder(d, 0).orders)).toContain("strike");
   });
 });

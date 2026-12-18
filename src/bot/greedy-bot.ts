@@ -411,12 +411,6 @@ export function botCardOrders(
     actions--;
   }
 
-  // Keep the dearest unplayed cards for the next round (DDR-009 §3)
-  const maxKeep = cards.maxRetained ?? config.maxRetainedCards ?? 2;
-  for (const id of [...left].sort((a, b) => (cardDef(b)?.cost ?? 0) - (cardDef(a)?.cost ?? 0) || a.localeCompare(b)).slice(0, maxKeep)) {
-    result.push({ type: "KEEP_CARD", playerId, planetId: "", cardId: id });
-  }
-
   const fewPlanets = producers.length < 5;
   const produces = (id: string) => {
     const d = cardDef(id);

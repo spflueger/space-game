@@ -60,7 +60,7 @@ export function dropCardOnMap(
 /** A queued card play or buy, as the hand bar lists it (with its index in the draft). */
 export interface QueuedCard {
   index: number;
-  type: "PLAY_CARD" | "BUY_CARD" | "DISCARD_CARD";
+  type: "PLAY_CARD" | "BUY_CARD";
   cardId: string;
   name: string;
   /** "Produce Vega, Assault Rigel", "buy" … */
@@ -70,7 +70,7 @@ export interface QueuedCard {
 export function queuedCardOrders(view: Pick<PlayerView, "planets">, orders: readonly Order[]): QueuedCard[] {
   const result: QueuedCard[] = [];
   orders.forEach((o, index) => {
-    if (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD" && o.type !== "DISCARD_CARD") return;
+    if (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD") return;
     const def = cardDef(o.cardId);
     const name = def?.name ?? o.cardId;
     /** A target as text: a planet, a hand card, or a Move "from>to" (Stealth) */
@@ -85,8 +85,6 @@ export function queuedCardOrders(view: Pick<PlayerView, "planets">, orders: read
     const detail =
       o.type === "BUY_CARD"
         ? "buy"
-        : o.type === "DISCARD_CARD"
-        ? "discard"
         : mode +
             (Object.entries(o.targets ?? {})
               .map(([k, target]) => `${keywordHandler(k)?.label ?? k} ${targetName(target)}`)
@@ -97,12 +95,12 @@ export function queuedCardOrders(view: Pick<PlayerView, "planets">, orders: read
 }
 
 /**
- * Takes a queued card play, buy or discard back (the card returns to the hand or the offers). Other orders
+ * Takes a queued card play or buy back (the card returns to the hand or the offers). Other orders
  * and bad indexes leave the draft unchanged. Buys a removed Credits card paid for go too.
  */
 export function undoCardOrder(draft: OrderDraftState, index: number): OrderDraftState {
   const o = draft.orders[index];
-  if (!o || (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD" && o.type !== "DISCARD_CARD")) return draft;
+  if (!o || (o.type !== "PLAY_CARD" && o.type !== "BUY_CARD")) return draft;
   return removeDraftOrder(draft, index);
 }
 

@@ -172,9 +172,6 @@ export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({
   fortify: 2,
 });
 
-/** The first hand holds at least one of this card when the starting deck has it (DDR-009 §3). */
-export const GUARANTEED_FIRST_HAND_CARD = "supply";
-
 /**
  * Default market deck (DDR-004 §5), the lobby setting `marketDeck`: 3 copies of each card costing
  * 2–3, 2 of each costing 4–5, 1 of each costing 6. Every player gets an own copy that is used up.
@@ -285,29 +282,6 @@ export function cardText(cardId: string): string {
   return `${primary} — or — ${modeText(cardId, "secondary")}`;
 }
 
-/**
- * Hand size from the number of owned planets (DDR-004 §3): `base` up to `base` planets, then one
- * more card after 2 more planets, the next after 3 more, then 4, 5, … capped by `max`.
- * With base 5: 1–6 planets → 5, 7 → 6, 10 → 7, 14 → 8, 19 → 9, 25 → 10.
- * With `steps` (the setting handSizeSteps, DDR-008 §3): `base` plus one card per step reached,
- * capped by `max`; the default steps 7, 10, 14, 19, 25 give the same sizes for base 5.
- */
-export function handSize(planets: number, base: number, max: number, steps?: readonly number[]): number {
-  if (steps) {
-    const size = base + steps.filter((s) => planets >= s).length;
-    return Math.min(Math.max(size, base), Math.max(max, base));
-  }
-  let size = base;
-  let threshold = base;
-  let gap = 2;
-  while (planets >= threshold + gap && size < max) {
-    threshold += gap;
-    gap++;
-    size++;
-  }
-  return Math.min(Math.max(size, base), Math.max(max, base));
-}
-
 /** Fisher–Yates shuffle with the seeded rng; returns a new array. */
 export function shuffle<T>(items: readonly T[], rng: Pick<Rng, "int">): T[] {
   const a = [...items];
@@ -377,55 +351,27 @@ export function newPlayerCards(
     extraDraw: 0,
   };
   refillHand(cards, size, rng);
-  guaranteeFirstHandCard(cards);
   renewOffers(cards, rng, offers, restockCards(market));
   return cards;
 }
 
 /**
- * Makes sure the first hand holds a GUARANTEED_FIRST_HAND_CARD (DDR-009 §3) when the deck has one:
- * the first such card of the draw pile swaps places with the last hand card. Deterministic.
+ * The refill at the end of a round (DDR-010 §1): every card left in the hand goes to the discard
+ * pile, then `draws` new cards plus the Draw extras of this round are drawn. Mutates and returns
+ * `cards`; `reshuffled` says whether the discard pile became the new draw pile.
  */
-export function guaranteeFirstHandCard(cards: PlayerCards, cardId = GUARANTEED_FIRST_HAND_CARD): PlayerCards {
-  if (cards.hand.length === 0 || cards.hand.includes(cardId)) return cards;
-  const i = cards.draw.indexOf(cardId);
-  if (i < 0) return cards;
-  const last = cards.hand.length - 1;
-  [cards.hand[last], cards.draw[i]] = [cards.draw[i]!, cards.hand[last]!];
-  return cards;
-}
-
-/**
- * The refill of the Command Deck hand management (DDR-009 §3), at the end of a round. `kept` are
- * the hand cards the player keeps (at most `maxRetained`, in hand order); every other card still
- * in the hand goes to the discard pile. Then `draws` new cards are drawn, but the normal hand stops
- * at `maxHand`; Draw/Cycle extras (`extraDraw`, at most `maxExtra`) come on top. Cards are never
- * lost: what is not drawn stays in the draw pile. Mutates and returns `cards`.
- */
-export function endOfRoundHand(
+export function endOfRoundRefill(
   cards: PlayerCards,
-  kept: readonly string[],
-  opts: { draws: number; maxHand: number; maxRetained: number; maxExtra: number },
+  draws: number,
   rng: Pick<Rng, "int">
 ): { cards: PlayerCards; drawn: number; reshuffled: boolean } {
-  const keep: string[] = [];
-  const rest = [...cards.hand];
-  for (const id of kept) {
-    if (keep.length >= opts.maxRetained) break;
-    const i = rest.indexOf(id);
-    if (i < 0) continue;
-    keep.push(id);
-    rest.splice(i, 1);
-  }
-  cards.discard.push(...rest);
-  cards.hand = keep;
-  const normal = Math.max(0, Math.min(opts.draws, opts.maxHand - keep.length));
-  const extra = Math.max(0, Math.min(cards.extraDraw, opts.maxExtra));
+  cards.discard.push(...cards.hand);
+  cards.hand = [];
+  const extra = Math.max(0, cards.extraDraw);
   cards.extraDraw = 0;
-  const before = cards.hand.length;
   const discardBefore = cards.discard.length;
-  refillHand(cards, before + normal + extra, rng);
-  return { cards, drawn: cards.hand.length - before, reshuffled: cards.discard.length < discardBefore };
+  refillHand(cards, Math.max(0, draws) + extra, rng);
+  return { cards, drawn: cards.hand.length, reshuffled: cards.discard.length < discardBefore };
 }
 
 export function clonePlayerCards(c: PlayerCards): PlayerCards {

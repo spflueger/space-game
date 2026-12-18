@@ -133,36 +133,20 @@ describe("Command Deck (DDR-004)", () => {
     expect(events.some((e) => e.type === "GENERATE_APPLIED" && e.data?.card === "industrialHub" && e.data?.forces === 3)).toBe(true);
   });
 
-  it("draws 5 new cards, keeps only the chosen cards (DDR-009 §3) and renews the offers", () => {
+  it("discards the whole hand, draws 5 new cards (DDR-010 §1) and renews the offers", () => {
     const s = state();
-    const keep = (cardId: string): Order => ({ type: "KEEP_CARD", playerId: "player-1", planetId: "", cardId });
-    const { nextState } = resolveTurn(s, { "player-1": [play("trade"), keep("strike"), keep("industrialHub")] }, config, 5);
+    const { nextState } = resolveTurn(s, { "player-1": [play("trade")] }, config, 5);
     const c = nextState.cards!["player-1"]!;
-    expect(c.hand).toHaveLength(7);
-    expect(c.hand.slice(0, 2)).toEqual(["strike", "industrialHub"]);
-    expect(c.discard).toEqual(["trade", "supply", "supply"]);
+    expect(c.hand).toHaveLength(5);
+    expect(c.discard).toEqual(expect.arrayContaining(["trade", "strike", "industrialHub"]));
     expect(c.offers).toHaveLength(3);
   });
 
-  it("discards hand cards for free before the refill, so replacements are drawn (DDR-004 §3)", () => {
+  it("rejects the removed KEEP_CARD and DISCARD_CARD orders (DDR-010 §1)", () => {
     const s = state();
-    const discard = (cardId: string): Order => ({ type: "DISCARD_CARD", playerId: "player-1", planetId: "", cardId });
-    // Validated against the hand left after plays and Scraps; no action cost
-    const v = validateOrders(s, "player-1", [play("trade"), discard("trade"), discard("strike"), discard("strike")], config);
-    expect(v.acceptedOrders.map((o) => o.type)).toEqual(["PLAY_CARD", "DISCARD_CARD"]);
-    expect(v.rejectedOrders.map((r) => (r.order as { cardId: string }).cardId)).toEqual(["trade", "strike"]);
-    expect(validateOrders(s, "player-1", [discard("supply")], { ...config, cardMode: "off" }).rejectedOrders).toHaveLength(1);
-
-    const { nextState, events } = resolveTurn(s, { "player-1": [discard("strike"), discard("industrialHub")] }, config, 5);
-    const c = nextState.cards!["player-1"]!;
-    // Nothing kept: every unplayed card goes to the discard pile, 5 new ones are drawn (DDR-009 §3)
-    expect(c.hand).toEqual(Array(5).fill("supply"));
-    expect(c.discard).toEqual(["strike", "industrialHub", "supply", "supply", "trade"]);
-    // Only the owner's log names the cards
-    expect(filterEventsForPlayer(events, "player-1").find((e) => e.type === "CARDS_DISCARDED")?.description).toContain("Strike");
-    const log2 = JSON.stringify(filterEventsForPlayer(events, "player-2"));
-    expect(log2).not.toContain("DISCARD");
-    expect(log2).not.toContain("industrialHub");
+    const v = validateOrders(s, "player-1", [{ type: "KEEP_CARD", playerId: "player-1", planetId: "", cardId: "strike" } as unknown as Order], config);
+    expect(v.acceptedOrders).toHaveLength(0);
+    expect(v.rejectedOrders).toHaveLength(1);
   });
 
   it("uses up the own market deck: bought cards leave it, other players' decks are unaffected (DDR-004 §5)", () => {
@@ -304,8 +288,6 @@ describe("Command Deck (DDR-004)", () => {
     for (const c of Object.values(st.cards!)) {
       expect(c.hand).toHaveLength(5);
       expect(c.draw).toHaveLength(11);
-      // DDR-009 §3: the first hand always holds a Supply
-      expect(c.hand).toContain("supply");
     }
     expect(createInitialState({ ...DEFAULT_CONFIG, seed: 4 }).cards).toBeUndefined();
   });

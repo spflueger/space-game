@@ -84,8 +84,6 @@ export type OrderType =
   | "RETREAT"
   | "PLAY_CARD"
   | "BUY_CARD"
-  | "DISCARD_CARD"
-  | "KEEP_CARD"
   | "MUSTER"
   | "RELOCATE_CAPITAL";
 
@@ -167,24 +165,6 @@ export interface BuyCardOrder extends BaseOrder {
   cardId: string;
 }
 
-/**
- * Discards one card of the hand for free (DDR-004 §3): it goes to the discard pile at the end of
- * the round, before the refill, so the refill draws a replacement. `planetId` is always "".
- */
-export interface DiscardCardOrder extends BaseOrder {
-  type: "DISCARD_CARD";
-  cardId: string;
-}
-
-/**
- * Keeps one unplayed hand card for the next round (Command Deck hand management). Unplayed cards
- * without a KEEP_CARD go to the discard pile at the end of the round. `planetId` is always "".
- */
-export interface KeepCardOrder extends BaseOrder {
-  type: "KEEP_CARD";
-  cardId: string;
-}
-
 export type Order =
   | SendForcesOrder
   | GenerateOrder
@@ -192,8 +172,6 @@ export type Order =
   | RetreatOrder
   | PlayCardOrder
   | BuyCardOrder
-  | DiscardCardOrder
-  | KeepCardOrder
   | MusterOrder
   | RelocateCapitalOrder;
 
@@ -270,7 +248,7 @@ export interface PlayerCards {
    * bought cards leave it, unbought offers go back each round
    */
   market: string[];
-  /** Extra cards for the next refill (Draw and Cycle effects), capped by `maxExtraDraws` */
+  /** Extra cards for the next refill (Draw and Cycle effects) */
   extraDraw: number;
   /** Market rerolls made in the current round (reset at the refill) */
   rerolls?: number;

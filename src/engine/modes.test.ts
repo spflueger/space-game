@@ -134,8 +134,8 @@ describe("mode presets (DDR-005 §4)", () => {
   });
 
   it("rejects invalid mode settings", () => {
-    const bad = { ...DEFAULT_CONFIG, cardMode: "x", maxHandSize: 2, victoryCondition: "flags", fixedActions: 0 } as unknown as GameConfig;
+    const bad = { ...DEFAULT_CONFIG, cardMode: "x", baseHandSize: 0, victoryCondition: "flags", fixedActions: 0 } as unknown as GameConfig;
     const fields = validateConfig(bad).map((e) => e.field);
-    expect(fields).toEqual(expect.arrayContaining(["cardMode", "maxHandSize", "victoryCondition", "fixedActions"]));
+    expect(fields).toEqual(expect.arrayContaining(["cardMode", "baseHandSize", "victoryCondition", "fixedActions"]));
   });
 });

@@ -21,8 +21,8 @@ describe("lobby settings layout", () => {
 
   it("says when experimental rules are on (DDR-008)", () => {
     expect(settingsSummary({ ...DEFAULT_CONFIG, duelMaxRatio: 3 })).toContain("Experimental rules: on");
-    expect(settingsSummary({ ...DEFAULT_CONFIG, handSizeSteps: [6, 9] })).toContain("Experimental rules: on");
-    expect(settingsSummary({ ...DEFAULT_CONFIG, handSizeSteps: [] })).not.toContain("Experimental rules: on");
+    expect(settingsSummary({ ...DEFAULT_CONFIG, marketOffers: 5 })).toContain("Experimental rules: on");
+    expect(settingsSummary({ ...DEFAULT_CONFIG })).not.toContain("Experimental rules: on");
   });
 
   it("has the sections in order, Dev / advanced only on DEV servers", () => {

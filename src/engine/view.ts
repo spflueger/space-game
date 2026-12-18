@@ -1,7 +1,7 @@
 import type { Beacon, Fleet, GameState, Player, PlayerCards, Route } from "../types.js";
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
-import { cardDef, handSize } from "./cards.js";
+import { cardDef } from "./cards.js";
 import { rerollInfo, type RerollInfo } from "./market.js";
 import { playerNetwork } from "./network.js";
 import { capitalOf } from "./capital.js";
@@ -15,7 +15,7 @@ export interface CardsView {
   offers: string[];
   /** Cards left in the own market deck besides the offers (DDR-004 §5) */
   marketCount: number;
-  /** Hand size the next refill fills up to, from the planets owned now */
+  /** Cards the next refill draws (DDR-010 §1) */
   handSize: number;
   /** Extra cards at the next refill (Draw effect) */
   extraDraw: number;
@@ -31,12 +31,6 @@ export interface CardsView {
   beacon?: Beacon;
   /** Market reroll prices this round (DDR-009 §10) */
   reroll?: RerollInfo;
-  /** Most cards that can be kept for the next round (DDR-009 §3) */
-  maxRetained?: number;
-  /** Most extra cards from Draw/Cycle at one refill (DDR-009 §3) */
-  maxExtraDraws?: number;
-  /** Normal hand limit after the refill (DDR-009 §3) */
-  maxHandSize?: number;
 }
 
 /** Command Deck settings a CardsView carries. */
@@ -44,10 +38,6 @@ type CardsViewConfig = Partial<
   Pick<
     GameConfig,
     | "baseHandSize"
-    | "maxHandSize"
-    | "handSizeSteps"
-    | "maxRetainedCards"
-    | "maxExtraDraws"
     | "freeRerollRounds"
     | "rerollCosts"
   >
@@ -81,7 +71,7 @@ export function toCardsView(
   cards: PlayerCards,
   size: number,
   equipped: EquipmentView[] = [],
-  extra: Pick<CardsView, "beacon" | "reroll" | "maxRetained" | "maxExtraDraws" | "maxHandSize"> = {}
+  extra: Pick<CardsView, "beacon" | "reroll"> = {}
 ): CardsView {
   return {
     ...extra,
@@ -233,16 +223,12 @@ export function getPlayerView(
       | "siegeBlocksPlanet"
       | "cardMode"
       | "baseHandSize"
-      | "maxHandSize"
-      | "handSizeSteps"
       | "actionBudgetMode"
       | "fixedActions"
       | "hillPointsToWin"
       | "victoryCondition"
       | "sectorBonusRotation"
       | "sectorBonusEveryRounds"
-      | "maxRetainedCards"
-      | "maxExtraDraws"
       | "freeRerollRounds"
       | "rerollCosts"
       | "cardProductionPerPlanet"
@@ -392,14 +378,11 @@ export function getPlayerView(
 function cardsViewOf(state: GameState, playerId: string, cards: PlayerCards, owned: number, config?: CardsViewConfig): CardsView {
   return toCardsView(
     cards,
-    handSize(owned, config?.baseHandSize ?? 5, config?.maxHandSize ?? 7, config?.handSizeSteps ?? []),
+    config?.baseHandSize ?? 5,
     equipmentViews(state, playerId),
     {
       ...(state.beacons?.[playerId] ? { beacon: { ...state.beacons[playerId]! } } : {}),
       reroll: rerollInfo(state, playerId, config ?? {}),
-      maxRetained: config?.maxRetainedCards ?? 2,
-      maxExtraDraws: config?.maxExtraDraws ?? 2,
-      maxHandSize: config?.maxHandSize ?? 7,
     }
   );
 }

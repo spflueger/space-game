@@ -3,7 +3,7 @@ import { resolveTurn } from "./index.js";
 import { getPlayerView } from "./view.js";
 import { riskRoll, resolveBattle } from "./combat.js";
 import { duel, duelExchange, duelTie, resolvePlanetBattle } from "./siege.js";
-import { handSize, newPlayerCards } from "./cards.js";
+import { newPlayerCards } from "./cards.js";
 import { botOrders } from "../bot/greedy-bot.js";
 import { createInitialState } from "../map/index.js";
 import {
@@ -222,15 +222,7 @@ describe("experimental rules reach the round code (DDR-008)", () => {
   }
 });
 
-describe("experimental deck rules (DDR-008 §3)", () => {
-  it("handSizeSteps: one more card per step reached, capped by the max", () => {
-    const steps = [7, 10, 14, 19, 25];
-    for (let n = 0; n <= 30; n++) expect(handSize(n, 5, 9, steps)).toBe(handSize(n, 5, 9));
-    expect([1, 2, 3, 4, 9].map((n) => handSize(n, 4, 9, [2, 4]))).toEqual([4, 5, 5, 6, 6]);
-    expect(handSize(30, 5, 6, [1, 2, 3])).toBe(6);
-    expect(handSize(30, 5, 9, [])).toBe(5);
-  });
-
+describe("experimental market rule (DDR-008 §3)", () => {
   it("marketOffers sets the offers per round", () => {
     expect(newPlayerCards(createRng(1), 5, undefined, undefined, 5).offers).toHaveLength(5);
     const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], marketOffers: 1, seed: 2 } as GameConfig;
@@ -246,7 +238,7 @@ describe("experimental settings: validation and summary flag (DDR-008)", () => {
 
   it("accepts the ranges and rejects the rest", () => {
     expect(valid({})).toEqual([]);
-    expect(valid({ duelMaxRatio: 5, riskAttackerDice: 4, riskDefenderDice: 3, riskDieSides: 20, marketOffers: 6, handSizeSteps: [] })).toEqual([]);
+    expect(valid({ duelMaxRatio: 5, riskAttackerDice: 4, riskDefenderDice: 3, riskDieSides: 20, marketOffers: 6 })).toEqual([]);
     expect(valid({ duelMaxRatio: 0 })).toEqual(["duelMaxRatio"]);
     expect(valid({ duelMaxRatio: 6 })).toEqual(["duelMaxRatio"]);
     expect(valid({ duelTieRule: "x" as never })).toEqual(["duelTieRule"]);
@@ -254,8 +246,6 @@ describe("experimental settings: validation and summary flag (DDR-008)", () => {
     expect(valid({ riskDefenderDice: 0 })).toEqual(["riskDefenderDice"]);
     expect(valid({ riskDieSides: 1 })).toEqual(["riskDieSides"]);
     expect(valid({ riskTieRule: "both" as never })).toEqual(["riskTieRule"]);
-    expect(valid({ handSizeSteps: [7, 7] })).toEqual(["handSizeSteps"]);
-    expect(valid({ handSizeSteps: [3, 2.5] as never })).toEqual(["handSizeSteps"]);
     expect(valid({ marketOffers: 0 })).toEqual(["marketOffers"]);
   });
 
@@ -264,7 +254,5 @@ describe("experimental settings: validation and summary flag (DDR-008)", () => {
     expect(experimentalRulesOn({})).toBe(false);
     expect(experimentalRulesOn({ duelTieRule: "both" })).toBe(true);
     // DDR-009 §3: the default draws a flat hand; the old planet steps are now an experiment
-    expect(experimentalRulesOn({ handSizeSteps: [7, 10, 14, 19, 25] })).toBe(true);
-    expect(experimentalRulesOn({ handSizeSteps: [] })).toBe(false);
   });
 });

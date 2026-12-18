@@ -1,9 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type {
   BuyCardOrder,
-  DiscardCardOrder,
   GameState,
-  KeepCardOrder,
   Order,
   PlayCardOrder,
   RelocateCapitalOrder,
@@ -19,7 +17,7 @@ import { CAPITAL_RELOCATION_COST, relocationRejection } from "./capital.js";
  * Card orders: no action of their own (a card may use actions through its Action keyword). A
  * capital relocation is checked with them, because it is paid from the same Credits.
  */
-type CardOrder = PlayCardOrder | BuyCardOrder | DiscardCardOrder | KeepCardOrder | RelocateCapitalOrder;
+type CardOrder = PlayCardOrder | BuyCardOrder | RelocateCapitalOrder;
 
 /** Validation settings of the Command Deck. */
 type CardValidationConfig = Partial<
@@ -29,7 +27,6 @@ type CardValidationConfig = Partial<
     | "siegeBlocksPlanet"
     | "cardProductionPerPlanet"
     | "capitalProductionRadius"
-    | "maxRetainedCards"
   >
 >;
 
@@ -130,8 +127,6 @@ export function validateOrders(
     if (
       order.type === "PLAY_CARD" ||
       order.type === "BUY_CARD" ||
-      order.type === "DISCARD_CARD" ||
-      order.type === "KEEP_CARD" ||
       order.type === "RELOCATE_CAPITAL"
     ) {
       if (order.playerId !== playerId) {
@@ -485,37 +480,6 @@ function validateCardOrders(
     }
     offers.set(order.cardId, left - 1);
     ctx.credits -= def.cost;
-    accepted.push(order);
-  }
-
-  // Voluntary discards (DDR-004 §3): any card still in the hand after the plays and Scraps
-  for (const order of cardOrders) {
-    if (order.type !== "DISCARD_CARD") continue;
-    const left = ctx.handLeft.get(order.cardId) ?? 0;
-    if (left <= 0) {
-      rejected.push({ order, reason: `'${cardDef(order.cardId)?.name ?? order.cardId}' is not left in the hand to discard` });
-      continue;
-    }
-    ctx.handLeft.set(order.cardId, left - 1);
-    accepted.push(order);
-  }
-
-  // Cards kept for the next round (DDR-009 §3): unplayed hand cards, at most maxRetainedCards
-  const maxKeep = config.maxRetainedCards ?? 2;
-  let kept = 0;
-  for (const order of cardOrders) {
-    if (order.type !== "KEEP_CARD") continue;
-    const left = ctx.handLeft.get(order.cardId) ?? 0;
-    if (left <= 0) {
-      rejected.push({ order, reason: `'${cardDef(order.cardId)?.name ?? order.cardId}' is not left in the hand to keep` });
-      continue;
-    }
-    if (kept >= maxKeep) {
-      rejected.push({ order, reason: `At most ${maxKeep} card${maxKeep === 1 ? "" : "s"} can be kept for the next round` });
-      continue;
-    }
-    ctx.handLeft.set(order.cardId, left - 1);
-    kept++;
     accepted.push(order);
   }
 }

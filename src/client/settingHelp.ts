@@ -168,20 +168,8 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
     examples: ["off → classic actions", "commandDeck → draw, play and buy cards every round"],
   },
   baseHandSize: {
-    summary: "New cards drawn each round (more at the hand size steps, if set).",
+    summary: "New cards drawn each round; every unplayed card goes to the discard pile first.",
     examples: ["5 → default", "3 → tight choices"],
-  },
-  maxHandSize: {
-    summary: "Normal hand limit: kept cards plus new draws. Extra draws from Cycle and Draw come on top.",
-    examples: ["7 → default (2 kept + 5 drawn)", "5 → keeping a card means drawing fewer"],
-  },
-  maxRetainedCards: {
-    summary: "Unplayed cards you may keep for the next round (📌 on the card); the rest go to the discard pile.",
-    examples: ["2 → default", "0 → every unplayed card is discarded"],
-  },
-  maxExtraDraws: {
-    summary: "Most extra cards from Cycle and Draw effects at one refill.",
-    examples: ["2 → default", "0 → cycling only thins the hand"],
   },
   cardProductionPerPlanet: {
     summary: "Ordinary production cards (Supply, Strike or Fortify alternative, …) per planet per round. Muster, Mercenary Contract and equipment do not count.",
@@ -274,10 +262,6 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
   riskTieRule: {
     summary: "Experimental. Who wins equal dice in Risk combat.",
     examples: ["defender → default", "attacker → attacking gets easier"],
-  },
-  handSizeSteps: {
-    summary: "Experimental. Planet counts at which the hand grows by one card.",
-    examples: ["empty → default: a flat draw every round", "7, 10, 14, 19, 25 → the old growing hand"],
   },
   marketOffers: {
     summary: "Experimental. Cards offered in your market each round.",

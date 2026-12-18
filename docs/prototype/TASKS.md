@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T125. Hand: discard all, draw 5** ([DDR-010 §1](../decisions/domain/DDR-010-command-deck-rebuild.md#1-hand))
-  - Files: `src/engine/cards.ts`, `src/engine/index.ts`, `src/types.ts`, `src/config.ts`, client hand bar / order code
-  - Build: end of round discards the whole hand, draws `baseHandSize`; remove `KEEP_CARD`, `DISCARD_CARD`, `maxRetainedCards`, `maxExtraDraws`, `maxHandSize`, `handSizeSteps`, guaranteed first card, 📌 and 🗑 UI; Draw keeps adding to `extraDraw` until T128
-  - Tests: refill after a round with unplayed cards, reshuffle, old tests adapted
 - [ ] **T126. Action budget `deck` mode** ([DDR-010 §2](../decisions/domain/DDR-010-command-deck-rebuild.md#2-actions))
   - Files: `src/engine/orders.ts`, `src/config.ts`, `src/client/settingHelp.ts`
   - Build: `actionBudgetMode: deck` = `baseActions` + floor(planets / `planetsPerAction`); Command Deck presets use it; lobby fields

@@ -3,9 +3,7 @@ import {
   addPlayCardOrder,
   cardTargetError,
   creditsLeft,
-  keptCards,
   nextCardTarget,
-  toggleKeepCardOrder,
   withPlanetTarget,
 } from "./cards.js";
 import { createOrderDraftState, draftFromOrders, musterBlockedReason, removeDraftOrder, toggleMusterOrder, addSendForcesOrder } from "./orders.js";
@@ -46,7 +44,6 @@ function view(): PlayerView {
       marketCount: 20,
       handSize: 5,
       extraDraw: 0,
-      maxRetained: 2,
     },
   } as unknown as PlayerView;
 }
@@ -107,22 +104,7 @@ describe("client: effects and targets (DDR-009 §1, §2)", () => {
   });
 });
 
-describe("client: keep cards and Muster (DDR-009 §3, §6)", () => {
-  it("keeps at most 2 cards, toggles, and drops a keep when the card is played", () => {
-    const v = view();
-    let d = createOrderDraftState(v);
-    d = toggleKeepCardOrder(d, v, "trade").nextState;
-    d = toggleKeepCardOrder(d, v, "recon").nextState;
-    expect(keptCards(d.orders)).toEqual(["trade", "recon"]);
-    expect(toggleKeepCardOrder(d, v, "stealth").error).toBe("You can keep at most 2 cards for the next round");
-    d = toggleKeepCardOrder(d, v, "recon").nextState;
-    expect(keptCards(d.orders)).toEqual(["trade"]);
-    // Playing the kept Trade drops its keep mark
-    d = addPlayCardOrder(d, v, { cardId: "trade", targets: {} }).nextState;
-    expect(keptCards(d.orders)).toEqual([]);
-    expect(d.remainingBudget).toBe(3);
-  });
-
+describe("client: Muster (DDR-009 §6)", () => {
   it("queues one Muster per planet for 1 action, also after two production cards", () => {
     const v = view();
     let d = createOrderDraftState(v);

@@ -50,17 +50,14 @@ export interface CardZoomState {
 
 /**
  * The enlarged card with all details, next to its card and inside the viewport. A hover zoom
- * ignores the pointer; a pinned one has ✕ and closes on a tap outside. From the hand it offers
- * Discard (DDR-004 §3) while the orders are open.
+ * ignores the pointer; a pinned one has ✕ and closes on a tap outside.
  */
 export function CardZoom({
   zoom,
   onClose,
-  onDiscard,
 }: {
   zoom: CardZoomState;
   onClose: () => void;
-  onDiscard?: (cardId: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
@@ -84,11 +81,6 @@ export function CardZoom({
       <GalleryCard cardId={zoom.cardId} large />
       {zoom.pinned && (
         <div class="card-zoom-actions">
-          {zoom.source === "hand" && onDiscard && (
-            <button type="button" class="btn btn-secondary btn-sm" onClick={() => onDiscard(zoom.cardId)}>
-              🗑 Discard
-            </button>
-          )}
           <button type="button" class="btn btn-secondary btn-sm" aria-label="Close" onClick={onClose}>
             ✕
           </button>

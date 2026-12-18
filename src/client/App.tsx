@@ -107,7 +107,6 @@ import { CardDropHighlights, CardMarkers, EquipmentBadges, HillMarker } from "./
 import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTargets } from "./cardDrag.js";
 import {
   addBuyCardOrder,
-  addDiscardCardOrder,
   handLeft,
   addPlayCardOrder,
   cardHandTargetError,
@@ -116,7 +115,6 @@ import {
   equipmentBadges,
   creditsLeft,
   nextCardTarget,
-  toggleKeepCardOrder,
   withPlanetTarget,
   type CardTargeting,
 } from "./cards.js";
@@ -1320,16 +1318,6 @@ export function App() {
     },
     [cardTargeting, advanceCardPlay]
   );
-  /** Marks a hand card to be kept for the next round, or unmarks it (DDR-009 §3) */
-  const handleKeepCard = useCallback(
-    (cardId: string) => {
-      if (!orderDraft || !view || viewingPastRef.current) return;
-      const res = toggleKeepCardOrder(orderDraft, view, cardId);
-      if (res.success) handleOrdersChanged(res.nextState);
-      else handleOrderError(res.error || "Cannot keep that card");
-    },
-    [orderDraft, view, handleOrdersChanged, handleOrderError]
-  );
   const handleBuyCard = useCallback(
     (cardId: string) => {
       if (!orderDraft || !view || viewingPastRef.current) return;
@@ -1499,19 +1487,6 @@ export function App() {
           if (!panel || !el || !panel.contains(el) || index < 0 || dragLatestRef.current.isReady) return snapBackCardDrag();
           setCardDrag(null);
           handleOrdersChanged(undoCardOrder(draft, index));
-          return;
-        }
-        // On the discard pile of the hand bar: discard it for free (DDR-004 §3)
-        const discardZone = document.getElementById("card-discard-drop");
-        const under = document.elementFromPoint(e.clientX, e.clientY);
-        if (discardZone && under && discardZone.contains(under)) {
-          const res = addDiscardCardOrder(draft, v, key);
-          if (!res.success) {
-            handleOrderError(res.error || "Discard failed");
-            return snapBackCardDrag();
-          }
-          setCardDrag(null);
-          handleOrdersChanged(res.nextState);
           return;
         }
         const hit = planetAtClientPoint(e.clientX, e.clientY);
@@ -2519,16 +2494,6 @@ export function App() {
     <CardZoom
       zoom={cardZoom}
       onClose={closeCardZoom}
-      onDiscard={
-        !isLobbyMode && view?.cards && orderDraft && !isReady && !pastRound
-          ? (cardId) => {
-              setCardZoom(null);
-              const res = addDiscardCardOrder(orderDraft, view, cardId);
-              if (res.success) handleOrdersChanged(res.nextState);
-              else handleOrderError(res.error || "Discard failed");
-            }
-          : undefined
-      }
     />
   ) : null;
   const helpDialog = helpOpen ? <HowToPlay config={currentConfig} onClose={closeHelp} /> : null;
@@ -3087,7 +3052,6 @@ export function App() {
                 onHandCard={handleHandCard}
                 onBuy={handleBuyCard}
                 onChooseMode={handleChooseMode}
-                onKeep={handleKeepCard}
                 onReroll={handleReroll}
                 onCancelTargeting={() => setCardTargeting(null)}
                 readOnly={!!pastRound || (sessionState?.roundInfo.isGameOver ?? false)}
