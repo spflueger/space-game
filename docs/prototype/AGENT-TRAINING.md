@@ -4,7 +4,7 @@
 >
 > - **Status:** Draft
 > - **Date:** 2026-12-16
-> - **Related:** [SPEC §8.4](./SPEC.md#84-simulation-game-modes-ddr-004-ddr-005) (current simulation), [IDEAS §8](./IDEAS.md#8-deck-building-cards-as-actions) (deck building brainstorm), [ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md) (deterministic engine)
+> - **Related:** [SPEC §8.4](./SPEC.md#84-simulation-game-modes-ddr-004-ddr-005) (current simulation), [IDEAS](./IDEAS.md) (deck building brainstorm), [ADR-001](../decisions/architecture/ADR-001-deterministic-game-engine.md) (deterministic engine)
 
 ## 1. Problem
 
@@ -224,4 +224,4 @@ Effort for phases 0–3 is a few days of engineering, as a rough guess; the trai
 2. **Which ruleset first?** Proposal: the current Command Deck preset (to reproduce the Recycler finding), then the revised cards and rules once decided.
 3. **Commit champion weights?** Small JSON files per ruleset would let anyone replay and probe without retraining, but add churn.
 4. **Reuse as an in-game opponent** later (CPU difficulty levels)? Out of scope here.
-5. **Card and command budget redesign** (see [IDEAS §8](./IDEAS.md#8-deck-building-cards-as-actions) and the discussion): the agent is keyword-generic, but every new `TargetKind` needs a generator rule, and a shared command budget changes the legality filter and the features.
+5. **Card and command budget redesign** (see [IDEAS](./IDEAS.md) and the discussion): the agent is keyword-generic, but every new `TargetKind` needs a generator rule, and a shared command budget changes the legality filter and the features.
