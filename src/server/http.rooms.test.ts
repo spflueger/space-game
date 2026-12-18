@@ -328,6 +328,116 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
     });
   });
 
+  describe("watchers over HTTP (SPEC §3.5 \"Watching\")", () => {
+    it("lets anyone watch a casual game live with the whole map and the full log, never the cards", async () => {
+      const host = new Browser(port);
+      const watcher = new Browser(port);
+      const { gameId } = await createRoom(host, "Host", { cardMode: "commandDeck" });
+      expect((await watcher.call("/api/games")).body.games.find((g: any) => g.id === gameId)).toMatchObject({ canWatch: true, watching: false });
+
+      const watch = await watcher.call(`/api/games/${gameId}/watch`, { method: "POST" });
+      expect(watch.status).toBe(200);
+      expect(watch.body.spectatorId).toBe("spectator-1");
+      const lobby = await watcher.call(`/api/games/${gameId}/lobby`);
+      expect(lobby.body).toMatchObject({ mySeatId: null, mySpectatorId: "spectator-1" });
+      expect(lobby.body.spectators).toEqual([{ id: "spectator-1", name: "Spectator", resigned: false }]);
+      expect(JSON.stringify(lobby.body)).not.toContain(await watcher.playerId());
+
+      await host.call(`/api/games/${gameId}/lobby/ready`, { method: "POST", body: { ready: true } });
+      await host.call(`/api/games/${gameId}/start`, { method: "POST" });
+      await host.call(`/api/games/${gameId}/ready`, { method: "POST", body: { ready: true } });
+
+      const state = await watcher.call(`/api/games/${gameId}/state`);
+      expect(state.status).toBe(200);
+      expect(state.body).toMatchObject({ watching: true, spectator: true, spectatorReveal: true, pendingOrders: [] });
+      expect(Object.values(state.body.view.planets).every((p: any) => typeof p.forces === "number")).toBe(true);
+      expect(state.body.view.allCards).toBeUndefined();
+      expect(state.body.view.cards).toBeUndefined();
+      expect(state.body.eventLog.length).toBeGreaterThan(0);
+
+      // Watchers never act
+      expect((await watcher.call(`/api/games/${gameId}/ready`, { method: "POST", body: { ready: true } })).status).toBe(403);
+      expect((await watcher.call(`/api/games/${gameId}/pause`, { method: "POST" })).status).toBe(403);
+      const lobbyAfter = await watcher.call(`/api/games/${gameId}/lobby`);
+      expect(lobbyAfter.body.onlineSeatIds).toEqual(["player-1"]);
+
+      expect((await watcher.call(`/api/games/${gameId}/unwatch`, { method: "POST" })).body.wasWatching).toBe(true);
+      expect((await watcher.call(`/api/games/${gameId}/state`)).status).toBe(403);
+    });
+
+    it("limits outside watchers to maxSpectators and lets the host remove one", async () => {
+      const small = createHttpServer({ maxSpectators: 1 });
+      await new Promise<void>((resolve) => small.listen(0, "127.0.0.1", () => resolve()));
+      const smallPort = (small.address() as { port: number }).port;
+      try {
+        const host = new Browser(smallPort);
+        const { gameId } = (await host.call("/api/games", { method: "POST", body: { name: "Host" } })).body;
+        const first = new Browser(smallPort);
+        const second = new Browser(smallPort);
+        expect((await first.call(`/api/games/${gameId}/watch`, { method: "POST" })).status).toBe(200);
+        expect((await second.call(`/api/games/${gameId}/watch`, { method: "POST" })).status).toBe(409);
+        expect((await host.call("/api/games")).body.games[0].canWatch).toBe(false);
+        // Only the host removes watchers
+        expect((await second.call(`/api/games/${gameId}/kick`, { method: "POST", body: { spectatorId: "spectator-1" } })).status).toBe(403);
+        expect((await host.call(`/api/games/${gameId}/kick`, { method: "POST", body: { spectatorId: "spectator-1" } })).status).toBe(200);
+        expect((await second.call(`/api/games/${gameId}/watch`, { method: "POST" })).status).toBe(200);
+      } finally {
+        await new Promise<void>((resolve) => small.close(() => resolve()));
+      }
+    });
+
+    it("lets a watcher take a free seat, which ends watching, and refuses watching from a seat", async () => {
+      const host = new Browser(port);
+      const guest = new Browser(port);
+      const { gameId } = await createRoom(host, "Host");
+      expect((await host.call(`/api/games/${gameId}/watch`, { method: "POST" })).status).toBe(409);
+      await guest.call(`/api/games/${gameId}/watch`, { method: "POST" });
+      const join = await guest.call(`/api/games/${gameId}/join`, { method: "POST", body: { name: "Guest" } });
+      expect(join.body.seatId).toBe("player-2");
+      const lobby = await guest.call(`/api/games/${gameId}/lobby`);
+      expect(lobby.body).toMatchObject({ mySeatId: "player-2", mySpectatorId: null, spectators: [] });
+    });
+
+    it("refuses watchers in competitive games, where a resigned player leaves the room", async () => {
+      const host = new Browser(port);
+      const guest = new Browser(port);
+      const { gameId } = await createRoom(host, "Host", { matchType: "competitive", playerCount: 3, planetCount: 9 });
+      expect((await guest.call("/api/games")).body.games.find((g: any) => g.id === gameId).canWatch).toBe(false);
+      expect((await guest.call(`/api/games/${gameId}/watch`, { method: "POST" })).status).toBe(409);
+
+      await guest.call(`/api/games/${gameId}/join`, { method: "POST", body: { name: "Guest" } });
+      for (const p of [host, guest]) await p.call(`/api/games/${gameId}/lobby/ready`, { method: "POST", body: { ready: true } });
+      await host.call(`/api/games/${gameId}/start`, { method: "POST" });
+      const quit = await guest.call(`/api/games/${gameId}/quit`, { method: "POST", body: { permanent: true } });
+      expect(quit.body.watching).toBe(false);
+      expect((await guest.call(`/api/games/${gameId}/state`)).status).toBe(403);
+    });
+
+    it("lets a resigned player of a casual game watch on, outside the limit", async () => {
+      const small = createHttpServer({ maxSpectators: 0 });
+      await new Promise<void>((resolve) => small.listen(0, "127.0.0.1", () => resolve()));
+      const smallPort = (small.address() as { port: number }).port;
+      try {
+        const host = new Browser(smallPort);
+        const guest = new Browser(smallPort);
+        const { gameId } = (await host.call("/api/games", { method: "POST", body: { name: "Host", config: { playerCount: 3, planetCount: 9 } } })).body;
+        await guest.call(`/api/games/${gameId}/join`, { method: "POST", body: { name: "Guest" } });
+        for (const p of [host, guest]) await p.call(`/api/games/${gameId}/lobby/ready`, { method: "POST", body: { ready: true } });
+        await host.call(`/api/games/${gameId}/start`, { method: "POST" });
+        const quit = await guest.call(`/api/games/${gameId}/quit`, { method: "POST", body: { permanent: true } });
+        expect(quit.body.watching).toBe(true);
+        const lobby = await guest.call(`/api/games/${gameId}/lobby`);
+        expect(lobby.body.spectators).toEqual([{ id: "spectator-1", name: "Guest", resigned: true }]);
+        expect((await guest.call(`/api/games/${gameId}/state`)).body.watching).toBe(true);
+        expect((await guest.call("/api/players/me")).body.rooms).toEqual([
+          expect.objectContaining({ gameId, seatId: null, watching: true }),
+        ]);
+      } finally {
+        await new Promise<void>((resolve) => small.close(() => resolve()));
+      }
+    });
+  });
+
   describe("planet count validation on the server", () => {
     it("rejects planet counts that are not multiples of the player count or beyond 100", async () => {
       for (const [playerCount, planetCount] of [[4, 21], [4, 22], [3, 100], [2, 102], [4, 104]]) {

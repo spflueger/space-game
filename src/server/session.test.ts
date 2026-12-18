@@ -809,3 +809,60 @@ describe("seat owners (SPEC §7.1)", () => {
     expect(session.getSeatByOwner("bob")!.id).toBe("player-2");
   });
 });
+
+describe("watchers (SPEC §3.5 \"Watching\")", () => {
+  const casual = { ...DEFAULT_CONFIG, playerCount: 2 } as GameConfig;
+
+  it("takes at most maxSpectators outside watchers; resigned players do not count", () => {
+    const session = new GameSession(casual, { clock: new FakeClock(), startInLobby: true, maxSpectators: 2 });
+    expect(session.addSpectator("a", "A").spectator!.id).toBe("spectator-1");
+    expect(session.addSpectator("b", "B").success).toBe(true);
+    expect(session.canWatch()).toBe(false);
+    expect(session.addSpectator("c", "C")).toMatchObject({ success: false, error: expect.stringContaining("2 spectators") });
+    expect(session.addSpectator("r", "R", { resigned: true }).success).toBe(true);
+    // Watching again is a no-op with the same entry
+    expect(session.addSpectator("a", "A").spectator!.id).toBe("spectator-1");
+    expect(session.getSpectators().map((s) => s.name)).toEqual(["A", "B", "R"]);
+    expect(session.removeSpectator("b")).toBe(true);
+    expect(session.canWatch()).toBe(true);
+  });
+
+  it("keeps seats and watching apart", () => {
+    const session = new GameSession(casual, { clock: new FakeClock(), startInLobby: true });
+    session.setOwner("player-1", "host");
+    expect(session.addSpectator("host", "Host")).toMatchObject({ success: false, error: "You have a seat in this game" });
+    session.addSpectator("guest", "Guest");
+    session.claimSeat("player-2", "Guest");
+    session.setOwner("player-2", "guest");
+    expect(session.getSpectator("guest")).toBeUndefined();
+  });
+
+  it("refuses watchers in competitive rooms and drops them when a room turns competitive", () => {
+    const competitive = new GameSession({ ...casual, matchType: "competitive" }, { clock: new FakeClock(), startInLobby: true });
+    expect(competitive.addSpectator("a", "A").success).toBe(false);
+    expect(competitive.addSpectator("r", "R", { resigned: true }).success).toBe(false);
+    expect(competitive.canWatch()).toBe(false);
+
+    const session = new GameSession(casual, { clock: new FakeClock(), startInLobby: true });
+    session.addSpectator("a", "A");
+    session.updateConfig({ matchType: "competitive" });
+    expect(session.getSpectators()).toEqual([]);
+  });
+
+  it("lets the host remove a watcher by public id", () => {
+    const session = new GameSession(casual, { clock: new FakeClock(), startInLobby: true });
+    const { spectator } = session.addSpectator("a", "A");
+    expect(session.kickSpectator("spectator-99")).toBe(false);
+    expect(session.kickSpectator(spectator!.id)).toBe(true);
+    expect(session.getSpectator("a")).toBeUndefined();
+  });
+
+  it("gives watchers no activity: they never keep a room alive", () => {
+    const clock = new FakeClock();
+    const session = new GameSession(casual, { clock, startInLobby: true });
+    const before = session.getLastActivityAt();
+    clock.advanceTime(5000);
+    session.addSpectator("a", "A");
+    expect(session.getLastActivityAt()).toBe(before);
+  });
+});
