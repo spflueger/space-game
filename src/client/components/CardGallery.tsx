@@ -11,7 +11,7 @@ const KEYWORD_ICON: Readonly<Record<string, string>> = {
   draw: "🂠",
   scrap: "♻",
   equip: "🛡",
-  combo: "✚",
+  ally: "✚",
   cycle: "⟳",
   scrapSelf: "♻",
   reveal: "👁",

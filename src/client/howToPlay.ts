@@ -112,7 +112,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
   const siegeBlocks = exchanges !== null && exchanges > 0 && config?.siegeBlocksPlanet !== false;
   // Unused actions: lost, or spent as Generate at resolve time (DDR-003 §9)
   const unusedActions = cards
-    ? "Cards: free, 2+ of one colour: combo. Muster: 1 action, +1." // DDR-007 §4, DDR-009 §6
+    ? "Cards: Ally with a same-colour card. Muster: 1 action, +1." // DDR-010 §5, DDR-009 §6
     : config?.autoGenerate === "farthestFromHome"
       ? "Unused actions become Generate, farthest from home first."
       : config?.autoGenerate === "random"

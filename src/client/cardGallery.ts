@@ -11,7 +11,7 @@ import {
   type DeckCounts,
 } from "../engine/cards.js";
 import { cardKeywords } from "../engine/keywords.js";
-import { comboText } from "../engine/combos.js";
+import { allyText } from "../engine/ally.js";
 import { equipDestroyText, equipEffect } from "../engine/equip.js";
 
 /**
@@ -151,7 +151,7 @@ export function gameGalleryTabs(
 
 /**
  * The lines of a card tile: one per keyword with its explanation (an equip card: its effect, lives
- * and rounds), then the colour combo line (DDR-007 §4) if the card has one.
+ * and rounds), then the Ally line (DDR-010 §5) if the card has one.
  */
 export function cardEffectLines(
   cardId: string
@@ -193,15 +193,15 @@ export function cardEffectLines(
     });
     lines.push(...effectLines(def.secondary));
   }
-  const combo = comboText(cardId);
-  if (combo) {
+  const ally = allyText(cardId);
+  if (ally) {
     const colour = CARD_COLOURS[def.colour].name;
     lines.push({
-      keyword: "combo",
-      label: "Combo",
+      keyword: "ally",
+      label: "Ally",
       amount: 0,
-      title: combo,
-      how: `When you play 2 or more ${colour} cards in one round, each of them adds this once.`,
+      title: ally,
+      how: `When you play another ${colour} card in the same round, this acts once more with the same targets.`,
     });
   }
   return lines;

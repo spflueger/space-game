@@ -2,7 +2,7 @@ import type { GameConfig } from "../config.js";
 import type { PlayerView } from "../engine/view.js";
 import type { CardPlayMode, Order, PlayCardOrder } from "../types.js";
 import { cardActionCost, cardDef, hasSecondary, playEffects, playNetActions } from "../engine/cards.js";
-import { comboBonuses } from "../engine/combos.js";
+import { allyBonuses } from "../engine/ally.js";
 import { cardKeywords } from "../engine/keywords.js";
 import { capitalOf } from "../engine/capital.js";
 import type { Rng } from "../utils/prng.js";
@@ -275,7 +275,7 @@ export function sectorBonusPriority(view: PlayerView, playerId: string): Record<
  * - Scrap / Cycle the cheapest other hand card.
  * - Pay only while the Credits last; every play only while its action cost fits (DDR-010 §2).
  * Then: Muster with the actions left (once per planet, nearest the front first), buy the dearest
- * affordable offers (Produce cards first while it owns few planets). Colour combos happen as they come.
+ * affordable offers (Produce cards first while it owns few planets). Ally bonuses happen as they come.
  */
 export function botCardOrders(
   view: PlayerView,
@@ -450,8 +450,8 @@ export function botCardOrders(
     plays.push(order);
     result.push(order);
   }
-  // Combo Credits pay for buys too (DDR-007 §4)
-  for (const b of comboBonuses(plays)) if (b.handler.id === "credits") credits += b.amount;
+  // Ally Credits pay for buys too (DDR-010 §5)
+  for (const b of allyBonuses(plays)) if (b.handler.id === "credits") credits += b.amount;
 
   // Muster (DDR-009 §6) with the actions left: once per planet, nearest the front first
   for (const p of producers) {

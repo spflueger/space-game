@@ -2632,36 +2632,13 @@ html[data-layout="side"] .lobby-container {
   color: #facc15;
   margin-top: auto;
 }
-/* Colour combos (DDR-007 §4): the combo line, the "triggers now" mark and the hand bar hint */
-.card-combo {
+/* Ally bonus line (DDR-010 §5) */
+.card-ally {
   font-size: 9px;
   color: #a5b4fc;
 }
 .card-tile {
   position: relative;
-}
-.card-combo-ready {
-  position: absolute;
-  top: 3px;
-  right: 4px;
-  font-size: 12px;
-  font-weight: 800;
-  color: #a5b4fc;
-  text-shadow: 0 0 6px rgba(165, 180, 252, 0.8);
-}
-.card-combo-hint {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 4px 0;
-  font-size: 11px;
-}
-.card-combo-on {
-  color: #a5b4fc;
-  font-weight: 700;
-}
-.card-combo-next {
-  color: #94a3b8;
 }
 /* Equip cards (DDR-007 §5): planet panel line and gallery note */
 .equipment-line {

@@ -62,10 +62,10 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
     const plays = orders.filter((o): o is PlayCardOrder => o.type === "PLAY_CARD");
     expect(plays.map((o) => o.cardId).sort()).toEqual(["courier", "strike", "trade"]);
     expect(plays.find((o) => o.cardId === "strike")!.mode).toBe("secondary");
-    // 2 + 2 + 2 = 6 credits, + 2 from the Commerce combo of Trade and Courier (DDR-007 §4) = 8:
-    // Produce first while few planets is Mega Forge (6); the 2 left buy a Courier
+    // 2 + 2 + 2 = 6 credits, + 1 from the Courier's Ally with the Trade (DDR-010 §5) = 7:
+    // Produce first while few planets is Mega Forge (6); the 1 left buys nothing
     const buys = orders.filter((o) => o.type === "BUY_CARD").map((o) => (o as { cardId: string }).cardId);
-    expect(buys).toEqual(["megaForge", "courier"]);
+    expect(buys).toEqual(["megaForge"]);
     expect(validateOrders(state, "player-1", orders, config).rejectedOrders).toEqual([]);
   });
 

@@ -94,8 +94,8 @@ describe("client: effects and targets (DDR-009 §1, §2)", () => {
     d = addPlayCardOrder(d, v, { cardId: "trade", targets: {} }).nextState;
     d = addPlayCardOrder(d, v, t).nextState;
     expect(d.remainingBudget).toBe(2);
-    // 3 + 2 (Trade) − 4 (Pay) + 2 (Commerce combo of Trade and Contract, DDR-007 §4)
-    expect(creditsLeft(v, d.orders)).toBe(3);
+    // 3 + 2 (Trade) − 4 (Pay); no Ally bonus on either card (DDR-010 §5)
+    expect(creditsLeft(v, d.orders)).toBe(1);
     expect(draftFromOrders(v, d.orders).remainingBudget).toBe(2);
     const undone = removeDraftOrder(d, 1);
     expect(undone.remainingBudget).toBe(3);
