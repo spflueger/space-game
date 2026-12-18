@@ -122,10 +122,10 @@ function CardTile({
         aria-label={title ?? `${def.name}: ${cardText(cardId)}`}
         style={{ borderColor: COLOUR[def.colour], touchAction: onPointerDown ? "none" : undefined }}
       >
-        <div class="card-tile-head">
+        <div class="card-art-wrap">
+          <CardArt cardId={cardId} class="card-tile-art" />
           <CardBubbles cardId={cardId} />
         </div>
-        <CardArt cardId={cardId} class="card-tile-art" />
         <span class="card-name">{def.name}</span>
         <span class="card-effects">{cardFaceText(cardId)}</span>
         {allyText(cardId) && <span class="card-ally">{allyText(cardId)}</span>}

@@ -69,7 +69,10 @@ export function GalleryCard({
       onPointerEnter={zoom ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, "gallery") : undefined}
       onPointerLeave={zoom ? () => zoom.unhover() : undefined}
     >
-      <CardArt cardId={cardId} class="gallery-card-art" />
+      <div class="card-art-wrap gallery-art-wrap">
+        <CardArt cardId={cardId} class="gallery-card-art" />
+        <CardBubbles cardId={cardId} large={large} />
+      </div>
       <CardInfoButton cardId={cardId} source="gallery" zoom={zoom} />
       <div class="gallery-card-top">
         <span class="gallery-card-cost" title={`Costs ${def.cost} Credits`}>
@@ -77,7 +80,6 @@ export function GalleryCard({
         </span>
         <span class="gallery-card-name">{def.name}</span>
         {count !== undefined && <span class="gallery-card-count">×{count}</span>}
-        <CardBubbles cardId={cardId} large={large} />
       </div>
       <ul class="gallery-card-fx">
         {cardEffectLines(cardId).map((l, i) => (
