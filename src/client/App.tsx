@@ -66,6 +66,10 @@ import {
   toggleOrSwitchBubbleAction,
   toggleMusterOrder,
   hasPlanetMusterOrder,
+  relocationStatus,
+  relocationBlockedReason,
+  toggleRelocateCapitalOrder,
+  draftedRelocation,
   generateBlockedReason,
   autoGenerateHint,
   addRetreatOrder,
@@ -2665,6 +2669,7 @@ export function App() {
         devViewers={devViewerLabels(lobbyData?.seats, sessionState?.seat.id ?? currentSeatId)}
         credits={view?.cards ? creditsLeft(view, orderDraft?.orders ?? []) : undefined}
         hillScore={view?.hill ? `${view.hill.points[playerId] ?? 0}/${view.hill.pointsToWin}` : undefined}
+        capitalRelocation={relocationStatus(view) ?? undefined}
       />
       {helpDialog}
       {galleryDialog}
@@ -3153,6 +3158,15 @@ export function App() {
                 }
               }}
               musterQueued={!!selectedPlanetId && hasPlanetMusterOrder(orderDraft, selectedPlanetId)}
+              onRelocateCapital={() => {
+                if (orderDraft && view && selectedPlanetId) {
+                  const res = toggleRelocateCapitalOrder(orderDraft, view, selectedPlanetId);
+                  if (res.success) handleOrdersChanged(res.nextState);
+                  else handleOrderError(res.error || "Capital relocation failed");
+                }
+              }}
+              relocationQueued={!!selectedPlanetId && draftedRelocation(orderDraft) === selectedPlanetId}
+              relocationBlocked={selectedPlanetId && view ? relocationBlockedReason(orderDraft, view, selectedPlanetId) : null}
               onScan={() => {
                 if (orderDraft && view && selectedPlanetId) {
                   const res = toggleOrSwitchBubbleAction(orderDraft, view, selectedPlanetId, "SCAN");

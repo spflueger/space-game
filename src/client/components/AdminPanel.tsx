@@ -5,6 +5,7 @@ import {
   DEFAULT_CONFIG,
   EXPERIMENTAL_DEFAULTS,
   CARD_BALANCE_DEFAULTS,
+  MAX_EXTRA_ROUTES,
   MAX_PLAYERS,
   MIN_PLAYERS,
   normalizePlanetCount,
@@ -99,7 +100,8 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     playerCount: config.playerCount ?? 2,
     planetCount: config.planetCount ?? 12,
     distribution: config.distribution ?? "scatter",
-    extraRoutes: config.extraRoutes ?? 0.3,
+    extraRoutes: config.extraRoutes ?? 2,
+    capitalPlacement: config.capitalPlacement ?? "innerRing",
     routeDistance: config.routeDistance ?? 1,
     roundDurationSeconds: config.roundDurationSeconds ?? 60,
     maxRounds: config.maxRounds ?? 30,
@@ -345,7 +347,9 @@ export function AdminPanel({
       // Never submit an invalid combination; the server rejects one anyway
       planetCount: normalizePlanetCount(Number(formData.planetCount) || 12, Number(formData.playerCount) || 2),
       distribution: formData.distribution || "scatter",
-      extraRoutes: Number(formData.extraRoutes) ?? 0.3,
+      // Whole route groups 0–4 (older rooms stored a 0–1 share: round it into range)
+      extraRoutes: Math.max(0, Math.min(MAX_EXTRA_ROUTES, Math.round(Number(formData.extraRoutes) || 0))),
+      capitalPlacement: formData.capitalPlacement || "innerRing",
       routeDistance: Number(formData.routeDistance) ?? 1,
       roundDurationSeconds: Number(formData.roundDurationSeconds) ?? 60,
       maxRounds: Number(formData.maxRounds) ?? 30,
@@ -579,12 +583,27 @@ export function AdminPanel({
                     id="cfg-extraRoutes"
                     name="extraRoutes"
                     min="0"
-                    max="1"
-                    step="0.05"
-                    value={formData.extraRoutes ?? 0.3}
+                    max={String(MAX_EXTRA_ROUTES)}
+                    step="1"
+                    value={formData.extraRoutes ?? 2}
                     onInput={handleChange}
                     required
                   />
+                </div>
+                <div class="admin-form-group" title={settingHelpText("capitalPlacement")}>
+                  <label htmlFor="cfg-capitalPlacement">Capital Placement</label>
+                  <HelpTip field="capitalPlacement" />
+                  <select
+                    id="cfg-capitalPlacement"
+                    name="capitalPlacement"
+                    value={formData.capitalPlacement ?? "innerRing"}
+                    onChange={handleChange}
+                  >
+                    <option value="outerEdge">Outer Edge</option>
+                    <option value="innerRing">Inner Ring (default)</option>
+                    <option value="nearCenter">Near Center</option>
+                    <option value="randomSymmetric">Random Symmetric</option>
+                  </select>
                 </div>
                 <div class="admin-form-group" title={settingHelpText("routeDistance")}>
                   <label htmlFor="cfg-routeDistance">Route Distance</label>

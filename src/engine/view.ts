@@ -4,6 +4,7 @@ import { actionBudget as computeActionBudget } from "./orders.js";
 import { cardDef, handSize } from "./cards.js";
 import { rerollInfo, type RerollInfo } from "./market.js";
 import { playerNetwork } from "./network.js";
+import { capitalOf } from "./capital.js";
 
 /** A player's own cards as the client sees them (DDR-004 §7): never another player's. */
 export interface CardsView {
@@ -108,6 +109,8 @@ export interface PlanetView {
   productionRate: number;
   sector?: number;
   position?: { x: number; y: number };
+  /** Warp planet (public map structure): its Warp routes are usable while the viewer controls it */
+  warp?: true;
   /** Own planets only: true while the planet cannot produce or GENERATE (DDR-003 §7) */
   productionBlocked?: boolean;
   /** True while the planet is under siege, shown only to the players involved (DDR-003 §4) */
@@ -296,6 +299,7 @@ export function getPlayerView(
       productionRate: planet.productionRate,
       sector: planet.sector,
       position: planet.position ? { ...planet.position } : undefined,
+      ...(planet.warp ? { warp: true as const } : {}),
     };
     if (isOwn && planet.productionBlockedUntilRound !== undefined && state.round <= planet.productionBlockedUntilRound) {
       planetsView[id]!.productionBlocked = true;
@@ -336,7 +340,7 @@ export function getPlayerView(
   const cardMode = config?.cardMode === "commandDeck";
   const ownNetwork =
     cardMode && (config?.capitalProductionRadius ?? 1) >= 0
-      ? playerNetwork(state.planets, state.routes, playerId, state.players[playerId]?.homePlanetId, state.beacons?.[playerId], config ?? {})
+      ? playerNetwork(state.planets, state.routes, playerId, capitalOf(state.players[playerId]), state.beacons?.[playerId], config ?? {})
       : null;
 
   return {
@@ -344,11 +348,11 @@ export function getPlayerView(
     playerId,
     planets: planetsView,
     routes: state.routes.map((r) => ({ ...r })),
-    // Other players' home planet ids stay server-side (only the viewer's own is sent)
+    // Other players' home planet, capital and relocation stay server-side (only the viewer's own are sent)
     players: Object.fromEntries(
       Object.entries(state.players).map(([id, p]) => {
-        if (id === playerId || p.homePlanetId === undefined) return [id, { ...p }];
-        const { homePlanetId: _hidden, ...rest } = p;
+        if (id === playerId) return [id, { ...p }];
+        const { homePlanetId: _home, capitalPlanetId: _capital, capitalRelocation: _relocation, ...rest } = p;
         return [id, rest];
       })
     ),

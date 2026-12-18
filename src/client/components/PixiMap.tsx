@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Application, Container, Graphics, Text, TextStyle } from "pixi.js";
-import { fontCounterScale, type RenderMapModel } from "../render.js";
+import { WARP_COLOR, dashSegments, fontCounterScale, type RenderMapModel } from "../render.js";
+
+/** Warp planets and routes (render.ts WARP_COLOR) as a Pixi colour. */
+const WARP_HEX = parseInt(WARP_COLOR.slice(1), 16);
 import type { CameraState } from "../camera.js";
 import { animationFps, MAP_ANIMATION_FPS, perfCounters } from "../perf.js";
 import { FALLBACK_PIXI_VIEWPORT_PX, createViewportSizer, retryAsync, type ViewportSize } from "../pixiLifecycle.js";
@@ -450,7 +453,14 @@ export function PixiMap({
         const isConnectedToSelected =
           Boolean(currentSelectedId && (r.fromId === currentSelectedId || r.toId === currentSelectedId));
 
-        if (isConnectedToSelected) {
+        if (r.warp) {
+          // Warp route: a dashed violet lane, brighter when it starts at the selected planet
+          for (const [x1, y1, x2, y2] of dashSegments(r.x1, r.y1, r.x2, r.y2)) {
+            routeG.moveTo(x1, y1);
+            routeG.lineTo(x2, y2);
+          }
+          routeG.stroke({ color: WARP_HEX, width: isConnectedToSelected ? 3.0 : 2.0, alpha: isConnectedToSelected ? 0.95 : 0.55 });
+        } else if (isConnectedToSelected) {
           // Hyperspace active route: outer electric glow + mid laser + core white beam
           routeG.moveTo(r.x1, r.y1);
           routeG.lineTo(r.x2, r.y2);
@@ -525,6 +535,19 @@ export function PixiMap({
         if (p.radius >= 18) {
           planetG.ellipse(p.x, p.y, p.radius * 1.55, p.radius * 0.42);
           planetG.stroke({ color: 0x94a3b8, width: 1.4, alpha: 0.35 });
+        }
+
+        // Warp planet: a dashed violet ring outside the halo
+        if (p.warp) {
+          const ring = p.radius + 10;
+          const steps = 16;
+          for (let i = 0; i < steps; i += 2) {
+            const a0 = (i / steps) * Math.PI * 2;
+            const a1 = ((i + 1) / steps) * Math.PI * 2;
+            planetG.moveTo(p.x + Math.cos(a0) * ring, p.y + Math.sin(a0) * ring);
+            planetG.arc(p.x, p.y, ring, a0, a1);
+          }
+          planetG.stroke({ color: WARP_HEX, width: 2.0, alpha: 0.9 });
         }
 
         // Reachable tactical target ring

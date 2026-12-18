@@ -1,6 +1,13 @@
 import { COMMAND_DECK_MARKET, DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, MIN_STARTING_DECK, deckCountsErrors, deckSize } from "./engine/cards.js";
 
 export type MapDistribution = "scatter" | "ring";
+/** Where the starting capitals sit on the map (SPEC §4) */
+export type CapitalPlacement = "outerEdge" | "innerRing" | "nearCenter" | "randomSymmetric";
+export const CAPITAL_PLACEMENTS: readonly CapitalPlacement[] = Object.freeze(["outerEdge", "innerRing", "nearCenter", "randomSymmetric"]);
+/** Most symmetric extra route groups (`extraRoutes`). */
+export const MAX_EXTRA_ROUTES = 4;
+// Capital rules live in engine/capital.ts (no imports there, so no import cycle); re-exported here
+export { CAPITAL_CAPTURE_REWARD, CAPITAL_RELOCATION_COST, CAPITAL_RELOCATION_ROUNDS } from "./engine/capital.js";
 export type NeutralDistributionStrategy = "uniform" | "random" | "distance";
 export type NeutralDistanceFocus = "center" | "home";
 export type CombatModel = "risk" | "duel";
@@ -76,8 +83,10 @@ export interface GameConfig {
   planetCount: number;
   /** Layout distribution within a sector: 'scatter' or 'ring' */
   distribution: MapDistribution;
-  /** Share of additional routes beyond a connecting backbone (0–1) */
+  /** Symmetric extra route groups on top of the base routes (0–4); one group = one route per sector */
   extraRoutes: number;
+  /** Where the starting capitals sit: outer edge, inner ring (default), near the centre or random (symmetric) */
+  capitalPlacement: CapitalPlacement;
   /** Transit rounds per route (uniform in v1, >= 1) */
   routeDistance: number;
   /** Planning window length in seconds (> 0) */
@@ -321,7 +330,8 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   playerCount: 2,
   planetCount: 12,
   distribution: "scatter",
-  extraRoutes: 0.3,
+  extraRoutes: 2,
+  capitalPlacement: "innerRing",
   routeDistance: 1,
   roundDurationSeconds: 60,
   maxRounds: 30,
@@ -402,15 +412,17 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     });
   }
 
-  if (
-    typeof config.extraRoutes !== "number" ||
-    Number.isNaN(config.extraRoutes) ||
-    config.extraRoutes < 0 ||
-    config.extraRoutes > 1
-  ) {
+  if (!Number.isInteger(config.extraRoutes) || config.extraRoutes < 0 || config.extraRoutes > MAX_EXTRA_ROUTES) {
     errors.push({
       field: "extraRoutes",
-      message: "extraRoutes must be a number between 0 and 1",
+      message: `extraRoutes must be a whole number of route groups between 0 and ${MAX_EXTRA_ROUTES}`,
+    });
+  }
+
+  if (config.capitalPlacement !== undefined && !CAPITAL_PLACEMENTS.includes(config.capitalPlacement)) {
+    errors.push({
+      field: "capitalPlacement",
+      message: "capitalPlacement must be 'outerEdge', 'innerRing', 'nearCenter' or 'randomSymmetric'",
     });
   }
 

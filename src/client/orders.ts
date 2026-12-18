@@ -1,7 +1,8 @@
-import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, MusterOrder } from "../types.js";
+import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, MusterOrder, RelocateCapitalOrder } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import { playEffects } from "../engine/cards.js";
-import { dropUnpaidBuys } from "./cards.js";
+import { CAPITAL_RELOCATION_COST, capitalOf, relocationRoundsLeft } from "../engine/capital.js";
+import { creditsLeft, dropUnpaidBuys } from "./cards.js";
 
 export interface OrderDraftState {
   playerId: string;
@@ -41,6 +42,7 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
 export function orderActionCost(state: Pick<OrderDraftState, "retreatCostsAction">, order: Order): number {
   if (order.type === "PLAY_CARD") return playEffects(order.cardId, order.mode).action ?? 0;
   if (order.type === "BUY_CARD" || order.type === "DISCARD_CARD" || order.type === "KEEP_CARD") return 0;
+  if (order.type === "RELOCATE_CAPITAL") return 0;
   if (order.type === "RETREAT") return (state.retreatCostsAction ?? false) ? 1 : 0;
   return 1;
 }
@@ -68,8 +70,14 @@ export function addRetreatOrder(
   if (landed <= 0) {
     return { success: false, error: "No landed forces to retreat on this planet", nextState: state };
   }
-  if (!view.routes.some((r) => r.from === planetId && r.to === toPlanetId)) {
-    return { success: false, error: "No direct route between planets", nextState: state };
+  if (!view.routes.some((r) => r.from === planetId && r.to === toPlanetId && !r.warp)) {
+    return {
+      success: false,
+      error: view.routes.some((r) => r.from === planetId && r.to === toPlanetId)
+        ? "A Warp route can only be used from a Warp planet you control"
+        : "No direct route between planets",
+      nextState: state,
+    };
   }
   if (state.orders.some((o) => o.type === "RETREAT" && o.planetId === planetId)) {
     return { success: false, error: "A retreat from this planet is already queued", nextState: state };
@@ -264,6 +272,67 @@ export function toggleMusterOrder(
       orders: [...state.orders, order],
     },
   };
+}
+
+/**
+ * The viewer's pending capital relocation as UI text (SPEC §3.11), or null: destination and the
+ * rounds left until it takes effect, counting the round being planned.
+ */
+export function relocationStatus(
+  view: Pick<PlayerView, "players" | "playerId" | "planets" | "round"> | null
+): { planetId: string; planetName: string; roundsLeft: number; text: string } | null {
+  const relocation = view?.players[view.playerId]?.capitalRelocation;
+  if (!view || !relocation) return null;
+  const roundsLeft = relocationRoundsLeft(relocation, view.round);
+  const planetName = view.planets[relocation.planetId]?.name ?? relocation.planetId;
+  return {
+    planetId: relocation.planetId,
+    planetName,
+    roundsLeft,
+    text: `Capital moves to ${planetName} after ${roundsLeft} more round${roundsLeft === 1 ? "" : "s"} (this one included)`,
+  };
+}
+
+/** The drafted capital relocation's destination, if any (SPEC §3.11). */
+export function draftedRelocation(state: OrderDraftState | null): string | null {
+  return state?.orders.find((o) => o.type === "RELOCATE_CAPITAL")?.planetId ?? null;
+}
+
+/**
+ * Why the capital cannot be moved to this planet right now (SPEC §3.11), or null: Command Deck only
+ * (it costs Credits), an own planet other than the capital, no relocation pending or drafted
+ * elsewhere, and enough Credits left after the drafted plays and buys.
+ */
+export function relocationBlockedReason(
+  state: OrderDraftState | null,
+  view: Pick<PlayerView, "planets" | "players" | "playerId"> & Partial<Pick<PlayerView, "cardMode" | "cards">>,
+  planetId: string
+): string | null {
+  if (view.cardMode !== "commandDeck" || !view.cards) return "Capital relocation costs Credits: Command Deck mode only";
+  const me = view.players[view.playerId];
+  if (view.planets[planetId]?.ownerId !== view.playerId) return "A capital can only move to a planet you control";
+  if (capitalOf(me) === planetId) return "This planet is already your capital";
+  if (me?.capitalRelocation) return "A capital relocation is already pending";
+  const drafted = draftedRelocation(state);
+  if (drafted && drafted !== planetId) return "A capital relocation is already queued this round";
+  if (drafted !== planetId && creditsLeft(view, state?.orders ?? []) < CAPITAL_RELOCATION_COST) {
+    return `Needs ${CAPITAL_RELOCATION_COST} Credits`;
+  }
+  return null;
+}
+
+/** Queues moving the capital to an own planet (no action, 10 Credits), or takes it back (toggle). */
+export function toggleRelocateCapitalOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  planetId: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const existing = state.orders.findIndex((o) => o.type === "RELOCATE_CAPITAL" && o.planetId === planetId);
+  if (existing >= 0) return { success: true, nextState: removeDraftOrder(state, existing) };
+  const blocked = relocationBlockedReason(state, view, planetId);
+  if (blocked) return { success: false, error: blocked, nextState: state };
+  const order: RelocateCapitalOrder = { type: "RELOCATE_CAPITAL", playerId: state.playerId, planetId };
+  return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
 }
 
 export function addScanOrder(

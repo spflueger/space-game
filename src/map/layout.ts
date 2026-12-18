@@ -1,4 +1,4 @@
-import type { GameConfig } from "../config.js";
+import type { CapitalPlacement, GameConfig } from "../config.js";
 import type { Planet } from "../types.js";
 import { createRng } from "../utils/prng.js";
 
@@ -10,6 +10,35 @@ export interface PlanetLayoutResult {
 
 /** Normalised universe: the disk has radius 1 and is mapped onto the unit square later. */
 const HOME_RADIUS = 0.85;
+/**
+ * Distance of the starting capitals from the centre per placement (the disk has radius 1).
+ * Random Symmetric draws one radius between the near-centre and the outer-edge value for all
+ * players. Near Center stays far enough out that the capitals of 4 players are well apart.
+ */
+export const CAPITAL_RADIUS: Readonly<Record<Exclude<CapitalPlacement, "randomSymmetric">, number>> = Object.freeze({
+  outerEdge: HOME_RADIUS,
+  innerRing: 0.6,
+  nearCenter: 0.38,
+});
+
+/**
+ * Polar position of the sector-0 capital for a placement. Every placement keeps the capital in its
+ * own sector and rotates it to every other sector, so all players start alike. Random Symmetric
+ * draws the radius and an angle offset (at most a quarter sector from the middle) from the seed.
+ */
+export function capitalShape(
+  placement: CapitalPlacement,
+  playerCount: number,
+  rng: ReturnType<typeof createRng>
+): { r: number; theta: number } {
+  const sectorAngle = (2 * Math.PI) / playerCount;
+  if (placement === "randomSymmetric") {
+    const r = CAPITAL_RADIUS.nearCenter + rng.next() * (CAPITAL_RADIUS.outerEdge - CAPITAL_RADIUS.nearCenter);
+    const theta = sectorAngle * (0.5 + (rng.next() - 0.5) * 0.5);
+    return { r, theta };
+  }
+  return { r: CAPITAL_RADIUS[placement] ?? CAPITAL_RADIUS.innerRing, theta: sectorAngle * 0.5 };
+}
 const MIN_PLANET_RADIUS = 0.12;
 const MAX_PLANET_RADIUS = 0.95;
 const RIM_RADIUS = 1;
@@ -24,7 +53,7 @@ interface ProtoPlanetShape {
 /**
  * Evenly spaced scatter for one sector (Mitchell's best-candidate sampling).
  *
- * The home planet is fixed on the outer part of the disk, centred in the sector. Every further planet
+ * The home planet is fixed where the capital placement puts it. Every further planet
  * is the best of several random candidates, where "best" means furthest from every already placed
  * planet **including all rotated copies in the other sectors** and from the rim of the universe.
  * That keeps the whole disk (not just one sector) evenly filled, and keeps the result symmetric
@@ -33,7 +62,8 @@ interface ProtoPlanetShape {
 function scatterSector(
   planetsPerSector: number,
   playerCount: number,
-  rng: ReturnType<typeof createRng>
+  rng: ReturnType<typeof createRng>,
+  home: ProtoPlanetShape
 ): ProtoPlanetShape[] {
   const sectorAngle = (2 * Math.PI) / playerCount;
   const placed: { x: number; y: number }[] = [];
@@ -45,8 +75,8 @@ function scatterSector(
     }
   };
 
-  const shapes: ProtoPlanetShape[] = [{ r: HOME_RADIUS, theta: sectorAngle * 0.5 }];
-  addWithRotations(HOME_RADIUS, sectorAngle * 0.5);
+  const shapes: ProtoPlanetShape[] = [home];
+  addWithRotations(home.r, home.theta);
 
   for (let i = 1; i < planetsPerSector; i++) {
     let best: ProtoPlanetShape | null = null;
@@ -143,6 +173,27 @@ function ringSector(planetsPerSector: number, playerCount: number): ProtoPlanetS
 }
 
 /**
+ * Ring layout with a capital placement: on the ring whose radius is closest to the wanted one, the
+ * planet closest to the wanted angle becomes the capital (index 0), so the rings stay regular.
+ * Ties go to the lower index.
+ */
+function withRingCapital(shapes: ProtoPlanetShape[], home: ProtoPlanetShape): ProtoPlanetShape[] {
+  const ringGap = Math.min(...shapes.map((p) => Math.abs(p.r - home.r)));
+  const angleGap = (a: number, b: number) => {
+    const d = Math.abs(a - b) % (2 * Math.PI);
+    return Math.min(d, 2 * Math.PI - d);
+  };
+  let best = -1;
+  shapes.forEach((p, i) => {
+    if (Math.abs(p.r - home.r) > ringGap + 1e-9) return;
+    if (best < 0 || angleGap(p.theta, home.theta) < angleGap(shapes[best]!.theta, home.theta) - 1e-9) best = i;
+  });
+  const result = [...shapes];
+  [result[0], result[best]] = [result[best]!, result[0]!];
+  return result;
+}
+
+/**
  * Generate a rotationally symmetric set of planets partitioned equally among players.
  *
  * The universe forms a circular galactic disk where planets are distributed homogeneously
@@ -150,7 +201,8 @@ function ringSector(planetsPerSector: number, playerCount: number): ProtoPlanetS
  *
  * For each sector (one per player):
  * - Exactly `planetsPerSector` = `planetCount / playerCount` planets are created.
- * - Planet index 0 in each sector is the player's home planet (`startingForces`, owned by `player-${s + 1}`).
+ * - Planet index 0 in each sector is the player's home planet (`startingForces`, owned by `player-${s + 1}`),
+ *   placed by `capitalPlacement` (outer edge, inner ring, near the centre or random but symmetric).
  * - All other planets in the sector are neutral (`neutralForces`, `ownerId: null`).
  * - Positions in sector 0 are arranged into rings with planet density proportional to ring radius
  *   to achieve a homogenous spatial distribution across the disk.
@@ -264,13 +316,15 @@ export function generateLayout(config: GameConfig): PlanetLayoutResult {
 
   const protoPlanets: ProtoPlanetShape[] = [];
 
+  const placement = config.capitalPlacement ?? "innerRing";
+  const home = capitalShape(placement, playerCount, rng);
   if (planetsPerSector === 1) {
-    // Only home planets: placed along a single outer ring
-    protoPlanets.push({ r: 0.85, theta: sectorAngle * 0.5 });
+    // Only home planets
+    protoPlanets.push(home);
   } else if (distribution === "ring") {
-    protoPlanets.push(...ringSector(planetsPerSector, playerCount));
+    protoPlanets.push(...withRingCapital(ringSector(planetsPerSector, playerCount), home));
   } else {
-    protoPlanets.push(...scatterSector(planetsPerSector, playerCount, rng));
+    protoPlanets.push(...scatterSector(planetsPerSector, playerCount, rng, home));
   }
 
   const sectorForces = calculateSectorNeutralForces(protoPlanets, config, rng);

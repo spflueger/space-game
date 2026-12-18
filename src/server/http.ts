@@ -50,7 +50,33 @@ export interface HttpServerOptions {
 /** How the room list names a room's status (SPEC §7.1 "Identity and rooms"). */
 export type RoomPhase = "waiting" | "active" | "completed";
 
-export function roomPhase(status: SessionStatus): RoomPhase {
+export /**
+ * Public map structure for the lobby preview (no token required). Planet owners are the starting
+ * capitals only before the game starts; while it runs they are withheld, since the live owners and
+ * other players' home planets are fog-of-war information (SPEC §3.4).
+ */
+function mapPreviewData(session: GameSession) {
+  const rawState = session.getState();
+  const showOwners = session.getStatus() !== "in_progress";
+  return {
+    seed: session.getConfig().seed,
+    planets: Object.values(rawState.planets).map((p) => ({
+      id: p.id,
+      name: p.name,
+      ownerId: showOwners ? p.ownerId : null,
+      position: p.position,
+      ...(p.warp ? { warp: true } : {}),
+    })),
+    routes: rawState.routes.map((r) => ({
+      from: r.from,
+      to: r.to,
+      ...(r.warp ? { warp: true } : {}),
+      ...(r.extra ? { extra: true } : {}),
+    })),
+  };
+}
+
+function roomPhase(status: SessionStatus): RoomPhase {
   return status === "lobby" ? "waiting" : status === "in_progress" ? "active" : "completed";
 }
 
@@ -302,7 +328,6 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
       // 2a. Public Lobby / Session endpoints (no token required)
       if (method === "GET" && subpath === "lobby") {
-        const rawState = session.getState();
         return sendJson(200, {
           gameId,
           status: session.getStatus(),
@@ -314,39 +339,13 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           devMode,
           // This browser profile's seat here, so a new tab continues as the same player
           you: profileSeat ? { seatId: profileSeat.id, name: profileSeat.name, token: profileSeat.token } : null,
-          mapPreview: {
-            seed: session.getConfig().seed,
-            planets: Object.values(rawState.planets).map((p) => ({
-              id: p.id,
-              name: p.name,
-              ownerId: p.ownerId,
-              position: p.position,
-            })),
-            routes: rawState.routes.map((r) => ({
-              from: r.from,
-              to: r.to,
-            })),
-          },
+          mapPreview: mapPreviewData(session),
         });
       }
 
       // Public map preview: GET /api/games/:id/map-preview
       if (method === "GET" && subpath === "map-preview") {
-        const rawState = session.getState();
-        return sendJson(200, {
-          gameId,
-          seed: session.getConfig().seed,
-          planets: Object.values(rawState.planets).map((p) => ({
-            id: p.id,
-            name: p.name,
-            ownerId: p.ownerId,
-            position: p.position,
-          })),
-          routes: rawState.routes.map((r) => ({
-            from: r.from,
-            to: r.to,
-          })),
-        });
+        return sendJson(200, { gameId, ...mapPreviewData(session) });
       }
 
       // Join game: POST /api/games/:id/join

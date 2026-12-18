@@ -1,6 +1,7 @@
 import type { PlayerView, PlanetView } from "../engine/view.js";
 import { cardDef } from "../engine/cards.js";
 import { keywordHandler } from "../engine/keywords.js";
+import { CAPITAL_RELOCATION_COST } from "../engine/capital.js";
 
 export interface RenderPlanet {
   id: string;
@@ -12,6 +13,8 @@ export interface RenderPlanet {
   x: number; // pixel coord
   y: number; // pixel coord
   radius: number;
+  /** Warp planet: drawn with a violet Warp ring */
+  warp?: boolean;
 }
 
 /**
@@ -89,6 +92,8 @@ export function formatOrderDisplay(view: PlayerView | null, order: {
   } else if (order.type === "RETREAT") {
     const targetName = order.toPlanetId ? getPlanetDisplayName(view, order.toPlanetId) : "?";
     return `RETREAT from ${originName} → ${targetName}`;
+  } else if (order.type === "RELOCATE_CAPITAL") {
+    return `MOVE CAPITAL to ${originName} (${CAPITAL_RELOCATION_COST} Credits)`;
   }
 
   return `${order.type} on ${originName}`;
@@ -101,6 +106,30 @@ export interface RenderRoute {
   y1: number;
   x2: number;
   y2: number;
+  /** Warp route between two Warp planets: drawn as a dashed violet lane */
+  warp?: boolean;
+  /** One of the extra route groups */
+  extra?: boolean;
+}
+
+/** Colour of Warp planets and Warp routes on the maps. */
+export const WARP_COLOR = "#a855f7";
+
+/**
+ * Dash segments of a straight line from (x1, y1) to (x2, y2): `dash` long, `gap` apart. Used for
+ * the Warp routes, so the map shows them as a lane of their own.
+ */
+export function dashSegments(x1: number, y1: number, x2: number, y2: number, dash = 10, gap = 7): Array<[number, number, number, number]> {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  if (length <= 0) return [];
+  const ux = (x2 - x1) / length;
+  const uy = (y2 - y1) / length;
+  const result: Array<[number, number, number, number]> = [];
+  for (let at = 0; at < length; at += dash + gap) {
+    const end = Math.min(length, at + dash);
+    result.push([x1 + ux * at, y1 + uy * at, x1 + ux * end, y1 + uy * end]);
+  }
+  return result;
 }
 
 /**
@@ -506,6 +535,7 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
       x,
       y,
       radius: isOwned ? 24 : 20,
+      ...(planet.warp ? { warp: true } : {}),
     });
   }
 
@@ -528,6 +558,8 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
         y1: pos1.y,
         x2: pos2.x,
         y2: pos2.y,
+        ...(route.warp ? { warp: true } : {}),
+        ...(route.extra ? { extra: true } : {}),
       });
     }
   }

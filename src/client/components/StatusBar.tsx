@@ -51,6 +51,8 @@ interface StatusBarProps {
   credits?: number;
   /** King of the Hill: "own points / points to win" (DDR-005); hidden when undefined */
   hillScore?: string;
+  /** Pending capital relocation (SPEC §3.11): rounds left and a description; hidden when undefined */
+  capitalRelocation?: { roundsLeft: number; text: string };
 }
 
 export function StatusBar({
@@ -65,6 +67,7 @@ export function StatusBar({
   autoGenerateHint = null,
   credits,
   hillScore,
+  capitalRelocation,
   isCreator = false,
   compact = false,
   onQuit,
@@ -233,6 +236,12 @@ export function StatusBar({
               <span class="pill-value">{hillScore}</span>
             </div>
           )}
+          {capitalRelocation && (
+            <div class="hud-pill pill-capital" id="capital-relocation-info" title={capitalRelocation.text}>
+              <span class="pill-icon">🏛</span>
+              <span class="pill-value">{capitalRelocation.roundsLeft}</span>
+            </div>
+          )}
 
           {canReplay && onReplayLastRound && (
             <button
@@ -367,6 +376,15 @@ export function StatusBar({
             <span class="pill-icon">◈</span>
               <span class="pill-label">{RESOURCE_NAME.toUpperCase()}:</span>
             <span class="pill-value">{credits}</span>
+          </div>
+        )}
+        {capitalRelocation && (
+          <div class="hud-pill pill-capital" id="capital-relocation-info" title={capitalRelocation.text}>
+            <span class="pill-icon">🏛</span>
+            <span class="pill-label">CAPITAL MOVE:</span>
+            <span class="pill-value">
+              {capitalRelocation.roundsLeft} {capitalRelocation.roundsLeft === 1 ? "round" : "rounds"}
+            </span>
           </div>
         )}
         {hillScore !== undefined && (

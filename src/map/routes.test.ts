@@ -11,8 +11,9 @@ describe("generateRoutes and isMapFair", () => {
     const routes2 = generateRoutes(layout.planets, DEFAULT_CONFIG);
     expect(routes1).toEqual(routes2);
 
-    const routesDiffSeed = generateRoutes(layout.planets, { ...DEFAULT_CONFIG, seed: 42 });
-    expect(routes1).not.toEqual(routesDiffSeed);
+    // Another seed gives another map (the layout differs, the routes follow it)
+    const other = { ...DEFAULT_CONFIG, seed: 42 };
+    expect(routes1).not.toEqual(generateRoutes(generateLayout(other).planets, other));
   });
 
   it("produces fair connected maps across various seeds, player counts, and distributions", () => {
@@ -24,7 +25,7 @@ describe("generateRoutes and isMapFair", () => {
       { playerCount: 4, planetCount: 16, distribution: "scatter", seed: 5 },
       { playerCount: 4, planetCount: 16, distribution: "ring", seed: 6 },
       { playerCount: 2, planetCount: 6, extraRoutes: 0, seed: 7 },
-      { playerCount: 2, planetCount: 6, extraRoutes: 1, seed: 8 },
+      { playerCount: 2, planetCount: 6, extraRoutes: 4, seed: 8 },
     ];
 
     for (const testCase of testCases) {
@@ -67,7 +68,7 @@ describe("generateRoutes and isMapFair", () => {
     for (const distribution of ["scatter", "ring"] as const) {
       for (const playerCount of [2, 3, 4]) {
         for (const perSector of [2, 3, 4, 6, 8]) {
-          for (const extraRoutes of [0, 0.3, 1]) {
+          for (const extraRoutes of [0, 2, 4]) {
             for (let seed = 1; seed <= 10; seed++) {
               sweep.push({
                 ...DEFAULT_CONFIG,
@@ -177,9 +178,9 @@ describe("generateRoutes and isMapFair", () => {
         build({ ...DEFAULT_CONFIG, planetCount: 20, seed: 4, extraRoutes }).undirected.length;
       const planetCount = 20;
       expect(countAt(0)).toBeGreaterThanOrEqual(planetCount - 1); // at least a spanning tree
-      expect(countAt(1)).toBeGreaterThan(countAt(0));
-      expect(countAt(0.3)).toBeGreaterThanOrEqual(countAt(0));
-      expect(countAt(0.3)).toBeLessThanOrEqual(countAt(1));
+      expect(countAt(4)).toBeGreaterThan(countAt(0));
+      expect(countAt(2)).toBeGreaterThanOrEqual(countAt(0));
+      expect(countAt(2)).toBeLessThanOrEqual(countAt(4));
     });
   });
 
