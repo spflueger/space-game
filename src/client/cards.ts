@@ -13,6 +13,7 @@ import {
   playEffects,
   playNetActions,
   type CardCategory,
+  type CardColour,
   type EquipDestroy,
 } from "../engine/cards.js";
 import { allyBonuses, allyText } from "../engine/ally.js";
@@ -454,7 +455,7 @@ export function instantPlayOrder(
  * of an equip card, Ally. `how` explains it on hover or tap.
  */
 export interface CardBubble {
-  kind: "actions" | "category" | "destroy" | "ally";
+  kind: "actions" | "role" | "category" | "destroy" | "ally";
   icon: string;
   /** Short text next to the icon, may be "" */
   label: string;
@@ -462,6 +463,13 @@ export interface CardBubble {
 }
 
 const CATEGORY_ICON: Readonly<Record<CardCategory, string>> = { permanent: "↻", consumable: "✕", equipment: "🛡" };
+
+const ROLE_ICON: Readonly<Record<CardColour, string>> = {
+  military: "⚔",
+  industry: "⚙",
+  commerce: "◈",
+  intel: "👁",
+};
 
 const DESTROY_BUBBLE: Readonly<Record<EquipDestroy, { icon: string; how: (lives: number) => string }>> = {
   lives: {
@@ -484,6 +492,12 @@ export function cardBubbles(cardId: string): CardBubble[] {
       icon: "⚡",
       label: String(acts),
       how: acts === 0 ? "Free to play: uses no action." : `Uses ${acts} action${acts === 1 ? "" : "s"} when played.`,
+    },
+    {
+      kind: "role",
+      icon: ROLE_ICON[def.colour],
+      label: "",
+      how: `${CARD_COLOUR_NAMES[def.colour]} card.`,
     },
     { kind: "category", icon: CATEGORY_ICON[category], label: "", how: CARD_CATEGORY_HELP[category] },
   ];

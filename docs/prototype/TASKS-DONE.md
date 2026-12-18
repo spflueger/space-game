@@ -933,3 +933,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/CardPanel.tsx`, `src/client/style.css`
   - Build: horizontal scrollable shelves for trade row cards and fixed-price supplies; clear sub-header for supplies; prevents awkward multi-row wrapping on narrow/mobile viewports
   - Tests: `npm test` and `npm run check` green
+- [x] **T140. Card top bubbles, role icon and tooltip removal** ([DDR-010 §5](../decisions/domain/DDR-010-command-deck-rebuild.md#5-card-faces-colours-and-ally-effects))
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/components/CardGallery.tsx`, `src/client/components/CardBubbles.tsx`, `src/client/cards.ts`, `src/client/style.css`
+  - Build: bubbles moved to top header; role icon bubble (military, industry, commerce, intel); remove redundant popover tooltips and bottom role label in favor of Card Zoom
+  - Tests: `npm test` green, card bubble unit tests updated
