@@ -65,11 +65,8 @@ describe("card drag and drop (SPEC §3.8.1)", () => {
     expect(dropCardOnMap(v, [], { cardId: "supply", targets: {} }, null).ok).toBe(false);
     // Credits: anywhere on the map
     expect(dropCardOnMap(v, [], { cardId: "trade", targets: {} }, null)).toMatchObject({ ok: true, complete: true });
-    // Two targets: the first drop keeps targeting for the second
-    const first = dropCardOnMap(v, [], { cardId: "battleCruiser", targets: {} }, "a");
-    expect(first).toEqual({ ok: true, complete: false, targeting: { cardId: "battleCruiser", targets: { produce: "a" } } });
     // Scrap needs a hand card: the drop keeps targeting
-    expect(dropCardOnMap(v, [], { cardId: "recycler", targets: {} }, null)).toMatchObject({ ok: true, complete: false });
+    expect(dropCardOnMap(v, [], { cardId: "salvageYard", targets: {} }, null)).toMatchObject({ ok: true, complete: false });
   });
 
   it("lists queued plays and buys and takes them back into the hand and the offers", () => {

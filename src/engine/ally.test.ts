@@ -106,11 +106,11 @@ describe("ally effects (DDR-010 §5)", () => {
 
   it("books the Ally Credits at validation, so they pay for this round's buys", () => {
     const s = state();
-    s.cards!["player-1"]!.offers = ["laserTower"]; // costs 5
-    const buy: Order = { type: "BUY_CARD", playerId: "player-1", planetId: "", cardId: "laserTower" };
-    // Trade 2 + Courier 2 + Ally 1 = 5
+    s.cards!["player-1"]!.offers = ["megaForge"]; // costs 6
+    const buy: Order = { type: "BUY_CARD", playerId: "player-1", planetId: "", cardId: "megaForge" };
+    // Trade 2 + Courier 3 + Ally 1 = 6
     expect(validateOrders(s, "player-1", [play("trade"), play("courier"), buy], config).rejectedOrders).toEqual([]);
-    // Bank 2 + Courier 2 without a partner card: 4 < 5
+    // Bank 2 + Courier 3 without a partner card: 5 < 6
     s.cards!["player-1"]!.bank = 2;
     expect(validateOrders(s, "player-1", [play("courier"), buy], config).rejectedOrders).toHaveLength(1);
   });
@@ -123,8 +123,8 @@ describe("ally effects (DDR-010 §5)", () => {
     );
     // 2 + 2 Produce and no colour default for the Supplies, + 1 passive
     expect(r.nextState.planets.a!.forces).toBe(10 + 4 + 1);
-    // Trade 2 + Courier 2 + its Ally 1
-    expect(r.nextState.cards!["player-1"]!.bank).toBe(2 + 2 + 1);
+    // Trade 2 + Courier 3 + its Ally 1
+    expect(r.nextState.cards!["player-1"]!.bank).toBe(2 + 3 + 1);
     const allies = r.events.filter((e) => e.type === "CARD_ALLY");
     expect(allies.map((e) => e.data!.colour)).toEqual(["commerce"]);
     expect(allies[0]!.description).toBe("P1's Commerce Ally: +1 Credits (Courier)");
@@ -135,6 +135,6 @@ describe("ally effects (DDR-010 §5)", () => {
   it("does nothing without a partner card of the colour", () => {
     const r = resolveTurn(state(), { "player-1": [play("supply", { produce: "a" }), play("courier")] }, config);
     expect(r.events.some((e) => e.type === "CARD_ALLY")).toBe(false);
-    expect(r.nextState.cards!["player-1"]!.bank).toBe(2);
+    expect(r.nextState.cards!["player-1"]!.bank).toBe(3);
   });
 });

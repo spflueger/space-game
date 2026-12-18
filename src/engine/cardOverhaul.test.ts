@@ -121,29 +121,20 @@ function gains(events: ReturnType<typeof resolveTurn>["events"], planetId: strin
 }
 
 describe("starting deck and card data (DDR-009 §1, §9)", () => {
-  it("is 16 cards: Industry 5, Commerce 3, Intel 4, Military 4", () => {
+  it("is 10 cards: 5 Supply, 3 Trade, 2 Strike (DDR-010 §8)", () => {
     const deck = deckList(DEFAULT_STARTING_DECK);
-    expect(deck).toHaveLength(16);
+    expect(deck).toHaveLength(10);
     expect(DEFAULT_CONFIG.startingDeck).toEqual(DEFAULT_STARTING_DECK);
     const byColour: Record<string, number> = {};
     for (const id of deck) byColour[CARDS[id]!.colour] = (byColour[CARDS[id]!.colour] ?? 0) + 1;
-    expect(byColour).toEqual({ industry: 5, commerce: 3, intel: 4, military: 4 });
+    expect(byColour).toEqual({ industry: 5, commerce: 3, military: 2 });
   });
-
-  it("gives every starting card a primary effect and an alternative", () => {
-    for (const id of Object.keys(DEFAULT_STARTING_DECK)) {
-      expect(CARDS[id]!.secondary, id).toBeDefined();
-    }
-    expect(playEffects("supply", "primary")).toEqual({ produce: 2 });
-    expect(playEffects("supply", "secondary")).toEqual({ credits: 1 });
-    expect(playEffects("trade", "secondary")).toEqual({ credits: 1, cycle: 1 });
-    expect(playEffects("recycle", "primary")).toEqual({ scrap: 1, draw: 1 });
-    expect(playEffects("recycle", "secondary")).toEqual({ scrapSelf: 1, draw: 1 });
-    expect(playEffects("strike", "secondary")).toEqual({ produce: 1 });
-    expect(playEffects("fortify", "primary")).toEqual({ fortify: 2 });
-    expect(playEffects("autoFactory", "secondary")).toEqual({ scrapSelf: 1, produce: 2 });
+  it("has alternatives only where the primary often has no target (DDR-010 §5)", () => {
+    for (const id of Object.keys(DEFAULT_STARTING_DECK)) expect(CARDS[id]!.secondary, id).toBeUndefined();
+    expect(playEffects("reconDrone", "primary")).toEqual({ reveal: 1 });
+    expect(playEffects("reconDrone", "secondary")).toEqual({ stealth: 1 });
+    expect(playEffects("productionBeacon", "secondary")).toEqual({ outpost: 1 });
   });
-
   it("knows three categories", () => {
     expect(cardCategory("supply")).toBe("permanent");
     expect(cardCategory("mercenaryContract")).toBe("consumable");
@@ -155,17 +146,25 @@ describe("starting deck and card data (DDR-009 §1, §9)", () => {
 
 describe("primary and alternative effects (DDR-009 §1)", () => {
   it("uses one effect per play, never both", () => {
-    const s = state(["supply", "supply"]);
-    const { nextState, events } = resolveTurn(s, { [P1]: [play("supply", { produce: "c0" }), play("supply", {}, "secondary")] }, config, 5);
-    // Primary: +2 units (no colour combo, DDR-010 §5); alternative: +1 Credit, no units
-    expect(gains(events, "c0").supply).toBe(2);
-    expect(nextState.cards![P1]!.bank).toBe(1);
-    expect(events.filter((e) => e.type === "CARD_PLAYED").map((e) => e.description)).toEqual([
-      "P1 played Supply (Primary), Produce C0",
-      "P1 played Supply (Alternative)",
+    const s = state(["reconDrone", "reconDrone"]);
+    const move = send("c4", "e0", 3);
+    const { nextState, events } = resolveTurn(
+      s,
+      { [P1]: [move, play("reconDrone", { reveal: "e0" }), play("reconDrone", { stealth: "c4>e0" }, "secondary")] },
+      config,
+      5
+    );
+    // Primary: Reveal only; alternative: Stealth only
+    expect(nextState.scanIntel[P1]!.planets!.e0).toMatchObject({ source: "scan" });
+    expect(events.filter((e) => e.type === "CARD_PLAYED").map((e) => [e.data!.mode, Object.keys(e.data!.targets as object)])).toEqual([
+      ["primary", ["reveal"]],
+      ["secondary", ["stealth"]],
+    ]);
+    expect(events.filter((e) => e.type === "CARD_PLAYED").map((e) => e.description.split(",")[0])).toEqual([
+      "P1 played Recon Drone (Reveal)",
+      "P1 played Recon Drone (Stealth)",
     ]);
   });
-
   it("rejects an alternative a card does not have, and an unknown mode", () => {
     const s = state(["courier", "supply"]);
     const v = validateOrders(s, P1, [play("courier", {}, "secondary"), { ...play("supply", { produce: "c0" }), mode: "both" as never }], config);
@@ -173,40 +172,19 @@ describe("primary and alternative effects (DDR-009 §1)", () => {
   });
 
   it("keeps the alternative useful when the primary has no target", () => {
-    // No attack this round: Strike cannot Assault an own planet, but its alternative produces
-    const s = state(["strike", "fortify", "recon"]);
-    const v = validateOrders(s, P1, [play("strike", { assault: "c0" }), play("strike", { produce: "c3" }, "secondary")], config);
+    // Recon Drone cannot Reveal an own planet, but its alternative hides an own Move
+    const s = state(["reconDrone"]);
+    const move = send("c4", "e0", 3);
+    const v = validateOrders(s, P1, [move, play("reconDrone", { reveal: "c2" })], config);
     expect(v.rejectedOrders).toHaveLength(1);
-    expect(v.acceptedOrders).toHaveLength(1);
-    const { events } = resolveTurn(
-      s,
-      { [P1]: [play("strike", { produce: "c3" }, "secondary"), play("fortify", { produce: "c3" }, "secondary"), play("recon", { cycle: "strike" }, "secondary")] },
-      config,
-      5
-    );
-    expect(gains(events, "c3").strike).toBe(1);
-    expect(gains(events, "c3").fortify).toBe(1);
+    expect(validateOrders(s, P1, [move, play("reconDrone", { stealth: "c4>e0" }, "secondary")], config).rejectedOrders).toEqual([]);
   });
-
-  it("Recon reveals a planet that is not yours, live like a Scan; Stealth's alternative scouts a neighbour", () => {
-    const s = state(["recon", "stealth"]);
-    expect(validateOrders(s, P1, [play("recon", { reveal: "c2" })], config).rejectedOrders[0]!.reason).toContain("not yours");
-    expect(validateOrders(s, P1, [play("stealth", { scout: "e0" }, "secondary")], config).rejectedOrders).toEqual([]);
-    const { nextState } = resolveTurn(s, { [P1]: [play("recon", { reveal: "e0" })] }, config, 5);
+  it("Recon Drone reveals a planet that is not yours, live like a Scan", () => {
+    const s = state(["reconDrone"]);
+    expect(validateOrders(s, P1, [play("reconDrone", { reveal: "c2" })], config).rejectedOrders[0]!.reason).toContain("not yours");
+    const { nextState } = resolveTurn(s, { [P1]: [play("reconDrone", { reveal: "e0" })] }, config, 5);
     expect(nextState.scanIntel[P1]!.planets!.e0).toMatchObject({ source: "scan", ownerId: P2 });
     expect(getPlayerView(nextState, P1, config).planets.e0!.forces).not.toBeNull();
-  });
-
-  it("Fortify prevents up to 2 casualties of the defenders in this round's battle", () => {
-    const attack = send("e0", "c4", 8, P2);
-    // One exchange: the same dice with and without Fortify
-    const oneExchange = { ...config, combatModel: "duel", exchangesPerRound: 1 } as GameConfig;
-    const without = resolveTurn(state(), { [P2]: [attack] }, oneExchange, 21);
-    const withFortify = resolveTurn(state(["fortify"]), { [P1]: [play("fortify", { fortify: "c4" })], [P2]: [attack] }, oneExchange, 21);
-    const lost = (r: typeof without) => r.events.find((e) => e.type === "BATTLE_RESOLVED")!.data!.defenderLosses as number;
-    expect(lost(without)).toBeGreaterThanOrEqual(2);
-    expect(lost(withFortify)).toBe(lost(without) - 2);
-    expect(withFortify.events.some((e) => e.type === "FORTIFY" && e.data?.prevented === 2)).toBe(true);
   });
 });
 
@@ -248,16 +226,6 @@ describe("hand (DDR-010 §1)", () => {
     expect([...c.hand, ...c.draw, ...c.discard].sort()).toEqual(["a", "b", "x"]);
   });
 
-  it("cycles a card: it goes to the discard pile and the next refill draws one more", () => {
-    const s = state(["trade", "recon", "strike"]);
-    const { nextState } = resolveTurn(s, { [P1]: [play("trade", { cycle: "recon" }, "secondary")] }, config, 5);
-    const c = nextState.cards![P1]!;
-    expect(c.bank).toBe(1);
-    // 5 + 1 extra
-    expect(c.hand).toHaveLength(6);
-    expect(c.discard).toContain("recon");
-  });
-
   it("reshuffles the discard pile when the draw pile runs out", () => {
     const s = state(["trade"]);
     s.cards![P1] = cards(["trade"], { draw: ["supply", "supply"], discard: ["recon", "stealth", "strike", "fortify"] });
@@ -269,33 +237,15 @@ describe("hand (DDR-010 §1)", () => {
     expect([...c.hand, ...c.draw, ...c.discard].sort()).toEqual(["fortify", "recon", "stealth", "strike", "supply", "supply", "trade"]);
   });
 
-  it("Recycle removes another card for good and draws 1; its alternative removes itself", () => {
-    const s = state(["recycle", "strike", "fortify"]);
-    // Draw plays are played at once and lock (DDR-010 §3)
-    const i1 = instantPlay(s, P1, play("recycle", { scrap: "strike" }) as never, config);
-    if (!i1.ok) throw new Error(i1.error);
-    const r1 = resolveTurn(i1.nextState, {}, config, 5);
-    const c1 = r1.nextState.cards![P1]!;
-    const all1 = [...c1.hand, ...c1.draw, ...c1.discard];
-    expect(all1.filter((x) => x === "strike")).toHaveLength(0);
-    expect(all1).toContain("recycle");
-    expect(c1.hand).toHaveLength(5);
-    const i2 = instantPlay(s, P1, play("recycle", {}, "secondary") as never, config);
-    if (!i2.ok) throw new Error(i2.error);
-    const r2 = resolveTurn(i2.nextState, {}, config, 5);
-    const c2 = r2.nextState.cards![P1]!;
-    expect([...c2.hand, ...c2.draw, ...c2.discard]).not.toContain("recycle");
-    expect(r2.events.find((e) => e.type === "CARD_PLAYED")!.description).toContain("leaves the game");
-  });
 });
 
 describe("production limits, Muster and Mercenary Contract (DDR-009 §4, §6, §11)", () => {
   it("allows two production cards per planet, a third is rejected", () => {
-    const s = state(["supply", "supply", "supply", "strike"]);
+    const s = state(["supply", "supply", "supply", "assemblyLine"]);
     const v = validateOrders(
       s,
       P1,
-      [play("supply", { produce: "c1" }), play("strike", { produce: "c1" }, "secondary"), play("supply", { produce: "c1" }), play("supply", { produce: "c2" })],
+      [play("supply", { produce: "c1" }), play("assemblyLine", { produce: "c1" }), play("supply", { produce: "c1" }), play("supply", { produce: "c2" })],
       config
     );
     expect(v.rejectedOrders.map((r) => r.reason)).toEqual(["Supply: at most 2 production cards per planet per round"]);
@@ -313,7 +263,7 @@ describe("production limits, Muster and Mercenary Contract (DDR-009 §4, §6, §
     expect(validateOrders(s, P1, [muster("c0")], { ...config, cardMode: "off" }).rejectedOrders).toHaveLength(1);
   });
 
-  it("Mercenary Contract: 4 Credits and 1 action for 3 units, after two production cards and a Muster", () => {
+  it("Mercenary Contract: 1 action for 3 units, after two production cards and a Muster (DDR-010 §8)", () => {
     const s = state(["supply", "supply", "mercenaryContract"]);
     s.cards![P1]!.bank = 5;
     const orders = [play("supply", { produce: "c0" }), play("supply", { produce: "c0" }), muster("c0"), play("mercenaryContract", { hire: "c0" })];
@@ -323,21 +273,15 @@ describe("production limits, Muster and Mercenary Contract (DDR-009 §4, §6, §
     // 2 + 2 Supply, 1 Muster, 3 Mercenary
     expect(gains(events, "c0")).toEqual({ supply: 4, muster: 1, mercenaryContract: 3 });
     const c = nextState.cards![P1]!;
-    expect(c.bank).toBe(1);
+    expect(c.bank).toBe(5); // no Pay since DDR-010 §8
     // Consumable: gone from the deck after the play
     expect([...c.hand, ...c.draw, ...c.discard]).not.toContain("mercenaryContract");
   });
 
-  it("Mercenary Contract needs the Credits and an action", () => {
+  it("Mercenary Contract needs an action, no Credits", () => {
     const s = state(["mercenaryContract", "trade"]);
-    s.cards![P1]!.bank = 3;
-    expect(validateOrders(s, P1, [play("mercenaryContract", { hire: "c0" })], config).rejectedOrders[0]!.reason).toBe(
-      "Mercenary Contract: needs 4 Credits, only 3 available"
-    );
-    // Credits of a card played before it count
-    expect(validateOrders(s, P1, [play("trade"), play("mercenaryContract", { hire: "c0" })], config).rejectedOrders).toEqual([]);
+    expect(validateOrders(s, P1, [play("mercenaryContract", { hire: "c0" })], config).rejectedOrders).toEqual([]);
     // 6 planets = 6 actions: 6 Musters leave none for the contract
-    s.cards![P1]!.bank = 10;
     const musters = ["c0", "c1", "c2", "c3", "c4", "b1"].map((id) => muster(id));
     expect(validateOrders(s, P1, [...musters, play("mercenaryContract", { hire: "c0" })], config).rejectedOrders[0]!.reason).toBe(
       "Mercenary Contract: needs 1 action, 0 left"
@@ -456,7 +400,7 @@ describe("Autofactory (DDR-009 §8)", () => {
     expect([...c.hand, ...c.draw, ...c.discard]).toContain("autoFactory");
   });
 
-  it("is one per planet and outside the production-card limit; its alternative scraps it for 2 units", () => {
+  it("is one per planet and outside the production-card limit", () => {
     const s = state(["autoFactory", "autoFactory", "supply", "supply"]);
     const v = validateOrders(
       s,
@@ -465,10 +409,6 @@ describe("Autofactory (DDR-009 §8)", () => {
       config
     );
     expect(v.rejectedOrders.map((r) => r.reason)).toEqual(["Autofactory: C0 already has equipment (at most 1 per planet)"]);
-    const r = resolveTurn(s, { [P1]: [play("autoFactory", { produce: "c4" }, "secondary")] }, config, 5);
-    expect(gains(r.events, "c4").autoFactory).toBe(2);
-    const c = r.nextState.cards![P1]!;
-    expect([...c.hand, ...c.draw, ...c.discard].filter((x) => x === "autoFactory")).toHaveLength(1);
   });
 });
 
@@ -513,12 +453,13 @@ describe("market refill and rerolls (DDR-009 §10)", () => {
   });
 
   it("never runs dry: an emptied market deck is restocked with consumables, permanent cards stay used up", () => {
-    expect(restockCards(DEFAULT_CONFIG.marketDeck)).toEqual(["mercenaryContract"]);
+    expect(restockCards(DEFAULT_CONFIG.marketDeck)).toEqual(["mercenaryContract", "scoutProbe"]);
     const s = state();
     s.cards![P1] = cards([], { offers: ["courier"], market: [], bank: 10 });
     const { nextState } = resolveTurn(s, { [P1]: [{ type: "BUY_CARD", playerId: P1, planetId: "", cardId: "courier" }] }, config, 5);
     const c = nextState.cards![P1]!;
-    expect(c.offers).toEqual(["mercenaryContract", "mercenaryContract", "mercenaryContract"]);
+    expect(c.offers).toHaveLength(3);
+    for (const id of c.offers) expect(["mercenaryContract", "scoutProbe"]).toContain(id);
     expect(c.market).toEqual([]);
     // A reroll keeps the slots full too
     const r = rerollMarket({ ...nextState, round: 2 }, P1, config);
@@ -601,11 +542,11 @@ describe("skirmishes and Stealth (DDR-009 §2)", () => {
 
   /** P1 sends from c4 to e0 while P2 sends from e0 to c4: they cross on one route */
   const crossing = (stealth: boolean) => {
-    const s = state(stealth ? ["stealth"] : []);
+    const s = state(stealth ? ["reconDrone"] : []);
     s.planets.c4!.forces = 6;
     s.planets.e0!.forces = 6;
     const orders: Record<string, Order[]> = {
-      [P1]: [send("c4", "e0", 5), ...(stealth ? [play("stealth", { stealth: "c4>e0" })] : [])],
+      [P1]: [send("c4", "e0", 5), ...(stealth ? [play("reconDrone", { stealth: "c4>e0" }, "secondary")] : [])],
       [P2]: [send("e0", "c4", 5, P2)],
     };
     return resolveTurn(s, orders, config, 13);
@@ -621,17 +562,17 @@ describe("skirmishes and Stealth (DDR-009 §2)", () => {
   });
 
   it("needs an own Move of this round and does not bend the routes", () => {
-    const s = state(["stealth"]);
-    expect(validateOrders(s, P1, [play("stealth", { stealth: "c4>e0" })], config).rejectedOrders[0]!.reason).toContain("Move orders");
+    const s = state(["reconDrone"]);
+    expect(validateOrders(s, P1, [play("reconDrone", { stealth: "c4>e0" }, "secondary")], config).rejectedOrders[0]!.reason).toContain("Move orders");
     // c0 → e0 is no route: the move is rejected, so the Stealth has nothing to attach to
-    const v = validateOrders(s, P1, [send("c0", "e0", 3), play("stealth", { stealth: "c0>e0" })], config);
+    const v = validateOrders(s, P1, [send("c0", "e0", 3), play("reconDrone", { stealth: "c0>e0" }, "secondary")], config);
     expect(v.rejectedOrders).toHaveLength(2);
   });
 
   it("does not turn skirmishes off for other fleets, and keeps the flag over a long route", () => {
-    const s = state(["stealth"]);
+    const s = state(["reconDrone"]);
     s.routes = s.routes.map((r) => ({ ...r, distance: (r.from === "c4" && r.to === "e0") || (r.from === "e0" && r.to === "c4") ? 3 : 1 }));
-    const r1 = resolveTurn(s, { [P1]: [send("c4", "e0", 4), play("stealth", { stealth: "c4>e0" }), send("c3", "c2", 2)] }, config, 2);
+    const r1 = resolveTurn(s, { [P1]: [send("c4", "e0", 4), play("reconDrone", { stealth: "c4>e0" }, "secondary"), send("c3", "c2", 2)] }, config, 2);
     const fleets = r1.nextState.fleets;
     expect(fleets.find((f) => f.to === "e0")!.stealth).toBe(true);
     // An enemy fleet launched next round meets it in transit: still no skirmish
@@ -643,19 +584,19 @@ describe("skirmishes and Stealth (DDR-009 §2)", () => {
 
 describe("deterministic simultaneous resolution", () => {
   it("gives the same result for the same input, whatever order the players' orders come in", () => {
-    const s = state(["supply", "stealth", "fortify"], ["supply", "strike"]);
-    const p1 = [send("c4", "e0", 5), play("stealth", { stealth: "c4>e0" }), play("supply", { produce: "c0" }), muster("c1")];
+    const s = state(["supply", "reconDrone"], ["supply", "strike"]);
+    const p1 = [send("c4", "e0", 5), play("reconDrone", { stealth: "c4>e0" }, "secondary"), play("supply", { produce: "c0" }), muster("c1")];
     const p2 = [send("e0", "c4", 6, P2), play("strike", { assault: "c4" }, undefined, P2), play("supply", { produce: "e0" }, undefined, P2)];
     const a = resolveTurn(s, { [P1]: p1, [P2]: p2 }, config, 77);
     const b = resolveTurn(structuredClone(s), { [P2]: p2, [P1]: p1 }, config, 77);
     expect(b).toEqual(a);
   });
 
-  it("deals a Command Deck game with the new deck and a Supply in every first hand", () => {
+  it("deals a Command Deck game with the new deck", () => {
     const st = createInitialState({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 9 } as GameConfig);
     for (const c of Object.values(st.cards!)) {
-      expect(c.hand).toContain("supply");
-      expect(c.hand.length + c.draw.length).toBe(16);
+      expect(c.hand).toHaveLength(5);
+      expect(c.hand.length + c.draw.length).toBe(10);
       expect(c.offers).toHaveLength(3);
     }
   });

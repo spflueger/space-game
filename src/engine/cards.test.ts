@@ -22,26 +22,50 @@ const MARKET_POOL = marketCardIds();
 import type { PlayerCards } from "../types.js";
 
 describe("Command Deck card data (DDR-004)", () => {
-  it("has the 16-card starting deck of DDR-009 §1 and a 15-card market", () => {
-    expect(STARTING_DECK).toHaveLength(16);
+  it("has the 10-card starting deck of DDR-010 §8 and a 19-card market", () => {
+    expect(STARTING_DECK).toHaveLength(10);
     const count = (id: string) => STARTING_DECK.filter((c) => c === id).length;
-    expect({
-      supply: count("supply"),
-      autoFactory: count("autoFactory"),
-      trade: count("trade"),
-      recycle: count("recycle"),
-      recon: count("recon"),
-      stealth: count("stealth"),
-      strike: count("strike"),
-      fortify: count("fortify"),
-    }).toEqual({ supply: 4, autoFactory: 1, trade: 2, recycle: 1, recon: 2, stealth: 2, strike: 2, fortify: 2 });
-    // By colour: Industry 5, Commerce 3, Intel 4, Military 4
-    const colours: Record<string, number> = {};
-    for (const id of STARTING_DECK) colours[CARDS[id]!.colour] = (colours[CARDS[id]!.colour] ?? 0) + 1;
-    expect(colours).toEqual({ industry: 5, commerce: 3, intel: 4, military: 4 });
-    expect(MARKET_POOL).toHaveLength(15);
+    expect({ supply: count("supply"), trade: count("trade"), strike: count("strike") }).toEqual({ supply: 5, trade: 3, strike: 2 });
+    expect(MARKET_POOL).toHaveLength(19);
     for (const id of [...STARTING_DECK, ...MARKET_POOL]) expect(cardDef(id)?.id).toBe(id);
-    for (const id of MARKET_POOL) expect(CARDS[id]!.cost).toBeGreaterThanOrEqual(2);
+    for (const id of MARKET_POOL) expect(CARDS[id]!.cost).toBeGreaterThanOrEqual(1);
+    // Alternatives only where the primary effect often has no target (DDR-010 §5)
+    expect(Object.values(CARDS).filter((c) => c.secondary).map((c) => c.id).sort()).toEqual(["productionBeacon", "reconDrone"]);
+    for (const id of ["recycle", "recon", "stealth", "fortify", "recycler", "foundry", "industrialHub", "bombardFrigate", "battleCruiser"]) {
+      expect(cardDef(id), id).toBeUndefined();
+    }
+  });
+
+  it("prints the DDR-010 §8 values", () => {
+    const row = (id: string) => {
+      const c = CARDS[id]!;
+      return [c.colour, c.cost, c.actions ?? 1, c.effects, c.ally ?? null];
+    };
+    expect(row("supply")).toEqual(["industry", 0, 1, { produce: 2 }, null]);
+    expect(row("trade")).toEqual(["commerce", 0, 0, { credits: 2 }, null]);
+    expect(row("strike")).toEqual(["military", 0, 1, { assault: 1 }, null]);
+    expect(row("courier")).toEqual(["commerce", 3, 0, { credits: 3 }, { credits: 1 }]);
+    expect(row("logisticsHub")).toEqual(["commerce", 3, 1, { gainActions: 2, draw: 1 }, null]);
+    expect(row("commandCenter")).toEqual(["commerce", 5, 1, { gainActions: 2, draw: 2, credits: 1 }, null]);
+    expect(row("salvageYard")).toEqual(["commerce", 2, 0, { scrap: 1, credits: 1 }, null]);
+    expect(row("surveyDrone")).toEqual(["intel", 3, 1, { draw: 2 }, null]);
+    expect(row("reconDrone")).toEqual(["intel", 2, 0, { reveal: 1 }, null]);
+    expect(CARDS.reconDrone!.secondary).toEqual({ stealth: 1 });
+    expect(row("assemblyLine")).toEqual(["industry", 3, 1, { produce: 3 }, null]);
+    expect(row("megaForge")).toEqual(["industry", 6, 1, { produce: 5 }, { produce: 1 }]);
+    expect(row("raider")).toEqual(["military", 3, 1, { assault: 1, credits: 1 }, { assault: 1 }]);
+    expect(row("strikeWing")).toEqual(["military", 4, 1, { assault: 3 }, null]);
+    expect(row("dreadnought")).toEqual(["military", 7, 1, { assault: 5 }, null]);
+    expect(row("mercenaryContract")).toEqual(["commerce", 3, 1, { hire: 3 }, null]);
+    expect(row("scoutProbe")).toEqual(["intel", 1, 0, { reveal: 1 }, null]);
+    expect(CARDS.mercenaryContract!.category).toBe("consumable");
+    expect(CARDS.scoutProbe!.category).toBe("consumable");
+    const equip = (id: string) => [CARDS[id]!.colour, CARDS[id]!.cost, CARDS[id]!.equip];
+    expect(equip("longRangeScanner")).toEqual(["intel", 4, { effect: "scanner", destroy: "planetLost", rounds: 3 }]);
+    expect(equip("autoFactory")).toEqual(["industry", 4, { effect: "autoFactory", destroy: "planetLost", rounds: 4 }]);
+    expect(equip("shipyard")).toEqual(["industry", 5, { effect: "shipyard", destroy: "attacked", rounds: 4 }]);
+    expect(equip("shieldGenerator")).toEqual(["military", 4, { effect: "shield", destroy: "lives", lives: 3, rounds: 4 }]);
+    expect(equip("laserTower")).toEqual(["military", 5, { effect: "laserTower", destroy: "lives", lives: 4, rounds: 4 }]);
   });
 
   it("uses only keywords that have a handler, and count tables for both decks", () => {
@@ -59,15 +83,12 @@ describe("Command Deck card data (DDR-004)", () => {
       "credits",
       "draw",
       "scrap",
-      "cycle",
-      "scrapSelf",
       "reveal",
       "scout",
       "stealth",
       "equip",
       "beacon",
       "outpost",
-      "fortify",
     ]);
     for (const id of Object.keys(marketDeck)) expect(cardDef(id)).toBeDefined();
     expect(deckList({ a: 2, b: 0, c: 1 })).toEqual(["a", "a", "c"]);
@@ -94,7 +115,7 @@ describe("deck mechanics (DDR-004 §3)", () => {
   it("deals a first hand of the hand size and three offers", () => {
     const c = newPlayerCards(createRng(3), 5);
     expect(c.hand).toHaveLength(5);
-    expect(c.draw).toHaveLength(11);
+    expect(c.draw).toHaveLength(5);
     expect(c.offers).toHaveLength(3);
     for (const id of c.offers) expect(MARKET_POOL).toContain(id);
     expect(c.bank).toBe(0);
@@ -136,10 +157,10 @@ describe("deck mechanics (DDR-004 §3)", () => {
 });
 
 describe("deck settings (DDR-004 §3, §5)", () => {
-  it("defaults: market counts by cost 3 / 2 / 1; equip cards 0 (DDR-007 §3); one consumable copy is enough", () => {
+  it("defaults: market counts by cost 3 / 2 / 1, one copy of each consumable (DDR-010 §8)", () => {
     for (const [id, n] of Object.entries(marketDeck)) {
       const cost = CARDS[id]!.cost;
-      const expected = CARDS[id]!.equip ? 0 : CARDS[id]!.category === "consumable" ? 1 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1;
+      const expected = CARDS[id]!.category === "consumable" ? 1 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1;
       expect(n, id).toBe(expected);
     }
   });

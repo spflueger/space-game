@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.
 
-- [ ] **T134. New card table and decks** ([DDR-010 §8](../decisions/domain/DDR-010-command-deck-rebuild.md#8-cards))
-  - Files: `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/engine/equip.ts`, `src/client/cardArt.ts`, `src/bot/greedy-bot.ts`
-  - Build: DDR-010 card list, starting deck 5/3/2, market counts; new equip effects (Shipyard, Shield Generator); drop `cycle`, `scrapSelf`, `fortify` and removed cards; bot card choice by DDR-010 §9
-  - Tests: deck sizes, each new card's effect, bot game finishes
 - [ ] **T135. Trade row with blind bids: engine** ([DDR-010 §7](../decisions/domain/DDR-010-command-deck-rebuild.md#7-market-modes))
   - Files: new `src/engine/tradeRow.ts`, `src/engine/index.ts`, `src/types.ts`, `src/config.ts`
   - Build: `marketMode`, `tradeRowSize`; shared trade deck and row in the state; `BUY_CARD.bid` and row slot; bid resolution, ties, oldest card out, refill; always-available consumables; public log

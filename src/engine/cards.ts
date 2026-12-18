@@ -92,29 +92,45 @@ export interface CardDef {
   ally?: CardEffects;
 }
 
+/** The card table (DDR-010 §8). Prices and amounts are first drafts; simulations and playtests tune them. */
 export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
-  // Starting cards (DDR-009 §1): each has a primary effect and an alternative
-  supply: { id: "supply", name: "Supply", cost: 0, colour: "industry", effects: { produce: 2 }, secondary: { credits: 1 } },
-  trade: { id: "trade", name: "Trade", cost: 0, actions: 0, colour: "commerce", effects: { credits: 2 }, secondary: { credits: 1, cycle: 1 } },
-  recycle: { id: "recycle", name: "Recycle", cost: 0, colour: "commerce", effects: { scrap: 1, draw: 1 }, secondary: { scrapSelf: 1, draw: 1 } },
-  recon: { id: "recon", name: "Recon", cost: 0, colour: "intel", effects: { reveal: 1 }, secondary: { cycle: 1 } },
-  stealth: { id: "stealth", name: "Stealth", cost: 0, colour: "intel", effects: { stealth: 1 }, secondary: { scout: 1 } },
-  strike: { id: "strike", name: "Strike", cost: 0, colour: "military", effects: { assault: 1 }, secondary: { produce: 1 } },
-  fortify: { id: "fortify", name: "Fortify", cost: 0, colour: "military", effects: { fortify: 2 }, secondary: { produce: 1 } },
-  // Market pool, first version (DDR-004 §5)
-  assemblyLine: { id: "assemblyLine", name: "Assembly Line", cost: 2, colour: "industry", effects: { produce: 2 } },
-  courier: { id: "courier", name: "Courier", cost: 2, colour: "commerce", effects: { credits: 2 }, ally: { credits: 1 } },
-  raider: { id: "raider", name: "Raider", cost: 2, colour: "military", effects: { assault: 1, credits: 1 }, ally: { assault: 1 } },
-  foundry: { id: "foundry", name: "Foundry", cost: 3, colour: "industry", effects: { produce: 2, credits: 1 } },
-  strikeWing: { id: "strikeWing", name: "Strike Wing", cost: 3, colour: "military", effects: { assault: 2 } },
-  recycler: { id: "recycler", name: "Recycler", cost: 3, colour: "commerce", effects: { credits: 1, scrap: 1 } },
-  industrialHub: { id: "industrialHub", name: "Industrial Hub", cost: 4, colour: "industry", effects: { produce: 3 } },
-  bombardFrigate: { id: "bombardFrigate", name: "Bombard Frigate", cost: 4, colour: "military", effects: { assault: 3 } },
-  surveyDrone: { id: "surveyDrone", name: "Survey Drone", cost: 4, colour: "intel", effects: { credits: 1, draw: 2 } },
-  battleCruiser: { id: "battleCruiser", name: "Battle Cruiser", cost: 5, colour: "military", effects: { assault: 2, produce: 2 } },
-  dreadnought: { id: "dreadnought", name: "Dreadnought", cost: 6, colour: "military", effects: { assault: 4 } },
-  megaForge: { id: "megaForge", name: "Mega Forge", cost: 6, colour: "industry", effects: { produce: 4 }, ally: { produce: 1 } },
-  // Equip cards (DDR-007 §3): market only, 0 copies in the default market deck
+  // Starting cards
+  supply: { id: "supply", name: "Supply", cost: 0, colour: "industry", effects: { produce: 2 } },
+  trade: { id: "trade", name: "Trade", cost: 0, actions: 0, colour: "commerce", effects: { credits: 2 } },
+  strike: { id: "strike", name: "Strike", cost: 0, colour: "military", effects: { assault: 1 } },
+  // Commerce: Credits and actions
+  courier: { id: "courier", name: "Courier", cost: 3, actions: 0, colour: "commerce", effects: { credits: 3 }, ally: { credits: 1 } },
+  logisticsHub: { id: "logisticsHub", name: "Logistics Hub", cost: 3, colour: "commerce", effects: { gainActions: 2, draw: 1 } },
+  commandCenter: {
+    id: "commandCenter",
+    name: "Command Center",
+    cost: 5,
+    colour: "commerce",
+    effects: { gainActions: 2, draw: 2, credits: 1 },
+  },
+  salvageYard: { id: "salvageYard", name: "Salvage Yard", cost: 2, actions: 0, colour: "commerce", effects: { scrap: 1, credits: 1 } },
+  // Mercenary Contract (DDR-009 §11): a consumable, outside the card-production limit
+  mercenaryContract: {
+    id: "mercenaryContract",
+    name: "Mercenary Contract",
+    cost: 3,
+    colour: "commerce",
+    category: "consumable",
+    effects: { hire: 3 },
+  },
+  // Intel: scouting and drawing
+  surveyDrone: { id: "surveyDrone", name: "Survey Drone", cost: 3, colour: "intel", effects: { draw: 2 } },
+  reconDrone: {
+    id: "reconDrone",
+    name: "Recon Drone",
+    cost: 2,
+    actions: 0,
+    colour: "intel",
+    effects: { reveal: 1 },
+    primaryLabel: "Reveal",
+    secondary: { stealth: 1 },
+    secondaryLabel: "Stealth",
+  },
   longRangeScanner: {
     id: "longRangeScanner",
     name: "Long-range Scanner",
@@ -123,16 +139,26 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     effects: { equip: 1 },
     equip: { effect: "scanner", destroy: "planetLost", rounds: 3 },
   },
+  scoutProbe: { id: "scoutProbe", name: "Scout Probe", cost: 1, actions: 0, colour: "intel", category: "consumable", effects: { reveal: 1 } },
+  // Industry: production
+  assemblyLine: { id: "assemblyLine", name: "Assembly Line", cost: 3, colour: "industry", effects: { produce: 3 } },
+  megaForge: { id: "megaForge", name: "Mega Forge", cost: 6, colour: "industry", effects: { produce: 5 }, ally: { produce: 1 } },
   autoFactory: {
     id: "autoFactory",
     name: "Autofactory",
-    cost: 3,
+    cost: 4,
     colour: "industry",
     effects: { equip: 1 },
     // Rounds count the install round: 1 unit at once, then 1 in each of the next 3 rounds (DDR-009 §8)
     equip: { effect: "autoFactory", destroy: "planetLost", rounds: 4 },
-    secondary: { scrapSelf: 1, produce: 2 },
-    secondaryLabel: "Scrap to produce",
+  },
+  shipyard: {
+    id: "shipyard",
+    name: "Shipyard",
+    cost: 5,
+    colour: "industry",
+    effects: { equip: 1 },
+    equip: { effect: "shipyard", destroy: "attacked", rounds: 4 },
   },
   // Production Beacon (DDR-009 §7): equipment of the production network, one active per player
   productionBeacon: {
@@ -146,24 +172,17 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     secondary: { outpost: 1 },
     secondaryLabel: "Forward Outpost",
   },
-  // Mercenary Contract (DDR-009 §11): a consumable Credit sink, outside the card-production limit
-  mercenaryContract: {
-    id: "mercenaryContract",
-    name: "Mercenary Contract",
-    cost: 2,
-    colour: "commerce",
-    category: "consumable",
-    actions: 1,
-    effects: { pay: 4, hire: 3 },
-  },
-  // DDR-010 §8: +Actions and a draw; in the default market from T134 on
-  logisticsHub: {
-    id: "logisticsHub",
-    name: "Logistics Hub",
-    cost: 3,
-    actions: 1,
-    colour: "commerce",
-    effects: { gainActions: 2, draw: 1 },
+  // Military: attacks and protection
+  raider: { id: "raider", name: "Raider", cost: 3, colour: "military", effects: { assault: 1, credits: 1 }, ally: { assault: 1 } },
+  strikeWing: { id: "strikeWing", name: "Strike Wing", cost: 4, colour: "military", effects: { assault: 3 } },
+  dreadnought: { id: "dreadnought", name: "Dreadnought", cost: 7, colour: "military", effects: { assault: 5 } },
+  shieldGenerator: {
+    id: "shieldGenerator",
+    name: "Shield Generator",
+    cost: 4,
+    colour: "military",
+    effects: { equip: 1 },
+    equip: { effect: "shield", destroy: "lives", lives: 3, rounds: 4 },
   },
   laserTower: {
     id: "laserTower",
@@ -171,7 +190,7 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     cost: 5,
     colour: "military",
     effects: { equip: 1 },
-    equip: { effect: "laserTower", destroy: "lives", lives: 5, rounds: 4 },
+    equip: { effect: "laserTower", destroy: "lives", lives: 4, rounds: 4 },
   },
 } satisfies Record<string, CardDef>);
 
@@ -179,52 +198,40 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
 export type DeckCounts = Readonly<Record<string, number>>;
 
 /**
- * Default starting deck of every player, 16 cards (DDR-009 §1). The room's deck is the lobby
+ * Default starting deck of every player, 10 cards (DDR-010 §8). The room's deck is the lobby
  * setting `startingDeck` (GameConfig); this is its default.
  */
 export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({
-  supply: 4,
-  autoFactory: 1,
-  trade: 2,
-  recycle: 1,
-  recon: 2,
-  stealth: 2,
+  supply: 5,
+  trade: 3,
   strike: 2,
-  fortify: 2,
 });
 
 /**
- * Default market deck (DDR-004 §5), the lobby setting `marketDeck`: 3 copies of each card costing
- * 2–3, 2 of each costing 4–5, 1 of each costing 6. Every player gets an own copy that is used up.
- * The equip cards (DDR-007 §3) are listed with 0 copies: the host adds them in the deck setup.
+ * Default market deck (DDR-010 §8), the lobby setting `marketDeck`: 3 copies of each card costing
+ * 2–3, 2 of each costing 4–5, 1 of each costing 6–7, and 1 of each consumable. Every player gets
+ * an own copy that is used up (personal market).
  */
 export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
-  assemblyLine: 3,
   courier: 3,
-  raider: 3,
-  foundry: 3,
-  strikeWing: 3,
-  recycler: 3,
-  industrialHub: 2,
-  bombardFrigate: 2,
-  surveyDrone: 2,
-  battleCruiser: 2,
-  dreadnought: 1,
-  megaForge: 1,
-  productionBeacon: 2,
-  mercenaryContract: 1,
-  longRangeScanner: 0,
-  autoFactory: 0,
-  laserTower: 0,
   logisticsHub: 3,
-});
-
-/** Market deck of the "Command Deck" preset (DDR-007 §3): the default plus 1 copy of each equip card. */
-export const COMMAND_DECK_MARKET: DeckCounts = Object.freeze({
-  ...DEFAULT_MARKET_DECK,
-  longRangeScanner: 1,
-  autoFactory: 1,
-  laserTower: 1,
+  commandCenter: 2,
+  salvageYard: 3,
+  mercenaryContract: 1,
+  surveyDrone: 3,
+  reconDrone: 3,
+  longRangeScanner: 2,
+  scoutProbe: 1,
+  assemblyLine: 3,
+  megaForge: 1,
+  autoFactory: 2,
+  shipyard: 2,
+  productionBeacon: 2,
+  raider: 3,
+  strikeWing: 2,
+  dreadnought: 1,
+  shieldGenerator: 2,
+  laserTower: 2,
 });
 
 /** Most copies of one card in a deck setting (validated on the server). */

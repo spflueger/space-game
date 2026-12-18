@@ -31,18 +31,14 @@ describe("card gallery (DDR-004)", () => {
   it("shows the room's decks with their counts in the lobby", () => {
     const tabs = lobbyGalleryTabs(DEFAULT_STARTING_DECK, { ...DEFAULT_MARKET_DECK, megaForge: 0 });
     expect(tabs.map((t) => t.id)).toEqual(["starting", "market", "all"]);
-    expect(tabs[0]!.label).toBe("Starting deck (16)");
+    expect(tabs[0]!.label).toBe("Starting deck (10)");
     expect(tabs[0]!.sections[0]!.entries).toEqual([
-      { cardId: "fortify", count: 2 },
-      { cardId: "recon", count: 2 },
-      { cardId: "recycle", count: 1 },
-      { cardId: "stealth", count: 2 },
       { cardId: "strike", count: 2 },
-      { cardId: "supply", count: 4 },
-      { cardId: "trade", count: 2 },
-      // Equip cards come last
-      { cardId: "autoFactory", count: 1 },
+      { cardId: "supply", count: 5 },
+      { cardId: "trade", count: 3 },
     ]);
+    // Equip cards come last
+    expect(lobbyGalleryTabs({ autoFactory: 1, supply: 1 }, {})[0]!.sections[0]!.entries.map((e) => e.cardId)).toEqual(["supply", "autoFactory"]);
     expect(tabs[1]!.sections[0]!.entries.some((e) => e.cardId === "megaForge")).toBe(false);
     expect(deckEntries({ supply: 2, unknown: 3 })).toEqual([{ cardId: "supply", count: 2 }]);
     expect(allCardEntries()).toHaveLength(Object.keys(CARDS).length);
@@ -88,7 +84,7 @@ describe("card gallery (DDR-004)", () => {
     ]);
     expect(lines[3]!.title).toBe("Ally: +1 Assault");
     // No Ally bonus, no Ally line (DDR-010 §5)
-    expect(cardEffectLines("battleCruiser").map((l) => l.keyword)).toEqual(["category", "produce", "assault"]);
+    expect(cardEffectLines("strikeWing").map((l) => l.keyword)).toEqual(["category", "assault"]);
     for (const l of lines) expect(l.how.length).toBeGreaterThan(10);
   });
 

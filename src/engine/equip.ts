@@ -58,7 +58,22 @@ const laserTower: EquipEffect = {
   defenderEdge: true,
 };
 
-export const EQUIP_EFFECTS: Readonly<Record<string, EquipEffect>> = Object.freeze({ scanner, autoFactory, laserTower });
+/** Shipyard (DDR-010 §8): +2 units in every production step while installed, the install round included. */
+const shipyard: EquipEffect = {
+  id: "shipyard",
+  short: "+2 units per round",
+  how: "+2 units on this planet in each production step while installed, the install round included; not while the planet cannot produce. Not counted toward the production-card limit.",
+  production: () => 2,
+};
+
+/** Shield Generator (DDR-010 §8): nothing but its lives, which take the hits on the defenders first. */
+const shield: EquipEffect = {
+  id: "shield",
+  short: "Shield",
+  how: "Its lives take the hits on your defenders first.",
+};
+
+export const EQUIP_EFFECTS: Readonly<Record<string, EquipEffect>> = Object.freeze({ scanner, autoFactory, laserTower, shipyard, shield });
 
 /** The equip data of a card, or undefined for other cards. */
 export function equipSpec(cardId: string): EquipSpec | undefined {

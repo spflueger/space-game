@@ -105,8 +105,6 @@ export interface KeywordHandler {
   book?(ctx: ValidateContext, amount: number, target: string | undefined): void;
   /** The played card does not go to the discard pile (an equip card stays on its planet) */
   keepsCard?: boolean;
-  /** The played card leaves the game (Scrap itself, DDR-009 §1) */
-  removesCard?: boolean;
   /** At the start of resolution, once per accepted play */
   onPlay?(ctx: RoundContext, amount: number, play: PlayCardOrder, target: string | undefined): void;
   /** Orders the production step applies (amount = units) */
@@ -334,37 +332,6 @@ const scrap: KeywordHandler = {
   },
 };
 
-/** Cycle N (DDR-009 §1): another hand card goes to the discard pile, +N cards at the next refill. */
-const cycle: KeywordHandler = {
-  id: "cycle",
-  label: "Cycle",
-  how: (n) => `Another card of your hand goes to the discard pile; draw ${n} extra card${n === 1 ? "" : "s"} at the next refill.`,
-  target: "handCard",
-  check(ctx, _n, target) {
-    if (!target || (ctx.handLeft.get(target) ?? 0) <= 0) return "Cycle needs another card from the hand";
-    return null;
-  },
-  book(ctx, _n, target) {
-    ctx.handLeft.set(target!, (ctx.handLeft.get(target!) ?? 0) - 1);
-  },
-  onPlay(ctx, n, play, target) {
-    const pc = ctx.cards[play.playerId];
-    const i = pc?.hand.indexOf(target!) ?? -1;
-    if (!pc || i < 0) return;
-    pc.hand.splice(i, 1);
-    pc.discard.push(target!);
-    pc.extraDraw += n;
-  },
-};
-
-/** Scrap itself (DDR-009 §1): the played card leaves the game instead of going to the discard pile. */
-const scrapSelf: KeywordHandler = {
-  id: "scrapSelf",
-  label: "Scrap this card",
-  how: () => "This card leaves the game for good after the play.",
-  removesCard: true,
-};
-
 /** Planets revealed by Recon and Scout this round, by player id. */
 function revealScratch(ctx: RoundContext): Record<string, string[]> {
   return (ctx.scratch.reveal ??= {}) as Record<string, string[]>;
@@ -434,54 +401,6 @@ const stealth: KeywordHandler = {
     for (const f of fleets) {
       if (marked.has(`${f.ownerId}|${moveKey(f.from, f.to)}`)) f.stealth = true;
     }
-  },
-};
-
-interface FortifyScratch {
-  /** planet → player → casualties still prevented this round */
-  left: Record<string, Record<string, number>>;
-}
-
-/**
- * Fortify N (DDR-009 §1): in this round's battles on an own planet, the first N hits on the
- * defending units are prevented. Costs no action; wasted without a battle.
- */
-const fortify: KeywordHandler = {
-  id: "fortify",
-  label: "Fortify",
-  how: (n) => `Prevents up to ${n} casualties of your defenders on one of your planets in this round's battles.`,
-  target: "ownPlanet",
-  check(ctx, _n, target) {
-    const t = target ? ctx.state.planets[target] : undefined;
-    return t && t.ownerId === ctx.playerId ? null : "Fortify needs an own planet as target";
-  },
-  onPlay(ctx, n, play, target) {
-    const s = (ctx.scratch.fortify ??= { left: {} }) as FortifyScratch;
-    const byPlayer = (s.left[target!] ??= {});
-    byPlayer[play.playerId] = (byPlayer[play.playerId] ?? 0) + n;
-  },
-  battle(ctx, planet) {
-    const s = ctx.scratch.fortify as FortifyScratch | undefined;
-    const owner = planet.ownerId;
-    if (!s || !owner || (s.left[planet.id]?.[owner] ?? 0) <= 0) return undefined;
-    return {
-      absorbDefenderHits(hits: number): number {
-        const byPlayer = s.left[planet.id]!;
-        const left = byPlayer[owner] ?? 0;
-        const prevented = Math.min(left, Math.max(0, hits));
-        if (prevented <= 0) return hits;
-        byPlayer[owner] = left - prevented;
-        ctx.events.push({
-          type: "FORTIFY",
-          round: ctx.round,
-          playerId: owner,
-          planetId: planet.id,
-          description: `${ctx.playerName(owner)}'s fortifications on ${planet.name} prevented ${prevented} casualt${prevented === 1 ? "y" : "ies"}`,
-          data: { prevented },
-        });
-        return hits - prevented;
-      },
-    };
   },
 };
 
@@ -607,16 +526,12 @@ export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([
   credits,
   draw,
   scrap,
-  cycle,
-  scrapSelf,
   reveal,
   scout,
   stealth,
   equip,
   beacon,
   outpost,
-  // After equip: equipment lives take the hits first, then Fortify protects the units
-  fortify,
 ]);
 
 /** The battle hooks of all keywords for one planet battle (only one keyword gives any today). */

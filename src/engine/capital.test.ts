@@ -135,9 +135,9 @@ describe("Warp routes in movement and combat", () => {
 
   /** Both players jump over the same Warp route at once */
   const crossing = (stealth: boolean) => {
-    const s = state(0, 0, stealth ? ["stealth"] : []);
+    const s = state(0, 0, stealth ? ["reconDrone"] : []);
     const p1: Order[] = [send("w0", "w1", 6)];
-    if (stealth) p1.push({ type: "PLAY_CARD", playerId: P1, planetId: "", cardId: "stealth", targets: { stealth: "w0>w1" } });
+    if (stealth) p1.push({ type: "PLAY_CARD", playerId: P1, planetId: "", cardId: "reconDrone", targets: { stealth: "w0>w1" }, mode: "secondary" });
     return resolveTurn(s, { [P1]: p1, [P2]: [send("w1", "w0", 6, P2)] }, config, 21);
   };
 

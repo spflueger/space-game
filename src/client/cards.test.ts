@@ -36,7 +36,7 @@ function view(): PlayerView {
     maxGeneratePerPlanet: 1,
     cardMode: "commandDeck",
     cards: {
-      hand: ["supply", "trade", "recycler", "battleCruiser", "supply"],
+      hand: ["supply", "trade", "salvageYard", "raider", "supply"],
       drawCount: 10,
       discardCount: 0,
       bank: 1,
@@ -56,7 +56,7 @@ describe("client card drafting (DDR-004)", () => {
     d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" } }).nextState;
     // Trade is free, Supply uses 1 of the 2 actions
     expect(d.remainingBudget).toBe(1);
-    expect(handLeft(v, d.orders)).toEqual(["recycler", "battleCruiser", "supply"]);
+    expect(handLeft(v, d.orders)).toEqual(["salvageYard", "raider", "supply"]);
     expect(creditsLeft(v, d.orders)).toBe(3);
     const buy = addBuyCardOrder(d, v, "courier");
     expect(buy.success).toBe(true);
@@ -86,40 +86,40 @@ describe("client card drafting (DDR-004)", () => {
     expect(removeDraftOrder(light, 0).remainingBudget).toBe(2);
   });
 
-  it("asks for each target in keyword order and checks it", () => {
+  it("asks for each target and checks it", () => {
     const v = view();
     const d = createOrderDraftState(v);
-    const t = { cardId: "battleCruiser", targets: {} as Record<string, string> };
+    const t = { cardId: "supply", targets: {} as Record<string, string> };
     expect(nextCardTarget(t)?.id).toBe("produce");
     expect(cardTargetError(v, d.orders, t, "e")).toMatch(/your planets/);
     expect(cardTargetError(v, d.orders, t, "b")).toMatch(/Recently conquered/);
     expect(cardTargetError(v, d.orders, t, "a")).toBeNull();
     t.targets.produce = "a";
-    expect(nextCardTarget(t)?.id).toBe("assault");
-    expect(cardTargetError(v, d.orders, t, "a")).toMatch(/attack/);
-    t.targets.assault = "e";
     expect(nextCardTarget(t)).toBeNull();
-    const played = addPlayCardOrder(d, v, t).nextState;
-    expect(formatOrderDisplay(v, played.orders[0]!)).toBe("PLAY Battle Cruiser: produce Alpha, assault Enemy");
+    const raider = { cardId: "raider", targets: {} as Record<string, string> };
+    expect(nextCardTarget(raider)?.id).toBe("assault");
+    expect(cardTargetError(v, d.orders, raider, "a")).toMatch(/attack/);
+    raider.targets.assault = "e";
+    const played = addPlayCardOrder(addPlayCardOrder(d, v, t).nextState, v, raider).nextState;
+    expect(formatOrderDisplay(v, played.orders[1]!)).toBe("PLAY Raider: assault Enemy");
     expect(cardMarkers(played.orders, { a: { x: 1, y: 2, radius: 3 }, e: { x: 4, y: 5, radius: 6 } })).toEqual([
       { planetId: "a", x: 1, y: 2, radius: 3, produce: 2, assault: 0 },
-      { planetId: "e", x: 4, y: 5, radius: 6, produce: 0, assault: 2 },
+      { planetId: "e", x: 4, y: 5, radius: 6, produce: 0, assault: 1 },
     ]);
     // The produce cap counts card plays
     expect(cardTargetError(v, played.orders, { cardId: "supply", targets: {} }, "a")).toMatch(/At most 1/);
   });
-
   it("picks a Scrap target from the rest of the hand", () => {
     const v = view();
     const d = createOrderDraftState(v);
-    const t = { cardId: "recycler", targets: {} as Record<string, string> };
+    const t = { cardId: "salvageYard", targets: {} as Record<string, string> };
     expect(nextCardTarget(t)?.id).toBe("scrap");
-    expect(cardHandTargetError(v, d.orders, t, "recycler")).toMatch(/another card/);
+    expect(cardHandTargetError(v, d.orders, t, "salvageYard")).toMatch(/another card/);
     expect(cardHandTargetError(v, d.orders, t, "trade")).toBeNull();
     const r = addPlayCardOrder(d, v, { ...t, targets: { scrap: "trade" } });
     expect(r.success).toBe(true);
-    expect(handLeft(v, r.nextState.orders)).toEqual(["supply", "battleCruiser", "supply"]);
-    expect(formatOrderDisplay(v, { type: "BUY_CARD", planetId: "", cardId: "courier" })).toBe("BUY Courier (2)");
+    expect(handLeft(v, r.nextState.orders)).toEqual(["supply", "raider", "supply"]);
+    expect(formatOrderDisplay(v, { type: "BUY_CARD", planetId: "", cardId: "courier" })).toBe("BUY Courier (3)");
   });
 });
 
@@ -159,21 +159,21 @@ describe("client equip cards and colour combos (DDR-007)", () => {
   it("counts Ally Credits only for cards with an Ally bonus (DDR-010 §5)", () => {
     const v = view();
     expect(creditsLeft(v, [order("trade")])).toBe(3);
-    // Trade + Recycler (both commerce, no Ally): bank 1 + 2 + 1, no bonus
-    expect(creditsLeft(v, [order("trade"), order("recycler", { scrap: "supply" })])).toBe(1 + 2 + 1);
-    // Courier (Ally +1 Credit) with Trade: bank 1 + 2 + 2 + 1
-    expect(creditsLeft(v, [order("trade"), order("courier")])).toBe(1 + 2 + 2 + 1);
-    expect(creditsLeft(v, [order("courier")])).toBe(1 + 2);
+    // Trade + Salvage Yard (both commerce, no Ally): bank 1 + 2 + 1, no bonus
+    expect(creditsLeft(v, [order("trade"), order("salvageYard", { scrap: "supply" })])).toBe(1 + 2 + 1);
+    // Courier (Ally +1 Credit) with Trade: bank 1 + 2 + 3 + 1
+    expect(creditsLeft(v, [order("trade"), order("courier")])).toBe(1 + 2 + 3 + 1);
+    expect(creditsLeft(v, [order("courier")])).toBe(1 + 3);
   });
 });
 
 describe("client: instant draws (DDR-010 §3)", () => {
   const lockedView = () => {
     const v = view();
-    v.cards!.hand = ["supply", "trade", "recycler", "supply"];
+    v.cards!.hand = ["supply", "trade", "salvageYard", "supply"];
     v.cards!.locked = [
       { type: "PLAY_CARD", playerId: "p1", planetId: "", cardId: "logisticsHub", targets: {}, locked: true },
-      { type: "PLAY_CARD", playerId: "p1", planetId: "", cardId: "recycle", targets: { scrap: "recycler" }, locked: true },
+      { type: "PLAY_CARD", playerId: "p1", planetId: "", cardId: "recycle", targets: { scrap: "salvageYard" }, locked: true },
     ];
     return v;
   };
@@ -221,7 +221,7 @@ describe("client: card face icon bubbles (DDR-010 §5)", () => {
   });
 
   it("shows the destruction type of an equip card and the Ally of a card that has one", () => {
-    expect(bubbles("laserTower")).toEqual(["actions:⚡1", "category:🛡", "destroy:♥5"]);
+    expect(bubbles("laserTower")).toEqual(["actions:⚡1", "category:🛡", "destroy:♥4"]);
     expect(bubbles("longRangeScanner")).toEqual(["actions:⚡1", "category:🛡", "destroy:⚑"]);
     expect(bubbles("raider")).toEqual(["actions:⚡1", "category:↻", "ally:✚"]);
     expect(cardBubbles("raider")[2]!.how).toBe(

@@ -93,13 +93,14 @@ describe("equip cards (DDR-007)", () => {
     return [...pc.hand, ...pc.draw, ...pc.discard].filter((c) => c === cardId).length;
   };
 
-  it("has three equip cards with a destruction type (DDR-010 §4), a known effect and text", () => {
+  it("has five equip cards with a destruction type (DDR-010 §4), a known effect and text", () => {
     const equips = Object.values(CARDS).filter((c) => c.equip);
-    expect(equips.map((c) => c.id).sort()).toEqual(["autoFactory", "laserTower", "longRangeScanner"]);
     expect(Object.fromEntries(equips.map((c) => [c.id, c.equip!.destroy]))).toEqual({
       autoFactory: "planetLost",
       laserTower: "lives",
       longRangeScanner: "planetLost",
+      shieldGenerator: "lives",
+      shipyard: "attacked",
     });
     for (const c of equips) {
       if (c.equip!.destroy === "lives") {
@@ -109,7 +110,9 @@ describe("equip cards (DDR-007)", () => {
       expect(EQUIP_EFFECTS[c.equip!.effect]).toBeDefined();
       expect(c.effects).toEqual({ equip: 1 });
     }
-    expect(equipText("laserTower")).toBe("Equip: Defender's edge · 5 lives · 4 rounds");
+    expect(equipText("laserTower")).toBe("Equip: Defender's edge · 4 lives · 4 rounds");
+    expect(equipText("shieldGenerator")).toBe("Equip: Shield · 3 lives · 4 rounds");
+    expect(equipText("shipyard")).toBe("Equip: +2 units per round · destroyed when attacked · 4 rounds");
     expect(cardText("longRangeScanner")).toBe("Equip: Scan +1 step · lost with the planet · 3 rounds");
     expect(cardText("raider")).toBe("Assault 1 · Credits 1");
   });
@@ -133,11 +136,11 @@ describe("equip cards (DDR-007)", () => {
     let r = resolveTurn(s, { "player-1": [equip("laserTower", "a")] }, config);
     expect(JSON.stringify(s)).toBe(before); // pure
     s = r.nextState;
-    expect(s.equipment?.a).toEqual({ cardId: "laserTower", ownerId: "player-1", lives: 5, roundsLeft: 3 });
+    expect(s.equipment?.a).toEqual({ cardId: "laserTower", ownerId: "player-1", lives: 4, roundsLeft: 3 });
     const pc = s.cards!["player-1"]!;
     expect([...pc.hand, ...pc.draw, ...pc.discard]).not.toContain("laserTower");
     expect(getPlayerView(s, "player-1", config).cards!.equipped).toEqual([
-      { planetId: "a", cardId: "laserTower", ownerId: "player-1", lives: 5, roundsLeft: 3 },
+      { planetId: "a", cardId: "laserTower", ownerId: "player-1", lives: 4, roundsLeft: 3 },
     ]);
     // 4 rounds in all: the round it was played and 3 more
     for (let i = 0; i < 3; i++) {
@@ -227,14 +230,14 @@ describe("equip cards (DDR-007)", () => {
     const duelConfig = { ...config, combatModel: "duel", exchangesPerRound: 2 } as GameConfig;
     const s = state();
     s.planets.b!.forces = 2;
-    s.equipment = { b: { cardId: "laserTower", ownerId: "player-1", lives: 5, roundsLeft: 3 } };
+    s.equipment = { b: { cardId: "laserTower", ownerId: "player-1", lives: 4, roundsLeft: 3 } };
     const r = resolveTurn(s, { "player-2": [send("c", "b", 4)] }, duelConfig);
     const battle = r.events.find((e) => e.type === "BATTLE_RESOLVED")!;
     const hit = r.events.find((e) => e.type === "EQUIP_HIT" || e.type === "EQUIP_DESTROYED");
     const absorbed = (hit?.data?.absorbed as number | undefined) ?? 0;
     // Every hit on the defender went to the equipment first
-    if ((battle.data!.defenderLosses as number) > 0) expect(absorbed).toBe(5);
-    expect(r.nextState.equipment?.b?.lives ?? 0).toBe(5 - absorbed);
+    if ((battle.data!.defenderLosses as number) > 0) expect(absorbed).toBe(4);
+    expect(r.nextState.equipment?.b?.lives ?? 0).toBe(4 - absorbed);
   });
 
   it("Long-range Scanner: the own Scan from its planet reaches 1 route step further", () => {
@@ -268,8 +271,8 @@ describe("equip cards (DDR-007)", () => {
 
   it("is hidden under fog: the owner, live scans, landed attackers and DEV see it", () => {
     const s = state();
-    s.equipment = { b: { cardId: "laserTower", ownerId: "player-1", lives: 5, roundsLeft: 3 } };
-    expect(getPlayerView(s, "player-1", config).planets.b!.equipment).toMatchObject({ cardId: "laserTower", lives: 5 });
+    s.equipment = { b: { cardId: "laserTower", ownerId: "player-1", lives: 4, roundsLeft: 3 } };
+    expect(getPlayerView(s, "player-1", config).planets.b!.equipment).toMatchObject({ cardId: "laserTower", lives: 4 });
     expect(getPlayerView(s, "player-2", config).planets.b!.equipment).toBeUndefined();
     // Combat intel is a snapshot: no equipment from it
     s.scanIntel["player-2"] = { round: 3, planetForces: {}, planets: { b: { round: 3, forces: 4, ownerId: "player-1", source: "combat" } } };

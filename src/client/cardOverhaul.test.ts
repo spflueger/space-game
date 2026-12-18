@@ -36,7 +36,7 @@ function view(): PlayerView {
     musterUnits: 1,
     network: { base: ["a", "b"], beacon: [] },
     cards: {
-      hand: ["supply", "supply", "supply", "stealth", "mercenaryContract", "trade", "recon"],
+      hand: ["supply", "supply", "supply", "reconDrone", "mercenaryContract", "trade"],
       drawCount: 10,
       discardCount: 0,
       bank: 3,
@@ -50,18 +50,19 @@ function view(): PlayerView {
 
 describe("client: effects and targets (DDR-009 §1, §2)", () => {
   it("asks for the targets of the chosen effect only", () => {
-    expect(nextCardTarget({ cardId: "supply", targets: {}, choosing: true })).toBeNull();
+    expect(nextCardTarget({ cardId: "reconDrone", targets: {}, choosing: true })).toBeNull();
+    expect(nextCardTarget({ cardId: "reconDrone", targets: {}, mode: "primary" })?.id).toBe("reveal");
+    expect(nextCardTarget({ cardId: "reconDrone", targets: {}, mode: "primary" })?.target).toBe("otherPlanet");
+    expect(nextCardTarget({ cardId: "reconDrone", targets: {}, mode: "secondary" })?.id).toBe("stealth");
     expect(nextCardTarget({ cardId: "supply", targets: {}, mode: "primary" })?.id).toBe("produce");
-    expect(nextCardTarget({ cardId: "supply", targets: {}, mode: "secondary" })).toBeNull();
-    expect(nextCardTarget({ cardId: "recon", targets: {}, mode: "primary" })?.target).toBe("otherPlanet");
   });
 
   it("plays the alternative with its mode", () => {
     const v = view();
-    const d = addPlayCardOrder(createOrderDraftState(v), v, { cardId: "supply", targets: {}, mode: "secondary" }).nextState;
-    expect(d.orders[0]).toMatchObject({ type: "PLAY_CARD", cardId: "supply", mode: "secondary" });
-    expect(creditsLeft(v, d.orders)).toBe(4);
-    expect(queuedCardOrders(v, d.orders)[0]!.detail).toBe("Alternative: played");
+    let d = addSendForcesOrder(createOrderDraftState(v), v, "a", "e", 4).nextState;
+    d = addPlayCardOrder(d, v, { cardId: "reconDrone", targets: { stealth: "a>e" }, mode: "secondary" }).nextState;
+    expect(d.orders[1]).toMatchObject({ type: "PLAY_CARD", cardId: "reconDrone", mode: "secondary" });
+    expect(queuedCardOrders(v, d.orders)[0]!.detail).toBe("Stealth: Stealth Alpha → Enemy");
   });
 
   it("limits production cards per planet to two in the draft", () => {
@@ -75,32 +76,25 @@ describe("client: effects and targets (DDR-009 §1, §2)", () => {
   it("targets a queued Move with Stealth by clicking its destination", () => {
     const v = view();
     let d = createOrderDraftState(v);
-    const t = { cardId: "stealth", targets: {}, mode: "primary" as const };
+    const t = { cardId: "reconDrone", targets: {}, mode: "secondary" as const };
     expect(cardTargetError(v, d.orders, t, "e")).toContain("queued moves");
     d = addSendForcesOrder(d, v, "a", "e", 4).nextState;
     expect(cardTargetError(v, d.orders, t, "e")).toBeNull();
     const next = withPlanetTarget(d.orders, t, "e");
     expect(next.targets).toEqual({ stealth: "a>e" });
     d = addPlayCardOrder(d, v, next).nextState;
-    expect(queuedCardOrders(v, d.orders)[0]!.detail).toBe("Stealth Alpha → Enemy");
+    expect(queuedCardOrders(v, d.orders)[0]!.detail).toBe("Stealth: Stealth Alpha → Enemy");
     expect(cardTargetError(v, d.orders, t, "e")).toBe("That move already has Stealth");
   });
 
-  it("Mercenary Contract uses an action and Credits in the draft, and gives them back on undo", () => {
+  it("Mercenary Contract uses an action in the draft, no Credits (DDR-010 §8), and gives it back on undo", () => {
     const v = view();
     let d = createOrderDraftState(v);
-    const t = { cardId: "mercenaryContract", targets: { hire: "a" } };
-    expect(addPlayCardOrder(d, v, t).error).toBe("Needs 4 Credits, you have 3");
-    d = addPlayCardOrder(d, v, { cardId: "trade", targets: {} }).nextState;
-    d = addPlayCardOrder(d, v, t).nextState;
+    d = addPlayCardOrder(d, v, { cardId: "mercenaryContract", targets: { hire: "a" } }).nextState;
     expect(d.remainingBudget).toBe(2);
-    // 3 + 2 (Trade) − 4 (Pay); no Ally bonus on either card (DDR-010 §5)
-    expect(creditsLeft(v, d.orders)).toBe(1);
+    expect(creditsLeft(v, d.orders)).toBe(3);
     expect(draftFromOrders(v, d.orders).remainingBudget).toBe(2);
-    const undone = removeDraftOrder(d, 1);
-    expect(undone.remainingBudget).toBe(3);
-    // Taking the Trade back leaves the contract unpaid: it goes too
-    expect(removeDraftOrder(d, 0).orders).toEqual([]);
+    expect(removeDraftOrder(d, 0).remainingBudget).toBe(3);
   });
 });
 

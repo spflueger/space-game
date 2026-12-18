@@ -263,16 +263,16 @@ export function sectorBonusPriority(view: PlayerView, playerId: string): Record<
 
 /**
  * Card plays, buys and actions of the greedy bot (DDR-004 §8, DDR-009), from its own view only.
- * For every hand card (dearest first) the bot uses the primary effect when it finds targets for
+ * For every hand card (dearest first; the +Actions cards all draw, so botDrawPlay played them
+ * already, DDR-010 §9) the bot uses the primary effect when it finds targets for
  * it, else the alternative, else it keeps the card in the hand. Targets by kind:
  * - Produce on the own planet nearest to a planet that is not ours (fewest route hops), within the
  *   per-planet production-card limit; Hire (Mercenary Contract) the same, without the limit.
  * - Assault on the planet the bot attacks with the most units this round, else where it is landed.
- * - Fortify on the own planet under the most threat (only when there is a threat).
  * - Equip cards (DDR-007 §6) on the most threatened own border planet without equipment.
  * - Reveal / Scout on a neighbouring planet whose units it does not know.
  * - Stealth on its biggest Move of the round.
- * - Scrap / Cycle the cheapest other hand card.
+ * - Scrap the cheapest other hand card.
  * - Pay only while the Credits last; every play only while its action cost fits (DDR-010 §2).
  * Then: Muster with the actions left (once per planet, nearest the front first), buy the dearest
  * affordable offers (Produce cards first while it owns few planets). Ally bonuses happen as they come.
@@ -338,13 +338,6 @@ export function botCardOrders(
       .filter((p) => p.ownerId === playerId && !p.equipment && !equipped.has(p.id) && (hops[p.id] ?? 99) <= 1)
       .map((p) => ({ id: p.id, threat: threat(p.id), forces: p.forces ?? 0 }))
       .sort((a, b) => b.threat - a.threat || a.forces - b.forces || a.id.localeCompare(b.id))[0]?.id ?? null;
-  const fortified = new Set<string>();
-  const fortifyTarget = (): string | null =>
-    Object.values(view.planets)
-      .filter((p) => p.ownerId === playerId && !fortified.has(p.id))
-      .map((p) => ({ id: p.id, threat: threat(p.id) }))
-      .filter((p) => p.threat > 0)
-      .sort((a, b) => b.threat - a.threat || a.id.localeCompare(b.id))[0]?.id ?? null;
   const revealed = new Set<string>();
   const unknownNeighbour = (): string | null => {
     const ids = new Set<string>();
@@ -374,7 +367,7 @@ export function botCardOrders(
   let credits = cards.bank;
   let actions = actionsLeft;
   let beaconUsed = !!cards.beacon;
-  const scrapOrder = ["recon", "strike", "trade", "stealth", "fortify", "supply"];
+  const scrapOrder = ["strike", "trade", "supply"];
   const cheapestOther = (): string | null =>
     [...left].sort(
       (a, b) =>
@@ -398,7 +391,6 @@ export function botCardOrders(
       if (!handler.target) continue;
       let target: string | null = null;
       if (handler.id === "equip") target = equipTarget();
-      else if (handler.id === "fortify") target = fortifyTarget();
       else if (handler.id === "outpost") target = outpostTarget();
       else if (handler.id === "hire") target = producers[0]?.id ?? null;
       else if (handler.target === "ownPlanet") target = nextProducer();
@@ -430,7 +422,6 @@ export function botCardOrders(
     for (const c of handCards) left.splice(left.indexOf(c), 1);
     if (targets.produce) produced[targets.produce] = (produced[targets.produce] ?? 0) + 1;
     if (targets.equip) equipped.add(targets.equip);
-    if (targets.fortify) fortified.add(targets.fortify);
     if (targets.reveal) revealed.add(targets.reveal);
     if (targets.scout) revealed.add(targets.scout);
     if (targets.stealth) stealthed.add(targets.stealth);

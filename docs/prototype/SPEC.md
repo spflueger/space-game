@@ -221,8 +221,8 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `beaconMaxExtraPlanets` | `3` | NEW. Most planets a Beacon adds per round (0–50) |
 | `freeRerollRounds` | `5` | NEW. Rounds with one free market reroll each (0–1000) |
 | `rerollCosts` | `2, 4, 8, 16` | NEW. Paid reroll prices in a round, the last repeats (1–20 prices, 0–1000 each) |
-| `startingDeck` | 4 Supply, 1 Autofactory, 2 Trade, 1 Recycle, 2 Recon, 2 Stealth, 2 Strike, 2 Fortify | NEW. Card id → copies in every player's starting deck (0–20 each, at least 5 cards) |
-| `marketDeck` | 3 / 2 / 1 of each card costing 2–3 / 4–5 / 6 | NEW. Card id → copies in every player's own market deck (0–20 each) |
+| `startingDeck` | 5 Supply, 3 Trade, 2 Strike ([DDR-010 §8](../decisions/domain/DDR-010-command-deck-rebuild.md#8-cards)) | NEW. Card id → copies in every player's starting deck (0–20 each, at least 5 cards) |
+| `marketDeck` | 3 / 2 / 1 of each card costing 2–3 / 4–5 / 6–7, 1 of each consumable ([DDR-010 §8](../decisions/domain/DDR-010-command-deck-rebuild.md#8-cards)) | NEW. Card id → copies in every player's own market deck (0–20 each) |
 | `victoryCondition` | `elimination` | NEW. `elimination` or `hill` (King of the Hill) |
 | `hillStartForces` | `10` | NEW. Neutral defenders on the Hill (0–1000) |
 | `hillPointsToWin` | `10` | NEW. Hill points to win (1–1000) |

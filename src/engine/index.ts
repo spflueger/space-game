@@ -186,9 +186,9 @@ export function resolveTurn(
     (playsByPlayer[order.playerId] ??= []).push(order);
     // One effect per play (DDR-009 §1): the primary one or the alternative
     const keywords = cardKeywords(playEffects(def.id, order.mode));
-    // Where the card goes (DDR-009 §9): equipment stays on the map (keepsCard), a consumable or a
-    // card that scraps itself leaves the game, every other card goes to the discard pile
-    const removed = cardCategory(def.id) === "consumable" || keywords.some((k) => k.handler.removesCard);
+    // Where the card goes (DDR-009 §9): equipment stays on the map (keepsCard), a consumable
+    // leaves the game, every other card goes to the discard pile
+    const removed = cardCategory(def.id) === "consumable";
     if (!keywords.some((k) => k.handler.keepsCard) && !removed) pc.discard.push(order.cardId);
     const targets = order.targets ?? {};
     const modeName = def.secondary ? ` (${modeLabel(def.id, order.mode ?? "primary")})` : "";

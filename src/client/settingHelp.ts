@@ -172,7 +172,7 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
     examples: ["5 → default", "3 → tight choices"],
   },
   cardProductionPerPlanet: {
-    summary: "Ordinary production cards (Supply, Strike or Fortify alternative, …) per planet per round. Muster, Mercenary Contract and equipment do not count.",
+    summary: "Ordinary production cards (Supply, Assembly Line, Mega Forge, …) per planet per round. Muster, Mercenary Contract and equipment do not count.",
     examples: ["2 → default", "0 → unlimited"],
   },
   capitalProductionRadius: {
