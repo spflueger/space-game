@@ -10,14 +10,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 ---
 
-## Phase: Player identity (SPEC §7.1 "Identity and rooms")
-
-- [ ] **T121. Client: send the player id**
-  - Files: `src/client/App.tsx`, `src/client/rooms.ts`, `src/client/seatMemory.ts` (deleted) (+ tests)
-  - Build: player id in `localStorage` (`?as=<label>` for test tabs), sent as `x-player-id`; re-register on 401; seat from server responses only; drop tokens, seat memory and the "continue as" offer; rooms sorted by `createdAt`.
-  - Tests: player id storage and `?as`, room sort.
-  - Depends on: T120
-
 ## Parking Lot (not scheduled)
 
 

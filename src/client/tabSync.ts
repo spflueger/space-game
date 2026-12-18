@@ -1,13 +1,13 @@
 /**
- * Keeps the tabs of one browser profile in step (SPEC §7.1). Identity and game state come from
- * the server (the profile cookie), so tabs converge on every poll anyway; this channel only makes
+ * Keeps the tabs of one browser in step (SPEC §7.1). Identity and game state come from
+ * the server (the shared player id), so tabs converge on every poll anyway; this channel only makes
  * them converge at once: a tab that changed something tells the others to fetch now.
  */
 
 export type TabMessage =
   /** Something changed in this room (orders, ready, seat, settings): fetch the state now */
   | { type: "refresh"; gameId: string | null }
-  /** This browser profile's name changed */
+  /** This player's name changed */
   | { type: "name"; name: string };
 
 export const TAB_CHANNEL = "space-game-tabs";
