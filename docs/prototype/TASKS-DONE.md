@@ -952,3 +952,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/public/odds.html`, `src/client/oddsLink.ts`, `src/client/components/AdminPanel.tsx`
   - Build: `/odds.html` with the multi-round view, linked from the lobby's Combat section with the form's values
   - Tests: `oddsLink.test.ts`
+
+- [x] **T144. Only a siege from the round start voids a scan** (branch `4b7d186`)
+  - Files: `src/engine/index.ts`, `src/engine/economy.test.ts`, DDR-003 §4
+  - Tests: a scan from a planet contested only in this round's battles still happens

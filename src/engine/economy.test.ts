@@ -207,6 +207,19 @@ describe("production timing (DDR-003 §8)", () => {
     expect(events.some((e) => e.type === "PRODUCTION_BLOCKED" && e.planetId === "h")).toBe(true);
   });
 
+  it("a siege that starts in this round's battles does not void a Scan (DDR-003 §4, Q94)", () => {
+    const s = state();
+    s.planets.e!.forces = 10;
+    const duel = { ...before, combatModel: "duel", exchangesPerRound: 1, siegeBlocksPlanet: true } as GameConfig;
+    const scan: Order = { type: "SCAN", playerId: "player-2", planetId: "e" };
+    const { events, nextState } = resolveTurn(s, { "player-1": [{ ...attack, forces: 10 }], "player-2": [scan] }, duel, 4);
+    expect(events.some((e) => e.type === "SIEGE_CONTINUES" && e.planetId === "e")).toBe(true);
+    expect(events.some((e) => e.type === "SCAN_PERFORMED" && e.planetId === "e")).toBe(true);
+    expect(events.some((e) => e.type === "SCAN_VOID")).toBe(false);
+    // The attacker's home is one route step away and now visible to the defender
+    expect(nextState.scanIntel["player-2"]?.planets?.a?.source).toBe("scan");
+  });
+
   it("siegeBlocksPlanet off: a contested planet produces, generates and scans as usual", () => {
     const s = state();
     const owner = s.planets.h!.ownerId!;
