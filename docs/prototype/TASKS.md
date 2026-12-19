@@ -14,9 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-19: port the open features of the `feat/deep-space` branch onto main's DDR-010 command deck, and rework the card UI for phones (one layout per screen size, one input type per device). Tasks name the branch commits they port.
 
-- [ ] **T158. Orders in a second left drawer tab** (branch `63308a4`)
-  - Files: `src/client/sideDrawer.ts`, `src/client/App.tsx`
-  - Tests: `sideDrawer.test.ts`
 - [ ] **T159. Top bar fits tablets** (branch `68cf8c2`)
   - Files: `src/client/components/StatusBar.tsx`, `src/client/style.css`
   - Tests: existing suite green

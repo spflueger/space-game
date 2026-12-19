@@ -4780,3 +4780,25 @@ html[data-input="touch"] .sheet-card-tab {
 .market-shelf .card-tile-wrap {
   scroll-snap-align: start;
 }
+
+/* The left drawer's Orders tab: planet orders, mission queue, DEV game history (owner feedback
+   2026-12-17) */
+.drawer-orders {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+/* Wide screens: the orders and the log live in the left drawer, the cards over the map; the right
+   column keeps the ready roster, Mark ready and Surrender */
+html[data-layout="wide"] #sidebar {
+  flex: none;
+  width: 260px;
+  min-width: 0;
+  max-width: none;
+  justify-content: flex-end;
+}
