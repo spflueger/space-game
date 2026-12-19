@@ -79,7 +79,14 @@ Every equip card names how it is **destroyed** (field `equip.destroy`):
   For strong buffs.
 
 A **destroyed** card leaves the game for good. A card whose rounds run out goes to the owner's
-discard pile. The Production Beacon (DDR-009 §7) keeps its own rules.
+discard pile. A card **without a round limit** (no `equip.rounds`; Autofactory, Mining Station,
+Long-range Scanner since §11) stays until it is destroyed, so it leaves its owner's deck for good.
+The Production Beacon (DDR-009 §7) keeps its own rules.
+
+**Visibility:** equipment shows where the forces are live: own planet, live scan, own landed units.
+When a live scan of a planet with equipment expires, the player keeps it as **last seen** (with
+the round) until the next scan of that planet, or until the planet is theirs again or they lose it
+(§11). The map badge shows card, effect, lives and rounds on hover; a last-seen badge is faded.
 
 ### 5. Card faces, colours and Ally effects
 1. **Colours show the role:** Industry = production, Military = attacks and protection,
@@ -88,6 +95,7 @@ discard pile. The Production Beacon (DDR-009 §7) keeps its own rules.
 2. **Ally:** any card may print an Ally bonus (`ally` in the card table); not every card needs
    one, and how many have one is a balance choice, not a rule. When the player plays
    another card of the same colour in the same round, the bonus acts once with the same targets.
+   A card may require that the other card is **not a copy of itself** (`allyOtherCards`, Trade §11).
 3. **Alternatives** (DDR-009 §1) stay possible but only where a card's primary effect often has
    no target (Recon Drone, Production Beacon).
 4. **Icon bubbles** at the top of a card show its action cost, category (permanent, consumable,
@@ -122,35 +130,35 @@ Value guide for first drafts (not a rule; playtests and simulations decide): Pro
 Credits 1 ≈ 1, +1 Action ≈ 1, Draw 1 ≈ 1.5, Assault 1 ≈ 1.5, Reveal/Stealth ≈ 1; minus 1 per action
 the card costs, minus a discount for destruction type C.
 
-**Starting deck, 10 cards:** 5× Supply, 3× Trade, 2× Strike.
+**Starting deck, 12 cards:** 4× Supply, 4× Trade, 4× Strike (§11; 5 / 3 / 2 before 2026-12-19).
 
 | Card | Colour | Cost | Acts | Effect |
 |---|---|---|---|---|
 | Supply | Industry | 0 | 1 | Produce 2 |
-| Trade | Commerce | 0 | 0 | +2 Credits |
+| Trade | Commerce | 0 | 0 | +1 Credit. Ally: +1 Credit with a Commerce card that is not a Trade (§11; +2 Credits before) |
 | Strike | Military | 0 | 1 | Assault 1 |
 | Courier | Commerce | 3 | 0 | +3 Credits. Ally: +1 Credit |
 | Logistics Hub | Commerce | 3 | 1 | +2 Actions, Draw 1 |
 | Command Center | Commerce | 5 | 1 | +2 Actions, Draw 2, +1 Credit |
 | Salvage Yard | Commerce | 2 | 1 | Scrap 1 hand card, +1 Credit (action cost since 2026-12-19) |
 | Tax Office | Commerce | 4 | 1 | +1 Credit per 2 owned planets (§10) |
-| Mining Station | Commerce | 5 | 1 | Equip B: +2 Credits at the end of each round for the next one, 4 rounds (§10) |
+| Mining Station | Commerce | 5 | 1 | Equip B: +2 Credits at the end of each round for the next one, no round limit (§10, §11) |
 | Exchange | Commerce | 6 | 0 | +4 Credits. Ally: +1 Credit per other Commerce card (§10) |
 | Vault | Commerce | 3 | 0 | Keep up to 3 unspent Credits for the next round (§10) |
 | Survey Drone | Intel | 4 | 0 | Draw 2 (no action cost, price 4 since 2026-12-19) |
 | Sabotage | Intel | 4 | 1 | Destroy enemy equipment on a planet before the battles (§10) |
 | Recon Drone | Intel | 2 | 0 | Reveal a planet — or — Stealth on a move |
-| Long-range Scanner | Intel | 4 | 1 | Equip B: scan bonus (DDR-007 §3), 3 rounds |
+| Long-range Scanner | Intel | 4 | 1 | Equip B: scan bonus (DDR-007 §3), no round limit (§11) |
 | Assembly Line | Industry | 3 | 1 | Produce 3 |
-| Mega Forge | Industry | 6 | 1 | Produce 6. Ally: Produce 1 (Produce 5 before 2026-12-19) |
-| Autofactory | Industry | 4 | 1 | Equip B: 1 unit now and in each of the next 3 rounds |
+| Mega Forge | Industry | 7 | 1 | Produce 5 (§11) |
+| Autofactory | Industry | 5 | 1 | Equip B: 1 unit now and in every round after, no round limit (§11) |
 | Shipyard | Industry | 5 | 1 | Equip C: 2 units per round, 4 rounds |
 | Production Beacon | Industry | 4 | 1 | Capital Boost — or — Forward Outpost (DDR-009 §7) |
 | Raider | Military | 3 | 1 | Assault 1, +1 Credit. Ally: Assault 1 |
 | Strike Wing | Military | 4 | 1 | Assault 3 |
 | Dreadnought | Military | 7 | 1 | Assault 5 |
 | Titan | Military | 9 | 1 | Assault 7 (§10) |
-| Blockade | Military | 2 | 1 | A failed attack of 3+ units stops the planet's production next round ([DDR-011](./DDR-011-blockade-card.md)); 2 copies |
+| Blockade | Military | 2 | 1 | A failed attack of 3+ units stops the planet's production next round ([DDR-011](./DDR-011-blockade-card.md)); 1 copy (§11) |
 | Shield Generator | Military | 4 | 1 | Equip A: 3 lives, 4 rounds |
 | Laser Tower | Military | 5 | 1 | Equip A: 4 lives, 4 rounds, ties go to the defender |
 | Planetary Fortress | Military | 8 | 1 | Equip A: 6 lives, 5 rounds, ties go to the defender (§10) |
@@ -160,7 +168,7 @@ the card costs, minus a discount for destruction type C.
 Removed cards: Recycle, Recon, Stealth, Fortify, Recycler, Foundry, Industrial Hub, Bombard Frigate, Battle Cruiser
 (Courier gets a new effect). Removed keywords: `cycle`, `scrapSelf`, `fortify`
 (DDR-009 §1). The default `marketDeck` has 3 copies of each card costing 2–3, 2 of each costing
-4–5, 1 of each costing 6 or more, and 1 of each consumable.
+4–5, 1 of each costing 6 or more, and 1 of each consumable; Recon Drone has 2 and Blockade 1 (§11).
 
 ### 9. Bots
 Greedy bots play draw cards first, then +Actions cards, then the rest by the DDR-009 §12 target
@@ -196,7 +204,28 @@ Owner decisions of 2026-12-19. Lobby setting **`creditsExpire`**: on in every Co
    destruction, only the saboteur sees a wasted play.
 8. **Balance changes:** Salvage Yard costs an action (thinning the deck is not free), Survey Drone
    costs none and 4 Credits (with an action it was worse than the Logistics Hub), Mega Forge
-   produces 6.
+   produces 6 (changed again in §11).
+
+### 11. Balance pass (owner decisions of 2026-12-19)
+Based on bot simulations (Command Deck preset, 2 players, 12 planets, one seat given an extra copy
+of a card; 50 % = the card adds nothing) and the owner's goals: great cards should take time to
+reach, and the starting deck is weak on purpose so that scrapping (Salvage Yard) matters.
+1. **Starting deck 4× Supply, 4× Trade, 4× Strike** (12 cards): bigger and weaker.
+2. **Trade: +1 Credit, Ally +1 Credit with another Commerce card that is not a Trade.** Trades
+   alone make 1 Credit each (three make 3, not 6); they grow once other Commerce cards are bought.
+   Simulated: the first card of 5+ is bought around round 15 (11.6 before), and Courier and
+   Exchange become investments. Trade +1 without an Ally was too poor (more than half the players
+   never reached 5 Credits); Trade +2 with 4 copies made the economy richer, not poorer.
+3. **Mega Forge: Produce 5, no Ally, 7 Credits.** It won 95 % of the games with one extra copy
+   (83 % from round 10); a smaller Produce alone did not fix it, the price keeps it a Credit-engine
+   reward.
+4. **Autofactory, Mining Station and Long-range Scanner have no round limit** (§4): they stay until
+   the planet is lost. Autofactory costs 5 (4 before); in simulations the permanent versions gained
+   only a few points of win rate.
+5. **Fewer weak cheap cards in the market:** Recon Drone 2 copies (3 before), Blockade 1 (2 before).
+6. **Equipment last seen** after a scan expires, and hover text on the map badges (§4).
+7. Left as they are (owner): Tax Office (owner rates it strong despite weak simulation numbers),
+   Decoder 2 copies in Deep Space.
 
 ## Gameplay Implications
 - Every card play competes with fleet moves for actions; +Actions and draw cards are the engine.
@@ -210,6 +239,9 @@ Owner decisions of 2026-12-19. Lobby setting **`creditsExpire`**: on in every Co
 - Blind bids may drain Credits early; watch the share of uncontested buys at the printed cost.
 - With expiring Credits: how early the first card of 5+ is bought, whether Command Center (left at 5
   on purpose) dominates, and whether Vault makes the option toothless.
+- §11: whether the 12-card starting deck feels too slow, whether Salvage Yard is bought early
+  enough, and whether permanent Autofactories snowball on safe back planets.
+- Seat order: in the simulations player 2 wins about 55 % (not a card issue; to look into).
 
 ## Open questions
 - Should a destroyed type-C card give the attacker anything?

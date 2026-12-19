@@ -291,6 +291,22 @@ export interface ScanIntel {
    * player's again.
    */
   lastKnownOwners?: Record<string, OwnerIntel>;
+  /**
+   * Equipment last seen on planets without active intel (DDR-010 §4, owner 2026-12-19): left
+   * behind when a live scan of a planet with equipment expires. Replaced by the next scan of the
+   * planet, dropped when the planet is the player's again or the player loses it.
+   */
+  lastKnownEquipment?: Record<string, LastSeenEquipment>;
+}
+
+/** An equip card as a scan last saw it (ScanIntel.lastKnownEquipment). */
+export interface LastSeenEquipment {
+  /** Round the scan last showed it */
+  round: number;
+  cardId: string;
+  ownerId: string;
+  lives: number;
+  roundsLeft?: number;
 }
 
 /** A siege on one planet: the attackers' landed units, kept between rounds (DDR-003 §4). */
@@ -447,8 +463,11 @@ export interface Equipment {
   ownerId: string;
   /** Hits on the defender it still takes before the defending units (DDR-007 §2) */
   lives: number;
-  /** Rounds it still acts, this round included; it leaves at the end of the round it reaches 0 */
-  roundsLeft: number;
+  /**
+   * Rounds it still acts, this round included; it leaves at the end of the round it reaches 0.
+   * Missing: it stays until it is destroyed (an equip card without `rounds`, DDR-010 §4).
+   */
+  roundsLeft?: number;
 }
 
 /**

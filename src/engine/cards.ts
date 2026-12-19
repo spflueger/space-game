@@ -42,8 +42,11 @@ export interface EquipSpec {
   destroy: EquipDestroy;
   /** Hits on the defender it takes first, 2–6; only for destruction type `lives` */
   lives?: number;
-  /** Rounds it acts, the round it is played in included; then it goes to the discard pile */
-  rounds: number;
+  /**
+   * Rounds it acts, the round it is played in included; then it goes to the discard pile.
+   * Missing: it stays until it is destroyed (owner 2026-12-19, DDR-010 §4).
+   */
+  rounds?: number;
 }
 
 /**
@@ -92,13 +95,25 @@ export interface CardDef {
   ally?: CardEffects;
   /** The Ally bonus acts once per other card of this colour played this round, not once (Exchange) */
   allyEach?: boolean;
+  /** The Ally bonus needs another card of this colour that is not a copy of this card (Trade) */
+  allyOtherCards?: boolean;
 }
 
 /** The card table (DDR-010 §8). Prices and amounts are first drafts; simulations and playtests tune them. */
 export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   // Starting cards
   supply: { id: "supply", name: "Supply", cost: 0, colour: "industry", effects: { produce: 2 } },
-  trade: { id: "trade", name: "Trade", cost: 0, actions: 0, colour: "commerce", effects: { credits: 2 } },
+  // Owner 2026-12-19: +1 Credit; its Ally needs another Commerce card, so Trades alone stay weak
+  trade: {
+    id: "trade",
+    name: "Trade",
+    cost: 0,
+    actions: 0,
+    colour: "commerce",
+    effects: { credits: 1 },
+    ally: { credits: 1 },
+    allyOtherCards: true,
+  },
   strike: { id: "strike", name: "Strike", cost: 0, colour: "military", effects: { assault: 1 } },
   // Commerce: Credits and actions
   courier: { id: "courier", name: "Courier", cost: 3, actions: 0, colour: "commerce", effects: { credits: 3 }, ally: { credits: 1 } },
@@ -120,8 +135,8 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     cost: 5,
     colour: "commerce",
     effects: { equip: 1 },
-    // Pays at the end of each round for the next one, the install round included (equip.ts)
-    equip: { effect: "mine", destroy: "planetLost", rounds: 4 },
+    // Pays at the end of each round for the next one, the install round included (equip.ts); stays until the planet is lost
+    equip: { effect: "mine", destroy: "planetLost" },
   },
   exchange: {
     id: "exchange",
@@ -165,20 +180,21 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     cost: 4,
     colour: "intel",
     effects: { equip: 1 },
-    equip: { effect: "scanner", destroy: "planetLost", rounds: 3 },
+    equip: { effect: "scanner", destroy: "planetLost" },
   },
   scoutProbe: { id: "scoutProbe", name: "Scout Probe", cost: 1, actions: 0, colour: "intel", category: "consumable", effects: { reveal: 1 } },
   // Industry: production
   assemblyLine: { id: "assemblyLine", name: "Assembly Line", cost: 3, colour: "industry", effects: { produce: 3 } },
-  megaForge: { id: "megaForge", name: "Mega Forge", cost: 6, colour: "industry", effects: { produce: 6 }, ally: { produce: 1 } },
+  // Owner 2026-12-19 (balance pass): Produce 5 without Ally at 7 Credits, a Credit-engine reward
+  megaForge: { id: "megaForge", name: "Mega Forge", cost: 7, colour: "industry", effects: { produce: 5 } },
   autoFactory: {
     id: "autoFactory",
     name: "Autofactory",
-    cost: 4,
+    cost: 5,
     colour: "industry",
     effects: { equip: 1 },
-    // Rounds count the install round: 1 unit at once, then 1 in each of the next 3 rounds (DDR-009 §8)
-    equip: { effect: "autoFactory", destroy: "planetLost", rounds: 4 },
+    // 1 unit at once, then 1 in every round until the planet is lost (DDR-009 §8, owner 2026-12-19)
+    equip: { effect: "autoFactory", destroy: "planetLost" },
   },
   shipyard: {
     id: "shipyard",
@@ -241,19 +257,20 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
 export type DeckCounts = Readonly<Record<string, number>>;
 
 /**
- * Default starting deck of every player, 10 cards (DDR-010 §8). The room's deck is the lobby
- * setting `startingDeck` (GameConfig); this is its default.
+ * Default starting deck of every player, 12 cards (DDR-010 §8): big and weak on purpose, so
+ * scrapping matters. The room's deck is the lobby setting `startingDeck` (GameConfig); this is its default.
  */
 export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({
-  supply: 5,
-  trade: 3,
-  strike: 2,
+  supply: 4,
+  trade: 4,
+  strike: 4,
 });
 
 /**
  * Default market deck (DDR-010 §8), the lobby setting `marketDeck`: 3 copies of each card costing
- * 2–3, 2 of each costing 4–5, 1 of each costing 6 or more, and 1 of each consumable. Every player gets
- * an own copy that is used up (personal market).
+ * 2–3, 2 of each costing 4–5, 1 of each costing 6 or more, and 1 of each consumable; fewer of the
+ * weak cheap cards Recon Drone (2) and Blockade (1). Every player gets an own copy that is used up
+ * (personal market).
  */
 export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   courier: 3,
@@ -267,7 +284,7 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   mercenaryContract: 1,
   surveyDrone: 2,
   sabotage: 2,
-  reconDrone: 3,
+  reconDrone: 2,
   longRangeScanner: 2,
   scoutProbe: 1,
   assemblyLine: 3,
@@ -280,7 +297,7 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   dreadnought: 1,
   titan: 1,
   planetaryFortress: 1,
-  blockade: 2,
+  blockade: 1,
   shieldGenerator: 2,
   laserTower: 2,
   // Deep Space only (DDR-012 §5)

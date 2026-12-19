@@ -121,13 +121,13 @@ function gains(events: ReturnType<typeof resolveTurn>["events"], planetId: strin
 }
 
 describe("starting deck and card data (DDR-009 §1, §9)", () => {
-  it("is 10 cards: 5 Supply, 3 Trade, 2 Strike (DDR-010 §8)", () => {
+  it("is 12 cards: 4 Supply, 4 Trade, 4 Strike (DDR-010 §8)", () => {
     const deck = deckList(DEFAULT_STARTING_DECK);
-    expect(deck).toHaveLength(10);
+    expect(deck).toHaveLength(12);
     expect(DEFAULT_CONFIG.startingDeck).toEqual(DEFAULT_STARTING_DECK);
     const byColour: Record<string, number> = {};
     for (const id of deck) byColour[CARDS[id]!.colour] = (byColour[CARDS[id]!.colour] ?? 0) + 1;
-    expect(byColour).toEqual({ industry: 5, commerce: 3, military: 2 });
+    expect(byColour).toEqual({ industry: 4, commerce: 4, military: 4 });
   });
   it("has alternatives only where the primary often has no target (DDR-010 §5)", () => {
     for (const id of Object.keys(DEFAULT_STARTING_DECK)) expect(CARDS[id]!.secondary, id).toBeUndefined();
@@ -385,19 +385,20 @@ describe("Production Beacon (DDR-009 §7)", () => {
 });
 
 describe("Autofactory (DDR-009 §8)", () => {
-  it("produces 1 at once and 1 in each of the next 3 rounds, then returns to the discard pile", () => {
+  it("produces 1 at once and 1 in every round after, and stays until the planet is lost (2026-12-19)", () => {
     let s = state(["autoFactory"]);
     let r = resolveTurn(s, { [P1]: [play("autoFactory", { equip: "c3" })] }, config, 1);
     const produced: number[] = [gains(r.events, "c3").autoFactory ?? 0];
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       s = r.nextState;
       r = resolveTurn(s, {}, config, 2 + i);
       produced.push(gains(r.events, "c3").autoFactory ?? 0);
     }
-    expect(produced).toEqual([1, 1, 1, 1, 0]);
-    expect(r.nextState.equipment).toBeUndefined();
+    expect(produced).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(r.nextState.equipment?.c3).toMatchObject({ cardId: "autoFactory", ownerId: P1 });
+    expect(r.nextState.equipment!.c3!.roundsLeft).toBeUndefined();
     const c = r.nextState.cards![P1]!;
-    expect([...c.hand, ...c.draw, ...c.discard]).toContain("autoFactory");
+    expect([...c.hand, ...c.draw, ...c.discard]).not.toContain("autoFactory");
   });
 
   it("is one per planet and outside the production-card limit", () => {
@@ -414,15 +415,15 @@ describe("Autofactory (DDR-009 §8)", () => {
 
 describe("card lifecycles (DDR-009 §9)", () => {
   it("permanent cards return to the discard pile; bought cards go there too", () => {
-    const s = state(["trade", "trade"]);
+    const s = state(["trade", "trade", "trade"]);
     const { nextState } = resolveTurn(
       s,
-      { [P1]: [play("trade"), play("trade"), { type: "BUY_CARD", playerId: P1, planetId: "", cardId: "courier" }] },
+      { [P1]: [play("trade"), play("trade"), play("trade"), { type: "BUY_CARD", playerId: P1, planetId: "", cardId: "courier" }] },
       config,
       5
     );
     const c = nextState.cards![P1]!;
-    expect(c.discard.filter((x) => x === "trade")).toHaveLength(2);
+    expect(c.discard.filter((x) => x === "trade")).toHaveLength(3);
     expect(c.discard).toContain("courier");
     expect(c.hand).not.toContain("courier");
   });
@@ -608,7 +609,7 @@ describe("deterministic simultaneous resolution", () => {
     const st = createInitialState({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 9 } as GameConfig);
     for (const c of Object.values(st.cards!)) {
       expect(c.hand).toHaveLength(5);
-      expect(c.hand.length + c.draw.length).toBe(10);
+      expect(c.hand.length + c.draw.length).toBe(12);
       expect(c.offers).toHaveLength(3);
     }
   });

@@ -71,6 +71,7 @@ describe("card drag and drop (SPEC §3.8.1)", () => {
 
   it("lists queued plays and buys and takes them back into the hand and the offers", () => {
     const v = view();
+    v.cards!.bank = 2;
     let d = createOrderDraftState(v);
     d = addPlayCardOrder(d, v, { cardId: "trade", targets: {} }).nextState;
     d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" } }).nextState;

@@ -18,7 +18,7 @@ import {
   type EquipDestroy,
 } from "../engine/cards.js";
 import { allyBonuses, allyText } from "../engine/ally.js";
-import { equipEffect, equipText } from "../engine/equip.js";
+import { equipEffect, equipRoundsText, equipText, roundsLeftText } from "../engine/equip.js";
 import { CAPITAL_RELOCATION_COST, capitalOf } from "../engine/capital.js";
 import {
   FLEET_REF,
@@ -552,8 +552,20 @@ export interface EquipmentBadge {
   radius: number;
   cardId: string;
   lives: number;
-  roundsLeft: number;
+  /** Missing: it stays until it is destroyed */
+  roundsLeft?: number;
+  /** A remembered sighting: the round a scan last saw it (DDR-010 §4) */
+  lastSeenRound?: number;
   own: boolean;
+  /** Hover text: card, effect, lives, rounds, last seen */
+  title: string;
+}
+
+/** Hover text of an equipment badge, e.g. "Laser Tower: Defender's edge · 4 lives · 3 rounds left". */
+export function equipmentBadgeTitle(eq: Pick<EquipmentBadge, "cardId" | "lives" | "roundsLeft" | "lastSeenRound">): string {
+  const parts = [equipEffect(eq.cardId)?.short, eq.lives > 0 ? `${eq.lives} ${eq.lives === 1 ? "life" : "lives"}` : "", roundsLeftText(eq.roundsLeft)];
+  const text = `${cardDef(eq.cardId)?.name ?? eq.cardId}: ${parts.filter((p) => p).join(" · ")}`;
+  return eq.lastSeenRound !== undefined ? `${text} (last seen in round ${eq.lastSeenRound})` : text;
 }
 
 export function equipmentBadges(
@@ -565,7 +577,18 @@ export function equipmentBadges(
     const pt = points[id];
     if (!p.equipment || !pt) continue;
     const eq = p.equipment;
-    badges.push({ planetId: id, x: pt.x, y: pt.y, radius: pt.radius, cardId: eq.cardId, lives: eq.lives, roundsLeft: eq.roundsLeft, own: eq.ownerId === view.playerId });
+    badges.push({
+      planetId: id,
+      x: pt.x,
+      y: pt.y,
+      radius: pt.radius,
+      cardId: eq.cardId,
+      lives: eq.lives,
+      ...(eq.roundsLeft !== undefined ? { roundsLeft: eq.roundsLeft } : {}),
+      ...(eq.lastSeenRound !== undefined ? { lastSeenRound: eq.lastSeenRound } : {}),
+      own: eq.ownerId === view.playerId,
+      title: equipmentBadgeTitle(eq),
+    });
   }
   return badges;
 }
@@ -669,8 +692,10 @@ export function cardBubbles(cardId: string): CardBubble[] {
       kind: "ally",
       icon: "✚",
       label: "",
-      how: `${ally}: once more when you play another ${CARD_COLOUR_NAMES[def.colour]} card in the same round, with the same targets.`,
-      short: `${ally} with another ${CARD_COLOUR_NAMES[def.colour]} card`,
+      how: def.allyOtherCards
+        ? `${ally}: once more when you play another ${CARD_COLOUR_NAMES[def.colour]} card that is not a ${def.name} in the same round.`
+        : `${ally}: once more when you play another ${CARD_COLOUR_NAMES[def.colour]} card in the same round, with the same targets.`,
+      short: def.allyOtherCards ? ally : `${ally} with another ${CARD_COLOUR_NAMES[def.colour]} card`,
     });
   }
   return bubbles;
@@ -680,7 +705,7 @@ export function cardBubbles(cardId: string): CardBubble[] {
 export function cardFaceText(cardId: string): string {
   const def = cardDef(cardId);
   if (!def?.equip) return cardText(cardId);
-  const short = `${equipEffect(cardId)?.short ?? def.equip.effect} · ${def.equip.rounds} rounds`;
+  const short = [equipEffect(cardId)?.short ?? def.equip.effect, equipRoundsText(def.equip)].filter((t) => t !== "").join(" · ");
   return cardText(cardId).replace(equipText(cardId), short);
 }
 

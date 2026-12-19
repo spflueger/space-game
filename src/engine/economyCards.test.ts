@@ -88,10 +88,11 @@ describe("economy cards (DDR-010 §10)", () => {
   it("Exchange: +4 Credits and +1 per other Commerce card played this round", () => {
     expect(allyText("exchange")).toBe("Ally: +1 Credits per other Commerce card");
     expect(allyBonuses([{ cardId: "exchange" }])).toHaveLength(0);
-    expect(allyBonuses([{ cardId: "exchange" }, { cardId: "trade" }, { cardId: "trade" }])).toHaveLength(2);
+    // Exchange: 2 (one per Trade); each Trade: 1 (the Exchange is another Commerce card)
+    expect(allyBonuses([{ cardId: "exchange" }, { cardId: "trade" }, { cardId: "trade" }])).toHaveLength(4);
     const s = state(["exchange", "trade", "trade"]);
     const { nextState } = resolveTurn(s, { [P1]: [play("exchange"), play("trade"), play("trade")] }, config, 5);
-    // 4 + 2 + 2 + 2 Ally
+    // 4 + 1 + 1, + 2 Exchange Ally, + 1 + 1 Trade Ally
     expect(nextState.cards![P1]!.bank).toBe(10);
   });
 
@@ -109,7 +110,9 @@ describe("economy cards (DDR-010 §10)", () => {
   it("Mining Station: +2 Credits at the end of each round for the next one, also while Credits expire", () => {
     const s = state(["miningStation"]);
     const r1 = resolveTurn(s, { [P1]: [play("miningStation", { equip: "b" })] }, expire, 5);
-    expect(r1.nextState.equipment?.b).toMatchObject({ cardId: "miningStation", ownerId: P1, roundsLeft: 3 });
+    // No round limit (2026-12-19): it pays until the planet is lost
+    expect(r1.nextState.equipment?.b).toMatchObject({ cardId: "miningStation", ownerId: P1 });
+    expect(r1.nextState.equipment!.b!.roundsLeft).toBeUndefined();
     expect(r1.nextState.cards![P1]!.bank).toBe(2);
     const income = r1.events.find((e) => e.type === "EQUIP_INCOME")!;
     expect(income.data).toMatchObject({ cardId: "miningStation", credits: 2 });

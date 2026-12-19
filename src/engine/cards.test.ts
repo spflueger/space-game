@@ -22,10 +22,10 @@ const MARKET_POOL = marketCardIds();
 import type { PlayerCards } from "../types.js";
 
 describe("Command Deck card data (DDR-004)", () => {
-  it("has the 10-card starting deck of DDR-010 §8 and a 27-card market (DDR-011 Blockade, DDR-010 §10)", () => {
-    expect(STARTING_DECK).toHaveLength(10);
+  it("has the 12-card starting deck of DDR-010 §8 and a 27-card market (DDR-011 Blockade, DDR-010 §10)", () => {
+    expect(STARTING_DECK).toHaveLength(12);
     const count = (id: string) => STARTING_DECK.filter((c) => c === id).length;
-    expect({ supply: count("supply"), trade: count("trade"), strike: count("strike") }).toEqual({ supply: 5, trade: 3, strike: 2 });
+    expect({ supply: count("supply"), trade: count("trade"), strike: count("strike") }).toEqual({ supply: 4, trade: 4, strike: 4 });
     expect(MARKET_POOL).toHaveLength(27);
     for (const id of [...STARTING_DECK, ...MARKET_POOL]) expect(cardDef(id)?.id).toBe(id);
     for (const id of MARKET_POOL) expect(CARDS[id]!.cost).toBeGreaterThanOrEqual(1);
@@ -42,7 +42,8 @@ describe("Command Deck card data (DDR-004)", () => {
       return [c.colour, c.cost, c.actions ?? 1, c.effects, c.ally ?? null];
     };
     expect(row("supply")).toEqual(["industry", 0, 1, { produce: 2 }, null]);
-    expect(row("trade")).toEqual(["commerce", 0, 0, { credits: 2 }, null]);
+    expect(row("trade")).toEqual(["commerce", 0, 0, { credits: 1 }, { credits: 1 }]);
+    expect(CARDS.trade!.allyOtherCards).toBe(true);
     expect(row("strike")).toEqual(["military", 0, 1, { assault: 1 }, null]);
     expect(row("courier")).toEqual(["commerce", 3, 0, { credits: 3 }, { credits: 1 }]);
     expect(row("logisticsHub")).toEqual(["commerce", 3, 1, { gainActions: 2, draw: 1 }, null]);
@@ -59,7 +60,8 @@ describe("Command Deck card data (DDR-004)", () => {
     expect(row("reconDrone")).toEqual(["intel", 2, 0, { reveal: 1 }, null]);
     expect(CARDS.reconDrone!.secondary).toEqual({ stealth: 1 });
     expect(row("assemblyLine")).toEqual(["industry", 3, 1, { produce: 3 }, null]);
-    expect(row("megaForge")).toEqual(["industry", 6, 1, { produce: 6 }, { produce: 1 }]);
+    // Balance pass 2026-12-19: Produce 5 without Ally at 7 Credits
+    expect(row("megaForge")).toEqual(["industry", 7, 1, { produce: 5 }, null]);
     expect(row("raider")).toEqual(["military", 3, 1, { assault: 1, credits: 1 }, { assault: 1 }]);
     expect(row("strikeWing")).toEqual(["military", 4, 1, { assault: 3 }, null]);
     expect(row("dreadnought")).toEqual(["military", 7, 1, { assault: 5 }, null]);
@@ -68,12 +70,13 @@ describe("Command Deck card data (DDR-004)", () => {
     expect(CARDS.mercenaryContract!.category).toBe("consumable");
     expect(CARDS.scoutProbe!.category).toBe("consumable");
     const equip = (id: string) => [CARDS[id]!.colour, CARDS[id]!.cost, CARDS[id]!.equip];
-    expect(equip("longRangeScanner")).toEqual(["intel", 4, { effect: "scanner", destroy: "planetLost", rounds: 3 }]);
-    expect(equip("autoFactory")).toEqual(["industry", 4, { effect: "autoFactory", destroy: "planetLost", rounds: 4 }]);
+    // No round limit since 2026-12-19: Autofactory, Mining Station and Long-range Scanner stay until the planet is lost
+    expect(equip("autoFactory")).toEqual(["industry", 5, { effect: "autoFactory", destroy: "planetLost" }]);
     expect(equip("shipyard")).toEqual(["industry", 5, { effect: "shipyard", destroy: "attacked", rounds: 4 }]);
     expect(equip("shieldGenerator")).toEqual(["military", 4, { effect: "shield", destroy: "lives", lives: 3, rounds: 4 }]);
     expect(equip("laserTower")).toEqual(["military", 5, { effect: "laserTower", destroy: "lives", lives: 4, rounds: 4 }]);
-    expect(equip("miningStation")).toEqual(["commerce", 5, { effect: "mine", destroy: "planetLost", rounds: 4 }]);
+    expect(equip("miningStation")).toEqual(["commerce", 5, { effect: "mine", destroy: "planetLost" }]);
+    expect(equip("longRangeScanner")).toEqual(["intel", 4, { effect: "scanner", destroy: "planetLost" }]);
     expect(equip("planetaryFortress")).toEqual(["military", 8, { effect: "laserTower", destroy: "lives", lives: 6, rounds: 5 }]);
   });
 
@@ -129,7 +132,7 @@ describe("deck mechanics (DDR-004 §3)", () => {
   it("deals a first hand of the hand size and three offers", () => {
     const c = newPlayerCards(createRng(3), 5);
     expect(c.hand).toHaveLength(5);
-    expect(c.draw).toHaveLength(5);
+    expect(c.draw).toHaveLength(7);
     expect(c.offers).toHaveLength(3);
     for (const id of c.offers) expect(MARKET_POOL).toContain(id);
     expect(c.bank).toBe(0);
@@ -174,9 +177,10 @@ describe("deck settings (DDR-004 §3, §5)", () => {
   it("defaults: market counts by cost 3 / 2 / 1, one copy of each consumable (DDR-010 §8)", () => {
     for (const [id, n] of Object.entries(marketDeck)) {
       const cost = CARDS[id]!.cost;
-      // Blockade: 2 copies by owner decision (DDR-011), not by its cost; the Decoder only in the
-      // Deep Space preset (DDR-012 §5)
-      const expected = id === "blockade" ? 2 : id === "decoder" ? 0 : CARDS[id]!.category === "consumable" ? 1 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1;
+      // Fewer of the weak cheap cards (balance pass 2026-12-19): Blockade 1, Recon Drone 2; the
+      // Decoder only in the Deep Space preset (DDR-012 §5)
+      const fixed: Record<string, number> = { blockade: 1, reconDrone: 2, decoder: 0 };
+      const expected = fixed[id] ?? (CARDS[id]!.category === "consumable" ? 1 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1);
       expect(n, id).toBe(expected);
     }
   });

@@ -117,7 +117,7 @@ describe("trade row (DDR-010 §7)", () => {
       "Mega Forge is not in the trade row: bid on a row slot",
     ]);
     // Credits of this round's plays count
-    s.cards!["player-1"]!.bank = 1;
+    s.cards!["player-1"]!.bank = 2;
     s.cards!["player-1"]!.hand = ["trade"];
     const withTrade = validateOrders(s, "player-1", [{ type: "PLAY_CARD", playerId: "player-1", planetId: "", cardId: "trade", targets: {} }, bid("player-1", 0, "courier")], config);
     expect(withTrade.rejectedOrders).toEqual([]);

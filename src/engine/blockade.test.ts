@@ -100,9 +100,9 @@ describe("Blockade (DDR-011)", () => {
     expect(r.events.some((x) => x.type === "BLOCKADE" || x.type === "BLOCKADE_WASTED")).toBe(false);
   });
 
-  it("is a 2-Credit military card with 2 copies in the default market deck", () => {
+  it("is a 2-Credit military card with 1 copy in the default market deck (balance pass 2026-12-19)", () => {
     expect(cardDef("blockade")).toMatchObject({ cost: 2, colour: "military", effects: { blockade: 1 } });
-    expect(DEFAULT_MARKET_DECK.blockade).toBe(2);
+    expect(DEFAULT_MARKET_DECK.blockade).toBe(1);
   });
 
   it("blocks Produce cards on the planet next round", () => {

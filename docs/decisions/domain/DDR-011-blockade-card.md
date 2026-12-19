@@ -20,7 +20,8 @@ old "no production while under attack" effect back as an optional card instead o
 ## Chosen Mechanic & Justification
 Command Deck only (`cardMode: commandDeck`).
 1. Card **Blockade**: Military, cost 2 Credits, 1 action (DDR-010 §2), keyword `blockade` 1, no Ally
-   bonus, permanent. 2 copies in the default market deck (`marketDeck`, a lobby setting).
+   bonus, permanent. 2 copies in the default market deck (`marketDeck`, a lobby setting); 1 copy
+   since the balance pass of [DDR-010 §11](./DDR-010-command-deck-rebuild.md#11-balance-pass-owner-decisions-of-2026-12-19).
 2. Played on a planet that is not the player's own (target kind `attackPlanet`).
 3. If the player attacks that planet in the same round with **at least 3 units** (counted before
    the first exchange, before Assault and other pre-battle effects) and the planet is **not** theirs

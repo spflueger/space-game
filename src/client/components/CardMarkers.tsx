@@ -70,20 +70,22 @@ export function CardMarkers({
 
 /**
  * Equip cards lying on planets (DDR-007 §5): a small shield with the lives below-left of the
- * planet, blue for the own, grey for an opponent's. Only where the view carries the equipment.
+ * planet, blue for the own, grey for an opponent's, faded when only last seen by a scan. Only
+ * where the view carries the equipment. Hovering a badge shows its card, effect, lives and rounds.
  */
 export function EquipmentBadges({ badges, scale }: { badges: EquipmentBadge[]; scale: number }) {
   if (badges.length === 0) return null;
   return (
-    <g class="equipment-badges" style={{ pointerEvents: "none" }}>
+    <g class="equipment-badges">
       {badges.map((b) => (
         <g
           key={b.planetId}
-          class="equipment-badge"
+          class={b.lastSeenRound !== undefined ? "equipment-badge last-seen" : "equipment-badge"}
           data-planet={b.planetId}
+          style={{ cursor: "help", opacity: b.lastSeenRound !== undefined ? 0.55 : 1 }}
           transform={`translate(${b.x - b.radius - 12}, ${b.y + b.radius * 0.6}) scale(${scale})`}
         >
-          <title>{`${cardDef(b.cardId)?.name ?? b.cardId}: ${b.lives} lives, ${b.roundsLeft} rounds left`}</title>
+          <title>{b.title}</title>
           <path d="M0 -10 L9 -6 L8 4 Q5 10 0 12 Q-5 10 -8 4 L-9 -6 Z" fill="rgba(15, 23, 42, 0.9)" stroke={b.own ? "#38bdf8" : "#94a3b8"} stroke-width="1.5" />
           <text x={0} y={4} text-anchor="middle" font-size="10" font-weight="800" fill={b.own ? "#7dd3fc" : "#e2e8f0"}>
             {b.lives}

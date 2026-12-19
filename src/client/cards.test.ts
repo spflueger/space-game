@@ -57,6 +57,7 @@ function view(): PlayerView {
 describe("client card drafting (DDR-004)", () => {
   it("plays cards for their action cost and tracks hand and credits (DDR-010 §2)", () => {
     const v = view();
+    v.cards!.bank = 2;
     let d = createOrderDraftState(v);
     d = addPlayCardOrder(d, v, { cardId: "trade", targets: {} }).nextState;
     d = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "a" } }).nextState;
@@ -159,16 +160,25 @@ describe("client equip cards and colour combos (DDR-007)", () => {
     expect(equipmentBadges(v, points).map((b) => [b.planetId, b.lives, b.own])).toEqual([
       ["a", 4, true],
       ["e", 2, false],
+    ]);    // Hover text: card, effect, lives, rounds; a last-seen badge says so (2026-12-19)
+    expect(equipmentBadges(v, points).map((b) => b.title)).toEqual([
+      "Laser Tower: Defender's edge · 4 lives · 1 round left",
+      "Autofactory: +1 unit per round · 2 lives · 3 rounds left",
     ]);
+    v.planets.e!.equipment = { planetId: "e", cardId: "miningStation", ownerId: "p2", lives: 0, lastSeenRound: 7 };
+    expect(equipmentBadges(v, points)[1]).toMatchObject({
+      lastSeenRound: 7,
+      title: "Mining Station: +2 Credits per round · no round limit (last seen in round 7)",
+    });
   });
 
   it("counts Ally Credits only for cards with an Ally bonus (DDR-010 §5)", () => {
     const v = view();
-    expect(creditsLeft(v, [order("trade")])).toBe(3);
-    // Trade + Salvage Yard (both commerce, no Ally): bank 1 + 2 + 1, no bonus
-    expect(creditsLeft(v, [order("trade"), order("salvageYard", { scrap: "supply" })])).toBe(1 + 2 + 1);
-    // Courier (Ally +1 Credit) with Trade: bank 1 + 2 + 3 + 1
-    expect(creditsLeft(v, [order("trade"), order("courier")])).toBe(1 + 2 + 3 + 1);
+    expect(creditsLeft(v, [order("trade")])).toBe(1 + 1);
+    // Trade + Salvage Yard (both commerce, only Trade has an Ally): bank 1 + 1 + 1 Trade Ally + 1
+    expect(creditsLeft(v, [order("trade"), order("salvageYard", { scrap: "supply" })])).toBe(1 + 1 + 1 + 1);
+    // Courier (Ally +1 Credit) with Trade (Ally +1): bank 1 + 1 + 1 + 3 + 1
+    expect(creditsLeft(v, [order("trade"), order("courier")])).toBe(1 + 1 + 1 + 3 + 1);
     expect(creditsLeft(v, [order("courier")])).toBe(1 + 3);
   });
 });
@@ -223,7 +233,7 @@ describe("client: card face icon bubbles (DDR-010 §5)", () => {
 
   it("shows action cost, role and category on every card", () => {
     expect(bubbles("supply")).toEqual(["actions:⚡1", "role:⚙", "category:↻"]);
-    expect(bubbles("trade")).toEqual(["actions:⚡0", "role:◈", "category:↻"]);
+    expect(bubbles("trade")).toEqual(["actions:⚡0", "role:◈", "category:↻", "ally:✚"]);
     expect(bubbles("mercenaryContract")).toEqual(["actions:⚡1", "role:◈", "category:✕"]);
     // The Production Beacon is equipment with its own rules: no destruction bubble
     expect(bubbles("productionBeacon")).toEqual(["actions:⚡1", "role:⚙", "category:🛡"]);
@@ -259,7 +269,8 @@ describe("client: card face icon bubbles (DDR-010 §5)", () => {
 
   it("keeps the face text short: lives and destruction live in the bubbles", () => {
     expect(cardFaceText("laserTower")).toBe("Defender's edge · 4 rounds");
-    expect(cardFaceText("longRangeScanner")).toBe("Scan +1 range · 3 rounds");
+    // No round limit (2026-12-19): only the effect
+    expect(cardFaceText("longRangeScanner")).toBe("Scan +1 range");
     expect(cardFaceText("supply")).toBe(cardText("supply"));
     expect(cardBubbles("nope")).toEqual([]);
   });
