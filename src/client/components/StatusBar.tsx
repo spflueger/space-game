@@ -43,7 +43,9 @@ interface StatusBarProps {
   onTogglePause?: () => void;
   /** DEV view (god mode and game history) is on */
   devView?: boolean;
-  /** Switches USER / DEV view; only passed on a DEV_MODE server, the toggle is hidden without it */
+  /** The toggle is offered because the game is over (not DEV_MODE): it reads 👁 REVIEW, lit while on */
+  postGame?: boolean;
+  /** Switches USER / DEV view; only passed on a DEV_MODE server or after the game, hidden without it */
   onToggleDevView?: () => void;
   /** Players who currently use the DEV view and see hidden data, shown to everyone (T99) */
   devViewers?: string[];
@@ -96,6 +98,7 @@ export function StatusBar({
   pausedBy = null,
   onTogglePause,
   devView = false,
+  postGame = false,
   onToggleDevView,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -164,13 +167,17 @@ export function StatusBar({
       class={`hud-pill pill-btn pill-dev ${devView ? "dev-active" : ""}`}
       id="btn-header-dev"
       title={
-        devView
-          ? "DEV view: everything visible plus the game history. Click: back to the USER view"
-          : "USER view: the game as designed, with fog. Click: DEV view (god mode and history)"
+        postGame
+          ? devView
+            ? "Game over: everything visible plus the whole game to replay. Click: back to your own view"
+            : "Game over: click to see everything without fog and replay the whole game round by round"
+          : devView
+            ? "DEV view: everything visible plus the game history. Click: back to the USER view"
+            : "USER view: the game as designed, with fog. Click: DEV view (god mode and history)"
       }
       onClick={onToggleDevView}
     >
-      <span class="pill-value">{devView ? "DEV" : "USER"}</span>
+      <span class="pill-value">{postGame ? "👁 REVIEW" : devView ? "DEV" : "USER"}</span>
     </button>
   );
 
@@ -422,7 +429,7 @@ export function StatusBar({
         {/* Pause / Resume the round timer for everyone */}
         {pauseButton}
 
-        {/* USER / DEV view toggle (DEV_MODE servers only) */}
+        {/* USER / DEV view toggle (DEV_MODE servers, and every seat after the game) */}
         {devButton}
         {devViewersPill}
 

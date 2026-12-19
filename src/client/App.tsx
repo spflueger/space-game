@@ -216,6 +216,8 @@ interface GameSessionState {
   eventLog: TurnEvent[];
   creatorSeatId?: string;
   devMode?: boolean;
+  /** The game is over: the god view and the whole game's replay are open to every seat (SPEC §3.7) */
+  postGameReveal?: boolean;
 }
 
 interface LobbyData {
@@ -604,7 +606,8 @@ export function App() {
   const playerId = sessionState?.seat.id ?? currentSeatId ?? "";
 
   // DEV history: the selected past round, shown on the map instead of the live view
-  const devAvailable = sessionState?.devMode === true;
+  // Offered on a DEV_MODE server, and to everyone once the game is over (SPEC §3.7)
+  const devAvailable = sessionState?.devMode === true || sessionState?.postGameReveal === true;
   const pastRound =
     devView && historyRecord && historyIndex !== null ? (historyRecord.rounds[historyIndex] ?? null) : null;
   // Start board with orders, replay without them, then the end board (T96)
@@ -664,7 +667,7 @@ export function App() {
     fetchHistory();
   }, [devView, liveRoundNumber, fetchHistory]);
 
-  // A DEV view left on is switched off in a game whose server is not in DEV_MODE
+  // A DEV view left on is switched off once it is no longer offered (no DEV_MODE, back in the lobby)
   useEffect(() => {
     if (sessionState && !devAvailable && devView) setDevView(false);
   }, [sessionState, devAvailable, devView]);
@@ -3278,6 +3281,7 @@ export function App() {
         pausedBy={pausedByLabel(sessionState?.roundInfo, sessionState?.view?.players, playerId)}
         onTogglePause={canTogglePause(sessionState?.roundInfo) ? handleTogglePause : undefined}
         devView={devView}
+        postGame={sessionState?.postGameReveal === true && sessionState?.devMode !== true}
         onToggleDevView={devAvailable ? () => setDevView((on) => !on) : undefined}
         devViewers={devViewerLabels(lobbyData?.seats, sessionState?.seat.id ?? currentSeatId)}
         credits={view?.cards ? creditsLeft(view, orderDraft?.orders ?? []) : undefined}

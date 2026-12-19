@@ -684,7 +684,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       // GET /api/games/:id/state
       if (method === "GET" && (subpath === "state" || subpath === "")) {
         const revealAllRequested = parsedUrl.searchParams.get("revealAll") === "true";
-        const devReveal = devMode && revealAllRequested;
+        // After the game nothing is secret any more (SPEC §3.7): every seat may use the god view
+        const gameOver = session.getState().isGameOver === true;
+        const devReveal = (devMode || gameOver) && revealAllRequested;
         // Spectators (SPEC §3.5): a player who is out watches with the whole map in a casual game
         const spectator = session.isSpectator(seat.id);
         const spectatorReveal = spectator && (session.getConfig().matchType ?? "casual") === "casual";
@@ -692,8 +694,9 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         // Deep Space (DDR-012): the DEV and spectator views see the whole map, not only the known part
         const view = session.getPlayerView(seat.id, { revealMap: revealAll });
         if (revealAll) {
-          // Everyone sees who looks at hidden data through the DEV view (T99); spectators are out
-          if (devReveal) session.markDevView(seat.id);
+          // Everyone sees who looks at hidden data through the DEV view (T99); spectators are out.
+          // After the game it is no longer hidden, so nobody is marked.
+          if (devReveal && !gameOver) session.markDevView(seat.id);
           revealMap(session, view);
           // Every player's cards (DDR-004 §7), only in this gated DEV view
           if (devReveal) {
@@ -718,17 +721,21 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           seats: publicSeats(session.getSeats(), session.getDevViewers()),
           creatorSeatId: session.getCreatorSeatId(),
           devMode,
+          // The god view and the game history are open to every seat once the game is over
+          postGameReveal: gameOver,
         });
       }
 
-      // GET /api/games/:id/history (DEV mode only, SPEC §3.7): full, unfiltered game record.
-      // Hidden data leaves the server only here, and only when the server runs in DEV_MODE, the
-      // request comes from a player seated in this game (checked above) and the client asks for it.
+      // GET /api/games/:id/history (SPEC §3.7): full, unfiltered game record.
+      // Hidden data leaves the server only here, and only when the server runs in DEV_MODE or the
+      // game is over, the request comes from a player seated in this game (checked above) and the
+      // client asks for it.
       if (method === "GET" && subpath === "history") {
-        if (!devMode) {
-          return sendError(403, "The game history is only available when the server runs in DEV_MODE");
+        const gameOver = session.getState().isGameOver === true;
+        if (!devMode && !gameOver) {
+          return sendError(403, "The game history is only available after the game or when the server runs in DEV_MODE");
         }
-        session.markDevView(seat.id);
+        if (!gameOver) session.markDevView(seat.id);
         const roundInfo = session.getRoundInfo();
         const record = {
           format: "space-game-record/1",

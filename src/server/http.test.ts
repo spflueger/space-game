@@ -723,6 +723,38 @@ describe("HTTP API", () => {
       expect(download.headers["content-disposition"]).toBeUndefined();
     });
 
+    it("opens the god view and the history to every seat once the game is over, without DEV_MODE", async () => {
+      const { body } = await makeRequest(prodPort, "/api/games", { method: "POST", body: { startInLobby: false } });
+      const { gameId, playerId } = body;
+      const headers = { "x-player-id": playerId };
+      // Still running: no reveal, no history
+      const before = await makeRequest(prodPort, `/api/games/${gameId}/state?revealAll=true`, { headers });
+      expect(before.body.postGameReveal).toBe(false);
+      expect((await makeRequest(prodPort, `/api/games/${gameId}/history`, { headers })).status).toBe(403);
+
+      // The only human surrenders against the bot: the game ends
+      const surrender = await makeRequest(prodPort, `/api/games/${gameId}/surrender`, { method: "POST", headers, body: {} });
+      expect(surrender.status).toBe(200);
+
+      const fogged = await makeRequest(prodPort, `/api/games/${gameId}/state`, { headers });
+      expect(fogged.body.roundInfo.isGameOver).toBe(true);
+      expect(fogged.body.postGameReveal).toBe(true);
+
+      const revealed = await makeRequest(prodPort, `/api/games/${gameId}/state?revealAll=true`, { headers });
+      const others = Object.values(revealed.body.view.planets).filter((p: any) => p.ownerId !== "player-1");
+      expect(others.length).toBeGreaterThan(0);
+      expect(others.every((p: any) => typeof p.forces === "number")).toBe(true);
+
+      const history = await makeRequest(prodPort, `/api/games/${gameId}/history`, { headers });
+      expect(history.status).toBe(200);
+      expect(history.body.rounds.length).toBeGreaterThan(0);
+      expect(history.body.currentState.isGameOver).toBe(true);
+
+      // Nothing is secret any more, so nobody is marked as DEV viewer
+      const lobby = await makeRequest(prodPort, `/api/games/${gameId}/lobby`);
+      expect(lobby.body.seats["player-1"].devViewing).toBe(false);
+    });
+
     it("keeps the default state response free of other players' hidden data", async () => {
       const { body } = await makeRequest(prodPort, "/api/games", {
         method: "POST",
