@@ -2664,6 +2664,8 @@ html[data-layout="side"] .lobby-container {
   width: 100%;
   line-height: 0;
   margin-bottom: 2px;
+  /* The bubbles size themselves by the art width (cqw) */
+  container-type: inline-size;
 }
 .gallery-art-wrap {
   margin-bottom: 4px;
@@ -2672,15 +2674,19 @@ html[data-layout="side"] .lobby-container {
   font-size: 12px;
   font-weight: 700;
 }
-/* Icon bubbles (DDR-010 §5): action cost, role/colour, category, destruction type, Ally */
+/* Icon bubbles (DDR-010 §5): action cost, role/colour, category, destruction type, Ally.
+   Sizes are in em: a small card scales them with its art width, so they never wrap. */
 .card-bubbles {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  right: 3px;
+  top: 2px;
+  left: 2px;
+  right: 2px;
   display: flex;
+  flex-wrap: nowrap;
   justify-content: space-between;
   align-items: center;
+  gap: 2px;
+  font-size: clamp(7px, 11cqw, 10px);
   pointer-events: none;
   z-index: 2;
 }
@@ -2688,78 +2694,92 @@ html[data-layout="side"] .lobby-container {
   top: 5px;
   left: 5px;
   right: 5px;
+  font-size: 12px;
 }
 .card-bubbles-group {
   display: inline-flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 2px;
-}
-.card-bubbles-large .card-bubbles-group {
-  gap: 4px;
+  gap: 0.3em;
+  min-width: 0;
 }
 .card-bubble {
+  --accent: #cbd5e1;
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
+  gap: 0.15em;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 0.35em;
+  border-radius: 0.8em;
   background: rgba(15, 23, 42, 0.88);
-  border: 1px solid #334155;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
-  font-size: 10px;
   line-height: 1;
-  color: #cbd5e1;
+  color: var(--accent);
+  white-space: nowrap;
   user-select: none;
 }
 .card-bubble-lg {
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 10px;
-  font-size: 12px;
-  gap: 3px;
+  gap: 0.25em;
+  padding: 0 0.5em;
 }
-.card-bubble-actions {
-  color: #facc15;
-  border-color: rgba(250, 204, 21, 0.4);
+/* Small card: the right bubbles share one capsule with hairline dividers (no own border and gaps) */
+.card-bubbles:not(.card-bubbles-large) .card-bubbles-right {
+  gap: 0;
+  border-radius: 0.8em;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid #334155;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
 }
-.card-bubble-role.card-role-military {
-  color: #ff6b5e;
-  border-color: rgba(255, 107, 94, 0.4);
+.card-bubbles:not(.card-bubbles-large) .card-bubbles-right:empty {
+  display: none;
 }
-.card-bubble-role.card-role-industry {
-  color: #46c38a;
-  border-color: rgba(70, 195, 138, 0.4);
+.card-bubbles:not(.card-bubbles-large) .card-bubbles-right .card-bubble {
+  min-width: 1.4em;
+  height: calc(1.6em - 2px);
+  padding: 0 0.2em;
+  justify-content: center;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }
-.card-bubble-role.card-role-commerce {
-  color: #f2c14e;
-  border-color: rgba(242, 193, 78, 0.4);
+.card-bubbles:not(.card-bubbles-large) .card-bubbles-right .card-bubble + .card-bubble {
+  border-left: 1px solid rgba(148, 163, 184, 0.25);
 }
-.card-bubble-role.card-role-intel {
-  color: #6aa7ff;
-  border-color: rgba(106, 167, 255, 0.4);
+/* Bubble colours; the zoom notes (CardZoom) use the same accents */
+.bubble-accent-actions {
+  --accent: #facc15;
 }
-.card-bubble-category.card-category-permanent {
-  color: #38bdf8;
-  border-color: rgba(56, 189, 248, 0.4);
+.bubble-accent-military {
+  --accent: #ff6b5e;
 }
-.card-bubble-category.card-category-consumable {
-  color: #fb923c;
-  border-color: rgba(251, 146, 60, 0.4);
+.bubble-accent-industry {
+  --accent: #46c38a;
 }
-.card-bubble-category.card-category-equipment {
-  color: #4ade80;
-  border-color: rgba(74, 222, 128, 0.4);
+.bubble-accent-commerce {
+  --accent: #f2c14e;
 }
-.card-bubble-destroy {
-  color: #f87171;
-  border-color: rgba(248, 113, 113, 0.4);
+.bubble-accent-intel {
+  --accent: #6aa7ff;
 }
-.card-bubble-ally {
-  color: #a5b4fc;
-  border-color: rgba(165, 180, 252, 0.4);
+.bubble-accent-permanent {
+  --accent: #38bdf8;
+}
+.bubble-accent-consumable {
+  --accent: #fb923c;
+}
+.bubble-accent-equipment {
+  --accent: #4ade80;
+}
+.bubble-accent-destroy {
+  --accent: #f87171;
+}
+.bubble-accent-ally {
+  --accent: #a5b4fc;
 }
 .card-effects {
   font-size: 10px;
