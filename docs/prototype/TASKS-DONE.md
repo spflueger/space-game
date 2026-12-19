@@ -945,3 +945,10 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/cards.ts`, `src/client/cardZoom.ts`, `src/client/components/CardZoom.tsx`, `src/client/style.css`
   - Build: compact `short` text per bubble ("Costs 1 action"); notes beside the zoomed card in the bubble's colour, each joined to its bubble by a leader line (ordered right to left so lines never cross); narrow phones get a smaller card and notes
   - Tests: bubble notes and leader-line geometry unit tests; `npm test` and `npm run check` green
+
+## Phase: Deep Space branch port and mobile UI
+
+- [x] **T143. Battle odds page** (branch `d653af3`, `64636f6`)
+  - Files: `src/client/public/odds.html`, `src/client/oddsLink.ts`, `src/client/components/AdminPanel.tsx`
+  - Build: `/odds.html` with the multi-round view, linked from the lobby's Combat section with the form's values
+  - Tests: `oddsLink.test.ts`

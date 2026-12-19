@@ -4126,3 +4126,25 @@ html[data-layout="side"] .help-tip > summary {
 .btn-active {
   border-color: #22c55e;
 }
+
+/* Battle odds link in the lobby's Combat section (SPEC §3.8.1) */
+.admin-form-group.battle-odds-row {
+  justify-content: flex-end;
+  cursor: default;
+}
+
+.battle-odds-link {
+  color: #38bdf8;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 4px 8px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 6px;
+}
+
+.battle-odds-link:hover,
+.battle-odds-link:focus-visible {
+  background: rgba(56, 189, 248, 0.12);
+  text-decoration: underline;
+}

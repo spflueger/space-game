@@ -32,6 +32,7 @@ export const CARD_BALANCE_FIELDS: ReadonlyArray<{
   { field: "freeRerollRounds", label: "Free reroll rounds", min: 0, max: 1000 },
 ];
 import { HelpTip } from "./HelpTip.js";
+import { battleOddsUrl } from "../oddsLink.js";
 import { settingHelpText } from "../settingHelp.js";
 import {
   BUILT_IN_PRESETS,
@@ -780,6 +781,18 @@ export function AdminPanel({
                   </label>
                   <HelpTip field="dieSides" />
                   <input type="number" id="cfg-dieSides" name="dieSides" min="2" max="100" value={formData.dieSides ?? 6} onInput={handleChange} required />
+                </div>
+                <div class="admin-form-group battle-odds-row">
+                  <a
+                    id="battle-odds-link"
+                    class="battle-odds-link"
+                    href={battleOddsUrl(formData)}
+                    target="_blank"
+                    rel="noopener"
+                    title="Exact win chances of attackers against defenders for the combat settings shown here (also the unsaved ones). Opens in a new tab."
+                  >
+                    🎲 Battle odds table
+                  </a>
                 </div>
                 <div class="admin-form-group" title={settingHelpText("exchangesPerRound")}>
                   <label htmlFor="cfg-exchangesPerRound">
