@@ -493,9 +493,10 @@ export function getPlayerView(
 /**
  * The DEV and spectator views (SPEC §3.7, §3.7.1): `view` (built with `revealMap`) gets the real
  * owner, forces, sieges and equipment of every planet and, in Deep Space, every other player's
- * fleet with its target (DDR-012). Never applied to a normal player view.
+ * fleet with its target (DDR-012). Never applied to a normal player view. `allFleets` also lists the
+ * viewer's own fleets among the spotted ones (the DEV history board, which draws no own fleets).
  */
-export function revealView(view: PlayerView, state: GameState): void {
+export function revealView(view: PlayerView, state: GameState, options: { allFleets?: boolean } = {}): void {
   for (const [pId, p] of Object.entries(state.planets)) {
     const pv = view.planets[pId];
     if (!pv) continue;
@@ -517,7 +518,7 @@ export function revealView(view: PlayerView, state: GameState): void {
   if (view.deepSpace) {
     view.spottedFleets = [];
     for (const f of state.fleets) {
-      if (f.ownerId === view.playerId) continue;
+      if (f.ownerId === view.playerId && options.allFleets !== true) continue;
       const at = fleetPosition(f);
       if (!at) continue;
       view.spottedFleets.push({

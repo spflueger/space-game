@@ -357,6 +357,15 @@ describe("buildRoundReplay", () => {
     // The survivors fly on along this round's leg; a waiting fleet does not fly
     expect(replay.flights.map((f) => [f.fromId, f.toId, f.units])).toEqual([["@0.4000,0.5000", "@0.5000,0.5000", 9]]);
   });
+  it("shows a Deep Space Survey as wide waves with the number of new planets (DDR-012)", () => {
+    const events: TurnEvent[] = [
+      { type: "SURVEY", round: 3, playerId: "player-1", planetId: "a", description: "", data: { found: 2 } },
+    ];
+    const replay = buildRoundReplay(events, 3, "player-1", players);
+    expect(replay.effects.map((e) => e.kind)).toEqual(["survey"]);
+    expect(replay.results[0]).toMatchObject({ planetId: "a", text: "SURVEYED", sub: "2 new planets" });
+  });
+
   it("shows an undefended capture without a clash", () => {
     const events: TurnEvent[] = [
       { type: "PLANET_CONQUERED", round: 2, playerId: "player-2", planetId: "a", description: "", data: { previousOwnerId: "player-1", forces: 5, origins: { c: 5 } } },

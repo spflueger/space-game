@@ -34,6 +34,24 @@ import {
 import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
+import { RangeOverlayLayer, UnitRuler } from "./components/RangeOverlayLayer.js";
+import { DeepSpaceLayer, FleetInfoPopup, PointOrderHandles, fleetHitRadius, type PointOrderHandle } from "./components/DeepSpaceLayer.js";
+import {
+  deepTargetAt,
+  fleetMarkers,
+  fleetPoint,
+  flightPreview,
+  flightTooFar,
+  isLaneFlight,
+  spottedMarkers,
+  rangeOverlay,
+  withPointIds,
+  parsePointTarget,
+  rangeRings,
+  toServerOrders,
+  toWorld,
+  type DeepTarget,
+} from "./deepSpace.js";
 import { HowToPlay } from "./components/HowToPlay.js";
 import { CardGallery } from "./components/CardGallery.js";
 import { CardZoom, type CardZoomHandlers, type CardZoomState, type ZoomSource } from "./components/CardZoom.js";
@@ -57,11 +75,13 @@ import {
   calculateActionBubbles,
   actionPopupCloseAnchor,
   getReachablePlanetIds,
+  surveyBubble,
   fitMapArea,
   mapBubbleScale,
   mapLabelScale,
   planetHitRadius,
   findClosestPlanetAtPoint,
+  PLAYER_COLORS,
 } from "./render.js";
 import {
   createOrderDraftState,
@@ -89,6 +109,9 @@ import {
   removeSendRoute,
   removeRetreatOrder,
   type OrderDraftState,
+  toggleSurveyOrder,
+  setFlyOrder,
+  retargetSendOrders,
 } from "./orders.js";
 import { buildEventLog, type LogRound } from "./log.js";
 import {
@@ -103,7 +126,7 @@ import {
   type RoundReplay,
   type OrderArrowKind,
 } from "./feedback.js";
-import { PlannedOrderMarkers, RoundReplayLayer, SiegeMarkers, MARKER_BUTTON_HIT_DIAMETER } from "./components/MapFeedback.js";
+import { PlannedOrderMarkers, RoundReplayLayer, SiegeMarkers, MARKER_BUTTON_HIT_DIAMETER, COMPACT_R } from "./components/MapFeedback.js";
 import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
@@ -112,7 +135,16 @@ import { CardPanel, type CardPanelProps } from "./components/CardPanel.js";
 import { MarketView } from "./components/MarketView.js";
 import { SubSectorLabels, subSectorLabels } from "./components/SubSectorLabels.js";
 import { CardDropHighlights, CardMarkers, EquipmentBadges, HillMarker } from "./components/CardMarkers.js";
-import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTargets } from "./cardDrag.js";
+import {
+  cardRefAt,
+  cardRefSpots,
+  dropCardOnMap,
+  isDrag,
+  lastPlayOnPlanet,
+  undoCardOrder,
+  validCardTargets,
+  type CardRefSpot,
+} from "./cardDrag.js";
 import {
   addBuyCardOrder,
   changeBid,
@@ -124,9 +156,12 @@ import {
   cardTargetError,
   equipmentBadges,
   creditsLeft,
+  fleetRef,
   instantPlayOrder,
   isInstantPlay,
   nextCardTarget,
+  nextTargetKind,
+  sendRef,
   withPlanetTarget,
   type CardTargeting,
 } from "./cards.js";
@@ -154,7 +189,7 @@ import { readyRoster } from "./readyState.js";
 import { createTabSync, type TabSync } from "./tabSync.js";
 import { draftFromOrders, sameOrders } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
-import type { TurnEvent } from "../types.js";
+import type { Order, TurnEvent } from "../types.js";
 
 interface GameSessionState {
   seat: { id: string; name: string; ready: boolean; surrendered?: boolean };
@@ -252,6 +287,46 @@ function clearStoredAuth() {
   }
 }
 
+/** The fleet card target (`send:<tag>`) of the newest tagged send on a route (DDR-012 §7). */
+function lastSendRef(orders: readonly Order[], from: string, to: string): string | undefined {
+  for (let i = orders.length - 1; i >= 0; i--) {
+    const o = orders[i]!;
+    if (o.type === "SEND_FORCES" && o.planetId === from && o.toPlanetId === to && o.tag) return sendRef(o) ?? undefined;
+  }
+  return undefined;
+}
+
+/** A pointer position in map units (inside the camera world group), or null before the map exists. */
+function eventToWorld(evt: { clientX: number; clientY: number }): { x: number; y: number } | null {
+  const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
+  const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
+  const ctm = worldG?.getScreenCTM();
+  if (!svg || !ctm) return null;
+  const pt = svg.createSVGPoint();
+  pt.x = evt.clientX;
+  pt.y = evt.clientY;
+  const w = pt.matrixTransform(ctm.inverse());
+  return { x: w.x, y: w.y };
+}
+
+function isCoarsePointer(): boolean {
+  return typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+}
+
+/** Deep Space: the live rounds label next to the pointer while dragging a flight (DDR-012 §4). */
+function writeDragLabel(el: HTMLElement, x: number, y: number, text: string | null, warn: boolean, scale: number) {
+  if (!text) {
+    el.style.display = "none";
+    return;
+  }
+  el.style.display = "";
+  el.setAttribute("x", String(x + 14 * scale));
+  el.setAttribute("y", String(y - 12 * scale));
+  el.setAttribute("font-size", String(12 * scale));
+  el.setAttribute("class", warn ? "drag-rounds-label drag-rounds-warn" : "drag-rounds-label");
+  el.textContent = text;
+}
+
 export function App() {
   const [currentGameId, setCurrentGameId] = useState<string | null>(loadStoredGameId);
   /** When this tab last changed its own order draft; server drafts never overwrite a fresh edit */
@@ -291,6 +366,10 @@ export function App() {
   const [sessionState, setSessionState] = useState<GameSessionState | null>(null);
   const [orderDraft, setOrderDraft] = useState<OrderDraftState | null>(null);
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(null);
+  /** Deep Space: the selected own fleet; a stranded one waits for a new target (DDR-012 §4) */
+  const [selectedFleetId, setSelectedFleetId] = useState<string | null>(null);
+  /** Deep Space: the end of a queued flight to a point being dragged (map units), so its arrow follows */
+  const [pointDrag, setPointDrag] = useState<{ key: string; oldTarget: string; x: number; y: number; target: DeepTarget | null } | null>(null);
   // DEV view (SPEC §3.7): god mode plus the game history. Only offered on a DEV_MODE server.
   const [devView, setDevView] = useState(false);
   // The DEV view opens the orders drawer by itself: its game history lives there (owner feedback
@@ -467,6 +546,12 @@ export function App() {
 
   // Drag state
   const dragOriginIdRef = useRef<string | null>(null);
+  /** Deep Space: a stranded fleet dragged to its new target (DDR-012 §4) */
+  const fleetDragIdRef = useRef<string | null>(null);
+  /** Deep Space: the end handle of a queued point flight being dragged */
+  const handleDragRef = useRef<{ key: string; kind: "send" | "fly"; originId: string; fleetId: string; oldTarget: string } | null>(null);
+  /** Counter-scale of map labels, for the live label of a drag (set every render) */
+  const labelScaleRef = useRef(1);
   const dragMovedRef = useRef(false);
   const dragStartPosRef = useRef({ x: 0, y: 0 });
   const justFinishedDragRef = useRef(false);
@@ -742,7 +827,7 @@ export function App() {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ orders: draft.orders }),
+          body: JSON.stringify({ orders: toServerOrders(draft.orders) }),
         });
         if (res.ok) {
           const data = await res.json();
@@ -1276,6 +1361,7 @@ export function App() {
 
   const clearSelection = useCallback(() => {
     setSelectedPlanetId(null);
+    setSelectedFleetId(null);
     setActiveHud(null);
     setExpandedArrowKey(null);
   }, []);
@@ -1399,6 +1485,22 @@ export function App() {
     },
     [cardTargeting, advanceCardPlay]
   );
+
+  /**
+   * Deep Space (DDR-012 §7): a click on a fleet or a flight arrow while a card waits for a fleet
+   * target (Assault). True when the click was taken as the target.
+   */
+  const pickCardFleet = useCallback(
+    (ref: string | null | undefined): boolean => {
+      if (!cardTargeting || !view || !orderDraft || nextTargetKind(view, cardTargeting) !== "fleet") return false;
+      const need = nextCardTarget(cardTargeting)!;
+      const err = ref ? cardTargetError(view, orderDraft.orders, cardTargeting, ref) : "Pick one of your fleets or a flight arrow";
+      if (err || !ref) handleOrderError(err ?? "");
+      else advanceCardPlay({ ...cardTargeting, targets: { ...cardTargeting.targets, [need.id]: ref } });
+      return true;
+    },
+    [cardTargeting, view, orderDraft, advanceCardPlay, handleOrderError]
+  );
   const handleBuyCard = useCallback(
     (cardId: string, slot?: number) => {
       if (!orderDraft || !view || viewingPastRef.current) return;
@@ -1458,6 +1560,8 @@ export function App() {
   } | null>(null);
   /** The map's planets for the drop hit test (the model is built further down) */
   const cardDragModelRef = useRef<ReturnType<typeof toRenderModel> | null>(null);
+  /** Deep Space: fleets and flight arrows a card can be dropped on (DDR-012 §7), set while rendering */
+  const cardSpotsRef = useRef<CardRefSpot[]>([]);
   /** The click that ends a drag must not also play the card */
   const suppressCardClickRef = useRef(false);
   /** The latest values the window listeners need (they outlive a render) */
@@ -1518,7 +1622,7 @@ export function App() {
 
   /** Whether a screen point is on the map, and the planet there */
   const planetAtClientPoint = useCallback(
-    (x: number, y: number): { onMap: boolean; planetId: string | null } => {
+    (x: number, y: number): { onMap: boolean; planetId: string | null; world?: { x: number; y: number } } => {
       const container = document.getElementById("map-container");
       const el = document.elementFromPoint(x, y);
       if (!container || !el || !container.contains(el)) return { onMap: false, planetId: null };
@@ -1533,7 +1637,7 @@ export function App() {
       const worldPt = pt.matrixTransform(ctm.inverse());
       const coarse = isTouchInput();
       const hit = findClosestPlanetAtPoint(model.planets, worldPt.x, worldPt.y, mapViewportSize, camera.zoom, coarse);
-      return { onMap: true, planetId: hit?.id ?? null };
+      return { onMap: true, planetId: hit?.id ?? null, world: { x: worldPt.x, y: worldPt.y } };
     },
     [mapViewportSize, camera.zoom]
   );
@@ -1618,7 +1722,10 @@ export function App() {
         }
         const hit = planetAtClientPoint(e.clientX, e.clientY);
         if (!hit.onMap) return snapBackCardDrag();
-        const outcome = dropCardOnMap(v, draft.orders, { cardId: key, targets: {}, slot }, hit.planetId);
+        // Deep Space (DDR-012 §7): an Assault is dropped on a fleet or a flight arrow instead
+        const fleetDrop = nextTargetKind(v, { cardId: key, targets: {} }) === "fleet";
+        const target = fleetDrop ? (hit.world ? cardRefAt(cardSpotsRef.current, hit.world.x, hit.world.y) : null) : hit.planetId;
+        const outcome = dropCardOnMap(v, draft.orders, { cardId: key, targets: {}, slot }, target);
         if (!outcome.ok) {
           handleOrderError(outcome.error);
           return snapBackCardDrag();
@@ -1808,8 +1915,21 @@ export function App() {
   );
 
   const openHud = useCallback(
-    (originId: string, targetId: string, available: number) => {
+    (originId: string, targetId: string, available: number, evt?: MouseEvent | PointerEvent) => {
       if (!view || !mapContainerRef.current) return;
+      // Deep Space: a point in space has no planet node; the HUD opens at the click (DDR-012 §4)
+      if (parsePointTarget(targetId)) {
+        if (!evt) return;
+        setActiveHud({
+          originId,
+          targetId,
+          targetName: "deep space",
+          availableForces: available,
+          targetNodeRect: new DOMRect(evt.clientX - 10, evt.clientY - 10, 20, 20),
+          mapContainerRect: mapContainerRef.current.getBoundingClientRect(),
+        });
+        return;
+      }
       const targetPlanet = view.planets[targetId];
       const targetNode = document.querySelector(`[data-planet-id="${targetId}"]`);
       if (!targetPlanet || !targetNode) return;
@@ -1857,7 +1977,7 @@ export function App() {
         return;
       }
 
-      openHud(originId, targetId, available);
+      openHud(originId, targetId, available, evt);
     },
     [
       view,
@@ -1877,6 +1997,9 @@ export function App() {
   const cancelDragAndPan = useCallback(() => {
     isPanningRef.current = false;
     dragOriginIdRef.current = null;
+    fleetDragIdRef.current = null;
+    handleDragRef.current = null;
+    setPointDrag(null);
     dragMovedRef.current = false;
     const dragTrajectoryGroup = document.getElementById("drag-trajectory-group");
     if (dragTrajectoryGroup) dragTrajectoryGroup.style.display = "none";
@@ -1947,6 +2070,12 @@ export function App() {
       // A card play waiting for a planet target takes the click (DDR-004)
       if (cardTargeting && view && orderDraft) {
         const need = nextCardTarget(cardTargeting);
+        // Deep Space: the end of a flight arrow lies on the target planet (DDR-012 §7)
+        if (nextTargetKind(view, cardTargeting) === "fleet") {
+          const world = eventToWorld(evt);
+          pickCardFleet(world ? cardRefAt(cardSpotsRef.current, world.x, world.y) : null);
+          return;
+        }
         if (need && need.target !== "handCard") {
           const err = cardTargetError(view, orderDraft.orders, cardTargeting, resolvedPlanetId);
           if (err) {
@@ -1956,6 +2085,19 @@ export function App() {
           } else advanceCardPlay(withPlanetTarget(orderDraft.orders, cardTargeting, resolvedPlanetId));
           return;
         }
+      }
+
+      // Deep Space: a stranded fleet waits for its new target (DDR-012 §4); a fleet in flight
+      // only showed its info
+      if (selectedFleetId && view && orderDraft) {
+        if (view.fleets.find((f) => f.id === selectedFleetId)?.stranded) {
+          const res = setFlyOrder(orderDraft, view, selectedFleetId, resolvedPlanetId);
+          if (res.success) handleOrdersChanged(res.nextState);
+          else handleOrderError(res.error || "Fly order failed");
+          clearSelection();
+          return;
+        }
+        setSelectedFleetId(null);
       }
 
       // A click on a planet also folds an expanded order arrow (T95)
@@ -1994,6 +2136,9 @@ export function App() {
       orderDraft,
       advanceCardPlay,
       handleOrderError,
+      selectedFleetId,
+      handleOrdersChanged,
+      pickCardFleet,
     ]
   );
 
@@ -2011,6 +2156,33 @@ export function App() {
       dragStartPosRef.current = { x: evt.clientX, y: evt.clientY };
     },
     [view, playerId, trackPointerDown]
+  );
+
+  // Deep Space (DDR-012 §4): a stranded fleet is dragged to its new target
+  const handleFleetPointerDown = useCallback(
+    (evt: PointerEvent, fleetId: string) => {
+      trackPointerDown(evt);
+      if (activePointersRef.current.size >= 2 || viewingPastRef.current || !view?.deepSpace) return;
+      fleetDragIdRef.current = fleetId;
+      dragMovedRef.current = false;
+      dragStartPosRef.current = { x: evt.clientX, y: evt.clientY };
+    },
+    [view, trackPointerDown]
+  );
+
+  // Deep Space (DDR-012 §4): the end handle of a queued flight to a point; key "send:<origin>|<target>" or "fly:<fleet>|<target>"
+  const handlePointOrderPointerDown = useCallback(
+    (evt: PointerEvent, key: string) => {
+      trackPointerDown(evt);
+      if (activePointersRef.current.size >= 2 || viewingPastRef.current) return;
+      const colon = key.indexOf(":");
+      const kind = key.slice(0, colon) === "fly" ? "fly" : "send";
+      const [id = "", oldTarget = ""] = key.slice(colon + 1).split("|");
+      handleDragRef.current = { key, kind, originId: kind === "send" ? id : "", fleetId: kind === "fly" ? id : "", oldTarget };
+      dragMovedRef.current = false;
+      dragStartPosRef.current = { x: evt.clientX, y: evt.clientY };
+    },
+    [trackPointerDown]
   );
 
   const handlePointerMove = useCallback(
@@ -2045,19 +2217,42 @@ export function App() {
         return;
       }
 
-      if (dragOriginIdRef.current && view) {
+      // Deep Space: the end of a queued flight to a point follows the pointer (DDR-012 §4)
+      if (handleDragRef.current && view && model) {
+        const moved = Math.hypot(evt.clientX - dragStartPosRef.current.x, evt.clientY - dragStartPosRef.current.y);
+        if (!dragMovedRef.current && moved <= 4) return;
+        dragMovedRef.current = true;
+        const w = eventToWorld(evt);
+        if (!w) return;
+        const drag = handleDragRef.current;
+        const target = deepTargetAt(view, model, w.x, w.y, mapViewportSize, camera.zoom, isCoarsePointer());
+        setPointDrag({ key: drag.key, oldTarget: drag.oldTarget, x: w.x, y: w.y, target });
+        return;
+      }
+
+      if ((dragOriginIdRef.current || fleetDragIdRef.current) && view) {
         const dist = Math.hypot(
           evt.clientX - dragStartPosRef.current.x,
           evt.clientY - dragStartPosRef.current.y
         );
         if (dist > 6) {
           dragMovedRef.current = true;
-          if (selectedPlanetId !== dragOriginIdRef.current) {
+          const fleetId = fleetDragIdRef.current;
+          if (fleetId) {
+            if (selectedFleetId !== fleetId) {
+              setSelectedPlanetId(null);
+              setSelectedFleetId(fleetId);
+            }
+          } else if (selectedPlanetId !== dragOriginIdRef.current) {
             setSelectedPlanetId(dragOriginIdRef.current);
           }
 
           const model = toRenderModel(view, 800, 800);
-          const originPlanet = model.planets.find((p) => p.id === dragOriginIdRef.current);
+          const fleet = fleetId ? view.fleets.find((f) => f.id === fleetId) : undefined;
+          const fleetAt = fleet ? fleetPoint(fleet) : null;
+          const originPlanet = fleetAt
+            ? toWorld(model, fleetAt)
+            : model.planets.find((p) => p.id === dragOriginIdRef.current);
           const dragTrajectoryGroup = document.getElementById("drag-trajectory-group");
           const dragLineGlow = document.getElementById("drag-line-glow") as SVGLineElement | null;
           const dragLine = document.getElementById("drag-line") as SVGLineElement | null;
@@ -2080,10 +2275,43 @@ export function App() {
             dragLine.setAttribute("y1", String(originPlanet.y));
             dragLine.setAttribute("x2", String(worldPt.x));
             dragLine.setAttribute("y2", String(worldPt.y));
+            // Deep Space: the target under the pointer and the flight's rounds (DDR-012 §2, §4)
+            const deep = view.deepSpace
+              ? deepTargetAt(view, model, worldPt.x, worldPt.y, mapViewportSize, camera.zoom, isCoarsePointer())
+              : null;
             if (dragTargetIndicator) {
-              dragTargetIndicator.setAttribute("cx", String(worldPt.x));
-              dragTargetIndicator.setAttribute("cy", String(worldPt.y));
+              dragTargetIndicator.setAttribute("cx", String(deep?.toPlanet ? deep.x : worldPt.x));
+              dragTargetIndicator.setAttribute("cy", String(deep?.toPlanet ? deep.y : worldPt.y));
             }
+            const label = document.getElementById("drag-rounds-label");
+            if (label) {
+              let text: string | null = null;
+              let warn = false;
+              if (deep && !deep.onMap) {
+                text = "off the map";
+                warn = true;
+              } else if (deep && deep.id !== dragOriginIdRef.current) {
+                const from = fleetAt ?? view.planets[dragOriginIdRef.current ?? ""]?.position;
+                const preview = from
+                  ? flightPreview(
+                      view,
+                      from,
+                      deep.point,
+                      deep.toPlanet,
+                      fleet
+                        ? { supply: fleet.supply ?? 0 }
+                        : { onLane: deep.toPlanet && isLaneFlight(view, dragOriginIdRef.current ?? "", deep.id) }
+                    )
+                  : null;
+                if (preview) {
+                  text = preview.label;
+                  warn = preview.outOfSupplies || preview.tooFar;
+                }
+              }
+              writeDragLabel(label, worldPt.x, worldPt.y, text, warn, Math.max(1, labelScaleRef.current));
+            }
+            // The line is hidden when a drag ends; show it again
+            dragLine.style.display = "";
             if (dragTrajectoryGroup) {
               dragTrajectoryGroup.style.display = "block";
             }
@@ -2111,7 +2339,7 @@ export function App() {
         }));
       }
     },
-    [view, selectedPlanetId]
+    [view, model, selectedPlanetId, selectedFleetId, mapViewportSize, camera.zoom]
   );
 
   const handlePointerUp = useCallback(
@@ -2137,6 +2365,38 @@ export function App() {
       const dragLine = document.getElementById("drag-line");
       if (dragLine) dragLine.style.display = "none";
 
+      // Deep Space (DDR-012 §4): the end of a queued point flight was moved, or a stranded fleet
+      // was dragged to its new target
+      const handleDrag = handleDragRef.current;
+      const fleetDrag = fleetDragIdRef.current;
+      if (handleDrag || fleetDrag) {
+        handleDragRef.current = null;
+        fleetDragIdRef.current = null;
+        setPointDrag(null);
+        if (dragMovedRef.current && view && model && orderDraft) {
+          justFinishedDragRef.current = true;
+          setTimeout(() => {
+            justFinishedDragRef.current = false;
+          }, 80);
+          const w = eventToWorld(evt);
+          const target = w ? deepTargetAt(view, model, w.x, w.y, mapViewportSize, camera.zoom, isCoarsePointer()) : null;
+          if (target && !target.onMap) {
+            handleOrderError("That point is off the map");
+          } else if (target && (!handleDrag || target.id !== handleDrag.originId)) {
+            const res =
+              handleDrag && handleDrag.kind === "send"
+                ? retargetSendOrders(orderDraft, view, handleDrag.originId, handleDrag.oldTarget, target.id)
+                : setFlyOrder(orderDraft, view, handleDrag?.fleetId ?? fleetDrag ?? "", target.id);
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Order failed");
+            if (fleetDrag) clearSelection();
+          }
+        }
+        isPanningRef.current = false;
+        dragMovedRef.current = false;
+        return;
+      }
+
       if (dragOriginIdRef.current && dragMovedRef.current && view) {
         justFinishedDragRef.current = true;
         setTimeout(() => {
@@ -2148,7 +2408,13 @@ export function App() {
         );
         let dropTargetId = targetEl?.getAttribute("data-planet-id");
 
-        if (model && dropTargetId) {
+        if (view.deepSpace && model) {
+          // Deep Space (DDR-012 §4): a drop on or right next to a found planet targets it, any
+          // other drop on the map the point in space there
+          const w = eventToWorld(evt);
+          const target = w ? deepTargetAt(view, model, w.x, w.y, mapViewportSize, camera.zoom, isCoarsePointer()) : null;
+          dropTargetId = target?.onMap ? target.id : null;
+        } else if (model && dropTargetId) {
           const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
           const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
           if (svg && worldG) {
@@ -2173,9 +2439,17 @@ export function App() {
           }
         }
 
-        if (dropTargetId && dropTargetId !== dragOriginIdRef.current) {
+        // Deep Space: a flight longer than the room allows is refused at the drop (owner Q30)
+        const tooFar =
+          view.deepSpace && dropTargetId && dropTargetId !== dragOriginIdRef.current
+            ? flightTooFar(view, view.planets[dragOriginIdRef.current]?.position, dropTargetId)
+            : null;
+        if (tooFar) {
+          handleOrderError(tooFar);
+          clearSelection();
+        } else if (dropTargetId && dropTargetId !== dragOriginIdRef.current) {
           const reachable = getReachablePlanetIds(view, dragOriginIdRef.current);
-          if (reachable.includes(dropTargetId)) {
+          if (reachable.includes(dropTargetId) || (view.deepSpace && parsePointTarget(dropTargetId))) {
             dispatchMove(dragOriginIdRef.current, dropTargetId, evt);
           } else {
             clearSelection();
@@ -2189,7 +2463,18 @@ export function App() {
       dragOriginIdRef.current = null;
       dragMovedRef.current = false;
     },
-    [view, dispatchMove, clearSelection, cancelDragAndPan]
+    [
+      view,
+      model,
+      orderDraft,
+      mapViewportSize,
+      camera.zoom,
+      dispatchMove,
+      clearSelection,
+      cancelDragAndPan,
+      handleOrdersChanged,
+      handleOrderError,
+    ]
   );
 
   const handlePointerCancel = useCallback(
@@ -2316,6 +2601,30 @@ export function App() {
       return need && need.target !== "handCard" ? null : t;
     });
   }, [clearSelection]);
+
+  const handleFleetClick = useCallback(
+    (evt: MouseEvent, fleetId: string) => {
+      evt.stopPropagation();
+      if (viewingPastRef.current || justFinishedPinchRef.current || justFinishedDragRef.current) return;
+      // An Assault card waiting for its fleet (DDR-012 §7)
+      if (pickCardFleet(fleetRef(fleetId))) return;
+      setActiveHud(null);
+      setSelectedPlanetId(null);
+      setSelectedFleetId((prev) => (prev === fleetId ? null : fleetId));
+    },
+    [pickCardFleet]
+  );
+
+  const handleQuickSurvey = useCallback(
+    (evt: MouseEvent, planetId: string) => {
+      evt.stopPropagation();
+      if (!orderDraft || !view) return;
+      const res = toggleSurveyOrder(orderDraft, view, planetId);
+      if (res.success) handleOrdersChanged(res.nextState);
+      else handleOrderError(res.error || "Survey order failed");
+    },
+    [orderDraft, view, handleOrdersChanged, handleOrderError]
+  );
 
   // Phone card flow (SPEC §3.8.1, owner 2026-12-19): on a portrait phone the sheet gets out of the
   // way while a card waits for a planet or is dragged, and comes back when the play is done
@@ -2529,6 +2838,61 @@ export function App() {
   const feedbackLabelScale = mapLabelScale(mapViewportSize, camera.zoom) * iconScale;
   const planetPoints: Record<string, PlanetPoint> = {};
   for (const p of model?.planets ?? []) planetPoints[p.id] = { x: p.x, y: p.y, radius: p.radius };
+  // Deep Space: drafted flights to points in space get a point too, so their arrows show (DDR-012 §4)
+  if (model && view?.deepSpace) {
+    // A DEV history round (pastRound) shows every player's orders of that round instead
+    const shownOrders = pastRound ? Object.values(pastRound.orders).flatMap((list) => list ?? []) : (orderDraft?.orders ?? []);
+    for (const o of shownOrders) {
+      if (o.type !== "SEND_FORCES" && o.type !== "FLY") continue;
+      const point = parsePointTarget(o.toPlanetId);
+      if (point) planetPoints[o.toPlanetId] = { ...toWorld(model, point), radius: 4 };
+    }
+    // The end being dragged follows the pointer, so its arrow does too
+    if (pointDrag && planetPoints[pointDrag.oldTarget]) planetPoints[pointDrag.oldTarget] = { x: pointDrag.x, y: pointDrag.y, radius: 4 };
+  }
+  const deepFleets = view && model && !pastRound ? fleetMarkers(view, model, orderDraft?.orders ?? []) : [];
+  const rangeHintOverlay = view?.deepSpace && model && !pastRound ? rangeOverlay(view, model) : null;
+  labelScaleRef.current = feedbackLabelScale;
+  const deepFlyTargets = (orderDraft?.orders ?? []).flatMap((o) => {
+    if (o.type !== "FLY") return [];
+    const to = planetPoints[o.toPlanetId];
+    return to ? [{ fleetId: o.fleetId, x: to.x, y: to.y }] : [];
+  });
+  // Deep Space: the ends of queued flights to points (drag handles) and the rounds of every flight
+  // to a point and every Fly order (DDR-012 §4)
+  const pointHandles: PointOrderHandle[] = [];
+  if (view?.deepSpace && model && orderDraft && !pastRound) {
+    const seen = new Set<string>();
+    for (const o of orderDraft.orders) {
+      if (o.type !== "SEND_FORCES" && o.type !== "FLY") continue;
+      const fly = o.type === "FLY";
+      const key = fly ? `fly:${o.fleetId}|${o.toPlanetId}` : `send:${o.planetId}|${o.toPlanetId}`;
+      const point = parsePointTarget(o.toPlanetId);
+      if (seen.has(key) || (!point && !fly)) continue;
+      seen.add(key);
+      const end = planetPoints[o.toPlanetId];
+      const fleet = fly ? view.fleets.find((f) => f.id === o.fleetId) : undefined;
+      const from = fleet ? fleetPoint(fleet) : view.planets[o.planetId]?.position;
+      if (!end || !from) continue;
+      // While dragged: the target under the pointer (a planet snaps to its centre)
+      const live = pointDrag?.key === key ? pointDrag.target : null;
+      const to = live ? live.point : (point ?? view.planets[o.toPlanetId]?.position);
+      if (!to) continue;
+      const toPlanet = live ? live.toPlanet : !point;
+      const preview = live && !live.onMap ? null : flightPreview(view, from, to, toPlanet, fleet ? { supply: fleet.supply ?? 0 } : {});
+      pointHandles.push({
+        key,
+        x: end.x,
+        y: end.y,
+        radius: point ? 0 : end.radius,
+        label: live && !live.onMap ? "off the map" : (preview?.label ?? ""),
+        warn: (live ? !live.onMap : false) || (preview?.outOfSupplies ?? false) || (preview?.tooFar ?? false),
+        draggable: !!point,
+        ...(fly ? {} : { cardTarget: lastSendRef(orderDraft.orders, o.planetId, o.toPlanetId) }),
+      });
+    }
+  }
+  const deepRings = view && model && selectedPlanetId && view.planets[selectedPlanetId]?.ownerId === playerId ? rangeRings(view, model) : null;
   // Valid drop / target planets while a card is dragged or waits for a planet (SPEC §3.8.1)
   const highlightTargeting =
     cardDrag?.mode === "play" && !cardDrag.returning
@@ -2550,6 +2914,16 @@ export function App() {
       : { arrows: [], badges: [] };
   const isCoarse =
     isTouchInput();
+  // Deep Space (DDR-012 §7): own fleets and flight arrows (disc and end) take Assault cards
+  const cardSpots: CardRefSpot[] =
+    view?.deepSpace && !pastRound
+      ? cardRefSpots(deepFleets, plannedMarkers.arrows, {
+          fleet: fleetHitRadius(feedbackLabelScale),
+          disc: (COMPACT_R + 6) * feedbackLabelScale,
+          end: 12 * feedbackLabelScale,
+        })
+      : [];
+  cardSpotsRef.current = cardSpots;
 
   const selectedRenderPlanet = model?.planets.find((p) => p.id === selectedPlanetId);
   const actionBubbles =
@@ -2577,6 +2951,12 @@ export function App() {
           return reason ? { ...bubble, disabled: true, tooltip: reason } : bubble;
         })
       : [];
+  if (view?.deepSpace && selectedRenderPlanet && orderDraft && actionBubbles.length > 0) {
+    const active = orderDraft.orders.some((o) => o.type === "SURVEY" && o.planetId === selectedPlanetId);
+    const survey = surveyBubble(actionBubbles, selectedRenderPlanet.y, active, currentBubbleScale);
+    const reason = active ? null : scanBlockedReason(view, selectedPlanetId!);
+    if (survey) actionBubbles.push(reason ? { ...survey, disabled: true, tooltip: reason.replace("scan", "survey") } : survey);
+  }
 
   const actionPopupClose =
     selectedRenderPlanet && actionBubbles.length > 0
@@ -2981,7 +3361,7 @@ export function App() {
             </aside>
           )}
           {/* While a card waits for its target, a banner over the map says what to pick (SPEC §3.8.1) */}
-          <TargetBanner targeting={cardTargeting} touch={inputMode === "touch"} miss={targetMiss} onCancel={() => setCardTargeting(null)} />
+          <TargetBanner targeting={cardTargeting} touch={inputMode === "touch"} deepSpace={!!view?.deepSpace} miss={targetMiss} onCancel={() => setCardTargeting(null)} />
           {spectator && (
             <div class="spectator-banner" role="status" id="spectator-banner">
               👁{" "}
@@ -3052,7 +3432,15 @@ export function App() {
                 transform={`translate(${camera.panX}, ${camera.panY}) scale(${camera.zoom})`}
               >
                 {/* Trajectory indicator: glowing corridor + pulsing laser beam + target reticle */}
-                <g id="drag-trajectory-group" style={{ display: "none", pointerEvents: "none" }}>
+                <g
+                  id="drag-trajectory-group"
+                  class={view?.deepSpace ? "drag-deep" : undefined}
+                  style={{ display: "none", pointerEvents: "none" }}
+                >
+                  {/* Range hints (owner Q24): the hit circles show while a flight is dragged */}
+                  {rangeHintOverlay && view?.deepSpace?.rangeHints && !(playerOptions.showRanges || devView) && (
+                    <RangeOverlayLayer overlay={{ hits: rangeHintOverlay.hits, corridors: [] }} />
+                  )}
                   <line
                     id="drag-line-glow"
                     x1="0"
@@ -3085,6 +3473,7 @@ export function App() {
                     stroke-width="1.5"
                     stroke-dasharray="3,3"
                   />
+                  {view?.deepSpace && <text id="drag-rounds-label" class="drag-rounds-label" style={{ display: "none" }} />}
                 </g>
 
                 {/* Sub-sector names and sector bonuses (DDR-006), subtle, under everything else */}
@@ -3093,6 +3482,36 @@ export function App() {
                   scale={feedbackLabelScale}
                   playerName={(id) => mapView?.players[id]?.name ?? id}
                 />
+
+                {/* Deep Space ranges (owner Q23): ⚙ option, always on in the DEV view; with the range
+                    hints (Q24) the hit circles while a point target is dragged and the vision of a
+                    clicked fleet */}
+                {rangeHintOverlay && (playerOptions.showRanges || devView) ? (
+                  <RangeOverlayLayer overlay={rangeHintOverlay} />
+                ) : rangeHintOverlay && view?.deepSpace?.rangeHints ? (
+                  <RangeOverlayLayer
+                    overlay={{
+                      hits: pointDrag ? rangeHintOverlay.hits : [],
+                      corridors: rangeHintOverlay.corridors.filter((c) => c.id === selectedFleetId),
+                    }}
+                  />
+                ) : null}
+
+                {/* Deep Space (DDR-012): range rings of the selected planet, own fleets in space */}
+                {view?.deepSpace && model && (
+                  <DeepSpaceLayer
+                    fleets={deepFleets}
+                    spotted={mapView ? spottedMarkers(mapView, model) : []}
+                    rings={deepRings && selectedRenderPlanet ? { x: selectedRenderPlanet.x, y: selectedRenderPlanet.y, ...deepRings } : null}
+                    unknownOwners={model.planets.filter((p) => p.ownerUnknown)}
+                    flyTargets={deepFlyTargets}
+                    selectedFleetId={selectedFleetId}
+                    scale={feedbackLabelScale}
+                    ownColor={PLAYER_COLORS[playerId ?? ""] ?? "#38bdf8"}
+                    onFleetClick={handleFleetClick}
+                    onFleetPointerDown={handleFleetPointerDown}
+                  />
+                )}
 
                 {/* Interactive hit areas for planets */}
                 {model?.planets.map((p) => {
@@ -3144,6 +3563,15 @@ export function App() {
                 {!pastRound && orderDraft && dropHighlights && (
                   <CardDropHighlights points={planetPoints} valid={dropHighlights} />
                 )}
+                {!pastRound && dropHighlights && cardSpots.some((sp) => dropHighlights.has(sp.ref)) && (
+                  <g class="card-fleet-targets" style={{ pointerEvents: "none" }}>
+                    {cardSpots.map((sp, i) =>
+                      dropHighlights.has(sp.ref) ? (
+                        <circle key={i} class="card-fleet-target" data-drop-target={sp.ref} cx={sp.x} cy={sp.y} r={sp.r} />
+                      ) : null
+                    )}
+                  </g>
+                )}
                 {!pastRound && orderDraft && (
                   <CardMarkers
                     markers={cardMarkers(orderDraft.orders, planetPoints)}
@@ -3158,7 +3586,14 @@ export function App() {
                   onRemove={handleRemoveSend}
                   mode={pastRound ? "readOnly" : expandAllArrows ? "all" : "single"}
                   expandedKey={keepExpandedArrow(expandedArrowKey, plannedMarkers.arrows)}
-                  onToggleExpand={handleToggleArrow}
+                  onToggleExpand={(key, e) => {
+                    // An Assault card waiting for its fleet takes a tap on a flight arrow (DDR-012 §7)
+                    if (key && pickCardFleet(plannedMarkers.arrows.find((a) => a.key === key)?.cardTarget)) {
+                      e.stopPropagation();
+                      return;
+                    }
+                    handleToggleArrow(key, e);
+                  }}
                   controlScale={touchMinScale(
                     mapViewportSize,
                     camera.zoom,
@@ -3166,11 +3601,30 @@ export function App() {
                     MARKER_BUTTON_HIT_DIAMETER
                   )}
                 />
+                <PointOrderHandles
+                  handles={pointHandles}
+                  scale={feedbackLabelScale}
+                  activeKey={pointDrag?.key ?? null}
+                  onHandlePointerDown={handlePointOrderPointerDown}
+                  onHandleClick={(h) => pickCardFleet(h.cardTarget)}
+                />
+                <FleetInfoPopup
+                  fleet={deepFleets.find((f) => f.id === selectedFleetId) ?? null}
+                  flyTo={deepFlyTargets.find((t) => t.fleetId === selectedFleetId) ?? null}
+                  scale={feedbackLabelScale}
+                />
                 {replay && (
                   <RoundReplayLayer
                     key={replay.runId}
                     replay={replay.data}
-                    points={planetPoints}
+                    points={withPointIds(
+                      planetPoints,
+                      [
+                        ...replay.data.flights.flatMap((f) => [f.fromId, f.toId]),
+                        ...replay.data.skirmishes.flatMap((sk) => [sk.fromId, sk.toId, ...(sk.atId ? [sk.atId] : [])]),
+                      ],
+                      model
+                    )}
                     scale={feedbackLabelScale}
                   />
                 )}
@@ -3184,9 +3638,15 @@ export function App() {
                     onActivate={(e) =>
                       b.type === "GENERATE"
                         ? handleQuickGenerate(e, selectedPlanetId!)
-                        : handleQuickScan(e, selectedPlanetId!)
+                        : b.type === "SURVEY"
+                          ? handleQuickSurvey(e, selectedPlanetId!)
+                          : handleQuickScan(e, selectedPlanetId!)
                     }
-                    onContextMenu={(e) => handleQuickBubbleContextMenu(e, selectedPlanetId!, b.type)}
+                    onContextMenu={(e) =>
+                      b.type === "SURVEY"
+                        ? handleQuickSurvey(e, selectedPlanetId!)
+                        : handleQuickBubbleContextMenu(e, selectedPlanetId!, b.type)
+                    }
                     onWheel={
                       b.type === "GENERATE"
                         ? (e) => handleQuickBubbleWheel(e, selectedPlanetId!)
@@ -3211,6 +3671,18 @@ export function App() {
                   />
                 )}
               </g>
+              {/* Deep Space ruler (owner 2026-12-16): 1 distance unit at the current zoom, bottom left */}
+              {view?.deepSpace && view.deepSpace.showRuler !== false && model?.projection && (() => {
+                const px = unitsPerPx(mapFrame);
+                return (
+                  <UnitRuler
+                    x={mapViewBox.x + 22 * px}
+                    y={mapViewBox.y + mapViewBox.h - 16 * px}
+                    length={view.deepSpace.unit * model.projection.scale * camera.zoom}
+                    px={px}
+                  />
+                );
+              })()}
             </svg>
           </div>
 

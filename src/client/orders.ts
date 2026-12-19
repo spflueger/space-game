@@ -1,8 +1,22 @@
-import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, MusterOrder, RelocateCapitalOrder } from "../types.js";
+import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, MusterOrder, RelocateCapitalOrder, SurveyOrder, FlyOrder } from "../types.js";
+import { fleetPoint, flightTooFar, parsePointTarget, pointOnMap } from "./deepSpace.js";
 import type { PlayerView } from "../engine/view.js";
 import { playNetActions } from "../engine/cards.js";
 import { CAPITAL_RELOCATION_COST, capitalOf, relocationRoundsLeft } from "../engine/capital.js";
-import { creditsLeft, dropUnpaidBuys } from "./cards.js";
+import { creditsLeft, dropUnpaidBuys, sendRef } from "./cards.js";
+
+/**
+ * A new send tag for the draft (Deep Space, DDR-012 §7): "s1", "s2", …, one more than the highest
+ * in use, so it stays unique while sends are added and removed.
+ */
+export function nextSendTag(orders: readonly Order[]): string {
+  let max = 0;
+  for (const o of orders) {
+    const m = o.type === "SEND_FORCES" ? /^s(\d+)$/.exec(o.tag ?? "") : null;
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `s${max + 1}`;
+}
 
 export interface OrderDraftState {
   playerId: string;
@@ -15,6 +29,8 @@ export interface OrderDraftState {
   retreatCostsAction?: boolean;
   /** Credits in the bank at round start (Command Deck, DDR-004) */
   bank?: number;
+  /** Deep Space: whether a Fly order of a stranded fleet uses an action (DDR-012 §4) */
+  flyCostsAction?: boolean;
 }
 
 export function createOrderDraftState(view: PlayerView): OrderDraftState {
@@ -30,6 +46,7 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
     totalBudget: budget,
     spentBudget: 0,
     remainingBudget: budget,
+    ...(view.deepSpace ? { flyCostsAction: view.deepSpace.strandedOrderCostsAction } : {}),
     allocatedForcesByPlanet: allocatedForces,
     orders: [],
     retreatCostsAction: view.retreatCostsAction ?? false,
@@ -41,11 +58,13 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
  * Actions an order uses from the budget: a RETREAT only if the room says so; buys never; a card
  * play its action cost minus the actions it gives (DDR-010 §2), which can be negative.
  */
-export function orderActionCost(state: Pick<OrderDraftState, "retreatCostsAction">, order: Order): number {
+export function orderActionCost(state: Pick<OrderDraftState, "retreatCostsAction" | "flyCostsAction">, order: Order): number {
   if (order.type === "PLAY_CARD") return playNetActions(order.cardId, order.mode);
   if (order.type === "BUY_CARD") return 0;
   if (order.type === "RELOCATE_CAPITAL") return 0;
   if (order.type === "RETREAT") return (state.retreatCostsAction ?? false) ? 1 : 0;
+  // Deep Space (DDR-012 §4): a stranded fleet's Fly order, only if the room says so
+  if (order.type === "FLY") return (state.flyCostsAction ?? false) ? 1 : 0;
   return 1;
 }
 
@@ -131,13 +150,20 @@ export function addSendForcesOrder(
     };
   }
 
-  // Check route adjacency
-  const hasRoute = view.routes.some(
-    (r) => r.from === originPlanetId && r.to === targetPlanetId
-  );
+  // Check route adjacency; Deep Space: any known planet or a point on the map (DDR-012 §4)
+  const point = parsePointTarget(targetPlanetId);
+  const hasRoute = view.deepSpace
+    ? point
+      ? pointOnMap(point)
+      : targetPlanetId !== originPlanetId && view.planets[targetPlanetId] !== undefined
+    : view.routes.some((r) => r.from === originPlanetId && r.to === targetPlanetId);
   if (!hasRoute) {
+    if (view.deepSpace) return { success: false, error: "Pick a known planet or a point on the map", nextState: state };
     return { success: false, error: "No direct route between planets", nextState: state };
   }
+  // Deep Space: at most the room's rounds per flight (owner Q30)
+  const tooFar = view.deepSpace ? flightTooFar(view, origin.position, targetPlanetId) : null;
+  if (tooFar) return { success: false, error: tooFar, nextState: state };
 
   const order: SendForcesOrder = {
     type: "SEND_FORCES",
@@ -145,6 +171,8 @@ export function addSendForcesOrder(
     planetId: originPlanetId,
     toPlanetId: targetPlanetId,
     forces,
+    // Deep Space: card plays (Assault) can name this send's fleet as `send:<tag>` (DDR-012 §7)
+    ...(view.deepSpace ? { tag: nextSendTag(state.orders) } : {}),
   };
 
   const nextState: OrderDraftState = {
@@ -277,6 +305,37 @@ export function toggleMusterOrder(
 }
 
 /**
+ * Deep Space Survey (DDR-012 §3): toggles a SURVEY on an own planet (1 action); it finds the
+ * planets around it, without units or owners.
+ */
+export function toggleSurveyOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  planetId: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const existing = state.orders.findIndex((o) => o.type === "SURVEY" && o.planetId === planetId);
+  if (existing !== -1) return { success: true, nextState: removeDraftOrder(state, existing) };
+  if (!view.deepSpace) return { success: false, error: "Survey exists only in Deep Space", nextState: state };
+  if (state.remainingBudget <= 0) return { success: false, error: "Action budget reached", nextState: state };
+  if (view.planets[planetId]?.ownerId !== state.playerId) {
+    return { success: false, error: "Planet is not owned by player", nextState: state };
+  }
+  const blocked = scanBlockedReason(view, planetId);
+  if (blocked) return { success: false, error: blocked.replace("scan", "survey"), nextState: state };
+  const order: SurveyOrder = { type: "SURVEY", playerId: state.playerId, planetId };
+  return {
+    success: true,
+    nextState: {
+      ...state,
+      spentBudget: state.spentBudget + 1,
+      remainingBudget: state.remainingBudget - 1,
+      orders: [...state.orders, order],
+    },
+  };
+}
+
+
+/**
  * The viewer's pending capital relocation as UI text (SPEC §3.11), or null: destination and the
  * rounds left until it takes effect, counting the round being planned.
  */
@@ -337,6 +396,40 @@ export function toggleRelocateCapitalOrder(
   return { success: true, nextState: { ...state, orders: [...state.orders, order] } };
 }
 
+/**
+ * Deep Space: a stranded fleet flies on to a known planet or a point (DDR-012 §4). A new order for
+ * the same fleet replaces the old one; free unless the room says otherwise.
+ */
+export function setFlyOrder(
+  state: OrderDraftState,
+  view: PlayerView,
+  fleetId: string,
+  target: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  const fleet = view.fleets.find((f) => f.id === fleetId);
+  if (!view.deepSpace || !fleet?.stranded) return { success: false, error: "Only a stranded fleet takes a Fly order", nextState: state };
+  const point = parsePointTarget(target);
+  if (point ? !pointOnMap(point) : !view.planets[target]) {
+    return { success: false, error: "Pick a known planet or a point on the map", nextState: state };
+  }
+  const tooFar = flightTooFar(view, fleetPoint(fleet), target);
+  if (tooFar) return { success: false, error: tooFar, nextState: state };
+  const existing = state.orders.findIndex((o) => o.type === "FLY" && o.fleetId === fleetId);
+  const base = existing === -1 ? state : removeDraftOrder(state, existing);
+  const order: FlyOrder = { type: "FLY", playerId: state.playerId, planetId: "", fleetId, toPlanetId: target };
+  const cost = orderActionCost(base, order);
+  if (cost > 0 && base.remainingBudget <= 0) return { success: false, error: "Action budget reached", nextState: state };
+  return {
+    success: true,
+    nextState: {
+      ...base,
+      spentBudget: base.spentBudget + cost,
+      remainingBudget: base.remainingBudget - cost,
+      orders: [...base.orders, order],
+    },
+  };
+}
+
 export function addScanOrder(
   state: OrderDraftState,
   view: PlayerView,
@@ -377,6 +470,23 @@ export function removeDraftOrder(state: OrderDraftState, index: number): OrderDr
 
   const orderToRemove = state.orders[index]!;
   let newOrders = state.orders.filter((_, i) => i !== index);
+  // Deep Space (DDR-012 §7): cards played on this send's fleet move to another send on the same
+  // route, else they go back to the hand
+  const removedRef = sendRef(orderToRemove);
+  if (removedRef && orderToRemove.type === "SEND_FORCES") {
+    const twin = newOrders.find(
+      (o) => o.type === "SEND_FORCES" && o.planetId === orderToRemove.planetId && o.toPlanetId === orderToRemove.toPlanetId && sendRef(o)
+    );
+    const twinRef = twin ? sendRef(twin) : null;
+    const before = newOrders.length;
+    newOrders = newOrders.flatMap((o) => {
+      if (o.type !== "PLAY_CARD" || !Object.values(o.targets ?? {}).includes(removedRef)) return [o];
+      if (!twinRef) return [];
+      const targets = Object.fromEntries(Object.entries(o.targets ?? {}).map(([k, t]) => [k, t === removedRef ? twinRef : t]));
+      return [{ ...o, targets }];
+    });
+    if (newOrders.length < before) newOrders = dropUnpaidBuys(newOrders, state.bank ?? 0);
+  }
   if (orderToRemove.type === "PLAY_CARD") {
     // Scrap targets and buys paid by this card's Credits must go too (DDR-004)
     newOrders = dropUnpaidBuys(newOrders, state.bank ?? 0);
@@ -697,6 +807,31 @@ export function adjustSendForces(
       orders,
     },
   };
+}
+
+/**
+ * Deep Space (DDR-012 §4): moves the queued sends from `originPlanetId` to `oldTarget` (a point in
+ * space) to a new target, a known planet or another point on the map (dragging the arrow's end).
+ * Units, allocations and actions stay as they are.
+ */
+export function retargetSendOrders(
+  state: OrderDraftState,
+  view: PlayerView,
+  originPlanetId: string,
+  oldTarget: string,
+  newTarget: string
+): { success: boolean; error?: string; nextState: OrderDraftState } {
+  if (!view.deepSpace) return { success: false, error: "Only Deep Space flights can be moved", nextState: state };
+  const indexes = sendOrderIndexes(state, originPlanetId, oldTarget);
+  if (indexes.length === 0) return { success: false, error: "No queued send on this route", nextState: state };
+  if (newTarget === oldTarget) return { success: true, nextState: state };
+  const point = parsePointTarget(newTarget);
+  const valid = point ? pointOnMap(point) : newTarget !== originPlanetId && view.planets[newTarget] !== undefined;
+  if (!valid) return { success: false, error: "Pick a known planet or a point on the map", nextState: state };
+  const tooFar = flightTooFar(view, view.planets[originPlanetId]?.position, newTarget);
+  if (tooFar) return { success: false, error: tooFar, nextState: state };
+  const orders = state.orders.map((o, i) => (indexes.includes(i) ? { ...(o as SendForcesOrder), toPlanetId: newTarget } : o));
+  return { success: true, nextState: { ...state, orders } };
 }
 
 /** Removes every queued send from `originPlanetId` to `targetPlanetId` (the × on a planned-order arrow). */

@@ -9,16 +9,19 @@ import { targetBannerText, type CardTargeting } from "../cards.js";
 export function TargetBanner({
   targeting,
   touch,
+  deepSpace = false,
   miss = 0,
   onCancel,
 }: {
   targeting: CardTargeting | null;
   touch: boolean;
+  /** Deep Space: an Assault waits for a fleet, not a planet (DDR-012 §7) */
+  deepSpace?: boolean;
   /** Taps on invalid planets so far: each new one shakes the banner */
   miss?: number;
   onCancel: () => void;
 }) {
-  const text = targetBannerText(targeting, touch);
+  const text = targetBannerText(targeting, touch, deepSpace);
   if (!text) return null;
   return (
     <div key={miss} class={`target-banner${miss > 0 ? " target-banner-miss" : ""}`} id="card-targeting" role="status" aria-live="polite">

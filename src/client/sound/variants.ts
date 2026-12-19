@@ -7,6 +7,7 @@
 export type SoundKind =
   | "production"
   | "scan"
+  | "survey"
   | "launch"
   | "laser"
   | "boom"
@@ -29,6 +30,8 @@ export type SoundVariant = "A" | "B";
 export const SOUND_VARIANTS: Record<SoundKind, SoundVariant> = {
   production: "A",
   scan: "A",
+  // Deep Space Survey (DDR-012, owner 2026-12-16): the scan sound's other variant
+  survey: "B",
   launch: "B",
   laser: "A",
   boom: "A",
@@ -53,6 +56,7 @@ export const SOUND_VARIANTS: Record<SoundKind, SoundVariant> = {
 export const SOUND_REVERB: Record<SoundKind, Record<SoundVariant, number>> = {
   production: { A: 0, B: 0.08 },
   scan: { A: 0.7, B: 0.5 },
+  survey: { A: 0.7, B: 0.5 },
   launch: { A: 0.15, B: 0.25 },
   laser: { A: 0, B: 0.05 },
   boom: { A: 0.25, B: 0.1 },
@@ -131,7 +135,7 @@ const boomB: SoundFn = (v, t) => {
   }
 };
 
-export const SOUNDS: Record<SoundKind, Record<SoundVariant, SoundFn>> = {
+const BASE_SOUNDS: Record<Exclude<SoundKind, "survey">, Record<SoundVariant, SoundFn>> = {
   production: {
     // Soft press: three muffled thumps with a faint metal tick, a breath of air at the end
     A: (v, t) => {
@@ -297,3 +301,6 @@ export const SOUNDS: Record<SoundKind, Record<SoundVariant, SoundFn>> = {
     B: (v, t) => v.tone(t, 520, 0.08, { type: "triangle", peak: 0.02, a: 0.006, f2: 380, lp: 1600 }),
   },
 };
+
+/** Every kind's two variants; the Survey shares the scan's (it plays the other one, B). */
+export const SOUNDS: Record<SoundKind, Record<SoundVariant, SoundFn>> = { ...BASE_SOUNDS, survey: BASE_SOUNDS.scan };

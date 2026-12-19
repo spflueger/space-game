@@ -64,7 +64,7 @@ export function PendingOrders({
                   borderBottom: "1px solid #1e293b",
                 }}
               >
-                <span style={{ color: "#f1f5f9", fontWeight: "600" }}>{formatOrderDisplay(view, order)}</span>
+                <span style={{ color: "#f1f5f9", fontWeight: "600" }}>{formatOrderDisplay(view, order, orders)}</span>
                 <button
                   type="button"
                   class="btn btn-secondary"

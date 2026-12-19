@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { DEFAULT_CONFIG } from "../config.js";
+import { DEFAULT_CONFIG, MODE_PRESETS, type GameConfig } from "../config.js";
+import { getPlayerView } from "../engine/view.js";
 import { createInitialState } from "../map/index.js";
 import type { RoundRecord, TurnEvent } from "../types.js";
 import {
@@ -51,6 +52,51 @@ describe("godView", () => {
     const sieged = { ...state, sieges: { "p-1-1": { landed: { "player-2": 4 }, rotation: ["player-2"], nextStart: 0 } } };
     const view = godView(sieged, "player-1", config);
     expect(view.planets["p-1-1"]).toMatchObject({ contested: true, landed: { "player-2": 4 } });
+  });
+});
+
+describe("godView in Deep Space (DDR-012 §3.5)", () => {
+  const deep = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Deep Space"], seed: 3 } as GameConfig;
+  /** A past round's board: player-2 has a fleet in space flying to a point, player-1 knows little */
+  const past = () => {
+    const s = createInitialState(deep);
+    const home2 = Object.values(s.planets).find((p) => p.ownerId === "player-2")!;
+    s.fleets = [
+      {
+        id: "e1",
+        ownerId: "player-2",
+        from: home2.id,
+        to: "",
+        forces: 6,
+        remainingDistance: 1,
+        fromPos: { ...home2.position! },
+        toPos: { x: 0.5, y: 0.5 },
+        totalRounds: 2,
+        supply: 2,
+      },
+    ];
+    return { s, home2 };
+  };
+
+  it("shows a past round like the live DEV view: every planet with owner and units, every fleet with its target", () => {
+    const { s, home2 } = past();
+    const view = godView(s, "player-1", deep);
+    expect(Object.keys(view.planets).sort()).toEqual(Object.keys(s.planets).sort());
+    expect(view.planets[home2.id]).toMatchObject({ ownerId: "player-2", forces: home2.forces });
+    expect(Object.values(view.planets).some((p) => p.ownerUnknown)).toBe(false);
+    expect(view.spottedFleets).toEqual([
+      expect.objectContaining({ id: "e1", ownerId: "player-2", forces: 6, target: { at: { x: 0.5, y: 0.5 }, planetId: null } }),
+    ]);
+  });
+
+  it("the normal player view of the same board stays fogged", () => {
+    const { s, home2 } = past();
+    const view = getPlayerView(s, "player-1", deep);
+    expect(Object.keys(view.planets).length).toBeLessThan(Object.keys(s.planets).length);
+    expect(view.planets[home2.id]).toBeUndefined();
+    expect(view.fleets).toEqual([]);
+    expect(view.spottedFleets ?? []).toEqual([]);
+    expect(view.allCards).toBeUndefined();
   });
 });
 
