@@ -21,6 +21,7 @@ export function settingsSummary(config: Record<string, any> | null): string[] {
     config.victoryCondition === "hill" ? `King of the Hill (${config.hillPointsToWin ?? 10} points)` : null,
     config.actionBudgetMode === "fixed" ? `Limited Moves (${config.fixedActions ?? 3} actions)` : null,
     config.sectorBonus === true ? "Sector bonuses" : null,
+    config.deepSpace === true ? "Deep Space" : null,
   ].filter((m): m is string => m !== null);
   return [
     `Rules: ${preset ?? "custom settings"}`,

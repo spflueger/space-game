@@ -74,7 +74,7 @@ A card has a name, a cost, a colour (its look, and its colour combo since [DDR-0
 | Keyword | Target | Effect |
 |---|---|---|
 | **Produce N** | an own planet | +N units on that planet at the production step. Blocked like production: contested planet (if `siegeBlocksPlanet`), conquest delay. Counts toward `maxGeneratePerPlanet` (one Produce card = one use) |
-| **Assault N** | a planet where the player fights this round (arriving attack or own landed units in a siege) | Before the first exchange of that planet battle, N defending units are destroyed (bombardment). Wasted if the player does not fight there |
+| **Assault N** | a planet where the player fights this round (arriving attack or own landed units in a siege) | Before the first exchange of that planet battle, N defending units are destroyed (bombardment). Wasted if the player does not fight there. Deep Space exception: played on an own fleet, which carries it to its battle ([DDR-012 §7](./DDR-012-deep-space-mode.md#7-assault-on-fleets-owner-q21-2026-12-16)) |
 | **Credits N** | — | +N credits to the bank |
 | **Draw N** | — | Next round's refill draws N extra cards, even above the hand size |
 | **Scrap 1** | a card in the player's hand | That card is removed from the game (makes the deck leaner) |

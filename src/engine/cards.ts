@@ -194,6 +194,9 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     effects: { equip: 1 },
     equip: { effect: "laserTower", destroy: "lives", lives: 4, rounds: 4 },
   },
+  // Decoder (DDR-012 §5): a Scan from the planet this round also shows owners (Deep Space); it
+  // only modifies the Scan, which costs the action
+  decoder: { id: "decoder", name: "Decoder", cost: 3, actions: 0, colour: "intel", effects: { decoder: 1 } },
 } satisfies Record<string, CardDef>);
 
 /** A deck composition: card id → number of copies. */
@@ -235,7 +238,12 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   blockade: 2,
   shieldGenerator: 2,
   laserTower: 2,
+  // Deep Space only (DDR-012 §5)
+  decoder: 0,
 });
+
+/** Market deck of the "Deep Space" preset (DDR-012 §5): the default market plus 2 Decoders. */
+export const DEEP_SPACE_MARKET: DeckCounts = Object.freeze({ ...DEFAULT_MARKET_DECK, decoder: 2 });
 
 /** Most copies of one card in a deck setting (validated on the server). */
 export const MAX_DECK_COUNT = 20;

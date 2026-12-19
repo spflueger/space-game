@@ -87,6 +87,7 @@ describe("Command Deck card data (DDR-004)", () => {
       "reveal",
       "scout",
       "stealth",
+      "decoder",
       "equip",
       "beacon",
       "outpost",
@@ -161,8 +162,9 @@ describe("deck settings (DDR-004 §3, §5)", () => {
   it("defaults: market counts by cost 3 / 2 / 1, one copy of each consumable (DDR-010 §8)", () => {
     for (const [id, n] of Object.entries(marketDeck)) {
       const cost = CARDS[id]!.cost;
-      // Blockade: 2 copies by owner decision (DDR-011), not by its cost
-      const expected = id === "blockade" ? 2 : CARDS[id]!.category === "consumable" ? 1 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1;
+      // Blockade: 2 copies by owner decision (DDR-011), not by its cost; the Decoder only in the
+      // Deep Space preset (DDR-012 §5)
+      const expected = id === "blockade" ? 2 : id === "decoder" ? 0 : CARDS[id]!.category === "consumable" ? 1 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1;
       expect(n, id).toBe(expected);
     }
   });

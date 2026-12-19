@@ -14,17 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-19: port the open features of the `feat/deep-space` branch onto main's DDR-010 command deck, and rework the card UI for phones (one layout per screen size, one input type per device). Tasks name the branch commits they port.
 
-- [ ] **T160. Deep Space engine** (DDR-012, branch `81fb6e7`, `77d2524`, `262e16c`, `c9fc09c`, `7c56f96`, `116e133`, `9a5c86c`, `fe81bd2`)
-  - Files: `src/engine/deepSpace.ts`, `src/engine/index.ts`, `src/config.ts`
-  - Build: hidden planets, Survey, free flight to points, supplies and attrition, hit radius and fleet vision in distance units, flight round limit, fleet encounters
-  - Tests: `deepSpace.test.ts`, `encounters.test.ts`, `hitRadius.test.ts`, `replayOrigins.test.ts`
-- [ ] **T161. Deep Space cards on fleets** (branch `4138092`)
-  - Files: `src/engine/deepSpace.ts`, `src/engine/keywords.ts`
-  - Build: assault plays ride on a fleet, fitted to DDR-010 action costs
-  - Tests: `deepSpace.test.ts`
-- [ ] **T162. Deep Space server, view and bots** (branch `c497fd8`, `bfb8799`)
-  - Files: `src/engine/view.ts`, `src/server/http.ts`, `src/bot/greedy-bot.ts`
-  - Tests: dev view and bot flights
 - [ ] **T163. Deep Space on the map** (branch `80ae489`, `880b16f`, `1a31dd1`, `0945e6a`)
   - Files: `src/client/render.ts`, `src/client/components/PixiMap.tsx`, `src/client/App.tsx`
   - Build: known planets only, survey, ship fleets, drag flights to points, spotted enemy fleets, survey waves in the replay

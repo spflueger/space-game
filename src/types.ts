@@ -66,15 +66,42 @@ export interface CapitalRelocation {
   activatesAfterRound: number;
 }
 
+/** A point of the map in normalized coordinates, like Planet.position. */
+export interface Point {
+  x: number;
+  y: number;
+}
+
 export interface Fleet {
   id: string;
   ownerId: string;
+  /** Origin planet id ("" for a stranded fleet that flies on, Deep Space) */
   from: string;
+  /** Target planet id; "" while flying to a point (Deep Space, DDR-012 §4) */
   to: string;
   forces: number;
+  /** Rounds left until arrival */
   remainingDistance: number;
   /** Stealth card (Command Deck): the fleet bypasses crossing-fleet skirmishes during its transit */
   stealth?: true;
+  // Deep Space (DDR-012 §4)
+  /** Where the flight started */
+  fromPos?: Point;
+  /** Where the flight ends (the target planet's position, or the chosen point) */
+  toPos?: Point;
+  /** Rounds of the whole flight */
+  totalRounds?: number;
+  /** Supply rounds left; used up at the end of each round in open space */
+  supply?: number;
+  /** Flying along a shown lane: uses no supplies */
+  onLane?: boolean;
+  /** Arrived at an empty point and waiting for a new target */
+  stranded?: boolean;
+  /**
+   * Deep Space (DDR-012 §7): Assault carried by the fleet, from cards played on it or on its send;
+   * destroys that many defenders before the first exchange where it lands and fights
+   */
+  assault?: number;
 }
 
 export type OrderType =
@@ -85,7 +112,9 @@ export type OrderType =
   | "PLAY_CARD"
   | "BUY_CARD"
   | "MUSTER"
-  | "RELOCATE_CAPITAL";
+  | "RELOCATE_CAPITAL"
+  | "SURVEY"
+  | "FLY";
 
 export interface BaseOrder {
   type: OrderType;
@@ -95,8 +124,32 @@ export interface BaseOrder {
 
 export interface SendForcesOrder extends BaseOrder {
   type: "SEND_FORCES";
+  /** Target planet; "" with `toPoint` (Deep Space) */
   toPlanetId: string;
   forces: number;
+  /** Deep Space (DDR-012 §4): fly to this point of the map instead of a planet */
+  toPoint?: Point;
+  /**
+   * Client-chosen id, unique among the player's orders of the round (e.g. "s1"): a card play
+   * targets the fleet this send launches as `send:<tag>` (Deep Space Assault, DDR-012 §7)
+   */
+  tag?: string;
+}
+
+/** Deep Space (DDR-012 §3): finds every planet within `surveyRange` of an own planet. */
+export interface SurveyOrder extends BaseOrder {
+  type: "SURVEY";
+}
+
+/**
+ * Deep Space (DDR-012 §4): a new target for an own stranded fleet: a known planet or a point.
+ * `planetId` is always "".
+ */
+export interface FlyOrder extends BaseOrder {
+  type: "FLY";
+  fleetId: string;
+  toPlanetId: string;
+  toPoint?: Point;
 }
 
 export interface GenerateOrder extends BaseOrder {
@@ -186,7 +239,9 @@ export type Order =
   | PlayCardOrder
   | BuyCardOrder
   | MusterOrder
-  | RelocateCapitalOrder;
+  | RelocateCapitalOrder
+  | SurveyOrder
+  | FlyOrder;
 
 export interface TurnEvent {
   type: string;
@@ -210,6 +265,8 @@ export interface PlanetIntel {
    * source) is a snapshot of the round it was gathered.
    */
   source?: "scan" | "combat";
+  /** Deep Space (DDR-012 §3): false when the intel shows units but not the owner */
+  ownerSeen?: boolean;
 }
 
 /** A remembered planet owner without forces (SPEC §3.4, last known owner). */
@@ -353,6 +410,34 @@ export interface GameState {
   equipment?: Record<string, Equipment>;
   /** Active Production Beacons by player id (Command Deck). Hidden data: owner (and DEV) only. */
   beacons?: Record<string, Beacon>;
+  /** Deep Space (DDR-012 §2): distance unit and planet hit radius, in normalized coordinates */
+  space?: SpaceGeometry;
+  /** Deep Space (DDR-012 §3): planets each player has found (sorted ids). Hidden data. */
+  discovered?: Record<string, string[]>;
+  /** Deep Space: enemy fleets each player saw at the end of the last round (DDR-012 §3) */
+  spottedFleets?: Record<string, SpottedFleet[]>;
+}
+
+/** Deep Space distances (DDR-012 §2), fixed for a game. */
+/**
+ * Deep Space (DDR-012 §3): an enemy fleet a player saw in open space at the end of a round, by
+ * Scan (units, owner only if the scan shows owners), Survey or own fleet vision (no units, no owner).
+ */
+export interface SpottedFleet {
+  id: string;
+  ownerId: string | null;
+  at: Point;
+  forces: number | null;
+  stranded: boolean;
+}
+
+export interface SpaceGeometry {
+  /** One distance unit: the median route length */
+  unit: number;
+  /** A planet's hit radius */
+  hitRadius: number;
+  /** Distance from the map centre to the outermost planet (the client's fixed map scale) */
+  mapRadius: number;
 }
 
 /** An equip card on a planet (DDR-007 §1): out of its owner's hand, draw and discard pile. */

@@ -5,6 +5,7 @@ import {
   DEFAULT_CONFIG,
   EXPERIMENTAL_DEFAULTS,
   CARD_BALANCE_DEFAULTS,
+  DEEP_SPACE_DEFAULTS,
   MAX_EXTRA_ROUTES,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -150,6 +151,20 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     sectorBonusPool: [...(config.sectorBonusPool ?? DEFAULT_CONFIG.sectorBonusPool)],
     sectorBonusRotation: config.sectorBonusRotation ?? DEFAULT_CONFIG.sectorBonusRotation,
     sectorBonusEveryRounds: config.sectorBonusEveryRounds ?? DEFAULT_CONFIG.sectorBonusEveryRounds,
+    // Deep Space (DDR-012)
+    deepSpace: config.deepSpace ?? NEW_RULES.deepSpace,
+    supplyRounds: config.supplyRounds ?? DEEP_SPACE_DEFAULTS.supplyRounds,
+    maxFlightRounds: config.maxFlightRounds ?? DEEP_SPACE_DEFAULTS.maxFlightRounds,
+    spaceAttrition: config.spaceAttrition ?? DEEP_SPACE_DEFAULTS.spaceAttrition,
+    fleetVision: config.fleetVision ?? DEEP_SPACE_DEFAULTS.fleetVision,
+    hitRadius: config.hitRadius ?? DEEP_SPACE_DEFAULTS.hitRadius,
+    contactRadius: config.contactRadius ?? DEEP_SPACE_DEFAULTS.contactRadius,
+    surveyRange: config.surveyRange ?? DEEP_SPACE_DEFAULTS.surveyRange,
+    scanRange: config.scanRange ?? DEEP_SPACE_DEFAULTS.scanRange,
+    scanShowsOwner: config.scanShowsOwner ?? DEEP_SPACE_DEFAULTS.scanShowsOwner,
+    strandedOrderCostsAction: config.strandedOrderCostsAction ?? DEEP_SPACE_DEFAULTS.strandedOrderCostsAction,
+    rangeHints: config.rangeHints ?? DEEP_SPACE_DEFAULTS.rangeHints,
+    showRuler: config.showRuler ?? DEEP_SPACE_DEFAULTS.showRuler,
     // Experimental rules (DDR-008)
     duelMaxRatio: config.duelMaxRatio ?? EXPERIMENTAL_DEFAULTS.duelMaxRatio,
     duelTieRule: config.duelTieRule ?? EXPERIMENTAL_DEFAULTS.duelTieRule,
@@ -187,7 +202,17 @@ export function planetsPerPlayerOptions(playerCount: number): number[] {
 }
 
 /** Boolean settings edited through a true/false select. */
-const BOOLEAN_FIELDS = new Set(["fogHidesOwnership", "retreatCostsAction", "siegeBlocksPlanet", "sectorBonus"]);
+const BOOLEAN_FIELDS = new Set([
+  "fogHidesOwnership",
+  "retreatCostsAction",
+  "siegeBlocksPlanet",
+  "sectorBonus",
+  "deepSpace",
+  "scanShowsOwner",
+  "strandedOrderCostsAction",
+  "rangeHints",
+  "showRuler",
+]);
 
 export function syncFormDataWithConfig(
   currentFormData: Record<string, any>,
@@ -412,6 +437,20 @@ export function AdminPanel({
         ? formData.sectorBonusRotation
         : "announce",
       sectorBonusEveryRounds: Number(formData.sectorBonusEveryRounds),
+      // Deep Space (DDR-012); the server validates the ranges
+      deepSpace: formData.deepSpace === true,
+      supplyRounds: Number(formData.supplyRounds),
+      maxFlightRounds: Number(formData.maxFlightRounds),
+      spaceAttrition: Number(formData.spaceAttrition),
+      fleetVision: Number(formData.fleetVision),
+      hitRadius: Number(formData.hitRadius),
+      contactRadius: Number(formData.contactRadius),
+      surveyRange: Number(formData.surveyRange),
+      scanRange: Number(formData.scanRange),
+      scanShowsOwner: formData.scanShowsOwner === true,
+      strandedOrderCostsAction: formData.strandedOrderCostsAction === true,
+      rangeHints: formData.rangeHints === true,
+      showRuler: formData.showRuler === true,
       // Experimental rules (DDR-008); the server validates the ranges
       duelMaxRatio: Number(formData.duelMaxRatio),
       duelTieRule: formData.duelTieRule,
@@ -1103,6 +1142,84 @@ export function AdminPanel({
                     <HelpTip field="fixedActions" />
                     <input type="number" id="cfg-fixedActions" name="fixedActions" min="1" max="50" value={formData.fixedActions ?? 3} onInput={handleChange} required />
                   </div>
+                )}
+                <div class="admin-form-group" title={settingHelpText("deepSpace")}>
+                  <label htmlFor="cfg-deepSpace">
+                    Deep Space <NewTag />
+                  </label>
+                  <select id="cfg-deepSpace" name="deepSpace" value={String(formData.deepSpace ?? false)} onChange={handleChange}>
+                    <option value="false">off</option>
+                    <option value="true">on</option>
+                  </select>
+                </div>
+                {formData.deepSpace === true && (
+                  <>
+                    <div class="admin-form-group" title={settingHelpText("supplyRounds")}>
+                      <label htmlFor="cfg-supplyRounds">Supply Rounds</label>
+                      <input type="number" id="cfg-supplyRounds" name="supplyRounds" min="0" max="5" value={formData.supplyRounds ?? 2} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("maxFlightRounds")}>
+                      <label htmlFor="cfg-maxFlightRounds">Max Flight (rounds)</label>
+                      <input type="number" id="cfg-maxFlightRounds" name="maxFlightRounds" min="0" max="5" value={formData.maxFlightRounds ?? 1} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("spaceAttrition")}>
+                      <label htmlFor="cfg-spaceAttrition">Losses Without Supplies (%)</label>
+                      <input type="number" id="cfg-spaceAttrition" name="spaceAttrition" min="0" max="100" value={formData.spaceAttrition ?? 100} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("fleetVision")}>
+                      <label htmlFor="cfg-fleetVision">Fleet Vision (units)</label>
+                      <input type="number" id="cfg-fleetVision" name="fleetVision" min="0" max="1" step="0.05" value={formData.fleetVision ?? 0.2} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("hitRadius")}>
+                      <label htmlFor="cfg-hitRadius">Hit Radius (units)</label>
+                      <input type="number" id="cfg-hitRadius" name="hitRadius" min="0.05" max="1" step="0.01" value={formData.hitRadius ?? 0.15} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("contactRadius")}>
+                      <label htmlFor="cfg-contactRadius">Fleet Contact Radius (units)</label>
+                      <input type="number" id="cfg-contactRadius" name="contactRadius" min="0.05" max="1" step="0.05" value={formData.contactRadius ?? 0.2} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("surveyRange")}>
+                      <label htmlFor="cfg-surveyRange">Survey Range (units)</label>
+                      <input type="number" id="cfg-surveyRange" name="surveyRange" min="0.5" max="5" step="0.1" value={formData.surveyRange ?? 2} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("scanRange")}>
+                      <label htmlFor="cfg-scanRange">Scan Range (units)</label>
+                      <input type="number" id="cfg-scanRange" name="scanRange" min="0.5" max="5" step="0.1" value={formData.scanRange ?? 1.5} onInput={handleChange} required />
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("scanShowsOwner")}>
+                      <label htmlFor="cfg-scanShowsOwner">Scan Shows Owners</label>
+                      <select id="cfg-scanShowsOwner" name="scanShowsOwner" value={String(formData.scanShowsOwner ?? false)} onChange={handleChange}>
+                        <option value="false">no (Decoder card needed)</option>
+                        <option value="true">yes</option>
+                      </select>
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("strandedOrderCostsAction")}>
+                      <label htmlFor="cfg-strandedOrderCostsAction">Stranded Fleet Order Costs Action</label>
+                      <select
+                        id="cfg-strandedOrderCostsAction"
+                        name="strandedOrderCostsAction"
+                        value={String(formData.strandedOrderCostsAction ?? false)}
+                        onChange={handleChange}
+                      >
+                        <option value="false">no (free)</option>
+                        <option value="true">yes</option>
+                      </select>
+                    </div>
+                    <div class="admin-form-group" title="Display help for finding the right settings: the planets' hit circles while a flight is dragged, and the vision band of a clicked fleet. Changes nothing in the rules.">
+                      <label htmlFor="cfg-rangeHints">Range Hints</label>
+                      <select id="cfg-rangeHints" name="rangeHints" value={String(formData.rangeHints ?? true)} onChange={handleChange}>
+                        <option value="true">on</option>
+                        <option value="false">off</option>
+                      </select>
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("showRuler")}>
+                      <label htmlFor="cfg-showRuler">Show Ruler</label>
+                      <select id="cfg-showRuler" name="showRuler" value={String(formData.showRuler ?? false)} onChange={handleChange}>
+                        <option value="true">on</option>
+                        <option value="false">off</option>
+                      </select>
+                    </div>
+                  </>
                 )}
                 <div class="admin-form-group" title={settingHelpText("sectorBonus")}>
                   <label htmlFor="cfg-sectorBonus">

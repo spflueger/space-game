@@ -239,6 +239,58 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
     summary: "Actions per round with the fixed budget.",
     examples: ["3 → default", "6 → more freedom"],
   },
+  deepSpace: {
+    summary: "Deep Space (DDR-012): planets stay hidden until Survey, Scan or a fleet finds them; fleets fly to any known planet or any point and need supplies off the lanes.",
+    examples: ["false → the whole map is known", "true → explore first, then expand"],
+  },
+  supplyRounds: {
+    summary: "Rounds a fleet off the lanes survives in open space without losses.",
+    examples: ["0 → losses from the first round in space", "2 → two rounds safe (default)", "5 → long blind flights"],
+  },
+  showRuler: {
+    summary: "Deep Space: a ruler of 1 distance unit (= 1 round of flight) at the map's bottom left, scaled with the zoom. Display only.",
+    examples: ["false → no ruler (default)", "true → ruler shown"],
+  },
+  maxFlightRounds: {
+    summary: "Most rounds one Send or Fly order may fly; longer trips go in steps (fly to a point, then on with a Fly order).",
+    examples: ["1 → one round per order (default)", "0 → no limit"],
+  },
+  spaceAttrition: {
+    summary: "Share of a fleet lost per round once its supplies are used up; at least 1 unit while above 0, rounded down.",
+    examples: ["100 → the whole fleet is lost (default)", "50 → 5 units become 2, then 1, then 0", "0 → never"],
+  },
+  fleetVision: {
+    summary: "Radius in which a fleet finds planets on its way, in distance units (1 = one round of flight, see the ruler on the map).",
+    examples: ["0 → fleets find only their target", "0.2 → close to the flight path (default)", "1 → a neighbour distance around"],
+  },
+  hitRadius: {
+    summary: "How close a flight to a point must end to a planet to land on it, in distance units (1 = one round of flight, see the ruler on the map).",
+    examples: ["0.15 → about the drawn planet plus a little (default)", "0.3 → twice as forgiving"],
+  },
+  contactRadius: {
+    summary: "Deep Space with Crossing Fleets = skirmish: enemy fleets whose paths come this close during a round (in distance units) fight in open space, flying or waiting.",
+    examples: ["0.2 → close passes fight (default)", "0.5 → wider contact"],
+  },
+  surveyRange: {
+    summary: "Range of a Survey (finds planets), in distance units (1 = one round of flight, see the ruler on the map).",
+    examples: ["1 → the nearest neighbours", "2 → two steps out (default)"],
+  },
+  scanRange: {
+    summary: "Range of a Scan (planets and their units), in distance units (1 = one round of flight, see the ruler on the map).",
+    examples: ["1 → the nearest neighbours", "1.5 → a bit further (default)"],
+  },
+  scanShowsOwner: {
+    summary: "Whether a Scan also shows who owns the scanned planets.",
+    examples: ["false → only with the Decoder card (default)", "true → every Scan shows owners"],
+  },
+  strandedOrderCostsAction: {
+    summary: "Whether a new target for a stranded fleet uses an action.",
+    examples: ["false → free (default)", "true → costs one action"],
+  },
+  rangeHints: {
+    summary: "Deep Space: show how far a fleet can fly while you drag it and on a clicked fleet.",
+    examples: ["true → range rings while dragging (default)", "false → no hints"],
+  },
   sectorBonus: {
     summary: "Whoever holds every planet of a sub-sector gets its bonus next round.",
     examples: ["false → off", "true → sub-sectors are worth fighting over"],

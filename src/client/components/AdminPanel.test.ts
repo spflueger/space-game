@@ -4,6 +4,12 @@ import { configToFormData, experimentalFormDefaults, formatSteps, parseSteps, sy
 import { DEFAULT_CONFIG } from "../../config.js";
 import { BUILT_IN_PRESETS, exportPresets, importPresets, loadCustomPresets, matchingPreset, saveCustomPreset } from "../presets.js";
 
+describe("AdminPanel Deep Space display settings", () => {
+  it("maps the ruler (off by default) and range hint (on by default) toggles", () => {
+    expect(configToFormData({})).toMatchObject({ showRuler: false, rangeHints: true, maxFlightRounds: 1, contactRadius: 0.2 });
+    expect(configToFormData({ showRuler: true }).showRuler).toBe(true);
+  });
+});
 describe("AdminPanel config synchronization", () => {
   it("converts raw config to complete form data with defaults", () => {
     const raw = {

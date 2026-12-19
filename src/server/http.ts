@@ -8,7 +8,7 @@ import { cleanName, PLAYER_ID_HEADER, PlayerStore, type Player } from "./identit
 import { validateOrders } from "../engine/orders.js";
 import { withLockedPlays } from "../engine/instant.js";
 import { filterEventsForPlayer } from "../engine/log.js";
-import { allCardsView, equipmentViews, type PlayerView } from "../engine/view.js";
+import { allCardsView, revealView, type PlayerView } from "../engine/view.js";
 import type { Order, PlayCardOrder } from "../types.js";
 
 /**
@@ -88,27 +88,11 @@ function mapPreviewData(session: GameSession) {
 
 /**
  * Fills a view with the whole map: true owners and forces, every siege and all equipment. Used for
- * the DEV view and for spectators (SPEC §3.5); never adds anyone's cards.
+ * the DEV view and for spectators (SPEC §3.5), in Deep Space also every enemy fleet (DDR-012);
+ * never adds anyone's cards.
  */
 function revealMap(session: GameSession, view: PlayerView): void {
-  const rawState = session.getState();
-  for (const [pId, p] of Object.entries(rawState.planets)) {
-    if (view.planets[pId]) {
-      view.planets[pId]!.forces = p.forces;
-      view.planets[pId]!.ownerId = p.ownerId;
-    }
-  }
-  // Sieges of all players (DDR-003 §4)
-  for (const [pId, siege] of Object.entries(rawState.sieges ?? {})) {
-    if (view.planets[pId]) {
-      view.planets[pId]!.contested = true;
-      view.planets[pId]!.landed = { ...siege.landed };
-    }
-  }
-  // Equipment on every planet (DDR-007 §5)
-  for (const eq of equipmentViews(rawState)) {
-    if (view.planets[eq.planetId]) view.planets[eq.planetId]!.equipment = eq;
-  }
+  revealView(view, session.getState());
 }
 
 function roomPhase(status: SessionStatus): RoomPhase {
@@ -699,13 +683,14 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
       // GET /api/games/:id/state
       if (method === "GET" && (subpath === "state" || subpath === "")) {
-        const view = session.getPlayerView(seat.id);
         const revealAllRequested = parsedUrl.searchParams.get("revealAll") === "true";
         const devReveal = devMode && revealAllRequested;
         // Spectators (SPEC §3.5): a player who is out watches with the whole map in a casual game
         const spectator = session.isSpectator(seat.id);
         const spectatorReveal = spectator && (session.getConfig().matchType ?? "casual") === "casual";
         const revealAll = devReveal || spectatorReveal;
+        // Deep Space (DDR-012): the DEV and spectator views see the whole map, not only the known part
+        const view = session.getPlayerView(seat.id, { revealMap: revealAll });
         if (revealAll) {
           // Everyone sees who looks at hidden data through the DEV view (T99); spectators are out
           if (devReveal) session.markDevView(seat.id);

@@ -57,6 +57,7 @@ describe("settings presets (DDR-003 §1)", () => {
       "Limited Moves",
       "Deck + Hill",
       "Sectors",
+      "Deep Space",
     ]);
     expect(matchingPreset({ ...NEW_RULES, seed: 4 }, BUILT_IN_PRESETS)).toBe("New rules");
     expect(matchingPreset({ ...CLASSIC_RULES }, BUILT_IN_PRESETS)).toBe("Classic");

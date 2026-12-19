@@ -291,6 +291,8 @@ export interface ReplaySkirmish {
   fromId: string;
   toId: string;
   colors: [string, string];
+  /** Deep Space (DDR-012 §4.6): the "@x,y" point where the fleets met in open space */
+  atId?: string;
   /** Result label; its `planetId` is empty, the layer places it at the middle of the route */
   result: ReplayResult;
 }
@@ -378,12 +380,15 @@ export function buildRoundReplay(
   };
 
   for (const e of roundEvents) {
-    if (!e.playerId || !e.planetId) continue;
-    const to = str(e.data?.to);
+    // Deep Space (DDR-012): a flight animates only to where it gets this round ("reach", a planet
+    // or an "@x,y" point), and a stranded fleet flies on from its point
+    const from = e.planetId || str(e.data?.fromPoint);
+    if (!e.playerId || !from) continue;
+    const to = str(e.data?.reach) ?? str(e.data?.to);
     if (!to) continue;
-    if (e.type === "FLEET_DEPARTED") addFlight(e.playerId, e.planetId, to, num(e.data?.forces));
+    if (e.type === "FLEET_DEPARTED") addFlight(e.playerId, from, to, num(e.data?.forces));
     // Retreat (DDR-003 §6): the survivors leave the besieged planet
-    else if (e.type === "RETREAT" && num(e.data?.survivors) > 0) addFlight(e.playerId, e.planetId, to, num(e.data?.survivors));
+    else if (e.type === "RETREAT" && num(e.data?.survivors) > 0) addFlight(e.playerId, from, to, num(e.data?.survivors));
   }
   // Attacks on the viewer: their departures are hidden, the battle event says where they came from
   const departedKeys = new Set(flightsByKey.keys());
@@ -419,7 +424,8 @@ export function buildRoundReplay(
     if (!a || !b) continue;
     for (const side of [a, b]) {
       const survivors = side.forces - side.losses;
-      if (survivors > 0 && !flightsByKey.has(`${side.playerId}|${side.from}|${side.to}`)) {
+      // A waiting fleet in deep space (from = to) does not fly
+      if (survivors > 0 && side.from !== side.to && !flightsByKey.has(`${side.playerId}|${side.from}|${side.to}`)) {
         addFlight(side.playerId, side.from, side.to, survivors);
       }
     }
@@ -433,6 +439,7 @@ export function buildRoundReplay(
       fromId: a.from,
       toId: a.to,
       colors: [playerColor(a.playerId), playerColor(b.playerId)],
+      ...(str(e.data?.at) ? { atId: str(e.data?.at)! } : {}),
       result: {
         key: `skirmish-result-${skirmishes.length}`,
         planetId: "",
