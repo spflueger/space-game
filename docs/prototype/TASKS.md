@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-19: port the open features of the `feat/deep-space` branch onto main's DDR-010 command deck, and rework the card UI for phones (one layout per screen size, one input type per device). Tasks name the branch commits they port.
 
-- [ ] **T165. Deep Space docs**
-  - Files: DDR-012, SPEC, how to play
-  - Tests: `npm run check:docs`
-
 ## Phase: Command Deck rebuild ([DDR-010](../decisions/domain/DDR-010-command-deck-rebuild.md))
 
 Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay playable until T134 swaps the card table.

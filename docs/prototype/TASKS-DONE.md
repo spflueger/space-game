@@ -1048,3 +1048,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/AdminPanel.tsx`, `src/client/components/PixiMap.tsx`, `src/client/devHistory.ts`
   - Build: Deep Space lobby section and preset, range hints, ruler toggle (off), cards dropped on fleets, unfogged dev history
   - Tests: client helpers
+
+- [x] **T165. Deep Space docs**
+  - Files: DDR-012, SPEC, how to play
+  - Tests: `npm run check:docs`

@@ -214,7 +214,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
         ...(config?.deepSpace === true
           ? [
               "Deep Space: you know only your planets. 🔭 Survey finds planets nearby, 📡 Scan their units, a Decoder owners.",
-              `Fly to known planets or click into space; ${known("supplyRounds") ?? 2} rounds of supplies off lanes, then losses. Click a stranded fleet.`,
+              `Fly to known planets or drag from a planet into space; ${known("supplyRounds") ?? 2} rounds of supplies off lanes, then losses.`,
             ]
           : [
               "You only see forces on your own planets and on planets you scanned or fought at lately.",
