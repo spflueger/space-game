@@ -17,7 +17,7 @@ export function PendingOrders({
   isGameOver,
   onRemoveOrder,
 }: PendingOrdersProps) {
-  // The Ready toggle lives in the fixed ReadyBar, so it never moves with the list length
+  // The Ready toggle lives in the top bar, so it never moves with the list length
   const locked = isReady || isGameOver;
   return (
     <div class="panel">

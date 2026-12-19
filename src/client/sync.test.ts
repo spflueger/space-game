@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { addGenerateOrder, addSendForcesOrder, createOrderDraftState, draftFromOrders, sameOrders } from "./orders.js";
 import { createTabSync, TAB_CHANNEL } from "./tabSync.js";
-import { lobbyReadyButtonState, readyButtonState, readyRoster } from "./readyState.js";
+import { lobbyReadyButtonState, readyButtonState, readyRoster, readyRosterSummary } from "./readyState.js";
 import { roomRow, sortRooms, type RoomSummary } from "./rooms.js";
 import { applyFormEdit, planetsPerPlayerOptions } from "./components/AdminPanel.js";
 import { SETTING_HELP, settingHelpText } from "./settingHelp.js";
@@ -106,6 +106,22 @@ describe("Ready button state", () => {
       { id: "player-4", name: "Bea", ready: false, isMe: true },
     ]);
     expect(readyRoster(undefined, undefined, null)).toEqual([]);
+  });
+
+  it("has a short label for the compact top bar", () => {
+    expect(readyButtonState({ isReady: false, isGameOver: false, spectator: false }).shortLabel).toBe("✓ Ready");
+    expect(readyButtonState({ isReady: true, isGameOver: false, spectator: false }).shortLabel).toBe("✎ Change");
+  });
+
+  it("sums up who is ready for the top bar, and stays quiet for a lone human", () => {
+    expect(
+      readyRosterSummary([
+        { id: "player-1", name: "Ada", ready: true, isMe: false },
+        { id: "player-4", name: "Bea", ready: false, isMe: true },
+      ])
+    ).toEqual({ count: "1/2", names: "✓ Ada · … You" });
+    expect(readyRosterSummary([{ id: "player-1", name: "Ada", ready: false, isMe: true }])).toBeNull();
+    expect(readyRosterSummary([])).toBeNull();
   });
 });
 

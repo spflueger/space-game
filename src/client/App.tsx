@@ -183,7 +183,6 @@ import {
 import { HistoryPanel } from "./components/HistoryPanel.js";
 import { devViewerLabels } from "./devViewers.js";
 import { apiFetch } from "./playerId.js";
-import { ReadyBar } from "./components/ReadyBar.js";
 import { SurrenderDialog } from "./components/SurrenderDialog.js";
 import { readyRoster } from "./readyState.js";
 import { createTabSync, type TabSync } from "./tabSync.js";
@@ -3144,18 +3143,6 @@ export function App() {
   if (drawerTab !== null) lastDrawerTabRef.current = drawerTab;
   const drawerContentTab = drawerTab ?? lastDrawerTabRef.current;
 
-  const readyBar = (showToggle: boolean) => (
-    <ReadyBar
-      isReady={isReady}
-      isGameOver={isGameOver}
-      spectator={spectator}
-      roster={roster}
-      showToggle={showToggle}
-      onToggleReady={handleToggleReady}
-      onSurrender={!spectator && !isGameOver ? () => setSurrenderOpen(true) : undefined}
-    />
-  );
-
   const isLobbyMode =
     isViewingLobby ||
     !sessionState ||
@@ -3266,6 +3253,11 @@ export function App() {
           sessionState?.devMode === true
         }
         compact={compactHeader(layout, narrowHeader)}
+        isReady={isReady}
+        spectator={spectator}
+        roster={roster}
+        onToggleReady={handleToggleReady}
+        onSurrender={!spectator && !isGameOver ? () => setSurrenderOpen(true) : undefined}
         onQuit={handleQuitGame}
         onResetMatch={handleResetMatchToLobby}
         onShowHelp={() => setHelpOpen(true)}
@@ -3831,30 +3823,24 @@ export function App() {
           )}
         </div>
 
-        <div id="sidebar">
-          <SheetDock
-            orderCount={orderDraft?.orders.length ?? 0}
-            remainingBudget={orderDraft?.remainingBudget ?? 0}
-            totalBudget={orderDraft?.totalBudget ?? 0}
-            newEvents={newLogEvents}
-            open={sheetOpen}
-            isReady={isReady}
-            isGameOver={sessionState?.roundInfo.isGameOver ?? false}
-            spectator={spectator}
-            onToggleOpen={() => setSheetOpen((o) => !o)}
-            onToggleReady={handleToggleReady}
-          />
+        {/* Phones only: wide screens keep the orders and the log in the left drawer, the cards in the
+            card bar, and Ready, Surrender and the rest in the top bar, so the map gets the full width */}
+        {layout !== "wide" && (
+          <div id="sidebar">
+            <SheetDock
+              orderCount={orderDraft?.orders.length ?? 0}
+              newEvents={newLogEvents}
+              open={sheetOpen}
+              onToggleOpen={() => setSheetOpen((o) => !o)}
+            />
 
-          <div class="sheet-body" id="sheet-body">
-            {/* Phones: the dock holds the Ready toggle; the roster and Surrender open with the sheet */}
-            {layout === "sheet" && readyBar(false)}
-            {cardPanelProps && layout !== "wide" && <CardPanel {...cardPanelProps} part="all" />}
-            {layout !== "wide" && ordersPanels}
-            {layout !== "wide" && battleLog}
+            <div class="sheet-body" id="sheet-body">
+              {cardPanelProps && <CardPanel {...cardPanelProps} part="all" />}
+              {ordersPanels}
+              {battleLog}
+            </div>
           </div>
-          {/* Fixed footer: the Ready toggle never moves, however long the order list gets */}
-          {layout !== "sheet" && readyBar(true)}
-        </div>
+        )}
       </main>
     </>
   );
