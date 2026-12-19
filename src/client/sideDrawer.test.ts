@@ -26,6 +26,9 @@ describe("side drawer (SPEC §3.9)", () => {
   it("opens the log by default, closed if the old log panel was folded", () => {
     expect(loadDrawerTab(memory())).toBe("log");
     expect(loadDrawerTab(memory({ [LEGACY_LOG_COLLAPSED_KEY]: "1" }))).toBeNull();
+    // Tablets start closed; a stored choice still wins
+    expect(loadDrawerTab(memory(), true)).toBeNull();
+    expect(loadDrawerTab(memory({ [SIDE_DRAWER_STORAGE_KEY]: "log" }), true)).toBe("log");
     expect(loadDrawerTab(null)).toBe("log");
   });
 

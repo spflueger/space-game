@@ -37,12 +37,13 @@ function isTabId(value: unknown): value is DrawerTabId {
 
 /**
  * The open tab stored in this browser. Nothing stored: the log is open, as the old log panel was,
- * unless the player had folded that panel. An empty value means closed.
+ * unless the player had folded that panel or the screen is narrow. An empty value means closed.
  */
-export function loadDrawerTab(storage: DrawerStorage | null): DrawerTabId | null {
+export function loadDrawerTab(storage: DrawerStorage | null, narrow = false): DrawerTabId | null {
   try {
     const raw = storage?.getItem(SIDE_DRAWER_STORAGE_KEY) ?? null;
-    if (raw === null) return storage?.getItem(LEGACY_LOG_COLLAPSED_KEY) === "1" ? null : "log";
+    // A narrow screen (tablet) starts with the map free: the drawer would cover half of it
+    if (raw === null) return narrow || storage?.getItem(LEGACY_LOG_COLLAPSED_KEY) === "1" ? null : "log";
     return isTabId(raw) ? raw : null;
   } catch {
     return "log";
