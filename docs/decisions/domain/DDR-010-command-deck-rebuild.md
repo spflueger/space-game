@@ -179,9 +179,11 @@ Owner decisions of 2026-12-19. Lobby setting **`creditsExpire`**: on in every Co
    Station income; plus up to the amount of this round's Vault plays. Everything else is lost.
    While planning, Credits work as before: bank plus the Credits of this round's plays.
 3. The tooltip of the Credits pill tells the player that unspent Credits are lost.
-4. **Rerolls** stay as they are (owner): paid from the bank while planning, so with this option a
-   paid reroll needs Credits that came in for this round. The capital relocation (10 Credits) is
-   paid from the same round's Credits.
+4. **No rerolls** while Credits expire, not even the free ones (owner): a reroll is paid from the
+   bank while planning, before the round's Credits arrive, so it could hardly ever be paid. The
+   server refuses them and the market shows no reroll button; `freeRerollRounds` and
+   `rerollCosts` only apply with banked Credits. The capital relocation (10 Credits) is paid from
+   the same round's Credits.
 5. **Economy ladder** (card table in §8): Trade (2) → Courier (3) → Tax Office (4, grows with the
    planets) → Mining Station (5, income that an attacker can take away) → Exchange (6, scales with
    Commerce plays). Vault (3) keeps a few Credits on purpose.

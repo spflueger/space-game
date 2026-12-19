@@ -200,11 +200,11 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
     examples: ["3 → default", "10 → hardly limited"],
   },
   freeRerollRounds: {
-    summary: "Rounds 1 to N give one free market reroll per round.",
+    summary: "Rounds 1 to N give one free market reroll per round. No rerolls at all while Credits expire.",
     examples: ["5 → default", "0 → every reroll costs Credits"],
   },
   rerollCosts: {
-    summary: "Prices of the paid market rerolls in one round; the last price repeats. Restarts every round.",
+    summary: "Prices of the paid market rerolls in one round; the last price repeats. Restarts every round. No rerolls at all while Credits expire.",
     examples: ["2, 4, 8, 16 → default", "1 → every reroll costs 1"],
   },
   victoryCondition: {

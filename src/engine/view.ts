@@ -59,6 +59,7 @@ type CardsViewConfig = Partial<
     | "baseHandSize"
     | "freeRerollRounds"
     | "rerollCosts"
+    | "creditsExpire"
   >
 >;
 
@@ -550,7 +551,8 @@ function cardsViewOf(state: GameState, playerId: string, cards: PlayerCards, own
     equipmentViews(state, playerId),
     {
       ...(state.beacons?.[playerId] ? { beacon: { ...state.beacons[playerId]! } } : {}),
-      reroll: rerollInfo(state, playerId, config ?? {}),
+      // No rerolls while Credits expire (DDR-010 §10): without the info the client shows no button
+      ...(config?.creditsExpire === true ? {} : { reroll: rerollInfo(state, playerId, config ?? {}) }),
       ownedPlanets: owned,
     }
   );

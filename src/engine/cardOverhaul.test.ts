@@ -500,6 +500,18 @@ describe("market refill and rerolls (DDR-009 §10)", () => {
     expect(r3.ok).toBe(false);
   });
 
+  it("has no rerolls at all while Credits expire, not even the free one (DDR-010 §10)", () => {
+    const s = state();
+    s.round = 1;
+    s.cards![P1]!.bank = 20;
+    const expire = { ...config, creditsExpire: true } as GameConfig;
+    expect(rerollMarket(s, P1, expire)).toEqual({ ok: false, error: "No rerolls while Credits expire" });
+    // The view carries no reroll info, so the client shows no reroll button
+    expect(getPlayerView(s, P1, expire).cards!.reroll).toBeUndefined();
+    expect(getPlayerView(s, P1, config).cards!.reroll).toBeDefined();
+    expect(rerollMarket(s, P1, config).ok).toBe(true);
+  });
+
   it("has no free reroll after round 5, also for a player who holds their capital", () => {
     const s = state();
     s.round = 6;
