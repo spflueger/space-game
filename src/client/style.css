@@ -4593,3 +4593,190 @@ html[data-layout="side"] .target-banner-miss {
 #map-container > .target-banner {
   bottom: calc(16px + var(--card-bar-top, 0px));
 }
+
+/* ------------------------------------------------------------------------- */
+/* Market (SPEC §3.8.1, owner 2026-12-19): one MarketView, two looks          */
+/* ------------------------------------------------------------------------- */
+#map-container {
+  --market-w: min(260px, 38%);
+}
+/* Wide: a drawer on the map's right edge with the offers as full cards */
+.market-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 46;
+  width: var(--market-w);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px 12px;
+  background: rgba(10, 15, 28, 0.94);
+  backdrop-filter: blur(10px);
+  border-left: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: -10px 0 30px rgba(0, 0, 0, 0.6);
+  animation: market-drawer-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes market-drawer-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .market-drawer {
+    animation: none;
+  }
+}
+.market-drawer .market-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.market-view-title {
+  align-items: center;
+  gap: 8px;
+}
+.market-view-title > span:first-child,
+.market-view-actions .btn {
+  white-space: nowrap;
+}
+.market-view-actions {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.market-view-hint {
+  margin: 0 0 8px;
+  color: #94a3b8;
+  font-size: 11px;
+}
+.market-cards {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  gap: 10px;
+  justify-content: center;
+  align-content: start;
+  overflow: hidden;
+}
+.market-card {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 10px;
+  transition: transform 0.12s ease-out, filter 0.12s ease-out;
+}
+.market-card-inner {
+  display: block;
+  flex: none;
+  width: max-content;
+  transform-origin: top center;
+}
+.market-card:hover:not(:disabled) {
+  transform: translateY(-3px);
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.5)) brightness(1.08);
+}
+.market-card:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.6) brightness(0.65);
+}
+.market-card:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+/* The drawer covers the map's right edge: the bar centres left of it, the controls move left */
+#card-bar.card-bar-market-open {
+  right: var(--market-w);
+  max-width: calc(100% - var(--market-w) - 24px);
+}
+#card-bar.card-bar-drawer-open.card-bar-market-open {
+  max-width: calc(100% - var(--market-w) - clamp(0px, 100% - 640px, var(--drawer-w)) - 24px);
+}
+#map-container.market-open .map-controls {
+  right: calc(var(--market-w) + 12px);
+}
+/* The Market pile at the bar's right end */
+.card-pile-market {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  min-height: 58px;
+  align-self: stretch;
+  padding: 0;
+  border: 2px solid rgba(250, 204, 21, 0.55);
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.06);
+  color: #fde68a;
+  font: inherit;
+  cursor: pointer;
+}
+.card-pile-market:hover,
+.card-pile-market.is-open {
+  background: rgba(250, 204, 21, 0.16);
+  border-color: #facc15;
+}
+.card-pile-market-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+.card-pile-market .card-pile-count {
+  border-color: #facc15;
+}
+/* Phones: Hand | Market tabs at the top of the sheet's card panel; the market is a swipe shelf */
+.sheet-card-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0 8px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.8);
+  border: 1px solid #1e293b;
+}
+.sheet-card-tab {
+  flex: 1 1 0;
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sheet-card-tab.is-active {
+  background: #1e293b;
+  color: #e2e8f0;
+  box-shadow: inset 0 -2px 0 #38bdf8;
+}
+.sheet-card-tab-meta {
+  margin-left: 4px;
+  color: #7dd3fc;
+  font-weight: 600;
+}
+html[data-input="touch"] .sheet-card-tab {
+  min-height: 44px;
+}
+.market-shelf {
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: 6px;
+}
+.market-shelf .card-tile-wrap {
+  scroll-snap-align: start;
+}

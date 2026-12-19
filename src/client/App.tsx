@@ -108,6 +108,7 @@ import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
 import { canTogglePause, pausedByLabel } from "./pause.js";
 import { CardPanel, type CardPanelProps } from "./components/CardPanel.js";
+import { MarketView } from "./components/MarketView.js";
 import { SubSectorLabels, subSectorLabels } from "./components/SubSectorLabels.js";
 import { CardDropHighlights, CardMarkers, EquipmentBadges, HillMarker } from "./components/CardMarkers.js";
 import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTargets } from "./cardDrag.js";
@@ -1319,6 +1320,9 @@ export function App() {
 
   // Command Deck (DDR-004): a card play waiting for its target(s)
   const [cardTargeting, setCardTargeting] = useState<CardTargeting | null>(null);
+  // The market drawer on wide screens (SPEC §3.8.1): opened from the card bar's Market pile or M
+  const [marketOpen, setMarketOpen] = useState(false);
+  const toggleMarket = useCallback(() => setMarketOpen((o) => !o), []);
   /** Counts taps on planets that are no valid target, so the target banner shakes each time */
   const [targetMiss, setTargetMiss] = useState(0);
   useEffect(() => {
@@ -2253,6 +2257,10 @@ export function App() {
       } else if (drawerTabForKey(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         toggleDrawer(drawerTabForKey(e.key)!);
+      } else if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey && !e.altKey && document.getElementById("card-market-pile")) {
+        // The market drawer (wide screens, where the card bar has its Market pile)
+        e.preventDefault();
+        toggleMarket();
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActiveHud(null);
@@ -2262,7 +2270,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows, toggleDrawer]);
+  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows, toggleDrawer, toggleMarket]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -2621,7 +2629,9 @@ export function App() {
     }
     const measure = () => {
       const bottom = column.clientHeight - (bar.offsetTop + bar.offsetHeight);
-      const next = cardBarClearance(column.clientWidth, {
+      // The open market drawer covers the map's right edge; the zoom controls stand left of it
+      const drawer = document.getElementById("market-drawer");
+      const next = cardBarClearance(column.clientWidth - (drawer?.offsetWidth ?? 0), {
         left: bar.offsetLeft,
         width: bar.offsetWidth,
         height: bar.offsetHeight,
@@ -2636,7 +2646,7 @@ export function App() {
     ro.observe(bar);
     ro.observe(column);
     return () => ro.disconnect();
-  }, [cardBarEl, drawerTab]);
+  }, [cardBarEl, drawerTab, marketOpen]);
 
   const readyBar = (showToggle: boolean) => (
     <ReadyBar
@@ -2815,6 +2825,7 @@ export function App() {
         <div
           id="map-container"
           ref={attachMapContainer}
+          class={cardBarShown && marketOpen ? "market-open" : undefined}
           style={{ "--card-bar-top": `${cardBarRoom.inset > 0 ? cardBarRoom.inset + 8 : 0}px` } as Record<string, string>}
         >
           {/* The battle log slides in over the map's left edge on wide screens; phones keep it in the sheet */}
@@ -2825,9 +2836,30 @@ export function App() {
           )}
           {/* Wide screens: the hand and its piles float in a bar over the map's bottom (SPEC §3.8.1) */}
           {cardBarShown && cardPanelProps && (
-            <div id="card-bar" ref={setCardBarEl} class={layout === "wide" && drawerTab ? "card-bar-drawer-open" : undefined}>
-              <CardPanel {...cardPanelProps} part="hand" />
+            <div
+              id="card-bar"
+              ref={setCardBarEl}
+              class={[drawerTab ? "card-bar-drawer-open" : "", marketOpen ? "card-bar-market-open" : ""].join(" ").trim() || undefined}
+            >
+              <CardPanel {...cardPanelProps} part="hand" market={{ open: marketOpen, onToggle: toggleMarket }} />
             </div>
+          )}
+          {/* Wide screens: the market opens from the bar's Market pile in a drawer on the map's right edge */}
+          {cardBarShown && cardPanelProps && marketOpen && (
+            <aside class="market-drawer" id="market-drawer" aria-label="Market">
+              <MarketView
+                view={cardPanelProps.view}
+                orders={cardPanelProps.orders}
+                onBuy={cardPanelProps.onBuy}
+                onBidChange={cardPanelProps.onBidChange}
+                onReroll={cardPanelProps.onReroll}
+                readOnly={cardPanelProps.readOnly}
+                locked={cardPanelProps.locked}
+                zoom={cardPanelProps.zoom}
+                look="drawer"
+                onClose={toggleMarket}
+              />
+            </aside>
           )}
           {/* While a card waits for its target, a banner over the map says what to pick (SPEC §3.8.1) */}
           <TargetBanner targeting={cardTargeting} touch={inputMode === "touch"} miss={targetMiss} onCancel={() => setCardTargeting(null)} />
@@ -3220,9 +3252,7 @@ export function App() {
           <div class="sheet-body" id="sheet-body">
             {/* Phones: the dock holds the Ready toggle; the roster and Surrender open with the sheet */}
             {layout === "sheet" && readyBar(false)}
-            {cardPanelProps && (
-              <CardPanel {...cardPanelProps} part={layout === "wide" ? "market" : "all"} />
-            )}
+            {cardPanelProps && layout !== "wide" && <CardPanel {...cardPanelProps} part="all" />}
             <PlanetActionPanel
               selectedPlanetId={selectedPlanetId}
               view={view}

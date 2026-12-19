@@ -1,4 +1,4 @@
-import { useRef } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { PlayerView } from "../../engine/view.js";
 import type { CardPlayMode, Order } from "../../types.js";
 import {
@@ -28,6 +28,8 @@ import { useCardFit } from "../useCardFit.js";
 import { startLongPress } from "../longPress.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
 import { drawStaggerMs } from "../cardMotion.js";
+import { marketSummary, type SheetCardTab } from "../marketView.js";
+import { MarketView } from "./MarketView.js";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
 const COLOUR: Readonly<Record<CardColour, string>> = {
@@ -64,17 +66,20 @@ export interface CardPanelProps {
   /** Hover / "i" card zoom */
   zoom?: CardZoomHandlers;
   /**
-   * Which part to show (SPEC §3.8.1): `all` in the phone sheet; on wide screens the hand and its
-   * piles float in the card bar over the map (`hand`) and the market is shown on its own (`market`).
+   * Which part to show (SPEC §3.8.1): `all` in the phone sheet (Hand | Market tabs); on wide
+   * screens the hand and its piles float in the card bar over the map (`hand`), and the market
+   * opens from the bar's Market pile in a drawer (`MarketView`).
    */
-  part?: "all" | "hand" | "market";
+  part?: "all" | "hand";
+  /** The card bar's Market pile: opens or closes the market drawer */
+  market?: { open: boolean; onToggle: () => void };
   /** One-time touch hint above the hand ("Long-press a card for details"), with its ✕ */
   hint?: { text: string; onDismiss: () => void } | null;
   /** This round's refill animation: the last `drawn` hand cards fly in from the draw pile */
   motion?: { key: number; drawn: number; reshuffled: boolean } | null;
 }
 
-function CardTile({
+export function CardTile({
   cardId,
   onClick,
   active,
@@ -178,7 +183,9 @@ export function CardPanel({
   motion,
   hint,
   part = "all",
+  market,
 }: CardPanelProps) {
+  const [sheetTab, setSheetTab] = useState<SheetCardTab>("hand");
   const cards = view.cards;
   if (!cards) return null;
   const handSlots = handLeftSlots(view, orders);
@@ -317,6 +324,22 @@ export function CardPanel({
             <span class="card-pile-count">{cards.discardCount}</span>
           </span>
         )}
+        {market && (
+          <button
+            type="button"
+            class={`card-pile card-pile-market${market.open ? " is-open" : ""}`}
+            id="card-market-pile"
+            aria-pressed={market.open}
+            title={`${market.open ? "Close" : "Open"} the ${view.tradeRow ? "trade row" : "market"} (M): ${marketSummary(view, orders).affordable} of ${marketSummary(view, orders).offers} offers within your ◈ ${creditsLeft(view, orders)} ${RESOURCE_NAME}`}
+            onClick={market.onToggle}
+          >
+            <span class="card-pile-market-icon" aria-hidden="true">
+              ◈
+            </span>
+            <span class="card-discard-drop-label">{view.tradeRow ? "Trade" : "Market"}</span>
+            <span class="card-pile-count">{creditsLeft(view, orders)}</span>
+          </button>
+        )}
         {part === "hand" && hasPlayed && <div class="card-bar-info">{played}</div>}
       </div>
       {part !== "hand" && played}
@@ -329,9 +352,33 @@ export function CardPanel({
       </div>
     );
   }
+  const summary = marketSummary(view, orders);
   return (
-    <div class={`card-panel${part === "market" ? " card-panel-market" : ""}`} id={part === "market" ? "card-market-panel" : "card-panel"}>
-      {part === "all" && (
+    <div class="card-panel" id="card-panel">
+      <div class="sheet-card-tabs" role="tablist" aria-label="Cards">
+        {(["hand", "market"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            id={`sheet-tab-${t}`}
+            class={`sheet-card-tab${sheetTab === t ? " is-active" : ""}`}
+            aria-selected={sheetTab === t}
+            onClick={() => setSheetTab(t)}
+          >
+            {t === "hand" ? (
+              <>
+                Hand <span class="sheet-card-tab-meta">{hand.length}</span>
+              </>
+            ) : (
+              <>
+                {view.tradeRow ? "Trade row" : "Market"} <span class="sheet-card-tab-meta">◈ {summary.credits}</span>
+              </>
+            )}
+          </button>
+        ))}
+      </div>
+      {sheetTab === "hand" && (
         <>
       <h3 class="card-panel-title">
         Hand{" "}
@@ -348,60 +395,18 @@ export function CardPanel({
           {handPart}
         </>
       )}
-      <h3 class="card-panel-title">
-        {tradeRow ? "Trade row" : "Market"}{" "}
-        <span class="card-panel-meta">
-          {RESOURCE_NAME}: {credits}
-          {tradeRow ? ` · deck ${tradeRow.deckCount}` : ""}
-          {cards.extraDraw > 0 ? ` · +${cards.extraDraw} cards next round` : ""}
-        </span>
-        {reroll && onReroll && (
-          <button
-            type="button"
-            class="btn btn-secondary btn-sm card-reroll"
-            id="card-reroll"
-            disabled={readOnly || locked || (cards.bank ?? 0) < reroll.nextCost}
-            title={
-              (reroll.freeLeft > 0
-                ? "One free reroll this round (rounds 1–5). "
-                : `Next reroll costs ${reroll.nextCost} ${RESOURCE_NAME} from your bank (prices rise each reroll this round and reset next round). `) +
-              "New offers at once; queued buys are cancelled."
-            }
-            onClick={onReroll}
-          >
-            🎲 Reroll {reroll.nextCost === 0 ? "(free)" : `(◈ ${reroll.nextCost})`}
-          </button>
-        )}
-      </h3>
-      {tradeRow ? (
-        <TradeRowMarket
+      {part === "all" && sheetTab === "market" && (
+        <MarketView
           view={view}
           orders={orders}
-          credits={credits}
-          readOnly={readOnly || locked}
           onBuy={onBuy}
           onBidChange={onBidChange}
+          onReroll={onReroll}
+          readOnly={readOnly}
+          locked={locked}
           zoom={zoom}
+          look="shelf"
         />
-      ) : (
-        <div class="card-row" id="card-market">
-          {offers.length === 0 && <span class="card-empty">Nothing left on offer</span>}
-          {offers.map((id, i) => {
-            const cost = cardDef(id)?.cost ?? 0;
-            return (
-              <CardTile
-                key={`${id}-${i}`}
-                cardId={id}
-                showCost
-                disabled={readOnly || cost > credits}
-                title={`Buy ${cardDef(id)?.name} for ${cost} ${RESOURCE_NAME}: ${cardText(id)}. Goes to your discard pile.`}
-                onClick={() => onBuy(id)}
-                zoom={zoom}
-                source="market"
-              />
-            );
-          })}
-        </div>
       )}
     </div>
   );
@@ -411,7 +416,7 @@ export function CardPanel({
  * The shared trade row (DDR-010 §7): face-up cards everyone sees, a blind bid per card (the
  * printed cost by default, +/- to change it), and the consumables always on sale at their price.
  */
-function TradeRowMarket({
+export function TradeRowMarket({
   view,
   orders,
   credits,

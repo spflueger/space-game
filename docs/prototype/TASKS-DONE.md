@@ -1011,3 +1011,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/CardPanel.tsx`, `src/client/layout.ts`, `src/client/style.css`
   - Build: piles and hand in a centred bar over the map's bottom, at the width of a full hand; map controls move up
   - Tests: `layout.test.ts`
+
+- [x] **T157. One market, two presentations** (branch `9ca12f0`)
+  - Files: `src/client/components/MarketView.tsx`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
+  - Build: desktop: Market pile in the bar opens a right drawer with full cards; phone: swipe shelf in a Market tab of the sheet
+  - Tests: market view helpers
