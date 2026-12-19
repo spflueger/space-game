@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { noteLeader, zoomPosition } from "./cardZoom.js";
+import { centrePosition, liftPosition, longPressHintSeen, markLongPressHintSeen, noteLeader, zoomPosition } from "./cardZoom.js";
 
 const size = { width: 200, height: 280 };
 
@@ -46,5 +46,32 @@ describe("card zoom note leader lines", () => {
 
   it("runs across, then down to a bubble below the note", () => {
     expect(noteLeader(box(260, 0, 400, 10), bubble, 0)).toEqual({ d: "M260 5H210V20", end: { x: 210, y: 20 } });
+  });
+});
+
+describe("card hover lift and touch zoom (SPEC §3.8.1)", () => {
+  it("grows out of the card itself, raised and inside the viewport", () => {
+    // Mid screen: centred on the card, a little higher
+    expect(liftPosition({ left: 500, top: 300, right: 600, bottom: 440 }, size, { width: 1200, height: 800 })).toEqual({ left: 450, top: 218 });
+    // In a bottom bar: pushed up from the bottom edge, still centred over the card
+    expect(liftPosition({ left: 500, top: 690, right: 600, bottom: 790 }, size, { width: 1200, height: 800 })).toEqual({ left: 450, top: 512 });
+    // At the left edge: clamped
+    expect(liftPosition({ left: 0, top: 690, right: 90, bottom: 790 }, size, { width: 1200, height: 800 }).left).toBe(8);
+    // With notes to the right only the card part is centred on the hovered card
+    expect(liftPosition({ left: 500, top: 300, right: 600, bottom: 440 }, { width: 380, height: 280 }, { width: 1200, height: 800 }, 240).left).toBe(430);
+  });
+
+  it("opens a long-pressed card in the middle of the screen", () => {
+    expect(centrePosition({ width: 340, height: 360 }, { width: 400, height: 800 })).toEqual({ left: 30, top: 220 });
+    expect(centrePosition({ width: 500, height: 900 }, { width: 400, height: 800 })).toEqual({ left: 8, top: 8 });
+  });
+
+  it("remembers the one-time long-press hint", () => {
+    const data: Record<string, string> = {};
+    const storage = { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => void (data[k] = v) };
+    expect(longPressHintSeen(storage)).toBe(false);
+    markLongPressHintSeen(storage);
+    expect(longPressHintSeen(storage)).toBe(true);
+    expect(longPressHintSeen(null)).toBe(false);
   });
 });

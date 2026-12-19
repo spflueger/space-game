@@ -4,6 +4,7 @@ import { CARD_COLOURS, cardEffectLines, type GalleryTab } from "../cardGallery.j
 import { CardArt, CardInfoButton, type CardZoomHandlers } from "./CardZoom.js";
 import { CardBubbles } from "./CardBubbles.js";
 import { useCardFit } from "../useCardFit.js";
+import { startLongPress } from "../longPress.js";
 
 /** Keyword icons of the card tiles. */
 const KEYWORD_ICON: Readonly<Record<string, string>> = {
@@ -72,6 +73,8 @@ export function GalleryCard({
       data-card={cardId}
       style={{ "--c": colour.colour } as Record<string, string>}
       onPointerEnter={zoom ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, "gallery") : undefined}
+      onPointerDown={zoom ? (e) => startLongPress(e, (el) => zoom.info(cardId, el, "gallery")) : undefined}
+      onContextMenu={zoom ? (e) => e.preventDefault() : undefined}
       onPointerLeave={zoom ? () => zoom.unhover() : undefined}
     >
       <div class="card-art-wrap gallery-art-wrap">

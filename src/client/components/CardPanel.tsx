@@ -25,6 +25,7 @@ import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { CardBubbles } from "./CardBubbles.js";
 import { useCardFit } from "../useCardFit.js";
+import { startLongPress } from "../longPress.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
 import { drawStaggerMs } from "../cardMotion.js";
 
@@ -62,6 +63,8 @@ interface CardPanelProps {
   locked?: boolean;
   /** Hover / "i" card zoom */
   zoom?: CardZoomHandlers;
+  /** One-time touch hint above the hand ("Long-press a card for details"), with its ✕ */
+  hint?: { text: string; onDismiss: () => void } | null;
   /** This round's refill animation: the last `drawn` hand cards fly in from the draw pile */
   motion?: { key: number; drawn: number; reshuffled: boolean } | null;
 }
@@ -117,8 +120,11 @@ function CardTile({
         onClick={onClick}
         onPointerDown={(e) => {
           zoom?.unhover();
-          onPointerDown?.(e);
+          if (onPointerDown) onPointerDown(e);
+          // Cards that cannot be dragged (market, trade row) open their zoom by a long-press on touch
+          else if (zoom) startLongPress(e, (el) => zoom.info(cardId, el, source));
         }}
+        onContextMenu={zoom ? (e) => e.preventDefault() : undefined}
         onPointerEnter={zoom ? (e) => e.pointerType === "mouse" && zoom.hover(cardId, e.currentTarget as Element, source) : undefined}
         onPointerLeave={zoom ? () => zoom.unhover() : undefined}
         title={
@@ -165,6 +171,7 @@ export function CardPanel({
   locked,
   zoom,
   motion,
+  hint,
 }: CardPanelProps) {
   const cards = view.cards;
   if (!cards) return null;
@@ -225,6 +232,14 @@ export function CardPanel({
         </div>
       )}
       {/* The prompt for a target is a banner over the map (TargetBanner.tsx) */}
+      {hint && (
+        <div class="card-hint" id="card-hint" role="note">
+          <span>{hint.text}</span>
+          <button type="button" class="card-hint-close" aria-label="Got it" onClick={hint.onDismiss}>
+            ✕
+          </button>
+        </div>
+      )}
       <div class="card-row" id="card-hand">
         <span
           key={`draw-${motion?.reshuffled ? motion.key : 0}`}
