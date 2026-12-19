@@ -264,14 +264,16 @@ export const CLASSIC_RULES: Readonly<RuleSettings> = Object.freeze({
 export const NEW_RULES: Readonly<RuleSettings> = Object.freeze({
   combatModel: "duel",
   dieSides: 6,
-  exchangesPerRound: 2,
+  // Sieges are off by default (owner decision 2026-12-16); 1+ brings them back as a lobby option
+  exchangesPerRound: 0,
   retreatHitChance: 0.25,
   retreatCostsAction: false,
   conquestProductionDelayRounds: 1,
   maxGeneratePerPlanet: 1,
   productionTiming: "beforeBattles",
   autoGenerate: "farthestFromHome",
-  siegeBlocksPlanet: true,
+  // Owner 2026-12-18: a siege no longer blocks the planet's production by default
+  siegeBlocksPlanet: false,
   crossingFleets: "skirmish",
   ...NO_MODES,
 });
@@ -339,7 +341,8 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   neutralForcesMax: 7,
   neutralDistanceFocus: "center",
   neutralJitter: 1,
-  passiveProduction: 1,
+  // Owner 2026-12-18: no passive production by default (Generate and Produce cards make units)
+  passiveProduction: 0,
   generateBonus: 2,
   actionsPerPlanet: 1,
   scanRadius: 1,

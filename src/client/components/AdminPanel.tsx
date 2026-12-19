@@ -111,7 +111,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     neutralForcesMax: config.neutralForcesMax ?? 7,
     neutralDistanceFocus: config.neutralDistanceFocus ?? "center",
     neutralJitter: config.neutralJitter ?? 1,
-    passiveProduction: config.passiveProduction ?? 1,
+    passiveProduction: config.passiveProduction ?? DEFAULT_CONFIG.passiveProduction,
     generateBonus: config.generateBonus ?? 2,
     actionsPerPlanet: config.actionsPerPlanet ?? 1,
     scanRadius: config.scanRadius ?? 1,
@@ -799,7 +799,7 @@ export function AdminPanel({
                     Siege Exchanges / Round <NewTag />
                   </label>
                   <HelpTip field="exchangesPerRound" />
-                  <input type="number" id="cfg-exchangesPerRound" name="exchangesPerRound" min="0" value={formData.exchangesPerRound ?? 2} onInput={handleChange} required />
+                  <input type="number" id="cfg-exchangesPerRound" name="exchangesPerRound" min="0" value={formData.exchangesPerRound ?? NEW_RULES.exchangesPerRound} onInput={handleChange} required />
                 </div>
                 <div class="admin-form-group" title={settingHelpText("crossingFleets")}>
                   <label htmlFor="cfg-crossingFleets">
@@ -883,7 +883,7 @@ export function AdminPanel({
                     id="cfg-passiveProduction"
                     name="passiveProduction"
                     min="0"
-                    value={formData.passiveProduction ?? 1}
+                    value={formData.passiveProduction ?? DEFAULT_CONFIG.passiveProduction}
                     onInput={handleChange}
                     required
                   />

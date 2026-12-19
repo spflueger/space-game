@@ -138,6 +138,7 @@ describe("resolvePlanetBattle", () => {
 describe("resolveTurn with sieges (DDR-003 §4)", () => {
   const config: GameConfig = {
     ...DEFAULT_CONFIG,
+    siegeBlocksPlanet: true,
     combatModel: "duel",
     dieSides: 6,
     exchangesPerRound: 1,

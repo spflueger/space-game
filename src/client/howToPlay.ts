@@ -172,7 +172,9 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       lines: [
         `You have ${timeLimit} to give orders. Press Mark ready to finish early.`,
         `Then everyone's orders play out at once.${config?.crossingFleets === "skirmish" ? " Enemy fleets that cross on a route fight in space first." : ""}`,
-        `${producers} ${production} per round${siegeBlocks ? (cards ? " (besieged: no production or Scan)" : " (besieged: no production, Generate or Scan)") : ""}.`,
+        known("passiveProduction") === 0
+          ? `Planets make no forces on their own: ${cards ? "Produce cards" : "Generate"} make${cards ? "" : "s"} them${siegeBlocks ? (cards ? " (besieged: no Scan)" : " (besieged: no Generate or Scan)") : ""}.`
+          : `${producers} ${production} per round${siegeBlocks ? (cards ? " (besieged: no production or Scan)" : " (besieged: no production, Generate or Scan)") : ""}.`,
       ],
     },
     {
