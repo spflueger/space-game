@@ -110,6 +110,7 @@ import {
   changeBid,
   handLeft,
   addPlayCardOrder,
+  handCardSelector,
   cardHandTargetError,
   cardMarkers,
   cardTargetError,
@@ -1329,29 +1330,33 @@ export function App() {
       const res = addPlayCardOrder(orderDraft, view, t);
       if (res.success) {
         handleOrdersChanged(res.nextState);
-        animateCardPlay(t.cardId, t.targets, centreOf(`#card-hand [data-card="${t.cardId}"]`));
+        animateCardPlay(t.cardId, t.targets, centreOf(handCardSelector(t.cardId, t.slot)));
       } else handleOrderError(res.error || "Card play failed");
     },
     [orderDraft, view, handleOrdersChanged, handleOrderError, animateCardPlay, handleInstantPlay]
   );
   const handleHandCard = useCallback(
-    (cardId: string) => {
+    (cardId: string, slot?: number) => {
       if (suppressCardClickRef.current) return;
       if (!orderDraft || !view || viewingPastRef.current) return;
       const need = cardTargeting ? nextCardTarget(cardTargeting) : null;
       if (cardTargeting && need?.target === "handCard") {
-        const err = cardHandTargetError(view, orderDraft.orders, cardTargeting, cardId);
+        const err = cardHandTargetError(view, orderDraft.orders, cardTargeting, cardId, slot);
         if (err) return handleOrderError(err);
-        advanceCardPlay({ ...cardTargeting, targets: { ...cardTargeting.targets, [need.id]: cardId } });
+        advanceCardPlay({
+          ...cardTargeting,
+          targets: { ...cardTargeting.targets, [need.id]: cardId },
+          ...(slot !== undefined ? { targetSlots: { ...cardTargeting.targetSlots, [need.id]: slot } } : {}),
+        });
         return;
       }
       clearSelection();
       // A card with two effects asks which one first (DDR-009 §1)
       if (hasSecondary(cardId)) {
-        setCardTargeting({ cardId, targets: {}, choosing: true });
+        setCardTargeting({ cardId, targets: {}, choosing: true, slot });
         return;
       }
-      advanceCardPlay({ cardId, targets: {} });
+      advanceCardPlay({ cardId, targets: {}, slot });
     },
     [orderDraft, view, cardTargeting, advanceCardPlay, handleOrderError, clearSelection]
   );
@@ -1359,7 +1364,7 @@ export function App() {
   const handleChooseMode = useCallback(
     (mode: CardPlayMode) => {
       if (!cardTargeting) return;
-      advanceCardPlay({ cardId: cardTargeting.cardId, targets: {}, mode });
+      advanceCardPlay({ cardId: cardTargeting.cardId, targets: {}, mode, slot: cardTargeting.slot });
     },
     [cardTargeting, advanceCardPlay]
   );
@@ -1499,7 +1504,7 @@ export function App() {
   }, []);
 
   const startCardDrag = useCallback(
-    (mode: "play" | "undo", key: string, evt: PointerEvent) => {
+    (mode: "play" | "undo", key: string, evt: PointerEvent, slot?: number) => {
       if (viewingPastRef.current || evt.button > 0) return;
       if (mode === "undo" && dragLatestRef.current.isReady) return;
       const target = evt.currentTarget as Element | null;
@@ -1573,7 +1578,7 @@ export function App() {
         }
         const hit = planetAtClientPoint(e.clientX, e.clientY);
         if (!hit.onMap) return snapBackCardDrag();
-        const outcome = dropCardOnMap(v, draft.orders, { cardId: key, targets: {} }, hit.planetId);
+        const outcome = dropCardOnMap(v, draft.orders, { cardId: key, targets: {}, slot }, hit.planetId);
         if (!outcome.ok) {
           handleOrderError(outcome.error);
           return snapBackCardDrag();
@@ -3143,7 +3148,7 @@ export function App() {
                 onReroll={handleReroll}
                 onCancelTargeting={() => setCardTargeting(null)}
                 readOnly={!!pastRound || (sessionState?.roundInfo.isGameOver ?? false)}
-                onCardPointerDown={(cardId, evt) => startCardDrag("play", cardId, evt)}
+                onCardPointerDown={(cardId, evt, slot) => startCardDrag("play", cardId, evt, slot)}
                 onUndo={(index) => {
                   if (orderDraft && !isReady) handleOrdersChanged(undoCardOrder(orderDraft, index));
                 }}

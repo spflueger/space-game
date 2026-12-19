@@ -45,6 +45,31 @@ export interface CardTargeting {
   choosing?: boolean;
   /** A Draw play picked by click waits for an explicit confirm: it locks (DDR-010 §3) */
   confirming?: boolean;
+  /**
+   * The copy that was clicked or dragged: its index in `view.cards.hand` (with two copies of a card,
+   * the right one must not select the left one). Unset: the first copy left.
+   */
+  slot?: number;
+  /** The same for the hand cards picked as targets (Scrap), keyed by keyword id */
+  targetSlots?: Record<string, number>;
+}
+
+/** A card of the hand left in the draft, with its index in `view.cards.hand`. */
+export interface HandCard {
+  id: string;
+  slot: number;
+}
+
+/**
+ * Which hand copies the drafted card plays use (client only, never sent): identical copies are the
+ * same rules-wise, but the bar must remove, highlight and animate the copy the player picked.
+ * Orders without an entry (e.g. restored after a reload) take the first free copy.
+ */
+const orderSlots = new WeakMap<Order, { card?: number; targets?: Record<string, number> }>();
+
+/** Remembers the hand copies a queued play uses (see `orderSlots`). */
+export function setOrderSlots(order: Order, slots: { card?: number; targets?: Record<string, number> }): void {
+  orderSlots.set(order, slots);
 }
 
 /** The next keyword the player has to pick a target for, or null when the play is complete. */
@@ -80,25 +105,48 @@ export function withPlanetTarget(orders: readonly Order[], t: CardTargeting, pla
 
 /** The hand minus the cards already played or named for Scrap in the draft. */
 export function handLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): string[] {
-  const left = [...(view.cards?.hand ?? [])];
-  const take = (id: string) => {
-    const i = left.indexOf(id);
-    if (i >= 0) left.splice(i, 1);
+  return handLeftSlots(view, orders).map((c) => c.id);
+}
+
+/**
+ * The hand minus the cards already played or named for Scrap in the draft, each with its index in
+ * `view.cards.hand`. A play takes the copy it remembers (`setOrderSlots`) if that copy is still
+ * free, else the first free copy of the card.
+ */
+export function handLeftSlots(view: Pick<PlayerView, "cards">, orders: readonly Order[]): HandCard[] {
+  const hand = view.cards?.hand ?? [];
+  const taken = hand.map(() => false);
+  const unslotted: string[] = [];
+  const take = (id: string, slot: number | undefined) => {
+    if (slot !== undefined && hand[slot] === id && !taken[slot]) taken[slot] = true;
+    else unslotted.push(id);
   };
   // Locked plays (DDR-010 §3): their cards already left the hand, their hand-card targets go too
   for (const o of view.cards?.locked ?? []) {
     for (const [k, t] of Object.entries(o.targets ?? {})) {
-      if (keywordHandler(k)?.target === "handCard") take(t);
+      if (keywordHandler(k)?.target === "handCard") take(t, undefined);
     }
   }
   for (const o of orders) {
     if (o.type !== "PLAY_CARD") continue;
-    take(o.cardId);
+    const slots = orderSlots.get(o);
+    take(o.cardId, slots?.card);
     for (const [k, t] of Object.entries(o.targets ?? {})) {
-      if (keywordHandler(k)?.target === "handCard") take(t);
+      if (keywordHandler(k)?.target === "handCard") take(t, slots?.targets?.[k]);
     }
   }
-  return left;
+  for (const id of unslotted) {
+    const i = hand.findIndex((h, j) => h === id && !taken[j]);
+    if (i >= 0) taken[i] = true;
+  }
+  return hand.map((id, slot) => ({ id, slot })).filter((c) => !taken[c.slot]);
+}
+
+/** The hand copy a targeting play highlights: the one clicked or dragged, else the first one left; or null. */
+export function selectedHandSlot(hand: readonly HandCard[], t: CardTargeting | null): number | null {
+  if (!t) return null;
+  const card = hand.find((c) => c.slot === t.slot && c.id === t.cardId) ?? hand.find((c) => c.id === t.cardId);
+  return card?.slot ?? null;
 }
 
 /**
@@ -196,10 +244,13 @@ export function cardHandTargetError(
   view: PlayerView,
   orders: readonly Order[],
   t: CardTargeting,
-  cardId: string
+  cardId: string,
+  /** The clicked copy's index in `view.cards.hand`, if known */
+  slot?: number
 ): string | null {
   const need = nextCardTarget(t);
   if (!need || need.target !== "handCard") return "Pick a planet on the map";
+  if (slot !== undefined && slot === t.slot) return "Pick another card of your hand (not the one you play)";
   const left = handLeft(view, orders);
   left.splice(left.indexOf(t.cardId), 1);
   for (const [k, c] of Object.entries(t.targets)) if (keywordHandler(k)?.target === "handCard") left.splice(left.indexOf(c), 1);
@@ -232,6 +283,7 @@ export function addPlayCardOrder(
     targets: { ...t.targets },
     ...(t.mode === "secondary" ? { mode: "secondary" as const } : {}),
   };
+  if (t.slot !== undefined || t.targetSlots) setOrderSlots(order, { card: t.slot, targets: t.targetSlots });
   // A play uses its action cost and gives its +Actions (DDR-010 §2); Pay needs the Credits
   const e = playEffects(t.cardId, t.mode);
   const actions = playNetActions(t.cardId, t.mode);
@@ -536,4 +588,9 @@ export function cardFaceText(cardId: string): string {
   if (!def?.equip) return cardText(cardId);
   const short = `${equipEffect(cardId)?.short ?? def.equip.effect} · ${def.equip.rounds} rounds`;
   return cardText(cardId).replace(equipText(cardId), short);
+}
+
+/** CSS selector of a hand card tile: the copy at `slot` if known, else the first copy. */
+export function handCardSelector(cardId: string, slot?: number): string {
+  return `#card-hand [data-card="${cardId}"]${slot !== undefined ? `[data-slot="${slot}"]` : ""}`;
 }

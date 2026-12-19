@@ -16,7 +16,8 @@ import {
   TARGET_PROMPT,
   cardFaceText,
   creditsLeft,
-  handLeft,
+  handLeftSlots,
+  selectedHandSlot,
   isInstantPlay,
   nextCardTarget,
   offersLeft,
@@ -41,8 +42,8 @@ interface CardPanelProps {
   view: PlayerView;
   orders: readonly Order[];
   targeting: CardTargeting | null;
-  /** A card of the hand was clicked (play it, or pick it as a Scrap target) */
-  onHandCard: (cardId: string) => void;
+  /** A card of the hand was clicked (play it, or pick it as a Scrap target); `slot`: its index in the hand */
+  onHandCard: (cardId: string, slot: number) => void;
   /** Buy an offer; in the trade row a `slot` starts a bid on that row card (DDR-010 §7) */
   onBuy: (cardId: string, slot?: number) => void;
   /** Trade row: raise (+1) or lower (−1) the drafted bid on a slot */
@@ -56,7 +57,7 @@ interface CardPanelProps {
   onCancelTargeting: () => void;
   readOnly?: boolean;
   /** A press on a hand card: may become a drag to the map (SPEC §3.8.1) */
-  onCardPointerDown?: (cardId: string, evt: PointerEvent) => void;
+  onCardPointerDown?: (cardId: string, evt: PointerEvent, slot: number) => void;
   /** Takes a queued play or buy back (index in the draft) */
   onUndo?: (index: number) => void;
   /** Orders are locked (Ready): no undo */
@@ -79,7 +80,10 @@ function CardTile({
   source = "hand",
   drawDelayMs,
   footer,
+  slot,
 }: {
+  /** The card's index in the hand (`data-slot`), for hand cards */
+  slot?: number;
   /** Shown under the card, e.g. the bid controls of the trade row */
   footer?: preact.ComponentChildren;
   /** Set: the card flies in from the draw pile after this delay (refill animation) */
@@ -106,6 +110,7 @@ function CardTile({
         type="button"
         class={`card-tile${active ? " card-active" : ""}`}
         data-card={cardId}
+        data-slot={slot}
         disabled={disabled}
         onClick={onClick}
         onPointerDown={(e) => {
@@ -161,7 +166,9 @@ export function CardPanel({
 }: CardPanelProps) {
   const cards = view.cards;
   if (!cards) return null;
-  const hand = handLeft(view, orders);
+  const handSlots = handLeftSlots(view, orders);
+  const hand = handSlots.map((c) => c.id);
+  const activeSlot = selectedHandSlot(handSlots, targeting);
   const offers = offersLeft(view, orders);
   const credits = creditsLeft(view, orders);
   const need = targeting ? nextCardTarget(targeting) : null;
@@ -237,15 +244,16 @@ export function CardPanel({
           <span class="card-pile-count">{cards.drawCount}</span>
         </span>
         {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
-        {hand.map((id, i) => (
+        {handSlots.map(({ id, slot }, i) => (
           <CardTile
-            key={i >= hand.length - drawn ? `${id}-${i}-${motion?.key}` : `${id}-${i}`}
+            key={i >= hand.length - drawn ? `${id}-${slot}-${motion?.key}` : `${id}-${slot}`}
             drawDelayMs={i >= hand.length - drawn ? drawStaggerMs(i - (hand.length - drawn), drawn) : undefined}
             cardId={id}
-            active={targeting?.cardId === id && i === hand.indexOf(id)}
+            slot={slot}
+            active={activeSlot === slot}
             disabled={readOnly}
-            onClick={() => onHandCard(id)}
-            onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt)}
+            onClick={() => onHandCard(id, slot)}
+            onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt, slot)}
             zoom={zoom}
           />
         ))}

@@ -11,7 +11,10 @@ import {
   cardTargetError,
   creditsLeft,
   equipmentBadges,
+  handCardSelector,
   handLeft,
+  handLeftSlots,
+  selectedHandSlot,
   instantPlayOrder,
   isInstantPlay,
   nextCardTarget,
@@ -287,5 +290,45 @@ describe("client: card face icon bubbles (DDR-010 §5)", () => {
     expect(c.success).toBe(true);
     expect(c.nextState.orders[1]).not.toHaveProperty("slot");
     expect(creditsLeft(v, c.nextState.orders)).toBe(4);
+  });
+});
+
+describe("identical hand copies (owner feedback 2026-12-16)", () => {
+  // hand: supply(0), trade(1), salvageYard(2), raider(3), supply(4)
+  it("highlights the copy that was clicked, else the first one left", () => {
+    const hand = handLeftSlots(view(), []);
+    expect(hand.map((c) => c.slot)).toEqual([0, 1, 2, 3, 4]);
+    expect(selectedHandSlot(hand, { cardId: "supply", targets: {}, slot: 4 })).toBe(4);
+    expect(selectedHandSlot(hand, { cardId: "supply", targets: {}, slot: 0 })).toBe(0);
+    expect(selectedHandSlot(hand, { cardId: "supply", targets: {} })).toBe(0);
+    // A slot that holds another card falls back to the first copy
+    expect(selectedHandSlot(hand, { cardId: "supply", targets: {}, slot: 1 })).toBe(0);
+    expect(selectedHandSlot(hand, null)).toBeNull();
+  });
+
+  it("removes the played copy, not the first one", () => {
+    const v = view();
+    const d = addPlayCardOrder(createOrderDraftState(v), v, { cardId: "supply", targets: { produce: "a" }, slot: 4 }).nextState;
+    expect(handLeftSlots(v, d.orders).map((c) => c.slot)).toEqual([0, 1, 2, 3]);
+    // Without a remembered copy (e.g. after a reload) the first free copy goes
+    const plain = addPlayCardOrder(createOrderDraftState(v), v, { cardId: "supply", targets: { produce: "a" } }).nextState;
+    expect(handLeftSlots(v, plain.orders).map((c) => c.slot)).toEqual([1, 2, 3, 4]);
+    // Then the other copy: both gone, whatever the order
+    const both = addPlayCardOrder(d, v, { cardId: "supply", targets: { produce: "b" } });
+    if (both.success) expect(handLeft(v, both.nextState.orders)).toEqual(["trade", "salvageYard", "raider"]);
+  });
+
+  it("removes the Scrap target copy that was clicked, and refuses the played copy as its own target", () => {
+    const v = view();
+    const t = { cardId: "salvageYard", targets: {}, slot: 2 };
+    expect(cardHandTargetError(v, [], t, "salvageYard", 2)).toContain("not the one you play");
+    const r = addPlayCardOrder(createOrderDraftState(v), v, { ...t, targets: { scrap: "supply" }, targetSlots: { scrap: 4 } });
+    expect(r.success).toBe(true);
+    expect(handLeftSlots(v, r.nextState.orders).map((c) => c.slot)).toEqual([0, 1, 3]);
+  });
+
+  it("finds the tile of the copy", () => {
+    expect(handCardSelector("supply", 4)).toBe('#card-hand [data-card="supply"][data-slot="4"]');
+    expect(handCardSelector("supply")).toBe('#card-hand [data-card="supply"]');
   });
 });
