@@ -3698,7 +3698,7 @@ html[data-layout="sheet"] .ready-bar {
 
 .ready-toggle:focus-visible,
 .surrender-btn:focus-visible,
-.log-sidebar-toggle:focus-visible {
+.side-drawer-tab:focus-visible {
   outline: 2px solid #38bdf8;
   outline-offset: 2px;
 }
@@ -3752,65 +3752,126 @@ html[data-layout="sheet"] .ready-bar {
 }
 
 /* ==============================================================================
- * Game log on the left (desktop), collapsible
+ * Left drawer over the map (SPEC §3.9): bookmark tabs stick out of its right edge and slide
+ * with it. It overlays the map instead of resizing it, so opening it never re-lays out the map.
  * ============================================================================== */
-#log-sidebar {
-  flex: none;
-  width: 300px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px;
-  background: #0d1322;
-  border-right: 1px solid rgba(56, 189, 248, 0.2);
-  overflow: hidden;
+#map-container {
+  --drawer-w: min(320px, 42vw);
 }
 
-#log-sidebar.log-sidebar-collapsed {
-  width: 48px;
-  padding: 10px 6px;
-  align-items: center;
-}
-
-.log-sidebar-toggle {
-  position: relative;
-  flex: none;
-  min-height: 36px;
-  padding: 6px 10px;
-  background: #131b2e;
-  border: 1px solid #1e293b;
-  border-radius: 8px;
-  color: #cbd5e1;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  text-align: left;
-}
-
-.log-sidebar-collapsed .log-sidebar-toggle {
-  width: 36px;
-  padding: 6px 0;
-  text-align: center;
-  font-size: 16px;
-}
-
-.log-sidebar-toggle .dock-badge {
+.side-drawer {
   position: absolute;
-  top: -6px;
-  right: -8px;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--drawer-w);
+  /* Above the map and its overlays, below dialogs */
+  z-index: 46;
+  transform: translateX(calc(-1 * var(--drawer-w)));
+  transition: transform 0.22s ease;
+  pointer-events: none;
 }
 
-.log-sidebar-body {
-  flex: 1;
-  min-height: 0;
+.side-drawer.is-open {
+  transform: none;
+}
+
+.side-drawer-body {
+  height: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  padding: 12px;
+  background: rgba(13, 19, 34, 0.97);
+  border-right: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 8px 0 24px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
 }
 
-#log-sidebar #event-log-panel {
+/* Closed: hidden only after the slide-out, so it stays out of the tab order and screen readers */
+.side-drawer:not(.is-open) .side-drawer-body {
+  visibility: hidden;
+  transition: visibility 0s 0.22s;
+}
+
+.side-drawer #event-log-panel {
   flex: 1;
   max-height: none;
   min-height: 0;
+}
+
+.side-drawer-tabs {
+  position: absolute;
+  top: 16px;
+  left: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.side-drawer-tab {
+  position: relative;
+  width: 34px;
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.92) 0%, rgba(9, 14, 26, 0.98) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+  box-shadow: 4px 4px 14px rgba(0, 0, 0, 0.5);
+  color: #94a3b8;
+  cursor: pointer;
+}
+
+html[data-input="touch"] .side-drawer-tab {
+  width: 44px;
+  min-height: 52px;
+}
+
+.side-drawer-tab:hover {
+  color: #e2e8f0;
+  border-color: rgba(56, 189, 248, 0.7);
+}
+
+.side-drawer-tab.is-active {
+  background: rgba(13, 19, 34, 0.97);
+  color: #38bdf8;
+}
+
+.side-drawer-tab-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.side-drawer-tab-chevron {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.side-drawer-badge {
+  position: absolute;
+  top: -7px;
+  right: -9px;
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 10px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-drawer {
+    transition: none;
+  }
 }
 
 .sr-only {

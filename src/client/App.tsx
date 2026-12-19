@@ -3,6 +3,8 @@ import { StatusBar } from "./components/StatusBar.js";
 import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
 import { BattleLog } from "./components/BattleLog.js";
+import { SideDrawer } from "./components/SideDrawer.js";
+import { drawerTabForKey, loadDrawerTab, saveDrawerTab, toggleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
 import { PlayerOptionsDialog } from "./components/PlayerOptionsDialog.js";
@@ -255,21 +257,15 @@ export function App() {
     tabSyncRef.current?.post({ type: "refresh", gameId });
   }, []);
   const [surrenderOpen, setSurrenderOpen] = useState(false);
-  const [logCollapsed, setLogCollapsed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem("space_game_log_collapsed") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const toggleLogCollapsed = useCallback(() => {
-    setLogCollapsed((c) => {
-      try {
-        localStorage.setItem("space_game_log_collapsed", c ? "0" : "1");
-      } catch {
-        // storage not available
-      }
-      return !c;
+  // Left drawer over the map (SPEC §3.9): the battle log on wide screens, one tab open at a time
+  const [drawerTab, setDrawerTab] = useState<DrawerTabId | null>(() =>
+    loadDrawerTab(typeof localStorage === "undefined" ? null : localStorage)
+  );
+  const toggleDrawer = useCallback((tab: DrawerTabId) => {
+    setDrawerTab((open) => {
+      const next = toggleDrawerTab(open, tab);
+      saveDrawerTab(typeof localStorage === "undefined" ? null : localStorage, next);
+      return next;
     });
   }, []);
   /** This player's seat in the current room, as the server last named it (never stored) */
@@ -2223,6 +2219,9 @@ export function App() {
       } else if (e.key.toLowerCase() === "e" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         toggleExpandAllArrows();
+      } else if (drawerTabForKey(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        toggleDrawer(drawerTabForKey(e.key)!);
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActiveHud(null);
@@ -2232,7 +2231,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows]);
+  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows, toggleDrawer]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -2559,7 +2558,8 @@ export function App() {
 
   // Badge on the collapsed dock for log events that arrived while the sheet was closed
   const eventTotal = sessionState ? sessionState.eventLog.length : null;
-  const sidebarVisible = isLobbyMode || layout !== "sheet" || sheetOpen;
+  // Wide screens show the log in the left drawer; landscape phones in the side panel; portrait in the sheet
+  const sidebarVisible = isLobbyMode || (layout === "wide" ? drawerTab === "log" : layout !== "sheet" || sheetOpen);
   const seenEvents =
     eventTotal === null ? null : nextSeenEventCount(seenEventCount, eventTotal, sidebarVisible);
   useEffect(() => {
@@ -2711,42 +2711,13 @@ export function App() {
         </div>
       )}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
-        {/* Game log on the left on desktop (collapsible); compact layouts keep it in the sheet */}
-        {layout === "wide" && (
-          <aside
-            id="log-sidebar"
-            class={logCollapsed ? "log-sidebar-collapsed" : ""}
-            aria-label="Game log"
-          >
-            <button
-              type="button"
-              class="log-sidebar-toggle"
-              id="btn-log-toggle"
-              aria-expanded={!logCollapsed}
-              aria-controls="log-sidebar-body"
-              title={logCollapsed ? "Show the game log" : "Hide the game log"}
-              onClick={toggleLogCollapsed}
-            >
-              {logCollapsed ? (
-                <>
-                  <span aria-hidden="true">📜</span>
-                  {newLogEvents > 0 && <span class="dock-badge">{newLogEvents > 99 ? "99+" : newLogEvents}</span>}
-                  <span class="sr-only">Show game log</span>
-                </>
-              ) : (
-                <>
-                  <span aria-hidden="true">◀</span> Hide log
-                </>
-              )}
-            </button>
-            {!logCollapsed && (
-              <div id="log-sidebar-body" class="log-sidebar-body">
-                {battleLog}
-              </div>
-            )}
-          </aside>
-        )}
         <div id="map-container" ref={attachMapContainer}>
+          {/* The battle log slides in over the map's left edge on wide screens; phones keep it in the sheet */}
+          {layout === "wide" && (
+            <SideDrawer openTab={drawerTab} onToggleTab={toggleDrawer} badges={{ log: newLogEvents }}>
+              {drawerTab === "log" && battleLog}
+            </SideDrawer>
+          )}
           {spectator && (
             <div class="spectator-banner" role="status" id="spectator-banner">
               👁{" "}

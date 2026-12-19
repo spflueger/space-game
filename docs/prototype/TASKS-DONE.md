@@ -982,3 +982,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T150. Planets per player in the lobby** (branch `a1af576`)
   - Files: `src/client/components/AdminPanel.tsx`, `src/client/settingsSummary.ts`
   - Tests: `AdminPanel.test.ts`
+
+- [x] **T151. Battle log in a left drawer over the map** (branch `04a6a54`)
+  - Files: `src/client/sideDrawer.ts`, `src/client/components/SideDrawer.tsx`, `src/client/App.tsx`
+  - Build: bookmark tabs (list), L key, unread badge, open state kept; phones keep the sheet
+  - Tests: `sideDrawer.test.ts`
