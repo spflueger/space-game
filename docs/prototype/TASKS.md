@@ -14,9 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-19: port the open features of the `feat/deep-space` branch onto main's DDR-010 command deck, and rework the card UI for phones (one layout per screen size, one input type per device). Tasks name the branch commits they port.
 
-- [ ] **T153. Card target prompt as a banner over the map** (branch `b16f7a2`)
-  - Files: `src/client/components/TargetBanner.tsx`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
-  - Tests: banner text helper
 - [ ] **T154. Card zoom by input type** (branch `2c7e793`)
   - Files: `src/client/cardZoom.ts`, `src/client/components/CardZoom.tsx`, `src/client/components/CardPanel.tsx`
   - Build: mouse: hovered card lifts in place; touch: long-press only (no "i"), one-time hint "Long-press a card for details"
