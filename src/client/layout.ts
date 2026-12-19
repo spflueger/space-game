@@ -83,7 +83,7 @@ export function cardBarClearance(
 
 /**
  * Below this width the wide layout uses the compact top bar too (owner feedback 2026-12-17:
- * the bar fits tablets): the labels give way to icons, End match and Quit move into the ⋮ menu.
+ * the bar fits tablets): the labels give way to icons and the Ready button gets its short label.
  */
 export const COMPACT_HEADER_MAX_PX = 1279;
 

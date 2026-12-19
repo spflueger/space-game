@@ -1,8 +1,7 @@
-import { CardsButton } from "./CardGallery.js";
 import { RESOURCE_NAME } from "../../engine/cards.js";
 import { useState, useEffect } from "preact/hooks";
-import { HelpButton } from "./HowToPlay.js";
-import { OptionsButton } from "./PlayerOptionsDialog.js";
+import { readyButtonState, readyRosterSummary, type ReadyRosterEntry } from "../readyState.js";
+import { topBarMenuItems, type TopBarMenuItemId } from "../topBarMenu.js";
 
 interface StatusBarProps {
   seatName: string;
@@ -16,8 +15,16 @@ interface StatusBarProps {
   autoGenerateHint?: string | null;
   totalBudget: number;
   isCreator?: boolean;
-  /** Phone layouts: logo only, short pills, Quit and End & Return in a `⋮` menu. */
+  /** Phones and tablets: logo only, short pills and a short Ready label */
   compact?: boolean;
+  /** The Ready toggle (SPEC §6); hidden while spectating or after the game */
+  isReady?: boolean;
+  spectator?: boolean;
+  /** Who the round waits for, as a count next to the Ready button and a line in the menu */
+  roster?: ReadyRosterEntry[];
+  onToggleReady?: () => void;
+  /** Opens the surrender confirmation; absent once the player is out or the game is over */
+  onSurrender?: () => void;
   onQuit?: () => void;
   onResetMatch?: () => void;
   /** Opens the how-to-play dialog (the `?` button). */
@@ -43,7 +50,7 @@ interface StatusBarProps {
   onTogglePause?: () => void;
   /** DEV view (god mode and game history) is on */
   devView?: boolean;
-  /** The toggle is offered because the game is over (not DEV_MODE): it reads 👁 REVIEW, lit while on */
+  /** The toggle is offered because the game is over (not DEV_MODE): the menu reads "Review the game" */
   postGame?: boolean;
   /** Switches USER / DEV view; only passed on a DEV_MODE server or after the game, hidden without it */
   onToggleDevView?: () => void;
@@ -82,6 +89,11 @@ export function StatusBar({
   capitalRelocation,
   isCreator = false,
   compact = false,
+  isReady = false,
+  spectator = false,
+  roster = [],
+  onToggleReady,
+  onSurrender,
   onQuit,
   onResetMatch,
   onShowHelp,
@@ -111,10 +123,15 @@ export function StatusBar({
       return () => clearTimeout(timer);
     }
   }, [budgetAlertTrigger]);
-  // The menu only exists in compact mode, so do not leave it open for the next time.
+  // Escape closes the menu
   useEffect(() => {
-    if (!compact) setMenuOpen(false);
-  }, [compact]);
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
   const seconds = Math.max(0, Math.ceil(timeRemainingMs / 1000));
   const formatSecs = seconds < 10 ? `0${seconds}` : `${seconds}`;
 
@@ -139,63 +156,38 @@ export function StatusBar({
       ? `R${round}`
       : `ROUND ${round}`;
 
-  const budgetPips = Array.from({ length: Math.max(1, totalBudget) }).map((_, i) => (
-    <span
-      key={i}
-      class={`budget-pip ${i < remainingBudget ? "pip-active" : "pip-spent"}`}
-      title={i < remainingBudget ? "Available Action Token" : "Allocated Action Token"}
-    />
-  ));
-
   const pausedTitle = paused ? `Game paused${pausedBy ? ` by ${pausedBy}` : ""}: the round timer is stopped` : undefined;
-  const pauseButton = onTogglePause && (
-    <button
-      type="button"
-      class={`hud-pill pill-btn pill-pause ${paused ? "pause-active" : ""}`}
-      id="btn-header-pause"
-      title={paused ? "Resume the round timer for everyone" : "Pause the round timer for everyone"}
-      onClick={onTogglePause}
-    >
-      <span class="pill-icon">{paused ? "▶" : "⏸"}</span>
-      {!compact && <span class="pill-value">{paused ? "RESUME" : "PAUSE"}</span>}
-    </button>
-  );
 
-  const devButton = onToggleDevView && (
-    <button
-      type="button"
-      class={`hud-pill pill-btn pill-dev ${devView ? "dev-active" : ""}`}
-      id="btn-header-dev"
-      title={
-        postGame
-          ? devView
-            ? "Game over: everything visible plus the whole game to replay. Click: back to your own view"
-            : "Game over: click to see everything without fog and replay the whole game round by round"
-          : devView
-            ? "DEV view: everything visible plus the game history. Click: back to the USER view"
-            : "USER view: the game as designed, with fog. Click: DEV view (god mode and history)"
-      }
-      onClick={onToggleDevView}
-    >
-      <span class="pill-value">{postGame ? "👁 REVIEW" : devView ? "DEV" : "USER"}</span>
-    </button>
-  );
+  const ready = readyButtonState({ isReady, isGameOver, spectator });
+  const rosterSummary = isGameOver ? null : readyRosterSummary(roster);
+  // Out of the game or game over: no Ready button, the round pill and the menu say why
+  const showReady = !!onToggleReady && ready.tone !== "inactive";
 
-  // Anti-cheat transparency (T99): everyone sees who has the DEV view on
-  const devViewersPill = devViewers.length > 0 && (
-    <div
-      class="hud-pill pill-dev-viewers"
-      id="dev-viewers-info"
-      role="status"
-      title={`DEV view on (sees all hidden information): ${devViewers.join(", ")}`}
-    >
-      <span class="pill-icon">👁</span>
-      <span class="pill-value pill-ellipsis">DEV: {devViewers.join(", ")}</span>
-    </div>
-  );
-
-  const showResetMatch = isCreator && !!onResetMatch;
+  const menuItems = topBarMenuItems({
+    replayRound: canReplay && onReplayLastRound ? lastReplayRound : null,
+    viewToggle: !!onToggleDevView,
+    devView,
+    postGame,
+    cards: !!onShowCards,
+    options: !!onShowOptions,
+    help: !!onShowHelp,
+    surrender: !!onSurrender,
+    endMatch: isCreator && !!onResetMatch,
+    quit: !!onQuit,
+  });
+  const menuActions: Record<TopBarMenuItemId, (() => void) | undefined> = {
+    replay: onReplayLastRound,
+    view: onToggleDevView,
+    cards: onShowCards,
+    options: onShowOptions,
+    help: onShowHelp,
+    surrender: onSurrender,
+    "end-match": onResetMatch,
+    quit: onQuit,
+  };
   const closeMenu = () => setMenuOpen(false);
+  // The menu hides the replay and view toggles: their button lights up while they are on
+  const menuLit = isReplaying || devView;
 
   const logo = (
     <svg class="brand-logo" width="22" height="22" viewBox="0 0 24 24" fill="none">
@@ -205,143 +197,16 @@ export function StatusBar({
     </svg>
   );
 
-  if (compact) {
-    return (
-      <header class="tactical-header header-compact">
-        <div class="brand-section">{logo}</div>
-
-        <div class="status-bar">
-          <div
-            class={`hud-pill pill-commander ${isEliminated ? "commander-eliminated" : ""}`}
-            id="seat-info"
-            title={`${seatName} (${seatId || "-"}) ${isEliminated ? "- ELIMINATED" : ""}`}
-          >
-            <span class={`status-dot ${isEliminated ? "dot-eliminated" : "dot-active"}`} />
-            <span class="pill-value pill-ellipsis">{seatName || "Unassigned"}</span>
-            {isEliminated && <span class="pill-eliminated-badge">💀 DEFEATED</span>}
-          </div>
-
-          <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info">
-            <span class="pill-value">{roundText}</span>
-          </div>
-
-          <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info" title={pausedTitle}>
-            {paused && <span class="pill-icon">⏸</span>}
-            <span class="pill-value">00:{formatSecs}</span>
-          </div>
-
-          <div
-            class={`hud-pill pill-budget ${budgetShaking ? "budget-exhausted-shake" : ""}`}
-            id="budget-info"
-            title={autoGenerateHint ? `Action budget left. ${autoGenerateHint}` : "Action budget left"}
-          >
-            <span class="pill-icon">⚡</span>
-            <span class="pill-value">
-              {remainingBudget}/{totalBudget}
-            </span>
-            {autoGenerateHint && <span class="pill-sub budget-auto-hint">➕auto</span>}
-          </div>
-          {credits !== undefined && (
-            <div class="hud-pill pill-credits" id="credits-info" title={creditsTitle(creditsExpire)}>
-              <span class="pill-icon">◈</span>
-              <span class="pill-value">{credits}</span>
-            </div>
-          )}
-          {hillScore !== undefined && (
-            <div class="hud-pill pill-hill" id="hill-info" title="Your King of the Hill points / points to win">
-              <span class="pill-icon">♛</span>
-              <span class="pill-value">{hillScore}</span>
-            </div>
-          )}
-          {capitalRelocation && (
-            <div class="hud-pill pill-capital" id="capital-relocation-info" title={capitalRelocation.text}>
-              <span class="pill-icon">🏛</span>
-              <span class="pill-value">{capitalRelocation.roundsLeft}</span>
-            </div>
-          )}
-
-          {canReplay && onReplayLastRound && (
-            <button
-              type="button"
-              class={`hud-pill pill-btn pill-replay ${isReplaying ? "replay-active" : ""}`}
-              id="btn-header-replay"
-              title={`Replay round ${lastReplayRound ?? ""} outcomes on the map`}
-              onClick={onReplayLastRound}
-            >
-              <span class="pill-icon">↺</span>
-              <span class="pill-value">R{lastReplayRound}</span>
-            </button>
-          )}
-
-          {pauseButton}
-          {devButton}
-          {devViewersPill}
-        </div>
-
-        {onShowCards && <CardsButton class="help-btn-header" onClick={onShowCards} />}
-        {onShowOptions && <OptionsButton class="help-btn-header" onClick={onShowOptions} />}
-        {onShowHelp && <HelpButton class="help-btn-header" onClick={onShowHelp} />}
-
-        {(showResetMatch || onQuit) && (
-          <div class="header-menu-wrapper">
-            <button
-              type="button"
-              class="btn btn-secondary header-menu-btn"
-              id="btn-header-menu"
-              aria-haspopup="true"
-              aria-expanded={menuOpen}
-              title="Menu"
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              ⋮
-            </button>
-            {menuOpen && (
-              <>
-                <div class="header-menu-backdrop" onClick={closeMenu} />
-                <div class="header-menu" role="menu">
-                  {showResetMatch && (
-                    <button
-                      type="button"
-                      class="btn btn-warning header-menu-item"
-                      role="menuitem"
-                      onClick={() => {
-                        closeMenu();
-                        onResetMatch?.();
-                      }}
-                    >
-                      🔄 End & Return to Lobby
-                    </button>
-                  )}
-                  {onQuit && (
-                    <button
-                      type="button"
-                      class="btn btn-secondary header-menu-item"
-                      role="menuitem"
-                      onClick={() => {
-                        closeMenu();
-                        onQuit();
-                      }}
-                    >
-                      🚪 Quit Game
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        )}
-      </header>
-    );
-  }
-
   return (
-    <header class="tactical-header">
+    <header class={`tactical-header ${compact ? "header-compact" : ""}`}>
       <div class="brand-section">
         {logo}
-        <div class="brand-titles">
-          <span class="brand-main">SPACE GAME</span>
-          <span class="brand-tag">TACTICAL COMMAND</span>
-        </div>
+        {!compact && (
+          <div class="brand-titles">
+            <span class="brand-main">SPACE GAME</span>
+            <span class="brand-tag">TACTICAL COMMAND</span>
+          </div>
+        )}
       </div>
 
       <div class="status-bar">
@@ -349,58 +214,57 @@ export function StatusBar({
         <div
           class={`hud-pill pill-commander ${isEliminated ? "commander-eliminated" : ""}`}
           id="seat-info"
+          title={`${seatName} (${seatId || "-"})${isEliminated ? " - ELIMINATED" : ""}`}
         >
           <span class={`status-dot ${isEliminated ? "dot-eliminated" : "dot-active"}`} />
-          <span class="pill-label">COMMANDER:</span>
-          <span class="pill-value">{seatName ? `${seatName}` : "Unassigned"}</span>
-          <span class="pill-sub">({seatId || "-"})</span>
-          {isEliminated && <span class="pill-eliminated-badge">💀 DEFEATED</span>}
+          {!compact && <span class="pill-label">COMMANDER:</span>}
+          <span class="pill-value pill-ellipsis">{seatName || "Unassigned"}</span>
+          {isEliminated && <span class="pill-eliminated-badge">💀{compact ? "" : " DEFEATED"}</span>}
         </div>
 
         {/* Round Counter */}
         <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info">
-          <span class="pill-icon">⬡</span>
+          {!compact && <span class="pill-icon">⬡</span>}
           <span class="pill-value">{roundText}</span>
         </div>
 
         {/* Turn Countdown Timer */}
         <div class={`hud-pill pill-timer ${timerClass}`} id="timer-info" title={pausedTitle}>
-          <span class="pill-icon">{paused ? "⏸" : "⏱"}</span>
-          <span class="pill-label">{paused ? "PAUSED:" : "TIME:"}</span>
+          {(paused || !compact) && <span class="pill-icon">{paused ? "⏸" : "⏱"}</span>}
           <span class="pill-value">00:{formatSecs}</span>
-          {paused && pausedBy && <span class="pill-sub">by {pausedBy}</span>}
+          {paused && pausedBy && !compact && <span class="pill-sub">by {pausedBy}</span>}
         </div>
 
-        {/* Action Budget Gauge */}
+        {/* Action budget left: x/n */}
         <div
           class={`hud-pill pill-budget ${budgetShaking ? "budget-exhausted-shake" : ""}`}
           id="budget-info"
+          title={autoGenerateHint ? `Actions left this round. ${autoGenerateHint}` : "Actions left this round"}
         >
           <span class="pill-icon">⚡</span>
-          <span class="pill-label">BUDGET:</span>
           <span class="pill-value">
-            {remainingBudget} / {totalBudget}
+            {remainingBudget}/{totalBudget}
           </span>
-          <div class="budget-pips-container">{budgetPips}</div>
           {autoGenerateHint && (
-            <span class="pill-sub budget-auto-hint" id="budget-auto-hint" title={autoGenerateHint}>
-              {autoGenerateHint}
+            <span class="pill-sub budget-auto-hint" id="budget-auto-hint">
+              ➕auto
             </span>
           )}
         </div>
         {credits !== undefined && (
           <div class="hud-pill pill-credits" id="credits-info" title={creditsTitle(creditsExpire)}>
             <span class="pill-icon">◈</span>
-              <span class="pill-label">{RESOURCE_NAME.toUpperCase()}:</span>
+            {!compact && <span class="pill-label">{RESOURCE_NAME.toUpperCase()}:</span>}
             <span class="pill-value">{credits}</span>
           </div>
         )}
         {capitalRelocation && (
           <div class="hud-pill pill-capital" id="capital-relocation-info" title={capitalRelocation.text}>
             <span class="pill-icon">🏛</span>
-            <span class="pill-label">CAPITAL MOVE:</span>
             <span class="pill-value">
-              {capitalRelocation.roundsLeft} {capitalRelocation.roundsLeft === 1 ? "round" : "rounds"}
+              {compact
+                ? capitalRelocation.roundsLeft
+                : `${capitalRelocation.roundsLeft} ${capitalRelocation.roundsLeft === 1 ? "round" : "rounds"}`}
             </span>
           </div>
         )}
@@ -411,57 +275,101 @@ export function StatusBar({
           </div>
         )}
 
-        {/* Replay Last Round Pill */}
-        {canReplay && onReplayLastRound && (
+        {/* Anti-cheat transparency (T99): everyone sees who has the DEV view on */}
+        {devViewers.length > 0 && (
+          <div
+            class="hud-pill pill-dev-viewers"
+            id="dev-viewers-info"
+            role="status"
+            title={`DEV view on (sees all hidden information): ${devViewers.join(", ")}`}
+          >
+            <span class="pill-icon">👁</span>
+            <span class="pill-value pill-ellipsis">{compact ? devViewers.length : `DEV: ${devViewers.join(", ")}`}</span>
+          </div>
+        )}
+      </div>
+
+      <div class="header-actions">
+        {rosterSummary && (
+          <div class="hud-pill pill-ready-count" id="ready-roster" aria-live="polite" title={`Ready: ${rosterSummary.names}`}>
+            <span class="pill-icon">✓</span>
+            <span class="pill-value">{rosterSummary.count}</span>
+          </div>
+        )}
+
+        {showReady && (
           <button
             type="button"
-            class={`hud-pill pill-btn pill-replay ${isReplaying ? "replay-active" : ""}`}
-            id="btn-header-replay"
-            title={`Replay round ${lastReplayRound ?? ""} movements, battles and outcomes on the map`}
-            onClick={onReplayLastRound}
+            id="btn-submit-ready"
+            class={`btn ready-toggle ready-${ready.tone}`}
+            disabled={ready.disabled}
+            title={`${ready.status}. ${ready.hint}`}
+            onClick={onToggleReady}
           >
-            <span class="pill-icon">↺</span>
-            <span class="pill-label">REPLAY:</span>
-            <span class="pill-value">{lastReplayRound ? `Round ${lastReplayRound}` : "Last Round"}</span>
+            {compact ? ready.shortLabel : ready.label}
           </button>
         )}
 
         {/* Pause / Resume the round timer for everyone */}
-        {pauseButton}
+        {onTogglePause && (
+          <button
+            type="button"
+            class={`hud-pill pill-btn pill-pause ${paused ? "pause-active" : ""}`}
+            id="btn-header-pause"
+            title={paused ? "Resume the round timer for everyone" : "Pause the round timer for everyone"}
+            aria-label={paused ? "Resume" : "Pause"}
+            onClick={onTogglePause}
+          >
+            <span class="pill-icon">{paused ? "▶" : "⏸"}</span>
+            {!compact && <span class="pill-value">{paused ? "RESUME" : "PAUSE"}</span>}
+          </button>
+        )}
 
-        {/* USER / DEV view toggle (DEV_MODE servers, and every seat after the game) */}
-        {devButton}
-        {devViewersPill}
-
-        <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
-          {onShowCards && <CardsButton class="btn-sm help-btn-header" onClick={onShowCards} />}
-          {onShowOptions && <OptionsButton class="btn-sm help-btn-header" onClick={onShowOptions} />}
-          {onShowHelp && <HelpButton class="btn-sm help-btn-header" onClick={onShowHelp} />}
-
-          {/* Creator / Host Cancel & Return All to Lobby Button */}
-          {isCreator && onResetMatch && (
-            <button
-              type="button"
-              class="btn btn-warning btn-sm"
-              style={{ fontSize: "11px", padding: "4px 8px" }}
-              title="Cancel current match and return all players to lobby"
-              onClick={onResetMatch}
-            >
-              🔄 End & Return to Lobby
-            </button>
-          )}
-
-          {/* Quit / Return to Lobby Button */}
-          {onQuit && (
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              style={{ fontSize: "11px", padding: "4px 8px" }}
-              title="Resign from this match and return to the game lobby"
-              onClick={onQuit}
-            >
-              🚪 Quit Game
-            </button>
+        <div class="header-menu-wrapper">
+          <button
+            type="button"
+            class={`btn btn-secondary header-menu-btn ${menuLit ? "header-menu-lit" : ""}`}
+            id="btn-header-menu"
+            aria-haspopup="true"
+            aria-expanded={menuOpen}
+            aria-label="Menu"
+            title="Menu"
+            onClick={() => setMenuOpen((o) => !o)}
+          >
+            ☰
+          </button>
+          {menuOpen && (
+            <>
+              <div class="header-menu-backdrop" onClick={closeMenu} />
+              <div class="header-menu" role="menu">
+                {/* Portrait phones hide the commander pill: the name is here instead */}
+                <div class="header-menu-commander">
+                  <span class={`status-dot ${isEliminated ? "dot-eliminated" : "dot-active"}`} /> {seatName || "Unassigned"}
+                  {isEliminated && " 💀"}
+                </div>
+                {rosterSummary && (
+                  <div class="header-menu-roster" id="ready-roster-names">
+                    <strong>Ready {rosterSummary.count}</strong> {rosterSummary.names}
+                  </div>
+                )}
+                {menuItems.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    class={`btn header-menu-item header-menu-${item.tone} ${item.active ? "is-active" : ""}`}
+                    id={`btn-menu-${item.id}`}
+                    role="menuitem"
+                    title={item.title}
+                    onClick={() => {
+                      closeMenu();
+                      menuActions[item.id]?.();
+                    }}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>

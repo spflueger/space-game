@@ -187,8 +187,7 @@ header.tactical-header {
   transform: translateY(-1px);
 }
 
-.hud-pill.pill-btn:active,
-.hud-pill.pill-btn.replay-active {
+.hud-pill.pill-btn:active {
   border-color: #38bdf8;
   box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
   background: rgba(14, 165, 233, 0.15);
@@ -231,31 +230,6 @@ header.tactical-header {
 @keyframes urgent-pulse {
   from { filter: brightness(1); }
   to { filter: brightness(1.3); }
-}
-
-/* Budget pips */
-.budget-pips-container {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  margin-left: 4px;
-}
-
-.budget-pip {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
-  transition: all 0.2s;
-}
-
-.pip-active {
-  background: #38bdf8;
-  box-shadow: 0 0 6px #38bdf8;
-}
-
-.pip-spent {
-  background: #334155;
 }
 
 /* Action Budget Exhaustion Pulse & Shake */
@@ -1567,7 +1541,7 @@ details summary:hover {
   display: contents;
 }
 
-/* Desktop and landscape: the panels scroll inside the sidebar, the Ready bar stays at its foot. */
+/* Landscape phone: the panels scroll inside the sidebar. */
 html:not([data-layout="sheet"]) #sidebar {
   overflow: hidden;
 }
@@ -1586,7 +1560,7 @@ html:not([data-layout="sheet"]) .sheet-body > * {
   flex-shrink: 0;
 }
 
-/* Compact header (sheet and side): logo, commander, round, timer, budget, menu. */
+/* Compact header (phones and tablets): logo, short pills, Ready, Pause, menu. */
 header.header-compact {
   height: 44px;
   padding: 4px 8px;
@@ -1773,13 +1747,6 @@ html[data-layout="sheet"] .sheet-dock {
   text-align: center;
 }
 
-.dock-ready {
-  flex: none;
-  min-width: 110px;
-  padding: 0 12px;
-  font-size: 14px;
-}
-
 html[data-layout="sheet"] .sheet-body {
   position: absolute;
   left: 0;
@@ -1808,17 +1775,7 @@ html[data-layout="sheet"] .sheet-body > * {
   flex-shrink: 0;
 }
 
-/* The dock carries the Ready button, and the sheet itself scrolls instead of the log panel. */
-html[data-layout="sheet"] #btn-submit-ready,
-html[data-layout="sheet"] #orders-auto-saved-hint {
-  display: none;
-}
-
-/* Phones: a larger Ready toggle in the dock */
-html[data-layout="sheet"] .dock-ready {
-  min-height: 44px;
-}
-
+/* The sheet itself scrolls instead of the log panel. */
 html[data-layout="sheet"] #event-log-panel {
   flex: none;
   max-height: none;
@@ -2393,12 +2350,7 @@ html[data-layout="side"] .lobby-container {
   font-weight: 600;
 }
 
-/* DEV view: header toggle, game history panel and the past-round banner */
-.hud-pill.pill-btn.dev-active {
-  border-color: #a855f7;
-  box-shadow: 0 0 10px rgba(168, 85, 247, 0.35);
-  background: rgba(168, 85, 247, 0.18);
-}
+/* DEV view: game history panel and the past-round banner (the toggle is in the top bar menu) */
 
 .history-panel .history-title {
   margin: 0 0 8px;
@@ -3643,60 +3595,115 @@ html[data-input="touch"] .gallery-card {
 }
 
 /* ==============================================================================
- * Fixed Ready bar, ready roster and Surrender (SPEC §6, §3.5)
+ * Top bar actions: ready count, Ready toggle, Pause and the ☰ menu (SPEC §6, §3.9)
  * ============================================================================== */
-.ready-bar {
+header.tactical-header .status-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 12px;
+  overflow: hidden;
+}
+
+header.header-compact .status-bar {
+  margin: 0 2px;
+}
+
+/* The pills keep one line; on a narrow bar the commander name gives way first */
+.status-bar .hud-pill {
+  flex: none;
+  white-space: nowrap;
+}
+
+.status-bar .pill-commander {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.header-actions {
   flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 10px;
-  border-top: 1px solid #1e293b;
-}
-
-html[data-layout="sheet"] .ready-bar {
-  border-top: 0;
-  padding-top: 0;
-}
-
-.ready-roster {
-  display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: #94a3b8;
-}
-
-.ready-roster-count {
-  font-weight: 700;
-  margin-right: 2px;
-}
-
-.ready-chip {
-  padding: 1px 7px;
-  border-radius: 10px;
-  background: #1e293b;
-  color: #cbd5e1;
-  border: 1px solid #334155;
-}
-
-.ready-chip-on {
-  background: rgba(22, 163, 74, 0.2);
-  border-color: #16a34a;
-  color: #bbf7d0;
-}
-
-.ready-bar-buttons {
-  display: flex;
   gap: 8px;
 }
 
-.ready-bar-buttons .ready-toggle {
-  flex: 1;
-  min-height: 44px;
-  font-size: 15px;
+.header-actions .ready-toggle {
+  min-height: 34px;
+  padding: 4px 14px;
+  font-size: 13px;
   font-weight: 800;
+  white-space: nowrap;
+}
+
+.header-compact .header-actions {
+  gap: 4px;
+}
+
+.header-compact .header-actions .ready-toggle {
+  min-height: 34px;
+  padding: 4px 10px;
+}
+
+.hud-pill.pill-ready-count .pill-icon {
+  color: #4ade80;
+}
+
+/* The menu hides a running replay or the DEV view: its button shows that one of them is on */
+.header-menu-btn.header-menu-lit {
+  border-color: #a855f7;
+  box-shadow: 0 0 10px rgba(168, 85, 247, 0.35);
+}
+
+.header-menu-roster {
+  padding: 4px 6px 8px;
+  border-bottom: 1px solid #1e293b;
+  font-size: 12px;
+  color: #94a3b8;
+  white-space: normal;
+  max-width: 260px;
+}
+
+.header-menu-roster strong {
+  color: #e2e8f0;
+  margin-right: 4px;
+}
+
+.header-menu-commander {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #f1f5f9;
+}
+
+/* Portrait phones: the logo, the commander pill and the ready count give way to the game's
+   numbers and the Ready button; the menu names the commander and who is ready. */
+html[data-layout="sheet"] header.header-compact .brand-section,
+html[data-layout="sheet"] header.header-compact .pill-commander,
+html[data-layout="sheet"] header.header-compact .pill-ready-count {
+  display: none;
+}
+
+html[data-layout="sheet"] header.header-compact {
+  padding: 4px 6px;
+}
+
+html[data-layout="sheet"] header.header-compact .hud-pill {
+  padding: 3px 5px;
+}
+
+.header-menu-item.is-active {
+  border-color: #a855f7;
+  background: rgba(168, 85, 247, 0.18);
+}
+
+.header-menu-item.header-menu-warning {
+  color: #fbbf24;
+}
+
+.header-menu-item.header-menu-danger {
+  color: #fca5a5;
 }
 
 /* The label names the action of a press; the colour follows it (owner request, 2026-12-18):
@@ -3731,15 +3738,10 @@ html[data-layout="sheet"] .ready-bar {
 }
 
 .ready-toggle:focus-visible,
-.surrender-btn:focus-visible,
+.header-menu-item:focus-visible,
 .side-drawer-tab:focus-visible {
   outline: 2px solid #38bdf8;
   outline-offset: 2px;
-}
-
-.surrender-btn {
-  flex: none;
-  min-height: 44px;
 }
 
 .ready-hint {
@@ -3759,25 +3761,6 @@ html[data-layout="sheet"] .ready-bar {
 .lobby-start-card .ready-hint {
   margin-top: 6px;
   font-size: 13px;
-}
-
-/* Phone dock: the state above, the action of a press below */
-.dock-ready {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  line-height: 1.15;
-}
-
-.dock-ready-status {
-  font-size: 10px;
-  font-weight: 600;
-  opacity: 0.85;
-}
-
-.dock-ready-label {
-  font-weight: 800;
 }
 
 .btn.btn-danger {
@@ -4825,15 +4808,6 @@ html[data-input="touch"] .sheet-card-tab {
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: #334155 transparent;
-}
-/* Wide screens: the orders and the log live in the left drawer, the cards over the map; the right
-   column keeps the ready roster, Mark ready and Surrender */
-html[data-layout="wide"] #sidebar {
-  flex: none;
-  width: 260px;
-  min-width: 0;
-  max-width: none;
-  justify-content: flex-end;
 }
 /* In the card bar the one-time touch hint is a slim line, not a row of its own */
 #card-bar .card-hint {

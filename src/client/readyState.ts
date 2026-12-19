@@ -1,14 +1,16 @@
 /**
  * The Ready button (SPEC §6). The label names what a press does, never the current state, and
  * the colour follows the action: green = "mark me ready", amber = "take my ready back". The
- * current state is said separately in `status`. One pure function so the sidebar button and
- * the phone dock always agree.
+ * current state is said separately in `status`. One pure function so the top bar button and
+ * the lobby always agree.
  */
 export type ReadyTone = "mark-ready" | "unready" | "inactive";
 
 export interface ReadyButtonState {
   /** What pressing the button does */
   label: string;
+  /** The same action in a word, for the compact top bar on phones and tablets */
+  shortLabel: string;
   /** "mark-ready" = green, "unready" = amber, "inactive" = game over or spectating */
   tone: ReadyTone;
   disabled: boolean;
@@ -19,14 +21,15 @@ export interface ReadyButtonState {
 
 export function readyButtonState(opts: { isReady: boolean; isGameOver: boolean; spectator: boolean }): ReadyButtonState {
   if (opts.spectator) {
-    return { label: "Spectating", tone: "inactive", disabled: true, status: "Out of the game", hint: "You are out of this game and can only watch." };
+    return { label: "Spectating", shortLabel: "Spectating", tone: "inactive", disabled: true, status: "Out of the game", hint: "You are out of this game and can only watch." };
   }
   if (opts.isGameOver) {
-    return { label: "Game over", tone: "inactive", disabled: true, status: "Game over", hint: "The game has ended." };
+    return { label: "Game over", shortLabel: "Game over", tone: "inactive", disabled: true, status: "Game over", hint: "The game has ended." };
   }
   if (opts.isReady) {
     return {
       label: "✎ Change orders",
+      shortLabel: "✎ Change",
       tone: "unready",
       disabled: false,
       status: "✓ You are ready",
@@ -35,6 +38,7 @@ export function readyButtonState(opts: { isReady: boolean; isGameOver: boolean; 
   }
   return {
     label: "✓ Mark ready",
+    shortLabel: "✓ Ready",
     tone: "mark-ready",
     disabled: false,
     status: "Planning",
@@ -70,4 +74,15 @@ export function readyRoster(
     .filter((s) => !s.isBot && !s.isAway && !s.surrendered && players?.[s.id]?.isAlive !== false)
     .sort((a, b) => Number(a.id.replace(/\D/g, "")) - Number(b.id.replace(/\D/g, "")))
     .map((s) => ({ id: s.id, name: s.name, ready: s.ready, isMe: s.id === mySeatId }));
+}
+
+/**
+ * The top bar's ready count (`1/3`) and the line that names who is ready, for its tooltip and the
+ * menu. Null when nobody else has to be waited for: a lone human among bots needs no count.
+ */
+export function readyRosterSummary(roster: readonly ReadyRosterEntry[]): { count: string; names: string } | null {
+  if (roster.length < 2) return null;
+  const ready = roster.filter((r) => r.ready).length;
+  const names = roster.map((r) => `${r.ready ? "✓" : "…"} ${r.isMe ? "You" : r.name}`).join(" · ");
+  return { count: `${ready}/${roster.length}`, names };
 }
