@@ -28,7 +28,9 @@ describe("game mode presets and deck settings (DDR-004, DDR-005)", () => {
     for (const p of BUILT_IN_PRESETS) {
       expect(matchingPreset({ ...p.values, seed: 3 }, BUILT_IN_PRESETS)).toBe(p.name);
     }
-    expect(matchingPreset({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", marketDeck: DEFAULT_MARKET_DECK }, BUILT_IN_PRESETS)).toBe(
+    expect(
+      matchingPreset({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", creditsExpire: true, marketDeck: DEFAULT_MARKET_DECK }, BUILT_IN_PRESETS)
+    ).toBe(
       "Command Deck"
     );
     // The default market has the equip cards by their price (DDR-010 §8)

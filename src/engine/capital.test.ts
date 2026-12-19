@@ -180,6 +180,15 @@ describe("capital capture reward", () => {
     expect(r.nextState.players[P2]!.capitalRewardClaimed).toBe(true);
   });
 
+  it("keeps the reward for the next round with creditsExpire, but not older Credits (DDR-010 §10)", () => {
+    const s = state(3, 0);
+    s.planets.e1!.ownerId = P1;
+    s.planets.e1!.forces = 60;
+    s.planets.e0!.forces = 1;
+    const r = resolveTurn(s, { [P1]: [send("e1", "e0", 59)] }, { ...config, creditsExpire: true } as GameConfig, 3);
+    expect(r.nextState.cards![P1]!.bank).toBe(CAPITAL_CAPTURE_REWARD);
+  });
+
   it("never pays again for the same owner: not after a recapture, not after a relocation", () => {
     const first = takeCapital(state()).nextState;
     // P2 takes e0 back, P1 takes it again

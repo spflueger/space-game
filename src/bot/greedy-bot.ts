@@ -1,7 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type { DeepSpaceView, PlayerView } from "../engine/view.js";
 import type { CardPlayMode, Order, PlayCardOrder, Point } from "../types.js";
-import { cardActionCost, cardDef, hasSecondary, playEffects, playNetActions } from "../engine/cards.js";
+import { cardActionCost, cardDef, hasSecondary, playCredits, playEffects, playNetActions } from "../engine/cards.js";
 import { allyBonuses } from "../engine/ally.js";
 import { BLOCKADE_MIN_UNITS, FLEET_REF, SEND_REF, cardKeywords, targetKindOf } from "../engine/keywords.js";
 import { capitalOf } from "../engine/capital.js";
@@ -433,6 +433,15 @@ export function botCardOrders(
     }
     return [...ids].sort()[0] ?? null;
   };
+  // Sabotage (DDR-010 §10): the strongest enemy equipment it can see, once per planet
+  const sabotaged = new Set<string>();
+  const sabotageTarget = (): string | null => {
+    const t = Object.values(view.planets)
+      .filter((p) => p.ownerId !== playerId && p.equipment && p.equipment.ownerId !== playerId && !sabotaged.has(p.id))
+      .sort((a, b) => (cardDef(b.equipment!.cardId)?.cost ?? 0) - (cardDef(a.equipment!.cardId)?.cost ?? 0) || a.id.localeCompare(b.id))[0];
+    if (t) sabotaged.add(t.id);
+    return t?.id ?? null;
+  };
   const capital = capitalOf(view.players[playerId]);
   const outpostTarget = (): string | null =>
     producers.find((p) => p.id !== capital && !(view.network?.base ?? []).includes(p.id))?.id ?? null;
@@ -484,6 +493,8 @@ export function botCardOrders(
     const handCards: string[] = [];
     for (const { handler, amount } of cardKeywords(e)) {
       if (handler.id === "pay" && credits < amount) return null;
+      // Tax (DDR-010 §10) that pays nothing with the planets owned is a wasted action
+      if (handler.id === "tax" && Math.floor((cards.ownedPlanets ?? 0) / amount) === 0) return null;
       if (handler.id === "beacon" && (beaconUsed || !capital || view.planets[capital]?.ownerId !== playerId)) return null;
       if (handler.id === "outpost" && beaconUsed) return null;
       if (!handler.target) continue;
@@ -494,6 +505,7 @@ export function botCardOrders(
       else if (handler.id === "hire") target = producers[0]?.id ?? null;
       else if (handler.target === "ownPlanet") target = nextProducer();
       else if (handler.id === "blockade") target = blockadeTarget;
+      else if (handler.id === "sabotage") target = sabotageTarget();
       else if (handler.target === "attackPlanet") target = assaultTarget;
       else if (handler.target === "otherPlanet" || handler.target === "adjacentPlanet") target = unknownNeighbour();
       else if (handler.target === "move") target = moveTarget();
@@ -527,7 +539,7 @@ export function botCardOrders(
     if (targets.stealth) stealthed.add(targets.stealth);
     const e = playEffects(id, mode);
     if ((e.beacon ?? 0) > 0 || (e.outpost ?? 0) > 0) beaconUsed = true;
-    credits += (e.credits ?? 0) - (e.pay ?? 0);
+    credits += playCredits(e, cards.ownedPlanets ?? 0) - (e.pay ?? 0);
     actions -= playNetActions(id, mode);
     const firstPlanet = Object.values(targets).find((t) => view.planets[t]) ?? "";
     const order: PlayCardOrder = {

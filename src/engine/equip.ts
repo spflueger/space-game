@@ -29,6 +29,8 @@ export interface EquipEffect {
   production?(rng: { next(): number }): number;
   /** Defender's edge in battles on this planet (BattleHooks.defenderEdge) */
   defenderEdge?: boolean;
+  /** Credits to the owner's bank at the end of each round it acts, for the next round (Mining Station) */
+  income?: number;
 }
 
 /** Long-range Scanner: the own Scan from this planet reaches 1 route step further. */
@@ -73,7 +75,18 @@ const shield: EquipEffect = {
   how: "Its lives take the hits on your defenders first.",
 };
 
-export const EQUIP_EFFECTS: Readonly<Record<string, EquipEffect>> = Object.freeze({ scanner, autoFactory, laserTower, shipyard, shield });
+/**
+ * Mining Station (DDR-010 §10): +2 Credits at the end of each round it acts, the install round
+ * included, for the next round, so they survive `creditsExpire`. Nothing once the planet is lost.
+ */
+const mine: EquipEffect = {
+  id: "mine",
+  short: "+2 Credits per round",
+  how: "+2 Credits at the end of each round while installed, the install round included; they arrive for the next round, so they never expire. Lost with the planet.",
+  income: 2,
+};
+
+export const EQUIP_EFFECTS: Readonly<Record<string, EquipEffect>> = Object.freeze({ scanner, autoFactory, laserTower, shipyard, shield, mine });
 
 /** The equip data of a card, or undefined for other cards. */
 export function equipSpec(cardId: string): EquipSpec | undefined {
@@ -260,6 +273,19 @@ export function settleEquipment(ctx: RoundContext, planets: Readonly<Record<stri
         data: { cardId: eq.cardId, reason: "owner" },
       });
       continue;
+    }
+    const income = equipEffect(eq.cardId)?.income ?? 0;
+    const pc = ctx.cards[eq.ownerId];
+    if (income > 0 && pc) {
+      pc.bank += income;
+      ctx.events.push({
+        type: "EQUIP_INCOME",
+        round: ctx.round,
+        playerId: eq.ownerId,
+        planetId,
+        description: `${name(eq.cardId)} on ${ctx.planetName(planetId)}: +${income} Credits for ${ctx.playerName(eq.ownerId)} next round`,
+        data: { cardId: eq.cardId, credits: income },
+      });
     }
     const next = { ...eq, roundsLeft: eq.roundsLeft - 1 };
     ctx.equipment[planetId] = next;

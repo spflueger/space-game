@@ -116,14 +116,16 @@ describe("Deep Space bots with a flight limit (DDR-012 §4.1, §6)", () => {
     let state = createInitialState(game);
     const rng = createRng(1);
     let conquests = 0;
+    const explored: Record<string, number> = {};
     for (let r = 1; r <= 15 && !state.isGameOver; r++) {
       const all: Record<string, Order[]> = {};
       for (const p of Object.values(state.players)) {
         if (!p.isAlive) continue;
         const o = botOrders(getPlayerView(state, p.id, game), p.id, game, rng);
         expect(validateOrders(state, p.id, o, game).rejectedOrders, `round ${r}`).toEqual([]);
-        // Over the first rounds every bot surveys, sends, flies or scans: never only card plays
-        if (r <= 5) expect(o.some((x) => ["SURVEY", "SEND_FORCES", "FLY", "SCAN"].includes(x.type)), `${p.id} round ${r}`).toBe(true);
+        // Over the first rounds the bots explore: a survey, send, fly or scan in most rounds (cards
+        // come first while actions last, DDR-010 §9, so a round of only card plays is fine)
+        if (r <= 5 && o.some((x) => ["SURVEY", "SEND_FORCES", "FLY", "SCAN"].includes(x.type))) explored[p.id] = (explored[p.id] ?? 0) + 1;
         all[p.id] = o;
       }
       const result = resolveTurn(state, all, game);
@@ -131,5 +133,6 @@ describe("Deep Space bots with a flight limit (DDR-012 §4.1, §6)", () => {
       state = result.nextState;
     }
     expect(conquests).toBeGreaterThan(0);
+    for (const p of Object.keys(state.players)) expect(explored[p] ?? 0, p).toBeGreaterThanOrEqual(4);
   });
 });

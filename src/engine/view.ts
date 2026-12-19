@@ -44,6 +44,8 @@ export interface CardsView {
   marketSorted: string[];
   /** The own equip cards lying on planets (DDR-007 §1), by planet id; out of hand, draw and discard */
   equipped?: EquipmentView[];
+  /** Planets the player owns at the start of the round, for Tax (DDR-010 §10) */
+  ownedPlanets?: number;
   /** The own active Production Beacon (DDR-009 §7) */
   beacon?: Beacon;
   /** Market reroll prices this round (DDR-009 §10) */
@@ -88,7 +90,7 @@ export function toCardsView(
   cards: PlayerCards,
   size: number,
   equipped: EquipmentView[] = [],
-  extra: Pick<CardsView, "beacon" | "reroll"> = {}
+  extra: Pick<CardsView, "beacon" | "reroll" | "ownedPlanets"> = {}
 ): CardsView {
   return {
     ...extra,
@@ -185,6 +187,8 @@ export interface PlayerView {
   hill?: { planetId: string; points: Record<string, number>; pointsToWin: number };
   /** Command Deck: production cards per planet per round (DDR-009 §4, 0 = unlimited) */
   cardProductionPerPlanet?: number;
+  /** Command Deck: Credits left after the buys are lost at the round's end (DDR-010 §10); only when on */
+  creditsExpire?: boolean;
   /** Command Deck: units of one Muster action (DDR-009 §6) */
   musterUnits?: number;
   /**
@@ -290,6 +294,7 @@ export function getPlayerView(
       | "cardProductionPerPlanet"
       | "musterUnits"
       | "marketMode"
+      | "creditsExpire"
       | "marketDeck"
       | "capitalProductionRadius"
       | "beaconCapitalRadius"
@@ -446,7 +451,11 @@ export function getPlayerView(
         }
       : {}),
     ...(cardMode
-      ? { cardProductionPerPlanet: config?.cardProductionPerPlanet ?? 2, musterUnits: config?.musterUnits ?? 1 }
+      ? {
+          cardProductionPerPlanet: config?.cardProductionPerPlanet ?? 2,
+          musterUnits: config?.musterUnits ?? 1,
+          ...(config?.creditsExpire === true ? { creditsExpire: true } : {}),
+        }
       : {}),
     ...(ownNetwork ? { network: { base: ownNetwork.base, beacon: ownNetwork.beacon } } : {}),
     ...(state.subSectors
@@ -542,6 +551,7 @@ function cardsViewOf(state: GameState, playerId: string, cards: PlayerCards, own
     {
       ...(state.beacons?.[playerId] ? { beacon: { ...state.beacons[playerId]! } } : {}),
       reroll: rerollInfo(state, playerId, config ?? {}),
+      ownedPlanets: owned,
     }
   );
 }

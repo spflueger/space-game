@@ -150,6 +150,23 @@ describe("Command Deck (DDR-004)", () => {
     expect(v.rejectedOrders).toHaveLength(6);
   });
 
+  it("creditsExpire (DDR-010 §10): Credits left after the buys are lost; off, they stay banked", () => {
+    const s = state();
+    s.cards!["player-1"]!.bank = 4;
+    const orders = { "player-1": [play("trade"), buy("courier")] };
+    // 4 banked + 2 (Trade) - 3 (Courier) = 3 left
+    expect(resolveTurn(s, orders, config, 5).nextState.cards!["player-1"]!.bank).toBe(3);
+    const expire = { ...config, creditsExpire: true } as GameConfig;
+    const { nextState } = resolveTurn(s, orders, expire, 5);
+    expect(nextState.cards!["player-1"]!.bank).toBe(0);
+    expect(nextState.cards!["player-1"]!.discard).toContain("courier");
+    // The bank at the start of the round still pays for this round's buys
+    expect(resolveTurn(s, { "player-1": [buy("courier")] }, expire, 5).nextState.cards!["player-1"]!.discard).toContain("courier");
+    // The player sees the rule
+    expect(getPlayerView(nextState, "player-1", expire).creditsExpire).toBe(true);
+    expect(getPlayerView(nextState, "player-1", config).creditsExpire).toBeUndefined();
+  });
+
   it("Produce adds its amount, Credits pay for a buy in the same round, the buy goes to the discard pile", () => {
     const s = state();
     s.cards!["player-1"]!.bank = 1;

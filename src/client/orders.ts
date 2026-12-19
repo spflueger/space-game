@@ -29,6 +29,8 @@ export interface OrderDraftState {
   retreatCostsAction?: boolean;
   /** Credits in the bank at round start (Command Deck, DDR-004) */
   bank?: number;
+  /** Owned planets at round start, for Tax plays (DDR-010 §10) */
+  ownedPlanets?: number;
   /** Deep Space: whether a Fly order of a stranded fleet uses an action (DDR-012 §4) */
   flyCostsAction?: boolean;
 }
@@ -50,7 +52,7 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
     allocatedForcesByPlanet: allocatedForces,
     orders: [],
     retreatCostsAction: view.retreatCostsAction ?? false,
-    ...(view.cards ? { bank: view.cards.bank } : {}),
+    ...(view.cards ? { bank: view.cards.bank, ownedPlanets: view.cards.ownedPlanets ?? 0 } : {}),
   };
 }
 
@@ -485,11 +487,11 @@ export function removeDraftOrder(state: OrderDraftState, index: number): OrderDr
       const targets = Object.fromEntries(Object.entries(o.targets ?? {}).map(([k, t]) => [k, t === removedRef ? twinRef : t]));
       return [{ ...o, targets }];
     });
-    if (newOrders.length < before) newOrders = dropUnpaidBuys(newOrders, state.bank ?? 0);
+    if (newOrders.length < before) newOrders = dropUnpaidBuys(newOrders, state.bank ?? 0, state.ownedPlanets ?? 0);
   }
   if (orderToRemove.type === "PLAY_CARD") {
     // Scrap targets and buys paid by this card's Credits must go too (DDR-004)
-    newOrders = dropUnpaidBuys(newOrders, state.bank ?? 0);
+    newOrders = dropUnpaidBuys(newOrders, state.bank ?? 0, state.ownedPlanets ?? 0);
   }
 
   const newAllocated = { ...state.allocatedForcesByPlanet };

@@ -210,8 +210,11 @@ describe("client: instant draws (DDR-010 §3)", () => {
     const d = createOrderDraftState(v);
     const ok = instantPlayOrder(d, v, { cardId: "surveyDrone", targets: {} });
     expect(ok).toEqual({ ok: true, order: { type: "PLAY_CARD", playerId: "p1", planetId: "", cardId: "surveyDrone", targets: {} } });
+    // Survey Drone costs no action (owner 2026-12-19); the Logistics Hub's own +2 Actions pay for its one
     const broke = { ...d, remainingBudget: 0 };
-    expect(instantPlayOrder(broke, v, { cardId: "surveyDrone", targets: {} })).toEqual({ ok: false, error: "Needs 1 action, 0 left" });
+    expect(instantPlayOrder(broke, v, { cardId: "surveyDrone", targets: {} }).ok).toBe(true);
+    v.cards!.hand = ["logisticsHub", "supply"];
+    expect(instantPlayOrder(broke, v, { cardId: "logisticsHub", targets: {} }).ok).toBe(true);
   });
 });
 

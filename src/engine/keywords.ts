@@ -2,6 +2,7 @@ import type { GameConfig } from "../config.js";
 import type { Beacon, Equipment, Fleet, GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, TurnEvent } from "../types.js";
 import type { BattleHooks } from "./combat.js";
 import { capitalOf } from "./capital.js";
+import { cardDef } from "./cards.js";
 import {
   equipCheck,
   equipmentBattleHooks,
@@ -110,6 +111,8 @@ export interface RoundContext {
   beacons: Record<string, Beacon>;
   /** Each player's active capital at the start of the round by player id (capital.ts) */
   capitals: Record<string, string>;
+  /** Planets each player owns at the start of the round (Tax), by player id; missing: 0 */
+  ownedPlanets?: Record<string, number>;
 }
 
 export interface KeywordHandler {
@@ -523,6 +526,94 @@ const credits: KeywordHandler = {
   },
 };
 
+/** Owned planets of the validating player at the start of the round (Tax). */
+function ownedAtStart(ctx: ValidateContext): number {
+  return Object.values(ctx.state.planets).filter((p) => p.ownerId === ctx.playerId).length;
+}
+
+/**
+ * Tax N (Tax Office, DDR-010 §10): +1 Credit per N planets the player owns at the start of the
+ * round, to the bank like Credits.
+ */
+const tax: KeywordHandler = {
+  id: "tax",
+  label: "Tax",
+  how: (n) => `+1 Credit per ${n} planets you own at the start of the round; they pay for buys this round already.`,
+  book(ctx, n) {
+    ctx.credits += Math.floor(ownedAtStart(ctx) / n);
+  },
+  onPlay(ctx, n, play) {
+    const pc = ctx.cards[play.playerId];
+    if (pc) pc.bank += Math.floor((ctx.ownedPlanets?.[play.playerId] ?? 0) / n);
+  },
+};
+
+/**
+ * Vault N (DDR-010 §10): with `creditsExpire`, up to N Credits left after this round's buys are
+ * kept for the next round. Several Vaults add up. Without the option it does nothing.
+ */
+const vault: KeywordHandler = {
+  id: "vault",
+  label: "Vault",
+  how: (n) => `Up to ${n} unspent Credits are kept for the next round instead of being lost (only while Credits expire).`,
+  onPlay(ctx, n, play) {
+    const kept = (ctx.scratch.vault ??= {}) as Record<string, number>;
+    kept[play.playerId] = (kept[play.playerId] ?? 0) + n;
+  },
+};
+
+/** Credits the Vault plays of this round keep from expiring, by player id (DDR-010 §10). */
+export function vaultedCredits(ctx: Pick<RoundContext, "scratch">, playerId: string): number {
+  return ((ctx.scratch.vault as Record<string, number> | undefined) ?? {})[playerId] ?? 0;
+}
+
+/**
+ * Sabotage (DDR-010 §10): destroys the equipment of another player on the target planet (out of
+ * the game), after every play of the round and before skirmishes and battles, so equipment
+ * installed this round falls too. A planet without enemy equipment wastes the play; the check
+ * never tells whether a hidden planet has any.
+ */
+const sabotage: KeywordHandler = {
+  id: "sabotage",
+  label: "Sabotage",
+  how: () => "Destroys enemy equipment on a planet that is not yours before this round's battles (out of the game); wasted if there is none.",
+  target: "otherPlanet",
+  check(ctx, _n, target) {
+    const t = target ? ctx.state.planets[target] : undefined;
+    if (!t) return "Sabotage needs a planet";
+    if (t.ownerId === ctx.playerId) return "Sabotage needs a planet that is not yours";
+    return null;
+  },
+  onPlay(ctx, _n, play, target) {
+    ((ctx.scratch.sabotage ??= []) as Array<{ playerId: string; planetId: string }>).push({ playerId: play.playerId, planetId: target! });
+  },
+  onLaunch(ctx) {
+    for (const { playerId, planetId } of (ctx.scratch.sabotage as Array<{ playerId: string; planetId: string }> | undefined) ?? []) {
+      const eq = ctx.equipment[planetId];
+      if (!eq || eq.ownerId === playerId) {
+        ctx.events.push({
+          type: "SABOTAGE_WASTED",
+          round: ctx.round,
+          playerId,
+          planetId,
+          description: `${ctx.playerName(playerId)}'s sabotage on ${ctx.planetName(planetId)} found no enemy equipment`,
+          data: { visibleTo: [playerId] },
+        });
+        continue;
+      }
+      delete ctx.equipment[planetId];
+      ctx.events.push({
+        type: "EQUIP_DESTROYED",
+        round: ctx.round,
+        playerId: eq.ownerId,
+        planetId,
+        description: `${ctx.playerName(playerId)} sabotaged ${ctx.playerName(eq.ownerId)}'s ${cardDef(eq.cardId)?.name ?? eq.cardId} on ${ctx.planetName(planetId)} (out of the game)`,
+        data: { cardId: eq.cardId, reason: "sabotage", saboteurId: playerId, visibleTo: [eq.ownerId, playerId].sort() },
+      });
+    }
+  },
+};
+
 /** Draw N (DDR-010 §3): N cards at once while planning; the play locks (instant.ts). */
 const draw: KeywordHandler = {
   id: "draw",
@@ -749,12 +840,15 @@ export const KEYWORDS: readonly KeywordHandler[] = Object.freeze([
   assault,
   blockade,
   credits,
+  tax,
+  vault,
   draw,
   scrap,
   reveal,
   scout,
   stealth,
   decoder,
+  sabotage,
   equip,
   beacon,
   outpost,

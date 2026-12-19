@@ -133,6 +133,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     cardMode: config.cardMode ?? NEW_RULES.cardMode,
     baseHandSize: config.baseHandSize ?? 5,
     marketMode: config.marketMode ?? DEFAULT_CONFIG.marketMode,
+    creditsExpire: config.creditsExpire ?? DEFAULT_CONFIG.creditsExpire,
     tradeRowSize: config.tradeRowSize ?? DEFAULT_CONFIG.tradeRowSize,
     // Command Deck balance (DDR-009)
     ...Object.fromEntries(CARD_BALANCE_FIELDS.map((f) => [f.field, config[f.field] ?? CARD_BALANCE_DEFAULTS[f.field]])),
@@ -203,6 +204,7 @@ export function planetsPerPlayerOptions(playerCount: number): number[] {
 
 /** Boolean settings edited through a true/false select. */
 const BOOLEAN_FIELDS = new Set([
+  "creditsExpire",
   "fogHidesOwnership",
   "retreatCostsAction",
   "siegeBlocksPlanet",
@@ -418,6 +420,7 @@ export function AdminPanel({
       cardMode: formData.cardMode === "commandDeck" ? "commandDeck" : "off",
       baseHandSize: Number(formData.baseHandSize),
       marketMode: formData.marketMode === "tradeRow" ? "tradeRow" : "personal",
+      creditsExpire: formData.creditsExpire === true,
       tradeRowSize: Number(formData.tradeRowSize),
       // Command Deck balance (DDR-009); the server validates the ranges
       ...Object.fromEntries(CARD_BALANCE_FIELDS.map((f) => [f.field, Number(formData[f.field])])),
@@ -1021,6 +1024,16 @@ export function AdminPanel({
                       <select id="cfg-marketMode" name="marketMode" value={formData.marketMode ?? "personal"} onChange={handleChange}>
                         <option value="personal">personal (own offers, rerolls)</option>
                         <option value="tradeRow">trade row (shared, blind bids)</option>
+                      </select>
+                    </div>
+                    <div class="admin-form-group" title={settingHelpText("creditsExpire")}>
+                      <label htmlFor="cfg-creditsExpire">
+                        Credits Expire <NewTag />
+                      </label>
+                      <HelpTip field="creditsExpire" />
+                      <select id="cfg-creditsExpire" name="creditsExpire" value={String(formData.creditsExpire ?? false)} onChange={handleChange}>
+                        <option value="false">off (Credits are banked)</option>
+                        <option value="true">on (spend them this round)</option>
                       </select>
                     </div>
                     {formData.marketMode === "tradeRow" && (

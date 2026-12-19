@@ -1,5 +1,5 @@
 import type { CardPlayMode } from "../types.js";
-import { RESOURCE_NAME, cardDef, playEffects, type CardColour } from "./cards.js";
+import { CARD_COLOUR_NAMES, RESOURCE_NAME, cardDef, playEffects, type CardColour } from "./cards.js";
 import { cardKeywords, type KeywordHandler } from "./keywords.js";
 
 /**
@@ -29,7 +29,9 @@ export function allyKeywords(cardId: string, mode?: CardPlayMode): AllyKeyword[]
 /** One line for the card face, e.g. "Ally: +1 Assault", or "" when the card has no Ally bonus. */
 export function allyText(cardId: string): string {
   const parts = allyKeywords(cardId).map(({ handler, amount }) => `+${amount} ${handler.id === "credits" ? RESOURCE_NAME : handler.label}`);
-  return parts.length > 0 ? `Ally: ${parts.join(", ")}` : "";
+  if (parts.length === 0) return "";
+  const def = cardDef(cardId);
+  return def?.allyEach ? `Ally: ${parts.join(", ")} per other ${CARD_COLOUR_NAMES[def.colour]} card` : `Ally: ${parts.join(", ")}`;
 }
 
 /** A card play as the Ally rule needs it. */
@@ -59,10 +61,12 @@ export function allyBonuses(plays: readonly AllyPlay[]): AllyBonus[] {
     const colour = cardDef(p.cardId)?.colour;
     // Another card of the colour: this play and at least one more
     if (!colour || (counts.get(colour) ?? 0) < 2) return;
+    // Once, or once per other card of the colour (allyEach, Exchange)
+    const times = cardDef(p.cardId)?.allyEach ? counts.get(colour)! - 1 : 1;
     for (const k of allyKeywords(p.cardId, p.mode)) {
       const target = k.handler.target ? p.targets?.[k.handler.id] : undefined;
       if (k.handler.target && !target) continue;
-      result.push({ ...k, index, cardId: p.cardId, colour, ...(target ? { target } : {}) });
+      for (let i = 0; i < times; i++) result.push({ ...k, index, cardId: p.cardId, colour, ...(target ? { target } : {}) });
     }
   });
   return result;

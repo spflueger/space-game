@@ -22,11 +22,11 @@ const MARKET_POOL = marketCardIds();
 import type { PlayerCards } from "../types.js";
 
 describe("Command Deck card data (DDR-004)", () => {
-  it("has the 10-card starting deck of DDR-010 §8 and a 20-card market (DDR-011 Blockade)", () => {
+  it("has the 10-card starting deck of DDR-010 §8 and a 27-card market (DDR-011 Blockade, DDR-010 §10)", () => {
     expect(STARTING_DECK).toHaveLength(10);
     const count = (id: string) => STARTING_DECK.filter((c) => c === id).length;
     expect({ supply: count("supply"), trade: count("trade"), strike: count("strike") }).toEqual({ supply: 5, trade: 3, strike: 2 });
-    expect(MARKET_POOL).toHaveLength(20);
+    expect(MARKET_POOL).toHaveLength(27);
     for (const id of [...STARTING_DECK, ...MARKET_POOL]) expect(cardDef(id)?.id).toBe(id);
     for (const id of MARKET_POOL) expect(CARDS[id]!.cost).toBeGreaterThanOrEqual(1);
     // Alternatives only where the primary effect often has no target (DDR-010 §5)
@@ -47,12 +47,19 @@ describe("Command Deck card data (DDR-004)", () => {
     expect(row("courier")).toEqual(["commerce", 3, 0, { credits: 3 }, { credits: 1 }]);
     expect(row("logisticsHub")).toEqual(["commerce", 3, 1, { gainActions: 2, draw: 1 }, null]);
     expect(row("commandCenter")).toEqual(["commerce", 5, 1, { gainActions: 2, draw: 2, credits: 1 }, null]);
-    expect(row("salvageYard")).toEqual(["commerce", 2, 0, { scrap: 1, credits: 1 }, null]);
-    expect(row("surveyDrone")).toEqual(["intel", 3, 1, { draw: 2 }, null]);
+    expect(row("salvageYard")).toEqual(["commerce", 2, 1, { scrap: 1, credits: 1 }, null]);
+    expect(row("surveyDrone")).toEqual(["intel", 4, 0, { draw: 2 }, null]);
+    // The economy ladder and the top tier (DDR-010 §10, owner 2026-12-19)
+    expect(row("taxOffice")).toEqual(["commerce", 4, 1, { tax: 2 }, null]);
+    expect(row("exchange")).toEqual(["commerce", 6, 0, { credits: 4 }, { credits: 1 }]);
+    expect(CARDS.exchange!.allyEach).toBe(true);
+    expect(row("vault")).toEqual(["commerce", 3, 0, { vault: 3 }, null]);
+    expect(row("sabotage")).toEqual(["intel", 4, 1, { sabotage: 1 }, null]);
+    expect(row("titan")).toEqual(["military", 9, 1, { assault: 7 }, null]);
     expect(row("reconDrone")).toEqual(["intel", 2, 0, { reveal: 1 }, null]);
     expect(CARDS.reconDrone!.secondary).toEqual({ stealth: 1 });
     expect(row("assemblyLine")).toEqual(["industry", 3, 1, { produce: 3 }, null]);
-    expect(row("megaForge")).toEqual(["industry", 6, 1, { produce: 5 }, { produce: 1 }]);
+    expect(row("megaForge")).toEqual(["industry", 6, 1, { produce: 6 }, { produce: 1 }]);
     expect(row("raider")).toEqual(["military", 3, 1, { assault: 1, credits: 1 }, { assault: 1 }]);
     expect(row("strikeWing")).toEqual(["military", 4, 1, { assault: 3 }, null]);
     expect(row("dreadnought")).toEqual(["military", 7, 1, { assault: 5 }, null]);
@@ -66,6 +73,8 @@ describe("Command Deck card data (DDR-004)", () => {
     expect(equip("shipyard")).toEqual(["industry", 5, { effect: "shipyard", destroy: "attacked", rounds: 4 }]);
     expect(equip("shieldGenerator")).toEqual(["military", 4, { effect: "shield", destroy: "lives", lives: 3, rounds: 4 }]);
     expect(equip("laserTower")).toEqual(["military", 5, { effect: "laserTower", destroy: "lives", lives: 4, rounds: 4 }]);
+    expect(equip("miningStation")).toEqual(["commerce", 5, { effect: "mine", destroy: "planetLost", rounds: 4 }]);
+    expect(equip("planetaryFortress")).toEqual(["military", 8, { effect: "laserTower", destroy: "lives", lives: 6, rounds: 5 }]);
   });
 
   it("uses only keywords that have a handler, and count tables for both decks", () => {
@@ -82,12 +91,15 @@ describe("Command Deck card data (DDR-004)", () => {
       "assault",
       "blockade",
       "credits",
+      "tax",
+      "vault",
       "draw",
       "scrap",
       "reveal",
       "scout",
       "stealth",
       "decoder",
+      "sabotage",
       "equip",
       "beacon",
       "outpost",
