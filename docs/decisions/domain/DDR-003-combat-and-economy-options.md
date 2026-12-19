@@ -70,6 +70,10 @@ exactly as before, including several attackers fighting one after another in sea
   while `siegeBlocksPlanet` is `true` (default). With `false` (added 2026-12-14, user decision) the
   owner produces, generates (also auto GENERATE, see 9) and scans there as usual. Classic has no
   sieges, so the setting only matters with `exchangesPerRound > 0`.
+- **Scan and a new siege** (added 2026-12-16, owner decision Q94): only a siege that already exists
+  at the start of the round blocks a SCAN (the order is rejected then). A SCAN from a planet that
+  becomes contested in this round's battles still happens, so the defender sees the attackers'
+  side; a planet lost this round still voids it.
 - Both sides may reinforce. Arriving units of a landed attacker join its landed force; arriving
   units of the owner join the defenders. A new attacker joins the siege.
 - **Visibility:** the defender sees the landed forces. Each landed attacker sees the defenders and
