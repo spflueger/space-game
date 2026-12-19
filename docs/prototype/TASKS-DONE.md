@@ -987,3 +987,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/sideDrawer.ts`, `src/client/components/SideDrawer.tsx`, `src/client/App.tsx`
   - Build: bookmark tabs (list), L key, unread badge, open state kept; phones keep the sheet
   - Tests: `sideDrawer.test.ts`
+
+- [x] **T152. Input type next to the layout mode**
+  - Files: `src/client/inputMode.ts`, `src/client/useLayoutMode.ts`, `src/client/style.css`
+  - Build: `html[data-input]` = `mouse` | `touch` from the hover capability, independent of `data-layout`; touch styles key on it (tablet = wide + touch)
+  - Tests: `inputMode.test.ts`
