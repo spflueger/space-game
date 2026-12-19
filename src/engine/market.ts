@@ -11,7 +11,7 @@ import { clonePlayerCards, freeRerollsLeft, renewOffers, rerollCost, restockCard
  */
 
 export type RerollConfig = Pick<GameConfig, "seed"> &
-  Partial<Pick<GameConfig, "freeRerollRounds" | "rerollCosts" | "marketOffers" | "cardMode" | "marketDeck" | "marketMode">>;
+  Partial<Pick<GameConfig, "freeRerollRounds" | "rerollCosts" | "marketOffers" | "cardMode" | "marketDeck" | "marketMode" | "creditsExpire">>;
 
 export interface RerollInfo {
   /** Price of the next reroll in Credits (0 = free) */
@@ -46,6 +46,9 @@ export function rerollMarket(
   if ((config.cardMode ?? "off") !== "commandDeck") return { ok: false, error: "The market exists only in the Command Deck mode" };
   if (state.isGameOver) return { ok: false, error: "The game is over" };
   if (config.marketMode === "tradeRow") return { ok: false, error: "The trade row has no rerolls" };
+  // Expiring Credits (DDR-010 §10, owner 2026-12-19): a reroll is paid while planning, before the
+  // round's Credits arrive, so it could hardly ever be paid; the mode has no rerolls at all
+  if (config.creditsExpire === true) return { ok: false, error: "No rerolls while Credits expire" };
   const cards = state.cards?.[playerId];
   if (!cards) return { ok: false, error: "This player has no cards" };
   if (!state.players[playerId]?.isAlive) return { ok: false, error: "You are out of the game" };

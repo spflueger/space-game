@@ -7,6 +7,8 @@ import type { Order } from "../types.js";
 const config = {
   ...DEFAULT_CONFIG,
   ...MODE_PRESETS["Command Deck"],
+  // Rerolls exist only while Credits are banked (DDR-010 §10)
+  creditsExpire: false,
   playerCount: 2,
   planetCount: 12,
   roundDurationSeconds: 60,
@@ -16,6 +18,12 @@ const config = {
 const twoHumans = () => new GameSession(config, { humanPlayerCount: 2 });
 
 describe("GameSession market reroll (DDR-009 §10)", () => {
+  it("refuses every reroll in the Command Deck preset, where Credits expire (DDR-010 §10)", () => {
+    const session = new GameSession({ ...config, creditsExpire: true }, { humanPlayerCount: 2 });
+    expect(session.getPlayerView("player-1").cards!.reroll).toBeUndefined();
+    expect(session.reroll("player-1")).toEqual({ success: false, error: "No rerolls while Credits expire" });
+  });
+
   it("rerolls for free once in round 1, then charges 2 Credits", () => {
     const session = twoHumans();
     const before = session.getPlayerView("player-1").cards!;
