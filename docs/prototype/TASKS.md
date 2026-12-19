@@ -14,9 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-19: port the open features of the `feat/deep-space` branch onto main's DDR-010 command deck, and rework the card UI for phones (one layout per screen size, one input type per device). Tasks name the branch commits they port.
 
-- [ ] **T147. Knocked-out players get the spectator view**
-  - Files: `src/server/http.ts`, `src/client/App.tsx`
-  - Tests: an eliminated player sees what a surrendered one sees
 - [ ] **T148. Select the clicked copy of a card held twice** (branch `76c27b1`)
   - Files: `src/client/cards.ts`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
   - Tests: `cards.test.ts`
