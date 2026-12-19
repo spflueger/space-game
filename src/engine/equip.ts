@@ -1,4 +1,4 @@
-import type { Equipment, GenerateOrder, Planet, PlayCardOrder } from "../types.js";
+import type { Equipment, GenerateOrder, Planet, PlayCardOrder, ScanOrder } from "../types.js";
 import { createRng } from "../utils/prng.js";
 import type { BattleHooks } from "./combat.js";
 import { cardDef, type EquipDestroy, type EquipSpec } from "./cards.js";
@@ -19,12 +19,14 @@ import type { RoundContext, ValidateContext } from "./keywords.js";
 export interface EquipEffect {
   /** Effect id, used by `CardDef.equip.effect` */
   id: string;
-  /** Short text for the card face, e.g. "Scan +1 step" */
+  /** Short text for the card face, e.g. "Scan +1 range" */
   short: string;
   /** How it works, one sentence for the card gallery */
   how: string;
   /** Route steps added to the own Scan from this planet (DDR-007 §3) */
   scanRadius?: number;
+  /** Deep Space (DDR-012 §3): its planet scans by itself each round it lies there, no action needed */
+  autoScan?: boolean;
   /** Units it adds in the production step, rolled with the seeded equipment stream; blocked like production */
   production?(rng: { next(): number }): number;
   /** Defender's edge in battles on this planet (BattleHooks.defenderEdge) */
@@ -33,12 +35,17 @@ export interface EquipEffect {
   income?: number;
 }
 
-/** Long-range Scanner: the own Scan from this planet reaches 1 route step further. */
+/**
+ * Long-range Scanner (DDR-007 §3, DDR-012 §3): the own Scan from this planet reaches 1 route step
+ * further. Deep Space: Survey and Scan from it reach 1 unit further, and it scans by itself each round.
+ */
 const scanner: EquipEffect = {
   id: "scanner",
-  short: "Scan +1 step",
-  how: "Your Scan from this planet reaches 1 route step further.",
+  short: "Scan +1 range",
+  how:
+    "Your Scan from this planet reaches 1 route step further. Deep Space: your Survey and Scan from it reach 1 unit further, and it scans by itself every round it lies there (owners still need a Decoder).",
   scanRadius: 1,
+  autoScan: true,
 };
 
 /**
@@ -175,6 +182,19 @@ export function equipmentProduction(ctx: RoundContext): GenerateOrder[] {
     if (units > 0) orders.push({ type: "GENERATE", playerId: eq.ownerId, planetId, amount: units, cardId: eq.cardId });
   }
   return orders;
+}
+
+/**
+ * Deep Space (DDR-012 §3): the Scan orders the equipment gives this round (Long-range Scanner), for
+ * the player who played it, in planet id order. The round code drops those on a planet that is not
+ * theirs any more and those the player already ordered.
+ */
+export function equipmentScans(ctx: RoundContext): ScanOrder[] {
+  if (ctx.config.deepSpace !== true) return [];
+  return Object.keys(ctx.equipment)
+    .sort()
+    .filter((planetId) => equipEffect(ctx.equipment[planetId]!.cardId)?.autoScan === true)
+    .map((planetId) => ({ type: "SCAN", playerId: ctx.equipment[planetId]!.ownerId, planetId }));
 }
 
 /** Extra Scan route steps of the equipment on `planetId` for its owner `playerId`. */

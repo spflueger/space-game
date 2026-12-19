@@ -115,7 +115,7 @@ describe("equip cards (DDR-007)", () => {
     expect(equipText("laserTower")).toBe("Equip: Defender's edge · 4 lives · 4 rounds");
     expect(equipText("shieldGenerator")).toBe("Equip: Shield · 3 lives · 4 rounds");
     expect(equipText("shipyard")).toBe("Equip: +2 units per round · destroyed when attacked · 4 rounds");
-    expect(cardText("longRangeScanner")).toBe("Equip: Scan +1 step · lost with the planet · 3 rounds");
+    expect(cardText("longRangeScanner")).toBe("Equip: Scan +1 range · lost with the planet · 3 rounds");
     expect(cardText("raider")).toBe("Assault 1 · Credits 1");
   });
 

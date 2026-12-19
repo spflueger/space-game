@@ -62,7 +62,7 @@ count only units, not lives.
 
 | Card | Colour | Cost | Lives | Rounds | Effect |
 |---|---|---|---|---|---|
-| Long-range Scanner | intel | 4 | 4 | 3 | The own Scan from this planet reaches 1 route step further |
+| Long-range Scanner | intel | 4 | 4 | 3 | The own Scan from this planet reaches 1 route step further; in Deep Space +1 unit for Survey and Scan and a free Scan each round ([DDR-012 §4a](./DDR-012-deep-space-mode.md#4a-long-range-scanner-owner-decision-2026-12-19)) |
 | Auto Factory | industry | 3 | 3 | 3 | 50% chance of +1 unit on this planet in the production step (seeded rng); blocked like production |
 | Laser Tower | military | 5 | 5 | 4 | **Defender's edge** in battles on this planet |
 

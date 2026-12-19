@@ -1,5 +1,7 @@
 import type { Fleet, Order, Point } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
+import { RANGE_PER_SCAN_STEP } from "../engine/deepSpace.js";
+import { equipEffect } from "../engine/equip.js";
 import { findClosestPlanetAtPoint, type RenderMapModel } from "./render.js";
 import { fleetRef, queuedFleetAssault } from "./cards.js";
 
@@ -150,15 +152,34 @@ export function fleetMarkers(view: PlayerView, model: RenderMapModel, orders: re
   return out;
 }
 
+export interface RangeRings {
+  /** What a flight reaches in one round */
+  oneRound: number;
+  /** How far a flight gets before its supplies run out */
+  supplies: number;
+  /** What a Scan and a Survey from the planet reach, the Long-range Scanner included */
+  scan: number;
+  survey: number;
+}
+
 /**
- * Range rings around an own planet, in map units (DDR-012 §2, §4): what a flight reaches in one
- * round, and how far it gets before its supplies run out.
+ * Range rings around an own planet, in map units (DDR-012 §2–§4): what a flight reaches in one
+ * round, how far it gets before its supplies run out, and what a Scan and a Survey from it reach
+ * (a planet counts when its centre is inside, as the engine measures it).
  */
-export function rangeRings(view: PlayerView, model: RenderMapModel): { oneRound: number; supplies: number } | null {
+export function rangeRings(view: PlayerView, model: RenderMapModel, planetId?: string): RangeRings | null {
   const ds = view.deepSpace;
   const scale = model.projection?.scale;
   if (!ds || !scale) return null;
-  return { oneRound: (ds.unit + ds.hitRadius) * scale, supplies: ((ds.supplyRounds + 1) * ds.unit + ds.hitRadius) * scale };
+  const eq = planetId ? view.planets[planetId]?.equipment : undefined;
+  const steps = eq && eq.ownerId === view.playerId ? (equipEffect(eq.cardId)?.scanRadius ?? 0) : 0;
+  const bonus = steps * RANGE_PER_SCAN_STEP;
+  return {
+    oneRound: (ds.unit + ds.hitRadius) * scale,
+    supplies: ((ds.supplyRounds + 1) * ds.unit + ds.hitRadius) * scale,
+    scan: (ds.scanRange + bonus) * ds.unit * scale,
+    survey: (ds.surveyRange + bonus) * ds.unit * scale,
+  };
 }
 
 /** Rounds a flight from `from` to `to` (normalized) takes, as the engine counts them (DDR-012 §2). */

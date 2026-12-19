@@ -11,7 +11,7 @@ interface Props {
   /** Enemy fleets seen in open space (Q20) */
   spotted: SpottedMarker[];
   /** Range rings around the selected own planet, in map units */
-  rings: { x: number; y: number; oneRound: number; supplies: number } | null;
+  rings: { x: number; y: number; oneRound: number; supplies: number; scan: number; survey: number } | null;
   /** Found planets whose owner is unknown: a "?" badge */
   unknownOwners: Array<{ id: string; x: number; y: number; radius: number }>;
   /** Drafted Fly orders: from the fleet to its new target */
@@ -142,6 +142,14 @@ export function DeepSpaceLayer({
         <g class="deep-rings" style={{ pointerEvents: "none" }}>
           <circle cx={rings.x} cy={rings.y} r={rings.supplies} class="deep-ring deep-ring-supply" />
           <circle cx={rings.x} cy={rings.y} r={rings.oneRound} class="deep-ring deep-ring-one" />
+          <circle cx={rings.x} cy={rings.y} r={rings.scan} class="deep-ring deep-ring-scan" />
+          <circle cx={rings.x} cy={rings.y} r={rings.survey} class="deep-ring deep-ring-survey" />
+          <text x={rings.x} y={rings.y + rings.scan + 12 * s} class="deep-ring-label" font-size={10 * s} text-anchor="middle">
+            scan
+          </text>
+          <text x={rings.x} y={rings.y + rings.survey + 12 * s} class="deep-ring-label" font-size={10 * s} text-anchor="middle">
+            survey
+          </text>
           <text x={rings.x} y={rings.y - rings.oneRound - 4 * s} class="deep-ring-label" font-size={10 * s} text-anchor="middle">
             1 round
           </text>
@@ -152,7 +160,7 @@ export function DeepSpaceLayer({
       )}
       {unknownOwners.map((p) => (
         <g key={p.id} class="deep-unknown-owner" style={{ pointerEvents: "none" }}>
-          <title>Owner unknown: scan with a Decoder to see it</title>
+          <title>Owner unknown: play a Decoder on the planet you scan from to see it</title>
           <circle cx={p.x + p.radius * 0.8} cy={p.y - p.radius * 0.8} r={7 * s} />
           <text x={p.x + p.radius * 0.8} y={p.y - p.radius * 0.8 + 3.5 * s} font-size={10 * s} text-anchor="middle">
             ?

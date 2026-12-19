@@ -1,5 +1,5 @@
 import type { GameConfig } from "../config.js";
-import type { Beacon, Equipment, Fleet, GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, TurnEvent } from "../types.js";
+import type { Beacon, Equipment, Fleet, GameState, GenerateOrder, Planet, PlayCardOrder, PlayerCards, ScanOrder, TurnEvent } from "../types.js";
 import type { BattleHooks } from "./combat.js";
 import { capitalOf } from "./capital.js";
 import { cardDef } from "./cards.js";
@@ -8,6 +8,7 @@ import {
   equipmentBattleHooks,
   equipmentProduction,
   equipmentScanBonus,
+  equipmentScans,
   placeEquipment,
   settleEquipment,
 } from "./equip.js";
@@ -142,6 +143,8 @@ export interface KeywordHandler {
   preBattle?(ctx: RoundContext, planet: Planet, colours: readonly string[], attackers?: Readonly<Record<string, number>>): void;
   /** Hooks for the exchanges of the battle on `planet` (after preBattle), if any */
   battle?(ctx: RoundContext, planet: Planet, colours: readonly string[]): BattleHooks | undefined;
+  /** Deep Space: Scan orders that come with no action (Long-range Scanner), before the Scans resolve */
+  freeScans?(ctx: RoundContext): ScanOrder[];
   /** Extra route steps of a Scan from `planetId` by `playerId` */
   scanRadius?(ctx: RoundContext, planetId: string, playerId: string): number;
   /** Deep Space (DDR-012 §5): whether a Scan from `planetId` by `playerId` also shows owners */
@@ -825,6 +828,7 @@ const equip: KeywordHandler = {
   production: (ctx) => equipmentProduction(ctx),
   battle: (ctx, planet, colours) => equipmentBattleHooks(ctx, planet, colours),
   scanRadius: (ctx, planetId, playerId) => equipmentScanBonus(ctx, planetId, playerId),
+  freeScans: (ctx) => equipmentScans(ctx),
   endOfRound: (ctx, planets) => settleEquipment(ctx, planets),
 };
 

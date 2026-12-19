@@ -2892,7 +2892,7 @@ export function App() {
       });
     }
   }
-  const deepRings = view && model && selectedPlanetId && view.planets[selectedPlanetId]?.ownerId === playerId ? rangeRings(view, model) : null;
+  const deepRings = view && model && selectedPlanetId && view.planets[selectedPlanetId]?.ownerId === playerId ? rangeRings(view, model, selectedPlanetId) : null;
   // Valid drop / target planets while a card is dragged or waits for a planet (SPEC §3.8.1)
   const highlightTargeting =
     cardDrag?.mode === "play" && !cardDrag.returning

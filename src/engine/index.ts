@@ -40,6 +40,7 @@ import {
   planetAtPoint,
   planetsNearSegment,
   planetsWithin,
+  RANGE_PER_SCAN_STEP,
   settleSupply,
   startFlight,
 } from "./deepSpace.js";
@@ -1124,7 +1125,20 @@ export function resolveTurn(
     ...conqueredPlanetIds,
     ...(siegeBlocks ? Object.keys(state.sieges ?? {}).filter((id) => isContested(state, id)) : []),
   ]);
+  // Deep Space (DDR-012 §3): Scans that need no action (Long-range Scanner), unless already ordered
+  const freeScanKeys = new Set<string>();
+  if (space) {
+    for (const handler of KEYWORDS) {
+      for (const order of handler.freeScans?.(cardCtx) ?? []) {
+        const key = `${order.playerId}|${order.planetId}`;
+        if (freeScanKeys.has(key) || validScanOrders.some((o) => o.playerId === order.playerId && o.planetId === order.planetId)) continue;
+        freeScanKeys.add(key);
+        validScanOrders.push(order);
+      }
+    }
+  }
   for (const order of validScanOrders) {
+    const isFree = freeScanKeys.has(`${order.playerId}|${order.planetId}`);
     const isVoid =
       scanBlockedIds.has(order.planetId) ||
       planetsAfterProduction[order.planetId]?.ownerId !== order.playerId;
@@ -1134,9 +1148,11 @@ export function resolveTurn(
       playerId: order.playerId,
       planetId: order.planetId,
       description: isVoid
-        ? `${playerName(order.playerId)}'s scan from ${planetName(order.planetId)} was void: the planet was lost or was already under siege`
-        : `${playerName(order.playerId)} scanned from ${planetName(order.planetId)} (radius ${scanRadiusOf(order.planetId, order.playerId)})`,
-      data: { radius: isVoid ? config.scanRadius : scanRadiusOf(order.planetId, order.playerId) },
+        ? `${playerName(order.playerId)}'s ${isFree ? "Long-range Scanner on" : "scan from"} ${planetName(order.planetId)} was void: the planet was lost or was already under siege`
+        : isFree
+          ? `${playerName(order.playerId)}'s Long-range Scanner scanned from ${planetName(order.planetId)}`
+          : `${playerName(order.playerId)} scanned from ${planetName(order.planetId)} (radius ${scanRadiusOf(order.planetId, order.playerId)})`,
+      data: { radius: isVoid ? config.scanRadius : scanRadiusOf(order.planetId, order.playerId), ...(isFree ? { free: true } : {}) },
     });
   }
 
@@ -1183,7 +1199,7 @@ export function resolveTurn(
       );
 
   /**
-   * Deep Space Scans (DDR-012 §3): every planet within `scanRange` units (+0.5 per extra step of
+   * Deep Space Scans (DDR-012 §3): every planet within `scanRange` units (+RANGE_PER_SCAN_STEP per extra step of
    * equipment), with units; owners only with the Decoder or `scanShowsOwner`.
    */
   function deepSpaceScans(): Record<string, ScanIntel> {
@@ -1192,7 +1208,7 @@ export function resolveTurn(
       const origin = planetsAfterProduction[order.planetId];
       if (scanBlockedIds.has(order.planetId) || !origin?.position || !space) continue;
       const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
-      const range = ((config.scanRange ?? 1.5) + 0.5 * extra) * space.unit;
+      const range = ((config.scanRange ?? 1.5) + RANGE_PER_SCAN_STEP * extra) * space.unit;
       const decoded = KEYWORDS.some((h) => h.scanShowsOwner?.(cardCtx, order.planetId, order.playerId) === true);
       const ownerSeen = config.scanShowsOwner === true || decoded;
       scanSeesOwner.set(`${order.playerId}|${order.planetId}`, ownerSeen);
@@ -1618,7 +1634,7 @@ export function resolveTurn(
         continue;
       }
       const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
-      const found = planetsWithin(planetsAfterProduction, origin.position, ((config.surveyRange ?? 2) + 0.5 * extra) * space.unit);
+      const found = planetsWithin(planetsAfterProduction, origin.position, ((config.surveyRange ?? 2) + RANGE_PER_SCAN_STEP * extra) * space.unit);
       const newOnes = found.filter((id) => !(next[order.playerId] ?? []).includes(id));
       addDiscovered(next, order.playerId, found);
       events.push({
@@ -1659,13 +1675,13 @@ export function resolveTurn(
       if (scanBlockedIds.has(order.planetId) || !origin?.position) continue;
       const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
       const owner = scanSeesOwner.get(`${order.playerId}|${order.planetId}`) === true;
-      spot(order.playerId, origin.position, origin.position, ((config.scanRange ?? 1.5) + 0.5 * extra) * space.unit, true, owner);
+      spot(order.playerId, origin.position, origin.position, ((config.scanRange ?? 1.5) + RANGE_PER_SCAN_STEP * extra) * space.unit, true, owner);
     }
     for (const order of validSurveyOrders) {
       const origin = planetsAfterProduction[order.planetId];
       if (scanBlockedIds.has(order.planetId) || !origin?.position) continue;
       const extra = scanRadiusOf(order.planetId, order.playerId) - config.scanRadius;
-      spot(order.playerId, origin.position, origin.position, ((config.surveyRange ?? 2) + 0.5 * extra) * space.unit, false, false);
+      spot(order.playerId, origin.position, origin.position, ((config.surveyRange ?? 2) + RANGE_PER_SCAN_STEP * extra) * space.unit, false, false);
     }
     // Own fleets see enemy fleets near their path this round with units and owner
     for (const path of visionPaths) spot(path.ownerId, path.from, path.to, (config.fleetVision ?? 0.2) * space.unit, true, true);

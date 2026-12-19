@@ -13,6 +13,11 @@ import type { Fleet, GameState, Planet, Point, Route, SpaceGeometry } from "../t
 export const DEFAULT_HIT_RADIUS = 0.15;
 /** Default of the lobby's `maxFlightRounds` (owner Q30): one round per order, 0 = no limit */
 export const DEFAULT_MAX_FLIGHT_ROUNDS = 1;
+/**
+ * Distance units one extra Scan step (Long-range Scanner, DDR-007 §3) adds to a Survey and a Scan
+ * in Deep Space (DDR-012 §3)
+ */
+export const RANGE_PER_SCAN_STEP = 1;
 /** Rounding slack for distances, so 1.0000001 units still take one round */
 const EPS = 1e-9;
 
