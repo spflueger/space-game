@@ -996,3 +996,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T153. Card target prompt as a banner over the map** (branch `b16f7a2`)
   - Files: `src/client/components/TargetBanner.tsx`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
   - Tests: banner text helper
+
+- [x] **T154. Card zoom by input type** (branch `2c7e793`)
+  - Files: `src/client/cardZoom.ts`, `src/client/components/CardZoom.tsx`, `src/client/components/CardPanel.tsx`
+  - Build: mouse: hovered card lifts in place; touch: long-press only (no "i"), one-time hint "Long-press a card for details"
+  - Tests: `cardZoom.test.ts`

@@ -35,7 +35,7 @@ import { SheetDock } from "./components/SheetDock.js";
 import { HowToPlay } from "./components/HowToPlay.js";
 import { CardGallery } from "./components/CardGallery.js";
 import { CardZoom, type CardZoomHandlers, type CardZoomState, type ZoomSource } from "./components/CardZoom.js";
-import { DEFAULT_CARD_ZOOM_DELAY_MS } from "./cardZoom.js";
+import { DEFAULT_CARD_ZOOM_DELAY_MS, longPressHintSeen, markLongPressHintSeen } from "./cardZoom.js";
 import { prefersReducedMotion, roundCardMotion } from "./cardMotion.js";
 import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, cardDef } from "../engine/cards.js";
@@ -1444,6 +1444,14 @@ export function App() {
   const cardDragActiveRef = useRef(false);
   cardDragActiveRef.current = cardDrag !== null;
   const zoomDelayMs = playerOptions.cardZoomDelayMs ?? DEFAULT_CARD_ZOOM_DELAY_MS;
+  // One-time touch hint: shown until the first long-press zoom or its ✕
+  const [longPressHintDone, setLongPressHintDone] = useState(() =>
+    longPressHintSeen(typeof localStorage === "undefined" ? null : localStorage)
+  );
+  const dismissLongPressHint = useCallback(() => {
+    markLongPressHintSeen(typeof localStorage === "undefined" ? null : localStorage);
+    setLongPressHintDone(true);
+  }, []);
   const zoomHandlers = useMemo<CardZoomHandlers>(() => {
     const box = (el: Element) => {
       const r = el.getBoundingClientRect();
@@ -1471,10 +1479,11 @@ export function App() {
       info(cardId: string, el: Element, source: ZoomSource) {
         clearTimer();
         setCardZoom({ cardId, anchor: box(el), pinned: true, source });
+        if (isTouchInput()) dismissLongPressHint();
       },
       infoAlways: zoomDelayMs <= 0,
     };
-  }, [zoomDelayMs]);
+  }, [zoomDelayMs, dismissLongPressHint]);
   const closeCardZoom = useCallback(() => setCardZoom(null), []);
 
   /** Whether a screen point is on the map, and the planet there */
@@ -3133,6 +3142,7 @@ export function App() {
                 locked={isReady}
                 zoom={zoomHandlers}
                 motion={cardMotion}
+                hint={inputMode === "touch" && !longPressHintDone ? { text: "Long-press a card for details", onDismiss: dismissLongPressHint } : null}
               />
             )}
             <PlanetActionPanel

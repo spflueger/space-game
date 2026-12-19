@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { cardArt } from "../cardArt.js";
 import { cardBubbles } from "../cards.js";
-import { noteLeader, zoomPosition, type Box } from "../cardZoom.js";
+import { centrePosition, liftPosition, noteLeader, zoomPosition, type Box } from "../cardZoom.js";
+import { isTouchInput } from "../inputMode.js";
 import { GalleryCard } from "./CardGallery.js";
 import { bubbleAccentClass } from "./CardBubbles.js";
 
@@ -22,9 +23,12 @@ export function CardArt({ cardId, class: extra = "" }: { cardId: string; class?:
   return <span class={`card-art ${extra}`.trim()} aria-hidden="true" dangerouslySetInnerHTML={{ __html: cardArt(cardId) }} />;
 }
 
-/** The small "i" button that opens the zoom on touch screens (hidden where a mouse can hover). */
+/**
+ * The small "i" button that opens the zoom with a mouse when the hover zoom is switched off (⚙
+ * option). Touch input opens the zoom by a long-press instead (owner 2026-12-19: no "i" on cards).
+ */
 export function CardInfoButton({ cardId, source, zoom }: { cardId: string; source: ZoomSource; zoom?: CardZoomHandlers }) {
-  if (!zoom) return null;
+  if (!zoom?.infoAlways || isTouchInput()) return null;
   return (
     <button
       type="button"
@@ -45,7 +49,7 @@ export function CardInfoButton({ cardId, source, zoom }: { cardId: string; sourc
 export interface CardZoomState {
   cardId: string;
   anchor: Box;
-  /** Opened by "i" (touch): stays until ✕ or a tap outside; else it follows the hover */
+  /** Opened by a long-press (touch) or "i" (mouse, hover zoom off): stays until ✕ or a tap; else it follows the hover */
   pinned: boolean;
   source: ZoomSource;
 }
@@ -70,14 +74,27 @@ export function CardZoom({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const touch = isTouchInput();
+  const [pos, setPos] = useState<{ left: number; top: number; from: string } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    setPos(
-      zoomPosition(zoom.anchor, { width: el.offsetWidth, height: el.offsetHeight }, { width: window.innerWidth, height: window.innerHeight })
-    );
-  }, [zoom.cardId, zoom.anchor.left, zoom.anchor.top]);
+    const size = { width: el.offsetWidth, height: el.offsetHeight };
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const cardWidth = el.querySelector<HTMLElement>(".card-zoom-card")?.offsetWidth ?? size.width;
+    // Touch: the middle of the screen; mouse: lifted out of the hovered card, or beside it when pinned
+    const p = zoom.pinned
+      ? touch
+        ? centrePosition(size, viewport)
+        : zoomPosition(zoom.anchor, size, viewport)
+      : liftPosition(zoom.anchor, size, viewport, cardWidth);
+    // The lift starts as the hovered card (its place and size) and grows to the full card
+    const a = zoom.anchor;
+    const s = Math.min(1, (a.right - a.left) / Math.max(1, cardWidth));
+    const dx = (a.left + a.right) / 2 - (p.left + cardWidth / 2);
+    const dy = (a.top + a.bottom) / 2 - (p.top + size.height / 2);
+    setPos({ ...p, from: `translate(${dx}px, ${dy}px) scale(${s})` });
+  }, [zoom.cardId, zoom.anchor.left, zoom.anchor.top, zoom.pinned, touch]);
 
   // Notes from the rightmost bubble to the leftmost, so the leader lines nest without crossing
   const notes = cardBubbles(zoom.cardId).reverse();
@@ -102,11 +119,15 @@ export function CardZoom({
   const card = (
     <div
       ref={ref}
-      class={`card-zoom${zoom.pinned ? " card-zoom-pinned" : ""}`}
-      style={{ left: `${pos?.left ?? -9999}px`, top: `${pos?.top ?? -9999}px` }}
+      class={`card-zoom${zoom.pinned ? " card-zoom-pinned" : pos ? " card-zoom-lift" : ""}`}
+      style={{ left: `${pos?.left ?? -9999}px`, top: `${pos?.top ?? -9999}px`, "--lift-from": pos?.from ?? "none" } as Record<string, string>}
       role={zoom.pinned ? "dialog" : undefined}
       aria-label="Card details"
-      onClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        // Touch: a tap anywhere closes the long-press zoom
+        if (zoom.pinned && touch) onClose();
+      }}
     >
       <div class="card-zoom-card">
         <GalleryCard cardId={zoom.cardId} large />

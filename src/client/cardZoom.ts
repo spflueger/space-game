@@ -48,3 +48,63 @@ export function noteLeader(note: Box, bubble: Box, tip = 5): { d: string; end: {
   const endY = y > bubble.bottom ? bubble.bottom : bubble.top;
   return { d: `M${x0} ${y}H${x}V${endY}`, end: { x, y: endY } };
 }
+
+/**
+ * The hover lift with a mouse (owner feedback 2026-12-16: "as if you pick up the card to read it"):
+ * the enlarged card grows out of the hovered card itself instead of popping up beside it. The card
+ * part (`cardWidth` px wide, the notes sit to its right) is centred on the hovered card and raised
+ * by `raise` px, then the whole box is clamped inside the viewport (a card in a bottom bar is
+ * pushed up from the bottom edge).
+ */
+export function liftPosition(
+  anchor: Box,
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
+  cardWidth = size.width,
+  raise = 12,
+  margin = 8
+): { left: number; top: number } {
+  const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, Math.max(min, max)));
+  const left = (anchor.left + anchor.right) / 2 - cardWidth / 2;
+  const top = (anchor.top + anchor.bottom) / 2 - size.height / 2 - raise;
+  return {
+    left: clamp(left, margin, viewport.width - size.width - margin),
+    top: clamp(top, margin, viewport.height - size.height - margin),
+  };
+}
+
+/** The touch zoom (long-press): the card with its notes in the middle of the screen. */
+export function centrePosition(
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
+  margin = 8
+): { left: number; top: number } {
+  return {
+    left: Math.max(margin, (viewport.width - size.width) / 2),
+    top: Math.max(margin, (viewport.height - size.height) / 2),
+  };
+}
+
+/** How long a finger rests on a card before its zoom opens (ms). */
+export const LONG_PRESS_MS = 400;
+/** Movement (px) that turns a press into a drag or a scroll, so no long-press. */
+export const LONG_PRESS_SLOP_PX = 10;
+
+/** The one-time touch hint "Long-press a card for details" is shown until the first long-press. */
+export const LONG_PRESS_HINT_KEY = "space_game_hint_long_press";
+
+export function longPressHintSeen(storage: Pick<Storage, "getItem"> | null): boolean {
+  try {
+    return storage?.getItem(LONG_PRESS_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markLongPressHintSeen(storage: Pick<Storage, "setItem"> | null): void {
+  try {
+    storage?.setItem(LONG_PRESS_HINT_KEY, "1");
+  } catch {
+    // Storage blocked: the hint shows again next time
+  }
+}

@@ -3156,8 +3156,11 @@ html[data-layout="side"] .lobby-container {
 .card-info-btn-always {
   display: block;
 }
-html[data-input="touch"] .card-info-btn {
-  display: block;
+/* Touch: a long-press opens the zoom, so no "i" on the cards and no browser menu on a long-press */
+html[data-input="touch"] .card-tile,
+html[data-input="touch"] .gallery-card {
+  -webkit-touch-callout: none;
+  user-select: none;
 }
 .card-discard-drop {
   display: inline-flex;
@@ -4371,4 +4374,48 @@ html[data-input="touch"] .target-banner-cancel {
 .side-drawer.is-open ~ .target-banner {
   left: calc(50% + var(--drawer-w) / 2);
   max-width: min(560px, calc(100% - var(--drawer-w) - 24px));
+}
+
+/* Hover lift with a mouse (owner feedback 2026-12-16): the card grows out of the hovered card,
+   like picking it up to read it */
+.card-zoom-lift {
+  animation: card-zoom-lift 150ms ease-out both;
+}
+@keyframes card-zoom-lift {
+  from {
+    transform: var(--lift-from);
+    opacity: 0.6;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-zoom-lift {
+    animation: none;
+  }
+}
+/* One-time touch hint above the hand */
+.card-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 8px;
+  background: rgba(56, 189, 248, 0.08);
+  color: #bae6fd;
+  font-size: 12px;
+}
+.card-hint-close {
+  min-width: 44px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 15px;
+  cursor: pointer;
 }
