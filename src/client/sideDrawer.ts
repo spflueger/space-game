@@ -5,7 +5,7 @@
  */
 
 /** The drawer's panels; a new panel adds its id here and a tab in `DRAWER_TABS`. */
-export type DrawerTabId = "log";
+export type DrawerTabId = "log" | "orders";
 
 export interface DrawerTab {
   id: DrawerTabId;
@@ -15,7 +15,11 @@ export interface DrawerTab {
   key: string;
 }
 
-export const DRAWER_TABS: readonly DrawerTab[] = [{ id: "log", icon: "📜", label: "Battle log", key: "L" }];
+export const DRAWER_TABS: readonly DrawerTab[] = [
+  { id: "log", icon: "📜", label: "Battle log", key: "L" },
+  // The planet orders, the mission queue and the DEV game history (owner feedback 2026-12-17)
+  { id: "orders", icon: "📋", label: "Orders", key: "O" },
+];
 
 export const SIDE_DRAWER_STORAGE_KEY = "space_game_side_drawer";
 /** The old fold-out log panel's key: "1" meant folded, so the drawer starts closed for that player */

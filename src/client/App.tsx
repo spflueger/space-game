@@ -266,6 +266,7 @@ export function App() {
   const [drawerTab, setDrawerTab] = useState<DrawerTabId | null>(() =>
     loadDrawerTab(typeof localStorage === "undefined" ? null : localStorage)
   );
+  const lastDrawerTabRef = useRef<DrawerTabId>("log");
   const toggleDrawer = useCallback((tab: DrawerTabId) => {
     setDrawerTab((open) => {
       const next = toggleDrawerTab(open, tab);
@@ -288,6 +289,11 @@ export function App() {
   const [selectedPlanetId, setSelectedPlanetId] = useState<string | null>(null);
   // DEV view (SPEC §3.7): god mode plus the game history. Only offered on a DEV_MODE server.
   const [devView, setDevView] = useState(false);
+  // The DEV view opens the orders drawer by itself: its game history lives there (owner feedback
+  // 2026-12-17). Not stored: the stored tab stays the player's own choice.
+  useEffect(() => {
+    if (devView) setDrawerTab("orders");
+  }, [devView]);
   const [historyRecord, setHistoryRecord] = useState<GameRecord | null>(null);
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -2648,6 +2654,107 @@ export function App() {
     return () => ro.disconnect();
   }, [cardBarEl, drawerTab, marketOpen]);
 
+  // Planet orders, mission queue and the DEV game history: the left drawer's Orders tab on wide
+  // screens (owner feedback 2026-12-17), the sheet or side panel on phones
+  const ordersPanels = (
+    <>
+      <PlanetActionPanel
+        selectedPlanetId={selectedPlanetId}
+        view={view}
+        playerId={playerId}
+        availableForces={selectedPlanetId ? getAvailableForces(selectedPlanetId) : 0}
+        onGenerate={() => {
+          if (orderDraft && view && selectedPlanetId) {
+            const res = toggleOrSwitchBubbleAction(
+              orderDraft,
+              view,
+              selectedPlanetId,
+              "GENERATE"
+            );
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Generate failed");
+          }
+        }}
+        onMuster={() => {
+          if (orderDraft && view && selectedPlanetId) {
+            const res = toggleMusterOrder(orderDraft, view, selectedPlanetId);
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Muster failed");
+          }
+        }}
+        musterQueued={!!selectedPlanetId && hasPlanetMusterOrder(orderDraft, selectedPlanetId)}
+        onRelocateCapital={() => {
+          if (orderDraft && view && selectedPlanetId) {
+            const res = toggleRelocateCapitalOrder(orderDraft, view, selectedPlanetId);
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Capital relocation failed");
+          }
+        }}
+        relocationQueued={!!selectedPlanetId && draftedRelocation(orderDraft) === selectedPlanetId}
+        relocationBlocked={selectedPlanetId && view ? relocationBlockedReason(orderDraft, view, selectedPlanetId) : null}
+        onScan={() => {
+          if (orderDraft && view && selectedPlanetId) {
+            const res = toggleOrSwitchBubbleAction(orderDraft, view, selectedPlanetId, "SCAN");
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Scan failed");
+          }
+        }}
+        onSendForces={(targetId, amount) => {
+          if (selectedPlanetId) {
+            applySendForces(selectedPlanetId, targetId, amount);
+          }
+        }}
+        retreatQueued={
+          !!selectedPlanetId &&
+          !!orderDraft?.orders.some((o) => o.type === "RETREAT" && o.planetId === selectedPlanetId)
+        }
+        onRetreat={(targetId) => {
+          if (orderDraft && view && selectedPlanetId && !viewingPastRef.current) {
+            const res = addRetreatOrder(orderDraft, view, selectedPlanetId, targetId);
+            if (res.success) handleOrdersChanged(res.nextState);
+            else handleOrderError(res.error || "Retreat failed");
+          }
+        }}
+      />
+
+      {!spectator && (
+        <PendingOrders
+          orders={orderDraft?.orders ?? []}
+          view={view}
+          isReady={isReady}
+          isGameOver={sessionState?.roundInfo.isGameOver ?? false}
+          onRemoveOrder={(idx) => {
+            if (orderDraft) {
+              const updated = removeDraftOrder(orderDraft, idx);
+              handleOrdersChanged(updated);
+            }
+          }}
+        />
+      )}
+
+      {devView && (
+        <HistoryPanel
+          rows={historyRecord ? buildMoveList(historyRecord.rounds, view?.players ?? {}) : []}
+          selected={historyIndex}
+          liveRound={sessionState?.roundInfo.round ?? 1}
+          loading={historyLoading}
+          error={historyError}
+          onSelect={setHistoryIndex}
+          onStep={handleHistoryStep}
+          onPlayRound={handlePlayHistoryRound}
+          phase={historyPhase}
+          hasEnd={historyRecord !== null && historyIndex !== null && roundEndState(historyRecord, historyIndex) !== null}
+          onShowPhase={showHistoryPhase}
+          onDownload={handleDownloadRecord}
+        />
+      )}
+    </>
+  );
+
+  // The drawer keeps showing the last tab while it slides out
+  if (drawerTab !== null) lastDrawerTabRef.current = drawerTab;
+  const drawerContentTab = drawerTab ?? lastDrawerTabRef.current;
+
   const readyBar = (showToggle: boolean) => (
     <ReadyBar
       isReady={isReady}
@@ -2830,8 +2937,14 @@ export function App() {
         >
           {/* The battle log slides in over the map's left edge on wide screens; phones keep it in the sheet */}
           {layout === "wide" && (
-            <SideDrawer openTab={drawerTab} onToggleTab={toggleDrawer} badges={{ log: newLogEvents }}>
-              {drawerTab === "log" && battleLog}
+            <SideDrawer openTab={drawerTab} onToggleTab={toggleDrawer} badges={{ log: newLogEvents, orders: orderDraft?.orders.length ?? 0 }}>
+              {drawerContentTab === "orders" ? (
+                <div class="drawer-orders" id="drawer-orders">
+                  {ordersPanels}
+                </div>
+              ) : (
+                battleLog
+              )}
             </SideDrawer>
           )}
           {/* Wide screens: the hand and its piles float in a bar over the map's bottom (SPEC §3.8.1) */}
@@ -3253,97 +3366,7 @@ export function App() {
             {/* Phones: the dock holds the Ready toggle; the roster and Surrender open with the sheet */}
             {layout === "sheet" && readyBar(false)}
             {cardPanelProps && layout !== "wide" && <CardPanel {...cardPanelProps} part="all" />}
-            <PlanetActionPanel
-              selectedPlanetId={selectedPlanetId}
-              view={view}
-              playerId={playerId}
-              availableForces={selectedPlanetId ? getAvailableForces(selectedPlanetId) : 0}
-              onGenerate={() => {
-                if (orderDraft && view && selectedPlanetId) {
-                  const res = toggleOrSwitchBubbleAction(
-                    orderDraft,
-                    view,
-                    selectedPlanetId,
-                    "GENERATE"
-                  );
-                  if (res.success) handleOrdersChanged(res.nextState);
-                  else handleOrderError(res.error || "Generate failed");
-                }
-              }}
-              onMuster={() => {
-                if (orderDraft && view && selectedPlanetId) {
-                  const res = toggleMusterOrder(orderDraft, view, selectedPlanetId);
-                  if (res.success) handleOrdersChanged(res.nextState);
-                  else handleOrderError(res.error || "Muster failed");
-                }
-              }}
-              musterQueued={!!selectedPlanetId && hasPlanetMusterOrder(orderDraft, selectedPlanetId)}
-              onRelocateCapital={() => {
-                if (orderDraft && view && selectedPlanetId) {
-                  const res = toggleRelocateCapitalOrder(orderDraft, view, selectedPlanetId);
-                  if (res.success) handleOrdersChanged(res.nextState);
-                  else handleOrderError(res.error || "Capital relocation failed");
-                }
-              }}
-              relocationQueued={!!selectedPlanetId && draftedRelocation(orderDraft) === selectedPlanetId}
-              relocationBlocked={selectedPlanetId && view ? relocationBlockedReason(orderDraft, view, selectedPlanetId) : null}
-              onScan={() => {
-                if (orderDraft && view && selectedPlanetId) {
-                  const res = toggleOrSwitchBubbleAction(orderDraft, view, selectedPlanetId, "SCAN");
-                  if (res.success) handleOrdersChanged(res.nextState);
-                  else handleOrderError(res.error || "Scan failed");
-                }
-              }}
-              onSendForces={(targetId, amount) => {
-                if (selectedPlanetId) {
-                  applySendForces(selectedPlanetId, targetId, amount);
-                }
-              }}
-              retreatQueued={
-                !!selectedPlanetId &&
-                !!orderDraft?.orders.some((o) => o.type === "RETREAT" && o.planetId === selectedPlanetId)
-              }
-              onRetreat={(targetId) => {
-                if (orderDraft && view && selectedPlanetId && !viewingPastRef.current) {
-                  const res = addRetreatOrder(orderDraft, view, selectedPlanetId, targetId);
-                  if (res.success) handleOrdersChanged(res.nextState);
-                  else handleOrderError(res.error || "Retreat failed");
-                }
-              }}
-            />
-
-            {!spectator && (
-              <PendingOrders
-                orders={orderDraft?.orders ?? []}
-                view={view}
-                isReady={isReady}
-                isGameOver={sessionState?.roundInfo.isGameOver ?? false}
-                onRemoveOrder={(idx) => {
-                  if (orderDraft) {
-                    const updated = removeDraftOrder(orderDraft, idx);
-                    handleOrdersChanged(updated);
-                  }
-                }}
-              />
-            )}
-
-            {devView && (
-              <HistoryPanel
-                rows={historyRecord ? buildMoveList(historyRecord.rounds, view?.players ?? {}) : []}
-                selected={historyIndex}
-                liveRound={sessionState?.roundInfo.round ?? 1}
-                loading={historyLoading}
-                error={historyError}
-                onSelect={setHistoryIndex}
-                onStep={handleHistoryStep}
-                onPlayRound={handlePlayHistoryRound}
-                phase={historyPhase}
-                hasEnd={historyRecord !== null && historyIndex !== null && roundEndState(historyRecord, historyIndex) !== null}
-                onShowPhase={showHistoryPhase}
-                onDownload={handleDownloadRecord}
-              />
-            )}
-
+            {layout !== "wide" && ordersPanels}
             {layout !== "wide" && battleLog}
           </div>
           {/* Fixed footer: the Ready toggle never moves, however long the order list gets */}

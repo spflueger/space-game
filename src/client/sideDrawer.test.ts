@@ -17,7 +17,7 @@ const memory = (init: Record<string, string> = {}): DrawerStorage & { data: Reco
 
 describe("side drawer (SPEC §3.9)", () => {
   it("has the battle log tab with its shortcut", () => {
-    expect(DRAWER_TABS.map((t) => t.id)).toEqual(["log"]);
+    expect(DRAWER_TABS.map((t) => t.id)).toEqual(["log", "orders"]);
     expect(drawerTabForKey("l")).toBe("log");
     expect(drawerTabForKey("L")).toBe("log");
     expect(drawerTabForKey("x")).toBeNull();
@@ -55,5 +55,20 @@ describe("side drawer (SPEC §3.9)", () => {
   it("a click on the open tab closes the drawer, on another one switches", () => {
     expect(toggleDrawerTab(null, "log")).toBe("log");
     expect(toggleDrawerTab("log", "log")).toBeNull();
+  });
+
+  it("has the orders as the second tab, and opening one tab closes the other", () => {
+    expect(DRAWER_TABS.map((t) => t.id)).toEqual(["log", "orders"]);
+    expect(toggleDrawerTab("log", "orders")).toBe("orders");
+    expect(toggleDrawerTab("orders", "log")).toBe("log");
+    expect(toggleDrawerTab("orders", "orders")).toBeNull();
+    expect(drawerTabForKey("o")).toBe("orders");
+  });
+
+  it("remembers the orders tab", () => {
+    const data: Record<string, string> = {};
+    const storage = { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => void (data[k] = v) };
+    saveDrawerTab(storage, "orders");
+    expect(loadDrawerTab(storage)).toBe("orders");
   });
 });
