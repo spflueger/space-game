@@ -31,3 +31,20 @@ export function zoomPosition(
   if (anchor.top - gap - size.height >= margin) return { left, top: anchor.top - gap - size.height };
   return { left, top: clamp(anchor.bottom + gap, margin, viewport.height - size.height - margin) };
 }
+
+/**
+ * The leader line from a zoom note to the bubble it explains, in zoom-box coordinates. The note
+ * sits right of the card; the line starts at the tip of its arrow (`tip` px left of the note) and
+ * runs straight to the bubble when level with it, else across to the bubble's centre and then up
+ * (or down) to it. Notes ordered by bubble from right to left give lines that never cross.
+ */
+export function noteLeader(note: Box, bubble: Box, tip = 5): { d: string; end: { x: number; y: number } } {
+  const y = (note.top + note.bottom) / 2;
+  const x0 = note.left - tip;
+  if (y >= bubble.top && y <= bubble.bottom) {
+    return { d: `M${x0} ${y}H${bubble.right}`, end: { x: bubble.right, y } };
+  }
+  const x = (bubble.left + bubble.right) / 2;
+  const endY = y > bubble.bottom ? bubble.bottom : bubble.top;
+  return { d: `M${x0} ${y}H${x}V${endY}`, end: { x, y: endY } };
+}

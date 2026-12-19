@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { cardArt } from "../cardArt.js";
-import { zoomPosition, type Box } from "../cardZoom.js";
+import { cardBubbles } from "../cards.js";
+import { noteLeader, zoomPosition, type Box } from "../cardZoom.js";
 import { GalleryCard } from "./CardGallery.js";
+import { bubbleAccentClass } from "./CardBubbles.js";
 
 /** Where a zoomed card comes from: the hand offers a Discard item. */
 export type ZoomSource = "hand" | "market" | "gallery";
@@ -48,8 +50,16 @@ export interface CardZoomState {
   source: ZoomSource;
 }
 
+interface Leader {
+  kind: string;
+  accent: string;
+  d: string;
+  end: { x: number; y: number };
+}
+
 /**
- * The enlarged card with all details, next to its card and inside the viewport. A hover zoom
+ * The enlarged card with all details, next to its card and inside the viewport. Beside it a compact
+ * note per icon bubble, joined to its bubble by a leader line in the bubble's colour. A hover zoom
  * ignores the pointer; a pinned one has ✕ and closes on a tap outside.
  */
 export function CardZoom({
@@ -69,6 +79,26 @@ export function CardZoom({
     );
   }, [zoom.cardId, zoom.anchor.left, zoom.anchor.top]);
 
+  // Notes from the rightmost bubble to the leftmost, so the leader lines nest without crossing
+  const notes = cardBubbles(zoom.cardId).reverse();
+  const [leaders, setLeaders] = useState<Leader[]>([]);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const origin = el.getBoundingClientRect();
+    const rel = (e: Element): Box => {
+      const r = e.getBoundingClientRect();
+      return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
+    };
+    const next: Leader[] = [];
+    for (const note of Array.from(el.querySelectorAll<HTMLElement>(".card-zoom-note"))) {
+      const kind = note.dataset.note ?? "";
+      const bubble = el.querySelector(`.card-zoom-card [data-bubble="${kind}"]`);
+      if (bubble) next.push({ kind, accent: note.dataset.accent ?? "", ...noteLeader(rel(note), rel(bubble)) });
+    }
+    setLeaders(next);
+  }, [zoom.cardId]);
+
   const card = (
     <div
       ref={ref}
@@ -78,14 +108,39 @@ export function CardZoom({
       aria-label="Card details"
       onClick={(e) => e.stopPropagation()}
     >
-      <GalleryCard cardId={zoom.cardId} large />
-      {zoom.pinned && (
-        <div class="card-zoom-actions">
-          <button type="button" class="btn btn-secondary btn-sm" aria-label="Close" onClick={onClose}>
-            ✕
-          </button>
-        </div>
-      )}
+      <div class="card-zoom-card">
+        <GalleryCard cardId={zoom.cardId} large />
+        {zoom.pinned && (
+          <div class="card-zoom-actions">
+            <button type="button" class="btn btn-secondary btn-sm" aria-label="Close" onClick={onClose}>
+              ✕
+            </button>
+          </div>
+        )}
+      </div>
+      <ul class="card-zoom-notes" aria-label="Card icons">
+        {notes.map((b) => {
+          const accent = bubbleAccentClass(zoom.cardId, b);
+          return (
+            <li key={b.kind} class={`card-zoom-note ${accent}`} data-note={b.kind} data-accent={accent}>
+              <span class="card-zoom-note-icon" aria-hidden="true">
+                {b.icon}
+                {b.label}
+              </span>
+              <span>{b.short}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <svg class="card-zoom-leaders" aria-hidden="true">
+        {leaders.map((l) => (
+          <g key={l.kind} class={l.accent}>
+            <path class="card-zoom-leader-under" d={l.d} />
+            <path class="card-zoom-leader" d={l.d} />
+            <circle class="card-zoom-leader-dot" cx={l.end.x} cy={l.end.y} r={2} />
+          </g>
+        ))}
+      </svg>
     </div>
   );
   if (!zoom.pinned) return card;
