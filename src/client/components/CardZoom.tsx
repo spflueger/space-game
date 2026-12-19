@@ -63,7 +63,8 @@ interface Leader {
 
 /**
  * The enlarged card with all details, next to its card and inside the viewport. Beside it a compact
- * note per icon bubble, joined to its bubble by a leader line in the bubble's colour. A hover zoom
+ * note per icon bubble, joined to its bubble by a leader line in the bubble's colour that runs
+ * around the card, never across it. A hover zoom
  * ignores the pointer; a pinned one has ✕ and closes on a tap outside.
  */
 export function CardZoom({
@@ -96,8 +97,8 @@ export function CardZoom({
     setPos({ ...p, from: `translate(${dx}px, ${dy}px) scale(${s})` });
   }, [zoom.cardId, zoom.anchor.left, zoom.anchor.top, zoom.pinned, touch]);
 
-  // Notes from the rightmost bubble to the leftmost, so the leader lines nest without crossing
-  const notes = cardBubbles(zoom.cardId).reverse();
+  // Notes in bubble order (left to right, top to bottom), so the leader lines nest without crossing
+  const notes = cardBubbles(zoom.cardId);
   const [leaders, setLeaders] = useState<Leader[]>([]);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -107,12 +108,16 @@ export function CardZoom({
       const r = e.getBoundingClientRect();
       return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
     };
+    const face = el.querySelector(".card-zoom-card .gallery-card");
+    if (!face) return;
+    const card = rel(face);
     const next: Leader[] = [];
-    for (const note of Array.from(el.querySelectorAll<HTMLElement>(".card-zoom-note"))) {
+    const items = Array.from(el.querySelectorAll<HTMLElement>(".card-zoom-note"));
+    items.forEach((note, slot) => {
       const kind = note.dataset.note ?? "";
       const bubble = el.querySelector(`.card-zoom-card [data-bubble="${kind}"]`);
-      if (bubble) next.push({ kind, accent: note.dataset.accent ?? "", ...noteLeader(rel(note), rel(bubble)) });
-    }
+      if (bubble) next.push({ kind, accent: note.dataset.accent ?? "", ...noteLeader(rel(note), rel(bubble), card, slot, items.length) });
+    });
     setLeaders(next);
   }, [zoom.cardId]);
 

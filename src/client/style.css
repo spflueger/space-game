@@ -3196,7 +3196,9 @@ html[data-input="touch"] .gallery-card {
   z-index: 450;
   display: flex;
   align-items: flex-start;
-  gap: 16px;
+  gap: 24px;
+  /* Room above the card for the leader lines' lanes (cardZoom.ts noteLeader) */
+  padding-top: 24px;
   pointer-events: none;
 }
 .card-zoom-card {
@@ -3285,7 +3287,7 @@ html[data-input="touch"] .gallery-card {
 /* Narrow phones: card and notes still fit side by side */
 @media (max-width: 440px) {
   .card-zoom {
-    gap: 12px;
+    gap: 18px;
   }
   .card-zoom-card {
     width: 196px;

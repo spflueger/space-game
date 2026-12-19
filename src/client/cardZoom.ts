@@ -33,20 +33,35 @@ export function zoomPosition(
 }
 
 /**
- * The leader line from a zoom note to the bubble it explains, in zoom-box coordinates. The note
- * sits right of the card; the line starts at the tip of its arrow (`tip` px left of the note) and
- * runs straight to the bubble when level with it, else across to the bubble's centre and then up
- * (or down) to it. Notes ordered by bubble from right to left give lines that never cross.
+ * The leader line from a zoom note to the bubble it explains, in zoom-box coordinates. The bubbles
+ * sit along the top of the card and the notes to its right, so the line never crosses the card
+ * face (owner feedback 2026-12-19): from the bubble straight up into a lane above the card, right
+ * into the gap between card and notes, down to the note and into the tip of its arrow (`tip` px
+ * left of the note). Line `slot` of `count` (bubbles and notes both in order from left to right,
+ * top to bottom) nests outside the lines after it: the leftmost bubble takes the highest lane and
+ * the gap column nearest the notes, so the lines never cross.
  */
-export function noteLeader(note: Box, bubble: Box, tip = 5): { d: string; end: { x: number; y: number } } {
-  const y = (note.top + note.bottom) / 2;
-  const x0 = note.left - tip;
-  if (y >= bubble.top && y <= bubble.bottom) {
-    return { d: `M${x0} ${y}H${bubble.right}`, end: { x: bubble.right, y } };
-  }
+export function noteLeader(
+  note: Box,
+  bubble: Box,
+  card: Box,
+  slot: number,
+  count: number,
+  tip = 5,
+  lane = 4
+): { d: string; end: { x: number; y: number } } {
+  const outer = count - 1 - slot;
   const x = (bubble.left + bubble.right) / 2;
-  const endY = y > bubble.bottom ? bubble.bottom : bubble.top;
-  return { d: `M${x0} ${y}H${x}V${endY}`, end: { x, y: endY } };
+  const laneY = card.top - lane * (outer + 1);
+  const gap = note.left - tip - card.right;
+  const step = Math.min(lane, gap / (count + 1));
+  const gapX = card.right + step * (count - slot);
+  const y = (note.top + note.bottom) / 2;
+  const r = (v: number) => Math.round(v * 10) / 10;
+  return {
+    d: `M${r(note.left - tip)} ${r(y)}H${r(gapX)}V${r(laneY)}H${r(x)}V${r(bubble.top)}`,
+    end: { x: r(x), y: r(bubble.top) },
+  };
 }
 
 /**

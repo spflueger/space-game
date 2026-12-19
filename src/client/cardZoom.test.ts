@@ -34,18 +34,32 @@ describe("card zoom position", () => {
 
 describe("card zoom note leader lines", () => {
   const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
-  const bubble = box(200, 20, 220, 40);
+  // The card from x 0 to 240 below a 24 px lane strip, the notes from x 264
+  const card = box(0, 24, 240, 360);
 
-  it("runs straight to the bubble when the note is level with it", () => {
-    expect(noteLeader(box(260, 20, 400, 40), bubble)).toEqual({ d: "M255 30H220", end: { x: 220, y: 30 } });
+  it("runs from the note around the top of the card down to its bubble, never across the card", () => {
+    // One line: the gap column halfway, the lane 4 px above the card
+    expect(noteLeader(box(264, 50, 414, 70), box(10, 29, 30, 49), card, 0, 1)).toEqual({
+      d: "M259 60H244V20H20V29",
+      end: { x: 20, y: 29 },
+    });
   });
 
-  it("runs across, then up to a bubble above the note", () => {
-    expect(noteLeader(box(260, 50, 400, 70), bubble)).toEqual({ d: "M255 60H210V40", end: { x: 210, y: 40 } });
+  it("nests the lines: the leftmost bubble takes the highest lane and the column nearest the notes", () => {
+    const bubbles = [box(10, 29, 30, 49), box(180, 29, 200, 49), box(205, 29, 225, 49)];
+    const notes = [box(264, 44, 414, 64), box(264, 70, 414, 90), box(264, 96, 414, 116)];
+    const lines = notes.map((n, i) => noteLeader(n, bubbles[i], card, i, 3));
+    expect(lines.map((l) => l.d)).toEqual([
+      "M259 54H252V12H20V29",
+      "M259 80H248V16H190V29",
+      "M259 106H244V20H215V29",
+    ]);
   });
 
-  it("runs across, then down to a bubble below the note", () => {
-    expect(noteLeader(box(260, 0, 400, 10), bubble, 0)).toEqual({ d: "M260 5H210V20", end: { x: 210, y: 20 } });
+  it("squeezes the columns into a narrow gap", () => {
+    const { d } = noteLeader(box(255, 50, 400, 70), box(10, 29, 30, 49), card, 0, 4);
+    // 10 px gap for 4 lines: 2 px apart
+    expect(d).toBe("M250 60H248V8H20V29");
   });
 });
 
