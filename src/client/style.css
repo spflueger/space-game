@@ -3194,12 +3194,17 @@ html[data-input="touch"] .gallery-card {
 .card-zoom {
   position: fixed;
   z-index: 450;
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
+  /* The notes stack above the card's top right corner: each leader line rises a little from its
+     bubble and runs straight across to its note (cardZoom.ts noteLeader) */
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: start;
+  column-gap: 16px;
   pointer-events: none;
 }
 .card-zoom-card {
+  grid-column: 1;
+  grid-row: 2;
   width: 240px;
   flex: none;
   filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.7));
@@ -3209,10 +3214,13 @@ html[data-input="touch"] .gallery-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
   width: 150px;
-  flex: none;
-  margin: 0;
-  padding: 20px 0 0;
+  /* The lowest note sits level with the lane just above the card */
+  margin: 0 0 -6px;
+  padding: 0;
   list-style: none;
 }
 .card-zoom-note {
@@ -3285,7 +3293,7 @@ html[data-input="touch"] .gallery-card {
 /* Narrow phones: card and notes still fit side by side */
 @media (max-width: 440px) {
   .card-zoom {
-    gap: 12px;
+    column-gap: 12px;
   }
   .card-zoom-card {
     width: 196px;

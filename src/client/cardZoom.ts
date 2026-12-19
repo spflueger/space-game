@@ -33,40 +33,37 @@ export function zoomPosition(
 }
 
 /**
- * The leader line from a zoom note to the bubble it explains, in zoom-box coordinates. The note
- * sits right of the card; the line starts at the tip of its arrow (`tip` px left of the note) and
- * runs straight to the bubble when level with it, else across to the bubble's centre and then up
- * (or down) to it. Notes ordered by bubble from right to left give lines that never cross.
+ * The leader line from a zoom note to the bubble it explains, in zoom-box coordinates. The notes
+ * stack above the top right corner of the card (owner feedback 2026-12-19), so the line rises a
+ * little from the top of its bubble and runs straight across, above the card, to the tip of the
+ * note's arrow (`tip` px left of the note); it never crosses the card face. Notes in bubble order
+ * (the leftmost bubble's note on top) give lines that never cross.
  */
 export function noteLeader(note: Box, bubble: Box, tip = 5): { d: string; end: { x: number; y: number } } {
-  const y = (note.top + note.bottom) / 2;
-  const x0 = note.left - tip;
-  if (y >= bubble.top && y <= bubble.bottom) {
-    return { d: `M${x0} ${y}H${bubble.right}`, end: { x: bubble.right, y } };
-  }
-  const x = (bubble.left + bubble.right) / 2;
-  const endY = y > bubble.bottom ? bubble.bottom : bubble.top;
-  return { d: `M${x0} ${y}H${x}V${endY}`, end: { x, y: endY } };
+  const r = (v: number) => Math.round(v * 10) / 10;
+  const y = r((note.top + note.bottom) / 2);
+  const x = r((bubble.left + bubble.right) / 2);
+  return { d: `M${r(note.left - tip)} ${y}H${x}V${r(bubble.top)}`, end: { x, y: r(bubble.top) } };
 }
 
 /**
  * The hover lift with a mouse (owner feedback 2026-12-16: "as if you pick up the card to read it"):
  * the enlarged card grows out of the hovered card itself instead of popping up beside it. The card
- * part (`cardWidth` px wide, the notes sit to its right) is centred on the hovered card and raised
- * by `raise` px, then the whole box is clamped inside the viewport (a card in a bottom bar is
- * pushed up from the bottom edge).
+ * part of the box (`card`: its width, its top in the box and its height; the notes sit above its
+ * right corner) is centred on the hovered card and raised by `raise` px, then the whole box is
+ * clamped inside the viewport (a card in a bottom bar is pushed up from the bottom edge).
  */
 export function liftPosition(
   anchor: Box,
   size: { width: number; height: number },
   viewport: { width: number; height: number },
-  cardWidth = size.width,
+  card: { width: number; top: number; height: number } = { width: size.width, top: 0, height: size.height },
   raise = 12,
   margin = 8
 ): { left: number; top: number } {
   const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(v, Math.max(min, max)));
-  const left = (anchor.left + anchor.right) / 2 - cardWidth / 2;
-  const top = (anchor.top + anchor.bottom) / 2 - size.height / 2 - raise;
+  const left = (anchor.left + anchor.right) / 2 - card.width / 2;
+  const top = (anchor.top + anchor.bottom) / 2 - card.top - card.height / 2 - raise;
   return {
     left: clamp(left, margin, viewport.width - size.width - margin),
     top: clamp(top, margin, viewport.height - size.height - margin),

@@ -63,7 +63,8 @@ interface Leader {
 
 /**
  * The enlarged card with all details, next to its card and inside the viewport. Beside it a compact
- * note per icon bubble, joined to its bubble by a leader line in the bubble's colour. A hover zoom
+ * note per icon bubble, stacked above the card's top right corner and joined to its bubble by a
+ * leader line in the bubble's colour that runs above the card, never across it. A hover zoom
  * ignores the pointer; a pinned one has ✕ and closes on a tap outside.
  */
 export function CardZoom({
@@ -81,23 +82,24 @@ export function CardZoom({
     if (!el) return;
     const size = { width: el.offsetWidth, height: el.offsetHeight };
     const viewport = { width: window.innerWidth, height: window.innerHeight };
-    const cardWidth = el.querySelector<HTMLElement>(".card-zoom-card")?.offsetWidth ?? size.width;
+    const cardEl = el.querySelector<HTMLElement>(".card-zoom-card");
+    const card = { width: cardEl?.offsetWidth ?? size.width, top: cardEl?.offsetTop ?? 0, height: cardEl?.offsetHeight ?? size.height };
     // Touch: the middle of the screen; mouse: lifted out of the hovered card, or beside it when pinned
     const p = zoom.pinned
       ? touch
         ? centrePosition(size, viewport)
         : zoomPosition(zoom.anchor, size, viewport)
-      : liftPosition(zoom.anchor, size, viewport, cardWidth);
+      : liftPosition(zoom.anchor, size, viewport, card);
     // The lift starts as the hovered card (its place and size) and grows to the full card
     const a = zoom.anchor;
-    const s = Math.min(1, (a.right - a.left) / Math.max(1, cardWidth));
-    const dx = (a.left + a.right) / 2 - (p.left + cardWidth / 2);
-    const dy = (a.top + a.bottom) / 2 - (p.top + size.height / 2);
+    const s = Math.min(1, (a.right - a.left) / Math.max(1, card.width));
+    const dx = (a.left + a.right) / 2 - (p.left + card.width / 2);
+    const dy = (a.top + a.bottom) / 2 - (p.top + card.top + card.height / 2);
     setPos({ ...p, from: `translate(${dx}px, ${dy}px) scale(${s})` });
   }, [zoom.cardId, zoom.anchor.left, zoom.anchor.top, zoom.pinned, touch]);
 
-  // Notes from the rightmost bubble to the leftmost, so the leader lines nest without crossing
-  const notes = cardBubbles(zoom.cardId).reverse();
+  // Notes in bubble order (left to right, top to bottom), so the leader lines nest without crossing
+  const notes = cardBubbles(zoom.cardId);
   const [leaders, setLeaders] = useState<Leader[]>([]);
   useLayoutEffect(() => {
     const el = ref.current;
