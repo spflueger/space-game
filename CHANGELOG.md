@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.6.0](https://github.com/spflueger/space-game/compare/v0.5.0...v0.6.0) (2026-12-19)
+
+
+### Features
+
+* **client:** move ready into the top bar and the rest into a menu ([#30](https://github.com/spflueger/space-game/issues/30)) ([258446a](https://github.com/spflueger/space-game/commit/258446a0d144d525f173e8856386f6280e39b902))
+* **client:** open the god view and whole-game replay to everyone after the game ([df30a12](https://github.com/spflueger/space-game/commit/df30a129eebb3d618b41f2aa489d251f4ed99f18))
+* **engine:** let the long-range scanner scan by itself in deep space ([4290863](https://github.com/spflueger/space-game/commit/429086330145a7bf4fc50a43a30d05af46c96f5c))
+* **engine:** rebalance the command deck and remember scanned equipment ([020fc97](https://github.com/spflueger/space-game/commit/020fc97aa488bbf6b4abdf867fb1eb06c9f3cde6))
+
+
+### Bug Fixes
+
+* **client:** route the card zoom leader lines around the card ([#31](https://github.com/spflueger/space-game/issues/31)) ([f09cc13](https://github.com/spflueger/space-game/commit/f09cc133e0de2418d7f72d059bf9e8229d4dea86))
+
 ## [0.5.0](https://github.com/spflueger/space-game/compare/v0.4.0...v0.5.0) (2026-12-19)
 
 
