@@ -992,3 +992,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/inputMode.ts`, `src/client/useLayoutMode.ts`, `src/client/style.css`
   - Build: `html[data-input]` = `mouse` | `touch` from the hover capability, independent of `data-layout`; touch styles key on it (tablet = wide + touch)
   - Tests: `inputMode.test.ts`
+
+- [x] **T153. Card target prompt as a banner over the map** (branch `b16f7a2`)
+  - Files: `src/client/components/TargetBanner.tsx`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
+  - Tests: banner text helper

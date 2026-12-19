@@ -4315,3 +4315,60 @@ html[data-input="touch"] .card-queued-undo {
   min-width: 44px;
   min-height: 44px;
 }
+
+/* Card target banner over the map's bottom edge (SPEC §3.8.1): only Cancel takes pointer events */
+.target-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 47;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(560px, calc(100% - 24px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  background: rgba(13, 19, 34, 0.94);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  color: #fde68a;
+  font-size: 13px;
+  pointer-events: none;
+  animation: target-banner-in 0.18s ease-out both;
+}
+.target-banner-card {
+  color: #facc15;
+  margin-right: 2px;
+}
+.target-banner-cancel {
+  flex: none;
+  pointer-events: auto;
+  border-radius: 999px;
+}
+html[data-input="touch"] .target-banner-cancel {
+  min-height: 44px;
+  padding: 0 18px;
+}
+@keyframes target-banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .target-banner {
+    animation: none;
+  }
+}
+/* Centred over the part of the map the open drawer leaves free */
+.side-drawer.is-open ~ .target-banner {
+  left: calc(50% + var(--drawer-w) / 2);
+  max-width: min(560px, calc(100% - var(--drawer-w) - 24px));
+}

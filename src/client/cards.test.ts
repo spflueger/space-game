@@ -15,6 +15,7 @@ import {
   handLeft,
   handLeftSlots,
   selectedHandSlot,
+  targetBannerText,
   instantPlayOrder,
   isInstantPlay,
   nextCardTarget,
@@ -330,5 +331,18 @@ describe("identical hand copies (owner feedback 2026-12-16)", () => {
   it("finds the tile of the copy", () => {
     expect(handCardSelector("supply", 4)).toBe('#card-hand [data-card="supply"][data-slot="4"]');
     expect(handCardSelector("supply")).toBe('#card-hand [data-card="supply"]');
+  });
+});
+
+describe("target banner (SPEC §3.8.1)", () => {
+  it("names the card and what to pick, tap on touch", () => {
+    expect(targetBannerText({ cardId: "supply", targets: {} }, false)).toEqual({ card: "Supply", prompt: "Produce: Click one of your planets" });
+    expect(targetBannerText({ cardId: "raider", targets: {} }, true)?.prompt).toBe("Assault: Tap the planet you attack");
+  });
+
+  it("is empty without a play or when every target is picked", () => {
+    expect(targetBannerText(null, false)).toBeNull();
+    expect(targetBannerText({ cardId: "trade", targets: {} }, false)).toBeNull();
+    expect(targetBannerText({ cardId: "supply", targets: { produce: "a" } }, false)).toBeNull();
   });
 });

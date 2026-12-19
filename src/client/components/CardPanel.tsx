@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import type { PlayerView } from "../../engine/view.js";
 import type { CardPlayMode, Order } from "../../types.js";
 import {
@@ -13,13 +13,10 @@ import {
 } from "../../engine/cards.js";
 import { allyText } from "../../engine/ally.js";
 import {
-  TARGET_PROMPT,
   cardFaceText,
   creditsLeft,
   handLeftSlots,
   selectedHandSlot,
-  isInstantPlay,
-  nextCardTarget,
   offersLeft,
   bidOn,
   type CardTargeting,
@@ -176,7 +173,6 @@ export function CardPanel({
   const activeSlot = selectedHandSlot(handSlots, targeting);
   const offers = offersLeft(view, orders);
   const credits = creditsLeft(view, orders);
-  const need = targeting ? nextCardTarget(targeting) : null;
   const targetingName = targeting ? (cardDef(targeting.cardId)?.name ?? targeting.cardId) : "";
   const queued = queuedCardOrders(view, orders);
   const drawn = motion && orders.length === 0 ? Math.min(motion.drawn, hand.length) : 0;
@@ -228,15 +224,7 @@ export function CardPanel({
           </button>
         </div>
       )}
-      {targeting && need && (
-        <div class="card-targeting" id="card-targeting">
-          {targetingName}: {need.label}, {TARGET_PROMPT[need.target!]}
-          {isInstantPlay(targeting.cardId, targeting.mode) ? " · draws at once, cannot be undone" : ""}
-          <button type="button" class="btn btn-secondary card-cancel" onClick={onCancelTargeting}>
-            Cancel
-          </button>
-        </div>
-      )}
+      {/* The prompt for a target is a banner over the map (TargetBanner.tsx) */}
       <div class="card-row" id="card-hand">
         <span
           key={`draw-${motion?.reshuffled ? motion.key : 0}`}

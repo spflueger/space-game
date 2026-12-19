@@ -87,6 +87,19 @@ export const TARGET_PROMPT: Readonly<Record<TargetKind, string>> = {
   move: "click the destination of one of your queued moves",
 };
 
+/**
+ * The words of the target banner over the map (SPEC §3.8.1) while a play waits for a target:
+ * the card's name and what to pick, "tap" with touch input. Null when no target is needed.
+ */
+export function targetBannerText(t: CardTargeting | null, touch: boolean): { card: string; prompt: string } | null {
+  if (!t) return null;
+  const need = nextCardTarget(t);
+  if (!need?.target) return null;
+  const pick = TARGET_PROMPT[need.target].replace(/^click/, touch ? "Tap" : "Click");
+  const locks = isInstantPlay(t.cardId, t.mode) ? " · draws at once, cannot be undone" : "";
+  return { card: cardDef(t.cardId)?.name ?? t.cardId, prompt: `${need.label}: ${pick}${locks}` };
+}
+
 /** The biggest queued Move of the draft to `planetId` (Stealth target, DDR-009 §2), as moveKey. */
 export function moveTargetTo(orders: readonly Order[], planetId: string): string | null {
   const sends = orders

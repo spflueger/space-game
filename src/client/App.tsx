@@ -4,6 +4,7 @@ import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
 import { BattleLog } from "./components/BattleLog.js";
 import { SideDrawer } from "./components/SideDrawer.js";
+import { TargetBanner } from "./components/TargetBanner.js";
 import { isTouchInput } from "./inputMode.js";
 import { useInputMode } from "./useInputMode.js";
 import { drawerTabForKey, loadDrawerTab, saveDrawerTab, toggleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
@@ -295,7 +296,7 @@ export function App() {
   // Responsive layout: published as `html[data-layout]` (wide | sheet | side) for the CSS
   const layout = useLayoutMode();
   // Mouse or touch, independent of the layout: a tablet is the wide layout with touch input
-  useInputMode();
+  const inputMode = useInputMode();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -2722,6 +2723,8 @@ export function App() {
               {drawerTab === "log" && battleLog}
             </SideDrawer>
           )}
+          {/* While a card waits for its target, a banner over the map says what to pick (SPEC §3.8.1) */}
+          <TargetBanner targeting={cardTargeting} touch={inputMode === "touch"} onCancel={() => setCardTargeting(null)} />
           {spectator && (
             <div class="spectator-banner" role="status" id="spectator-banner">
               👁{" "}
