@@ -259,7 +259,7 @@ describe("client: card face icon bubbles (DDR-010 §5)", () => {
 
   it("keeps the face text short: lives and destruction live in the bubbles", () => {
     expect(cardFaceText("laserTower")).toBe("Defender's edge · 4 rounds");
-    expect(cardFaceText("longRangeScanner")).toBe("Scan +1 step · 3 rounds");
+    expect(cardFaceText("longRangeScanner")).toBe("Scan +1 range · 3 rounds");
     expect(cardFaceText("supply")).toBe(cardText("supply"));
     expect(cardBubbles("nope")).toEqual([]);
   });

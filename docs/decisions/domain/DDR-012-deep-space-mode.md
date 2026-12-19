@@ -61,6 +61,8 @@ link up into the known network of lanes, which then are the safe paths.
 3. **Owners** stay unknown (grey "?") unless seen: own planets, battles (the planet's owner after
    the battle), a Scan with the **Decoder** card played on the scanning planet in the same round,
    or any Scan when `scanShowsOwner` is on, or an own fleet's vision (§3.2). The last known owner stays as in SPEC §3.4.
+   A Scan with the Decoder is the intended way to learn owners; `scanShowsOwner` stays off by
+   default (owner decision 2026-12-19).
 4. **Lanes:** a route is shown to a player when they own one end and know the other.
 5. **DEV and spectator views** (SPEC §3.7) see everything: all planets with real owners and
    units, and every other player's fleet with its position, units, owner and target. Only these
@@ -111,9 +113,24 @@ link up into the known network of lanes, which then are the safe paths.
    A flight to a point that ends this round inside a planet's hit radius animates once, straight
    to that planet (attack or reinforcement), never to the point as well.
 
+### 4a. Long-range Scanner (owner decision 2026-12-19)
+The equip card of [DDR-007 §3](./DDR-007-equip-cards-and-colour-combos.md) in this mode:
+1. **Range:** each extra Scan step adds **1 unit** to a Survey and a Scan from its planet: Scan
+   1.5 → 2.5, Survey 2 → 3 with the defaults. (It was 0.5 units, which made a boosted Scan reach
+   only the plain Survey range and never anything new.)
+2. **Scans by itself:** every round it lies on the planet (the install round included, so 3 Scans
+   for its 3 rounds), its planet scans for the player who played it, without an action. It is
+   void like any Scan when the planet was lost or already under siege. A Scan ordered from the
+   same planet is not counted twice. The log names it ("Long-range Scanner scanned from …").
+3. **Owners** still need the Decoder (§3.3, §5): a Decoder played on the scanner's planet uses its
+   free Scan, so the Decoder alone is enough there.
+4. **On the map,** a selected own planet shows, besides the 1-round and supply rings, the rings of
+   its Scan and Survey (the scanner included).
+
 ### 5. Decoder card
 Intel card, cost 3, keyword `decoder`, target an own planet: a Scan from that planet in the same
-round also shows the owners. Without a Scan there it is wasted. 2 copies in the Deep Space
+round also shows the owners. Without a Scan there it is wasted (the free Scan of a Long-range
+Scanner counts, §4a). 2 copies in the Deep Space
 preset's market, 0 in the default market.
 
 ### 6. Bots

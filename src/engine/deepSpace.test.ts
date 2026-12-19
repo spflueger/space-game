@@ -189,6 +189,61 @@ describe("Deep Space knowledge (DDR-012 §3)", () => {
   });
 });
 
+describe("Deep Space Long-range Scanner (DDR-012 §3)", () => {
+  const cardConfig = { ...config, cardMode: "commandDeck" } as GameConfig;
+  /** The scanner lies on a; e (3 units from a) is off the lanes and not found yet */
+  function scannerState(): GameState {
+    const s = state();
+    s.planets.c!.ownerId = "player-2";
+    s.planets.e = { ...planet("e", 0.6, null, 4) };
+    s.equipment = { a: { cardId: "longRangeScanner", ownerId: "player-1", lives: 0, roundsLeft: 3 } };
+    s.cards = {
+      "player-1": { draw: [], hand: ["decoder"], discard: [], bank: 0, offers: [], market: [], extraDraw: 0 },
+      "player-2": { draw: [], hand: [], discard: [], bank: 0, offers: [], market: [], extraDraw: 0 },
+    };
+    return s;
+  }
+  const scans = (r: ReturnType<typeof resolveTurn>) => r.events.filter((e) => e.type === "SCAN_PERFORMED" && e.playerId === "player-1");
+
+  it("scans by itself each round, 1 unit further, with units but no owners", () => {
+    const r = resolveTurn(scannerState(), {}, cardConfig, 1);
+    expect(scans(r)).toHaveLength(1);
+    expect(scans(r)[0]!.data?.free).toBe(true);
+    const v = getPlayerView(r.nextState, "player-1", cardConfig);
+    // 1.5 + 1 = 2.5 units: b (1) and c (2), not e (3)
+    expect(v.planets.c!.forces).toBe(2);
+    expect(v.planets.c!.ownerUnknown).toBe(true);
+    expect(v.planets.e).toBeUndefined();
+  });
+
+  it("a Decoder on the scanner planet shows owners without a Scan order", () => {
+    const decoder: Order = { type: "PLAY_CARD", playerId: "player-1", planetId: "a", cardId: "decoder", targets: { decoder: "a" } };
+    const r = resolveTurn(scannerState(), { "player-1": [decoder] }, cardConfig, 1);
+    expect(getPlayerView(r.nextState, "player-1", cardConfig).planets.c!.ownerId).toBe("player-2");
+    expect(r.events.some((e) => e.type === "DECODER_WASTED")).toBe(false);
+  });
+
+  it("an ordered Scan from the scanner planet is not counted twice", () => {
+    const scan: Order = { type: "SCAN", playerId: "player-1", planetId: "a" };
+    const r = resolveTurn(scannerState(), { "player-1": [scan] }, cardConfig, 1);
+    expect(scans(r)).toHaveLength(1);
+    expect(scans(r)[0]!.data?.free).toBeUndefined();
+  });
+
+  it("a Survey from the scanner planet reaches 1 unit further", () => {
+    const survey: Order = { type: "SURVEY", playerId: "player-1", planetId: "a" };
+    const r = resolveTurn(scannerState(), { "player-1": [survey] }, cardConfig, 1);
+    // 2 + 1 = 3 units: e (3) is found, d (4) is not
+    expect(r.nextState.discovered!["player-1"]).toContain("e");
+    expect(r.nextState.discovered!["player-1"]).not.toContain("d");
+  });
+
+  it("gives no free Scan outside Deep Space", () => {
+    const r = resolveTurn(scannerState(), {}, { ...cardConfig, deepSpace: false } as GameConfig, 1);
+    expect(scans(r)).toHaveLength(0);
+  });
+});
+
 describe("Deep Space DEV and spectator views (god mode)", () => {
   /** b found by Survey (owner unknown), an enemy fleet flying to a, one stranded, one out of sight */
   function scene(): GameState {

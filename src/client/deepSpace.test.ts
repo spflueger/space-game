@@ -72,6 +72,13 @@ describe("Deep Space map helpers (DDR-012)", () => {
     expect(back.x).toBeCloseTo(0.3);
     expect(back.y).toBeCloseTo(0.6);
     expect(rangeRings(view(), model)!.oneRound).toBeCloseTo(0.12 * (340 / 0.4));
+    expect(rangeRings(view(), model, "a")!.scan).toBeCloseTo(0.15 * (340 / 0.4));
+    expect(rangeRings(view(), model, "a")!.survey).toBeCloseTo(0.2 * (340 / 0.4));
+    // A Long-range Scanner on the planet: both reach 1 unit further
+    const scanned = view();
+    scanned.planets.a!.equipment = { planetId: "a", cardId: "longRangeScanner", ownerId: "player-1", lives: 0, roundsLeft: 2 };
+    expect(rangeRings(scanned, model, "a")!.scan).toBeCloseTo(0.25 * (340 / 0.4));
+    expect(rangeRings(scanned, model, "a")!.survey).toBeCloseTo(0.3 * (340 / 0.4));
     expect(flightRoundsTo(view(), { x: 0.5, y: 0.5 }, { x: 0.61, y: 0.5 }, true)).toBe(1);
     expect(flightRoundsTo(view(), { x: 0.5, y: 0.5 }, { x: 0.65, y: 0.5 }, false)).toBe(2);
   });

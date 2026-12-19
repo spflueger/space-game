@@ -4858,6 +4858,14 @@ html[data-layout="wide"] #sidebar {
   stroke: rgba(251, 191, 36, 0.45);
   stroke-dasharray: 2 5;
 }
+.deep-ring-scan {
+  stroke: rgba(167, 139, 250, 0.5);
+  stroke-dasharray: 8 3 2 3;
+}
+.deep-ring-survey {
+  stroke: rgba(52, 211, 153, 0.4);
+  stroke-dasharray: 1 4;
+}
 .deep-ring-label {
   fill: rgba(203, 213, 225, 0.75);
   font-family: system-ui, sans-serif;
