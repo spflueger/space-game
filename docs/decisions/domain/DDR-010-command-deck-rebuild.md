@@ -144,6 +144,7 @@ the card costs, minus a discount for destruction type C.
 | Raider | Military | 3 | 1 | Assault 1, +1 Credit. Ally: Assault 1 |
 | Strike Wing | Military | 4 | 1 | Assault 3 |
 | Dreadnought | Military | 7 | 1 | Assault 5 |
+| Blockade | Military | 2 | 1 | A failed attack of 3+ units stops the planet's production next round ([DDR-011](./DDR-011-blockade-card.md)); 2 copies |
 | Shield Generator | Military | 4 | 1 | Equip A: 3 lives, 4 rounds |
 | Laser Tower | Military | 5 | 1 | Equip A: 4 lives, 4 rounds, ties go to the defender |
 | Mercenary Contract | Commerce | 3 | 1 | Consumable: +3 units on an own planet |

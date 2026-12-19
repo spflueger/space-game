@@ -960,3 +960,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T145. New default rules: no sieges, sieges never block, no passive production** (branch `535bca7`, `cc6031b`)
   - Files: `src/config.ts`, DDR-003, SPEC §5
   - Tests: presets and defaults
+
+- [x] **T146. Blockade card** (DDR-011, branch `535bca7` without plain/★ versions)
+  - Files: `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/bot/greedy-bot.ts`
+  - Tests: `blockade.test.ts`

@@ -189,6 +189,17 @@ const ART: Readonly<Record<string, string>> = {
       `<path d="M102 36 H116" stroke="#ff6b5e" stroke-width="3" stroke-linecap="round"/>`,
     "military"
   ),
+  blockade: frame(
+    // A planet with its factory smoke cut off by a ring of fighters (DDR-011)
+    planet(64, 40, 18, "#3a4a6b") +
+      `<circle cx="64" cy="40" r="27" fill="none" stroke="#ff6b5e" stroke-width="2" stroke-dasharray="5 4" opacity="0.85"/>` +
+      fighter(28, 22, 7) +
+      fighter(100, 22, 7) +
+      fighter(28, 58, 7) +
+      fighter(100, 58, 7) +
+      `<path d="M56 32 L72 48 M72 32 L56 48" stroke="#ffd2c4" stroke-width="3" stroke-linecap="round"/>`,
+    "military"
+  ),
   megaForge: frame(
     // A huge forge on a planet, sparks flying
     planet(60, 82, 40, "#3a4a6b") +

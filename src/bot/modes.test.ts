@@ -78,6 +78,16 @@ describe("bots in the game modes (DDR-004 §8, DDR-005)", () => {
     const drone = withMove.find((o): o is PlayCardOrder => o.type === "PLAY_CARD")!;
     expect(drone).toMatchObject({ cardId: "reconDrone", mode: "secondary", targets: { stealth: `${own.id}>${to}` } });
   });
+  it("plays Blockade only on its biggest attack of 3+ units (DDR-011)", () => {
+    const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 3 } as GameConfig;
+    const state = createInitialState(config);
+    state.cards!["player-1"] = { draw: [], hand: ["blockade"], discard: [], bank: 0, offers: [], market: [], extraDraw: 0 };
+    const view = getPlayerView(state, "player-1", config);
+    const play = (targets: Array<{ id: string; forces: number }>) =>
+      botCardOrders(view, "player-1", config, targets).find((o): o is PlayCardOrder => o.type === "PLAY_CARD");
+    expect(play([{ id: "x", forces: 2 }])).toBeUndefined();
+    expect(play([{ id: "x", forces: 3 }, { id: "y", forces: 5 }])?.targets).toEqual({ blockade: "y" });
+  });
   it("puts an equip card on its most threatened border planet (DDR-007 §6)", () => {
     const config = { ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], seed: 3 } as GameConfig;
     const state = createInitialState(config);
