@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { zoomPosition } from "./cardZoom.js";
+import { noteLeader, zoomPosition } from "./cardZoom.js";
 
 const size = { width: 200, height: 280 };
 
@@ -29,5 +29,22 @@ describe("card zoom position", () => {
         expect(p.top + size.height).toBeLessThanOrEqual(732);
       }
     }
+  });
+});
+
+describe("card zoom note leader lines", () => {
+  const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+  const bubble = box(200, 20, 220, 40);
+
+  it("runs straight to the bubble when the note is level with it", () => {
+    expect(noteLeader(box(260, 20, 400, 40), bubble)).toEqual({ d: "M255 30H220", end: { x: 220, y: 30 } });
+  });
+
+  it("runs across, then up to a bubble above the note", () => {
+    expect(noteLeader(box(260, 50, 400, 70), bubble)).toEqual({ d: "M255 60H210V40", end: { x: 210, y: 40 } });
+  });
+
+  it("runs across, then down to a bubble below the note", () => {
+    expect(noteLeader(box(260, 0, 400, 10), bubble, 0)).toEqual({ d: "M260 5H210V20", end: { x: 210, y: 20 } });
   });
 });

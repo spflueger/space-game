@@ -941,3 +941,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/CardBubbles.tsx`, `src/client/style.css`
   - Build: bubble sizes in em, scaled by the art width (container query); on small cards the right bubbles share one segmented capsule; shared accent classes for bubble colours
   - Tests: `npm test` and `npm run check` green
+- [x] **T142. Card zoom notes point at the icon bubbles** ([DDR-010 §5](../decisions/domain/DDR-010-command-deck-rebuild.md#5-card-faces-colours-and-ally-effects))
+  - Files: `src/client/cards.ts`, `src/client/cardZoom.ts`, `src/client/components/CardZoom.tsx`, `src/client/style.css`
+  - Build: compact `short` text per bubble ("Costs 1 action"); notes beside the zoomed card in the bubble's colour, each joined to its bubble by a leader line (ordered right to left so lines never cross); narrow phones get a smaller card and notes
+  - Tests: bubble notes and leader-line geometry unit tests; `npm test` and `npm run check` green

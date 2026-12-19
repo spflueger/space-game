@@ -460,9 +460,17 @@ export interface CardBubble {
   /** Short text next to the icon, may be "" */
   label: string;
   how: string;
+  /** Compact explanation for the zoom note that points at the bubble, e.g. "Costs 1 action" */
+  short: string;
 }
 
 const CATEGORY_ICON: Readonly<Record<CardCategory, string>> = { permanent: "↻", consumable: "✕", equipment: "🛡" };
+
+const CATEGORY_SHORT: Readonly<Record<CardCategory, string>> = {
+  permanent: "Permanent: back to your discard pile",
+  consumable: "Consumable: leaves the game when played",
+  equipment: "Equipment: installed on the map",
+};
 
 const ROLE_ICON: Readonly<Record<CardColour, string>> = {
   military: "⚔",
@@ -471,13 +479,14 @@ const ROLE_ICON: Readonly<Record<CardColour, string>> = {
   intel: "👁",
 };
 
-const DESTROY_BUBBLE: Readonly<Record<EquipDestroy, { icon: string; how: (lives: number) => string }>> = {
+const DESTROY_BUBBLE: Readonly<Record<EquipDestroy, { icon: string; how: (lives: number) => string; short: (lives: number) => string }>> = {
   lives: {
     icon: "♥",
+    short: (n) => `${n} lives, then destroyed`,
     how: (n) => `${n} lives: they take the hits on your defenders first. Destroyed (out of the game) at 0 lives or when the planet is lost.`,
   },
-  planetLost: { icon: "⚑", how: () => "Destroyed (out of the game) only when the planet changes owner." },
-  attacked: { icon: "⚔", how: () => "Destroyed (out of the game) at the start of the first battle on its planet, before it acts there." },
+  planetLost: { icon: "⚑", short: () => "Destroyed when the planet is lost", how: () => "Destroyed (out of the game) only when the planet changes owner." },
+  attacked: { icon: "⚔", short: () => "Destroyed when its planet is attacked", how: () => "Destroyed (out of the game) at the start of the first battle on its planet, before it acts there." },
 };
 
 /** The icon bubbles of a card, in face order. */
@@ -492,19 +501,21 @@ export function cardBubbles(cardId: string): CardBubble[] {
       icon: "⚡",
       label: String(acts),
       how: acts === 0 ? "Free to play: uses no action." : `Uses ${acts} action${acts === 1 ? "" : "s"} when played.`,
+      short: acts === 0 ? "Free: uses no action" : `Costs ${acts} action${acts === 1 ? "" : "s"}`,
     },
     {
       kind: "role",
       icon: ROLE_ICON[def.colour],
       label: "",
       how: `${CARD_COLOUR_NAMES[def.colour]} card.`,
+      short: `${CARD_COLOUR_NAMES[def.colour]} card`,
     },
-    { kind: "category", icon: CATEGORY_ICON[category], label: "", how: CARD_CATEGORY_HELP[category] },
+    { kind: "category", icon: CATEGORY_ICON[category], label: "", how: CARD_CATEGORY_HELP[category], short: CATEGORY_SHORT[category] },
   ];
   if (def.equip) {
     const d = DESTROY_BUBBLE[def.equip.destroy];
     const lives = def.equip.lives ?? 0;
-    bubbles.push({ kind: "destroy", icon: d.icon, label: def.equip.destroy === "lives" ? String(lives) : "", how: d.how(lives) });
+    bubbles.push({ kind: "destroy", icon: d.icon, label: def.equip.destroy === "lives" ? String(lives) : "", how: d.how(lives), short: d.short(lives) });
   }
   const ally = allyText(cardId);
   if (ally) {
@@ -513,6 +524,7 @@ export function cardBubbles(cardId: string): CardBubble[] {
       icon: "✚",
       label: "",
       how: `${ally}: once more when you play another ${CARD_COLOUR_NAMES[def.colour]} card in the same round, with the same targets.`,
+      short: `${ally} with another ${CARD_COLOUR_NAMES[def.colour]} card`,
     });
   }
   return bubbles;

@@ -236,6 +236,20 @@ describe("client: card face icon bubbles (DDR-010 §5)", () => {
     }
   });
 
+  it("has a compact note per bubble for the card zoom", () => {
+    const notes = (id: string) => cardBubbles(id).map((b) => b.short);
+    expect(notes("supply")).toEqual(["Costs 1 action", "Industry card", "Permanent: back to your discard pile"]);
+    expect(notes("trade")[0]).toBe("Free: uses no action");
+    expect(notes("laserTower").slice(2)).toEqual(["Equipment: installed on the map", "4 lives, then destroyed"]);
+    expect(notes("longRangeScanner")[3]).toBe("Destroyed when the planet is lost");
+    expect(notes("shipyard")[3]).toBe("Destroyed when its planet is attacked");
+    expect(notes("raider")[3]).toBe("Ally: +1 Assault with another Military card");
+    // Compact: every note fits a narrow callout
+    for (const id of ["supply", "trade", "laserTower", "raider", "courier", "megaForge", "mercenaryContract"]) {
+      for (const b of cardBubbles(id)) expect(b.short.length).toBeLessThanOrEqual(48);
+    }
+  });
+
   it("keeps the face text short: lives and destruction live in the bubbles", () => {
     expect(cardFaceText("laserTower")).toBe("Defender's edge · 4 rounds");
     expect(cardFaceText("longRangeScanner")).toBe("Scan +1 step · 3 rounds");
