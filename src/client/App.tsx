@@ -6,6 +6,7 @@ import { BattleLog } from "./components/BattleLog.js";
 import { SideDrawer } from "./components/SideDrawer.js";
 import { TargetBanner } from "./components/TargetBanner.js";
 import { isTouchInput } from "./inputMode.js";
+import { needsFreeMap, sheetFlowStep, type SheetFlow } from "./phoneCardFlow.js";
 import { useInputMode } from "./useInputMode.js";
 import { drawerTabForKey, loadDrawerTab, saveDrawerTab, toggleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
 import { FloatingHud } from "./components/FloatingHud.js";
@@ -1310,6 +1311,11 @@ export function App() {
 
   // Command Deck (DDR-004): a card play waiting for its target(s)
   const [cardTargeting, setCardTargeting] = useState<CardTargeting | null>(null);
+  /** Counts taps on planets that are no valid target, so the target banner shakes each time */
+  const [targetMiss, setTargetMiss] = useState(0);
+  useEffect(() => {
+    if (!cardTargeting) setTargetMiss(0);
+  }, [cardTargeting]);
   /** Adds the play when every target is picked, else keeps targeting */
   const advanceCardPlay = useCallback(
     (t: CardTargeting) => {
@@ -1919,8 +1925,11 @@ export function App() {
         const need = nextCardTarget(cardTargeting);
         if (need && need.target !== "handCard") {
           const err = cardTargetError(view, orderDraft.orders, cardTargeting, resolvedPlanetId);
-          if (err) handleOrderError(err);
-          else advanceCardPlay(withPlanetTarget(orderDraft.orders, cardTargeting, resolvedPlanetId));
+          if (err) {
+            handleOrderError(err);
+            // The banner shakes and stays: the play still waits for a valid planet
+            setTargetMiss((n) => n + 1);
+          } else advanceCardPlay(withPlanetTarget(orderDraft.orders, cardTargeting, resolvedPlanetId));
           return;
         }
       }
@@ -2273,7 +2282,23 @@ export function App() {
   const handleBackgroundClick = useCallback(() => {
     if (justFinishedPinchRef.current || panMovedRef.current) return;
     clearSelection();
+    // A tap on empty space cancels a card that waits for a planet (SPEC §3.8.1, owner 2026-12-19)
+    setCardTargeting((t) => {
+      const need = t ? nextCardTarget(t) : null;
+      return need && need.target !== "handCard" ? null : t;
+    });
   }, [clearSelection]);
+
+  // Phone card flow (SPEC §3.8.1, owner 2026-12-19): on a portrait phone the sheet gets out of the
+  // way while a card waits for a planet or is dragged, and comes back when the play is done
+  const sheetFlowRef = useRef<SheetFlow>(null);
+  const freeMap = needsFreeMap(layout, cardTargeting, cardDrag?.mode === "play" && !cardDrag.returning);
+  useEffect(() => {
+    const step = sheetFlowStep(sheetFlowRef.current, freeMap, sheetOpen);
+    sheetFlowRef.current = step.flow;
+    if (step.sheetOpen !== sheetOpen) setSheetOpen(step.sheetOpen);
+    // Only a change of freeMap moves the sheet; the player's own toggles stay as they are
+  }, [freeMap]);
 
   // Quick Action Bubbles
   const handleQuickGenerate = useCallback(
@@ -2733,7 +2758,7 @@ export function App() {
             </SideDrawer>
           )}
           {/* While a card waits for its target, a banner over the map says what to pick (SPEC §3.8.1) */}
-          <TargetBanner targeting={cardTargeting} touch={inputMode === "touch"} onCancel={() => setCardTargeting(null)} />
+          <TargetBanner targeting={cardTargeting} touch={inputMode === "touch"} miss={targetMiss} onCancel={() => setCardTargeting(null)} />
           {spectator && (
             <div class="spectator-banner" role="status" id="spectator-banner">
               👁{" "}

@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-19: port the open features of the `feat/deep-space` branch onto main's DDR-010 command deck, and rework the card UI for phones (one layout per screen size, one input type per device). Tasks name the branch commits they port.
 
-- [ ] **T155. Phone card flow**
-  - Files: `src/client/phoneCardFlow.ts`, `src/client/App.tsx`, `src/client/style.css`
-  - Build: a card that needs a target closes the sheet and shows the banner; all targets picked, Cancel or a tap on empty space reopens it (if it was open); no-target cards play at once; a drag start closes the sheet; a tap on an invalid planet shakes it; 44 px targets
-  - Tests: `phoneCardFlow.test.ts`
 - [ ] **T156. Floating card bar on desktop** (branch `3bc4ce6`, `6f62809`, `4dd27ce`)
   - Files: `src/client/components/CardPanel.tsx`, `src/client/layout.ts`, `src/client/style.css`
   - Build: piles and hand in a centred bar over the map's bottom, at the width of a full hand; map controls move up

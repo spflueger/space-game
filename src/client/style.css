@@ -4419,3 +4419,63 @@ html[data-input="touch"] .target-banner-cancel {
   font-size: 15px;
   cursor: pointer;
 }
+/* A tap on a planet that is no valid target: the banner shakes and stays */
+.target-banner-miss {
+  animation: target-banner-shake 0.32s ease-out both;
+}
+@keyframes target-banner-shake {
+  0%,
+  100% {
+    transform: translateX(-50%);
+  }
+  20%,
+  60% {
+    transform: translateX(calc(-50% - 7px));
+  }
+  40%,
+  80% {
+    transform: translateX(calc(-50% + 7px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .target-banner-miss {
+    animation: none;
+  }
+}
+/* Phones: the map controls stand in the bottom right corner, so the banner keeps clear of them */
+html[data-layout="sheet"] .target-banner,
+html[data-layout="side"] .target-banner {
+  left: 8px;
+  bottom: 8px;
+  transform: none;
+  max-width: calc(100% - 84px);
+  animation-name: target-banner-in-left;
+}
+@keyframes target-banner-in-left {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+html[data-layout="sheet"] .target-banner-miss,
+html[data-layout="side"] .target-banner-miss {
+  animation-name: target-banner-shake-left;
+}
+@keyframes target-banner-shake-left {
+  0%,
+  100% {
+    transform: none;
+  }
+  20%,
+  60% {
+    transform: translateX(-7px);
+  }
+  40%,
+  80% {
+    transform: translateX(7px);
+  }
+}

@@ -9,16 +9,19 @@ import { targetBannerText, type CardTargeting } from "../cards.js";
 export function TargetBanner({
   targeting,
   touch,
+  miss = 0,
   onCancel,
 }: {
   targeting: CardTargeting | null;
   touch: boolean;
+  /** Taps on invalid planets so far: each new one shakes the banner */
+  miss?: number;
   onCancel: () => void;
 }) {
   const text = targetBannerText(targeting, touch);
   if (!text) return null;
   return (
-    <div class="target-banner" id="card-targeting" role="status" aria-live="polite">
+    <div key={miss} class={`target-banner${miss > 0 ? " target-banner-miss" : ""}`} id="card-targeting" role="status" aria-live="polite">
       <span class="target-banner-text">
         <b class="target-banner-card">{text.card}</b> {text.prompt}
       </span>
