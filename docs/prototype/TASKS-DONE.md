@@ -978,3 +978,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/cardFit.ts`, `src/client/style.css`, `src/client/components/CardGallery.tsx`
   - Build: 63:88 cards in zoom, gallery and large hand cards; text that does not fit shrinks its font
   - Tests: `cardFit.test.ts`
+
+- [x] **T150. Planets per player in the lobby** (branch `a1af576`)
+  - Files: `src/client/components/AdminPanel.tsx`, `src/client/settingsSummary.ts`
+  - Tests: `AdminPanel.test.ts`

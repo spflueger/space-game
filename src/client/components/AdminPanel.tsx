@@ -163,19 +163,27 @@ export function configToFormData(config: Record<string, any> | null): Record<str
 }
 
 /**
- * Applies one form edit, keeping the planet count valid (SPEC §4): a player count change moves the
- * planet count to the closest multiple of the new player count, and a typed or pasted planet
- * count snaps to a valid one.
+ * Applies one form edit, keeping the planet count valid (SPEC §4). The lobby sets planets per
+ * player (owner 2026-12-16): a player count change keeps the planets each player gets, so the total
+ * follows; a typed or pasted planet count snaps to a valid one.
  */
 export function applyFormEdit(prev: Record<string, any>, name: string, value: any): Record<string, any> {
   const next = { ...prev, [name]: value };
   if (name === "playerCount" || name === "planetCount") {
     const players = Number(next.playerCount);
     if (Number.isInteger(players) && players >= MIN_PLAYERS && players <= MAX_PLAYERS && next.planetCount !== "") {
-      next.planetCount = normalizePlanetCount(Number(next.planetCount), players);
+      const before = Number(prev.playerCount);
+      const perPlayer =
+        name === "playerCount" && Number.isInteger(before) && before > 0 ? Math.round(Number(prev.planetCount) / before) : null;
+      next.planetCount = normalizePlanetCount(perPlayer !== null ? perPlayer * players : Number(next.planetCount), players);
     }
   }
   return next;
+}
+
+/** The planets per player the lobby offers for `playerCount` players (SPEC §4): 2, 3, … up to the map limit. */
+export function planetsPerPlayerOptions(playerCount: number): number[] {
+  return planetCountOptions(playerCount).map((n) => n / (Math.round(playerCount) || 2));
 }
 
 /** Boolean settings edited through a true/false select. */
@@ -545,9 +553,14 @@ export function AdminPanel({
                   </select>
                 </div>
                 <div class="admin-form-group" title={settingHelpText("planetCount")}>
-                  <label htmlFor="cfg-planetCount">Planets</label>
+                  <label htmlFor="cfg-planetCount">
+                    Planets per player{" "}
+                    <span class="cfg-planet-total" id="cfg-planetTotal">
+                      = {formData.planetCount ?? 12} planets
+                    </span>
+                  </label>
                   <HelpTip field="planetCount" />
-                  {/* Only multiples of the player count, so every sector is the same size (SPEC §4) */}
+                  {/* Planets per player (owner 2026-12-16); the total is a multiple of the players (SPEC §4) */}
                   <select
                     id="cfg-planetCount"
                     name="planetCount"
@@ -558,9 +571,9 @@ export function AdminPanel({
                       setFormData((prev) => applyFormEdit(prev, "planetCount", Number(t.value)));
                     }}
                   >
-                    {planetCountOptions(Number(formData.playerCount) || 2).map((n) => (
-                      <option key={n} value={String(n)}>
-                        {n} ({n / (Number(formData.playerCount) || 2)} per player)
+                    {planetsPerPlayerOptions(Number(formData.playerCount) || 2).map((per) => (
+                      <option key={per} value={String(per * (Number(formData.playerCount) || 2))}>
+                        {per}
                       </option>
                     ))}
                   </select>

@@ -4236,3 +4236,10 @@ html[data-layout="side"] .help-tip > summary {
 .card-tile .card-ally {
   font-size: 0.84em;
 }
+
+/* "Planets per player" shows the resulting total (owner 2026-12-16) */
+.cfg-planet-total {
+  color: #cbd5e1;
+  font-weight: 600;
+  white-space: nowrap;
+}

@@ -1,5 +1,5 @@
 import { botDrawPlay, botOrders } from "../bot/greedy-bot.js";
-import { MAX_PLAYERS, MIN_PLAYERS, normalizePlanetCount, type GameConfig } from "../config.js";
+import { MAX_PLAYERS, MIN_PLANETS_PER_PLAYER, MIN_PLAYERS, normalizePlanetCount, type GameConfig } from "../config.js";
 import { resolveTurn } from "../engine/index.js";
 import { applySurrender } from "../engine/surrender.js";
 import { rerollMarket } from "../engine/market.js";
@@ -577,11 +577,12 @@ export class GameSession {
   }
 
   /**
-   * Planet count after a seat is added or removed: the same planets per player (at least 3), then
-   * the closest valid count for the new player count (divisible by it, within the map limits).
+   * Planet count after a seat is added or removed: the same planets per player (the lobby sets
+   * them, owner 2026-12-16), then the closest valid count for the new player count (divisible by
+   * it, within the map limits).
    */
   private planetCountFor(newPlayerCount: number): number {
-    const planetsPerPlayer = Math.max(3, Math.round(this.config.planetCount / this.config.playerCount));
+    const planetsPerPlayer = Math.max(MIN_PLANETS_PER_PLAYER, Math.round(this.config.planetCount / this.config.playerCount));
     return normalizePlanetCount(planetsPerPlayer * newPlayerCount, newPlayerCount);
   }
 
