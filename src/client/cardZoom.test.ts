@@ -34,32 +34,16 @@ describe("card zoom position", () => {
 
 describe("card zoom note leader lines", () => {
   const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
-  // The card from x 0 to 240 below a 24 px lane strip, the notes from x 264
-  const card = box(0, 24, 240, 360);
 
-  it("runs from the note around the top of the card down to its bubble, never across the card", () => {
-    // One line: the gap column halfway, the lane 4 px above the card
-    expect(noteLeader(box(264, 50, 414, 70), box(10, 29, 30, 49), card, 0, 1)).toEqual({
-      d: "M259 60H244V20H20V29",
-      end: { x: 20, y: 29 },
-    });
+  it("rises a little from the bubble and runs straight across to its note above the card", () => {
+    // The card's top at y 100, its bubble just inside it, the note above the card's right corner
+    expect(noteLeader(box(256, 80, 406, 100), box(200, 105, 220, 124))).toEqual({ d: "M251 90H210V105", end: { x: 210, y: 105 } });
   });
 
-  it("nests the lines: the leftmost bubble takes the highest lane and the column nearest the notes", () => {
-    const bubbles = [box(10, 29, 30, 49), box(180, 29, 200, 49), box(205, 29, 225, 49)];
-    const notes = [box(264, 44, 414, 64), box(264, 70, 414, 90), box(264, 96, 414, 116)];
-    const lines = notes.map((n, i) => noteLeader(n, bubbles[i], card, i, 3));
-    expect(lines.map((l) => l.d)).toEqual([
-      "M259 54H252V12H20V29",
-      "M259 80H248V16H190V29",
-      "M259 106H244V20H215V29",
-    ]);
-  });
-
-  it("squeezes the columns into a narrow gap", () => {
-    const { d } = noteLeader(box(255, 50, 400, 70), box(10, 29, 30, 49), card, 0, 4);
-    // 10 px gap for 4 lines: 2 px apart
-    expect(d).toBe("M250 60H248V8H20V29");
+  it("gives the leftmost bubble the top note, so the lines never cross", () => {
+    const notes = [box(256, 30, 406, 50), box(256, 56, 406, 76), box(256, 82, 406, 102)];
+    const bubbles = [box(5, 105, 30, 124), box(180, 105, 200, 124), box(205, 105, 225, 124)];
+    expect(notes.map((n, i) => noteLeader(n, bubbles[i], 0).d)).toEqual(["M256 40H17.5V105", "M256 66H190V105", "M256 92H215V105"]);
   });
 });
 
@@ -72,7 +56,13 @@ describe("card hover lift and touch zoom (SPEC §3.8.1)", () => {
     // At the left edge: clamped
     expect(liftPosition({ left: 0, top: 690, right: 90, bottom: 790 }, size, { width: 1200, height: 800 }).left).toBe(8);
     // With notes to the right only the card part is centred on the hovered card
-    expect(liftPosition({ left: 500, top: 300, right: 600, bottom: 440 }, { width: 380, height: 280 }, { width: 1200, height: 800 }, 240).left).toBe(430);
+    expect(liftPosition({ left: 500, top: 300, right: 600, bottom: 440 }, { width: 380, height: 280 }, { width: 1200, height: 800 }, { width: 240, top: 0, height: 280 }).left).toBe(430);
+  });
+
+  it("centres the card itself, not the notes above it, on the hovered card", () => {
+    // Notes take the top 100 px of a 440 px box; the card below them is 340 px high
+    const p = liftPosition({ left: 500, top: 300, right: 600, bottom: 440 }, { width: 420, height: 440 }, { width: 1200, height: 800 }, { width: 240, top: 100, height: 340 });
+    expect(p).toEqual({ left: 430, top: 370 - 100 - 170 - 12 });
   });
 
   it("opens a long-pressed card in the middle of the screen", () => {

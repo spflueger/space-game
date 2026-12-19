@@ -63,8 +63,8 @@ interface Leader {
 
 /**
  * The enlarged card with all details, next to its card and inside the viewport. Beside it a compact
- * note per icon bubble, joined to its bubble by a leader line in the bubble's colour that runs
- * around the card, never across it. A hover zoom
+ * note per icon bubble, stacked above the card's top right corner and joined to its bubble by a
+ * leader line in the bubble's colour that runs above the card, never across it. A hover zoom
  * ignores the pointer; a pinned one has ✕ and closes on a tap outside.
  */
 export function CardZoom({
@@ -82,18 +82,19 @@ export function CardZoom({
     if (!el) return;
     const size = { width: el.offsetWidth, height: el.offsetHeight };
     const viewport = { width: window.innerWidth, height: window.innerHeight };
-    const cardWidth = el.querySelector<HTMLElement>(".card-zoom-card")?.offsetWidth ?? size.width;
+    const cardEl = el.querySelector<HTMLElement>(".card-zoom-card");
+    const card = { width: cardEl?.offsetWidth ?? size.width, top: cardEl?.offsetTop ?? 0, height: cardEl?.offsetHeight ?? size.height };
     // Touch: the middle of the screen; mouse: lifted out of the hovered card, or beside it when pinned
     const p = zoom.pinned
       ? touch
         ? centrePosition(size, viewport)
         : zoomPosition(zoom.anchor, size, viewport)
-      : liftPosition(zoom.anchor, size, viewport, cardWidth);
+      : liftPosition(zoom.anchor, size, viewport, card);
     // The lift starts as the hovered card (its place and size) and grows to the full card
     const a = zoom.anchor;
-    const s = Math.min(1, (a.right - a.left) / Math.max(1, cardWidth));
-    const dx = (a.left + a.right) / 2 - (p.left + cardWidth / 2);
-    const dy = (a.top + a.bottom) / 2 - (p.top + size.height / 2);
+    const s = Math.min(1, (a.right - a.left) / Math.max(1, card.width));
+    const dx = (a.left + a.right) / 2 - (p.left + card.width / 2);
+    const dy = (a.top + a.bottom) / 2 - (p.top + card.top + card.height / 2);
     setPos({ ...p, from: `translate(${dx}px, ${dy}px) scale(${s})` });
   }, [zoom.cardId, zoom.anchor.left, zoom.anchor.top, zoom.pinned, touch]);
 
@@ -108,16 +109,12 @@ export function CardZoom({
       const r = e.getBoundingClientRect();
       return { left: r.left - origin.left, top: r.top - origin.top, right: r.right - origin.left, bottom: r.bottom - origin.top };
     };
-    const face = el.querySelector(".card-zoom-card .gallery-card");
-    if (!face) return;
-    const card = rel(face);
     const next: Leader[] = [];
-    const items = Array.from(el.querySelectorAll<HTMLElement>(".card-zoom-note"));
-    items.forEach((note, slot) => {
+    for (const note of Array.from(el.querySelectorAll<HTMLElement>(".card-zoom-note"))) {
       const kind = note.dataset.note ?? "";
       const bubble = el.querySelector(`.card-zoom-card [data-bubble="${kind}"]`);
-      if (bubble) next.push({ kind, accent: note.dataset.accent ?? "", ...noteLeader(rel(note), rel(bubble), card, slot, items.length) });
-    });
+      if (bubble) next.push({ kind, accent: note.dataset.accent ?? "", ...noteLeader(rel(note), rel(bubble)) });
+    }
     setLeaders(next);
   }, [zoom.cardId]);
 
