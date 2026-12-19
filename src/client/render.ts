@@ -1,7 +1,9 @@
 import type { PlayerView, PlanetView } from "../engine/view.js";
+import type { Order } from "../types.js";
 import { cardDef } from "../engine/cards.js";
 import { keywordHandler } from "../engine/keywords.js";
 import { CAPITAL_RELOCATION_COST } from "../engine/capital.js";
+import { fleetRefLabel } from "./cards.js";
 
 export interface RenderPlanet {
   id: string;
@@ -15,7 +17,12 @@ export interface RenderPlanet {
   radius: number;
   /** Warp planet: drawn with a violet Warp ring */
   warp?: boolean;
+  /** Deep Space (DDR-012 §3): a found planet whose owner the player has not seen */
+  ownerUnknown?: boolean;
 }
+
+/** Colour of a Deep Space planet whose owner is unknown (DDR-012 §3) */
+export const UNKNOWN_OWNER_COLOR = "#3f4a5a";
 
 /**
  * Calculates quick force presets given available forces.
@@ -39,6 +46,18 @@ export function calculateForcePresets(availableForces: number): {
  * Returns reachable planet IDs directly connected by a route from the origin planet.
  */
 export function getReachablePlanetIds(view: PlayerView, originPlanetId: string): string[] {
+  // Deep Space (DDR-012 §4): every known planet is a target, lanes or not
+  // and within the room's rounds per flight (owner Q30; planets count their hit radius)
+  if (view.deepSpace) {
+    const ds = view.deepSpace;
+    const from = view.planets[originPlanetId]?.position;
+    const reach = ds.maxFlightRounds > 0 ? ds.maxFlightRounds * ds.unit + ds.hitRadius : Infinity;
+    return Object.keys(view.planets).filter((id) => {
+      if (id === originPlanetId) return false;
+      const to = view.planets[id]?.position;
+      return !from || !to || Math.hypot(from.x - to.x, from.y - to.y) <= reach + 1e-9;
+    });
+  }
   const targetIds = new Set<string>();
   for (const r of view.routes) {
     if (r.from === originPlanetId && r.to !== originPlanetId) {
@@ -52,6 +71,7 @@ export function getReachablePlanetIds(view: PlayerView, originPlanetId: string):
  * Returns the human-readable display name for a planet, falling back to planetId.
  */
 export function getPlanetDisplayName(view: PlayerView | null, planetId: string): string {
+  if (planetId.startsWith("@")) return "deep space";
   if (!view) return planetId;
   const p = view.planets[planetId];
   return p?.name || planetId;
@@ -59,15 +79,20 @@ export function getPlanetDisplayName(view: PlayerView | null, planetId: string):
 
 /**
  * Formats an order for display using clear, human-readable planet names matching the map.
+ * `orders` (the whole draft) lets a card play on a send's fleet name where it flies (DDR-012 §7).
  */
-export function formatOrderDisplay(view: PlayerView | null, order: {
-  type: string;
-  planetId: string;
-  toPlanetId?: string;
-  forces?: number;
-  cardId?: string;
-  targets?: Record<string, string>;
-}): string {
+export function formatOrderDisplay(
+  view: PlayerView | null,
+  order: {
+    type: string;
+    planetId: string;
+    toPlanetId?: string;
+    forces?: number;
+    cardId?: string;
+    targets?: Record<string, string>;
+  },
+  orders: readonly Order[] = []
+): string {
   // Command Deck orders (DDR-004)
   if (order.type === "PLAY_CARD" || order.type === "BUY_CARD") {
     const def = order.cardId ? cardDef(order.cardId) : undefined;
@@ -75,7 +100,8 @@ export function formatOrderDisplay(view: PlayerView | null, order: {
     if (order.type === "BUY_CARD") return `BUY ${name} (${def?.cost ?? "?"})`;
     const parts = Object.entries(order.targets ?? {}).map(([k, t]) => {
       const label = (keywordHandler(k)?.label ?? k).toLowerCase();
-      return `${label} ${view?.planets[t] ? getPlanetDisplayName(view, t) : (cardDef(t)?.name ?? t)}`;
+      const fleet = view ? fleetRefLabel(view, orders, t) : null;
+      return `${label} ${fleet ?? (view?.planets[t] ? getPlanetDisplayName(view, t) : (cardDef(t)?.name ?? t))}`;
     });
     return `PLAY ${name}${parts.length > 0 ? `: ${parts.join(", ")}` : ""}`;
   }
@@ -93,6 +119,12 @@ export function formatOrderDisplay(view: PlayerView | null, order: {
     return `RETREAT from ${originName} → ${targetName}`;
   } else if (order.type === "RELOCATE_CAPITAL") {
     return `MOVE CAPITAL to ${originName} (${CAPITAL_RELOCATION_COST} Credits)`;
+  } else if (order.type === "SURVEY") {
+    return `SURVEY from ${originName}`;
+  } else if (order.type === "FLY") {
+    // Deep Space (DDR-012 §4): a stranded fleet flies on
+    const targetName = order.toPlanetId ? getPlanetDisplayName(view, order.toPlanetId) : "?";
+    return `FLY stranded fleet → ${targetName}`;
   }
 
   return `${order.type} on ${originName}`;
@@ -263,7 +295,7 @@ export interface MiniStepper {
 }
 
 export interface ActionBubble {
-  type: "GENERATE" | "SCAN";
+  type: "GENERATE" | "SCAN" | "SURVEY";
   x: number;
   y: number;
   label: string;
@@ -433,6 +465,38 @@ export interface RenderMapModel {
   height: number;
   planets: RenderPlanet[];
   routes: RenderRoute[];
+  /** Normalized map position → map units: x = cx + (nx − 0.5) × scale (Deep Space needs it for points) */
+  projection?: { cx: number; cy: number; scale: number };
+}
+
+/**
+ * The Survey bubble of Deep Space (DDR-012 §3), centred below (or above) the Generate and Scan
+ * bubbles, one bubble further away from the planet.
+ */
+export function surveyBubble(
+  bubbles: readonly ActionBubble[],
+  planetY: number,
+  isActive: boolean,
+  scale = 1
+): ActionBubble | null {
+  if (bubbles.length === 0) return null;
+  const x = bubbles.reduce((sum, b) => sum + b.x, 0) / bubbles.length;
+  const y0 = bubbles.reduce((sum, b) => sum + b.y, 0) / bubbles.length;
+  const dir = y0 >= planetY ? 1 : -1;
+  return {
+    type: "SURVEY",
+    x,
+    y: y0 + dir * (BUBBLE_GEOMETRY.radius * 2 + 10) * scale,
+    label: "Survey",
+    sublabel: "Find",
+    icon: "🔭",
+    tooltip: isActive
+      ? "Survey (Active - click to cancel): finds the planets around this planet, without units or owners"
+      : "Survey: find the planets around this planet (1 action); no units or owners",
+    isActive,
+    stackCount: isActive ? 1 : 0,
+    steppers: [],
+  };
 }
 
 export const PLAYER_COLORS: Record<string, string> = {
@@ -495,9 +559,10 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
   const cy = height / 2;
   const targetRadius = Math.max(50, Math.min(width, height) / 2 - MAP_EDGE_MARGIN);
 
-  // Find max distance of any planet from center (0.5, 0.5) in normalized coordinates
-  let maxNormRadius = 0;
-  for (const planet of Object.values(view.planets)) {
+  // Find max distance of any planet from center (0.5, 0.5) in normalized coordinates. Deep Space
+  // (DDR-012): the whole map's radius, so finding planets never rescales the board.
+  let maxNormRadius = view.deepSpace?.mapRadius ?? 0;
+  for (const planet of view.deepSpace ? [] : Object.values(view.planets)) {
     const nx = (planet.position?.x ?? 0.5) - 0.5;
     const ny = (planet.position?.y ?? 0.5) - 0.5;
     const dist = Math.hypot(nx, ny);
@@ -521,7 +586,11 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     planetPositions[planet.id] = { x, y };
 
     const isOwned = planet.ownerId === view.playerId;
-    const color = planet.ownerId ? PLAYER_COLORS[planet.ownerId] || "#9b59b6" : PLAYER_COLORS.neutral!;
+    const color = planet.ownerUnknown
+      ? UNKNOWN_OWNER_COLOR
+      : planet.ownerId
+        ? PLAYER_COLORS[planet.ownerId] || "#9b59b6"
+        : PLAYER_COLORS.neutral!;
     const forcesDisplay = planet.forces !== null ? String(planet.forces) : "?";
 
     renderPlanets.push({
@@ -535,6 +604,7 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
       y,
       radius: isOwned ? 24 : 20,
       ...(planet.warp ? { warp: true } : {}),
+      ...(planet.ownerUnknown ? { ownerUnknown: true } : {}),
     });
   }
 
@@ -568,5 +638,6 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     height,
     planets: renderPlanets,
     routes: renderRoutes,
+    projection: { cx, cy, scale },
   };
 }

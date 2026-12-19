@@ -1,6 +1,7 @@
 import type { Order, TurnEvent } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
 import { PLAYER_COLORS } from "./render.js";
+import { queuedFleetAssault, sendRef } from "./cards.js";
 
 /**
  * Pure view models for on-map feedback (demo branch `demo/round-feedback`):
@@ -47,6 +48,13 @@ export interface OrderArrow {
   canIncrease: boolean;
   /** More than 1 unit on this route (enables −; going to 0 is the × button) */
   canDecrease: boolean;
+  /**
+   * Deep Space (DDR-012 §7): the card target of this arrow's fleet, `send:<tag>` of its newest
+   * tagged send, so an Assault card can be dropped on the arrow
+   */
+  cardTarget?: string;
+  /** Assault queued on this arrow's sends, Ally bonuses included (shown as "⚔−N") */
+  assault?: number;
 }
 
 /**
@@ -109,7 +117,8 @@ export function buildOrderMarkers(
   points: Record<string, PlanetPoint>,
   generateBonus: number
 ): OrderMarkers {
-  const sends = new Map<string, { fromId: string; toId: string; forces: number; retreat?: boolean }>();
+  const sends = new Map<string, { fromId: string; toId: string; forces: number; retreat?: boolean; refs?: string[] }>();
+  const queuedAssault = queuedFleetAssault(orders);
   const generateCounts = new Map<string, number>();
   const scans = new Set<string>();
   const queuedByOrigin = new Map<string, number>();
@@ -118,9 +127,12 @@ export function buildOrderMarkers(
     if (order.type === "SEND_FORCES") {
       queuedByOrigin.set(order.planetId, (queuedByOrigin.get(order.planetId) ?? 0) + order.forces);
       const key = `${order.planetId}->${order.toPlanetId}`;
+      const ref = sendRef(order);
       const entry = sends.get(key);
-      if (entry) entry.forces += order.forces;
-      else sends.set(key, { fromId: order.planetId, toId: order.toPlanetId, forces: order.forces });
+      if (entry) {
+        entry.forces += order.forces;
+        if (ref) (entry.refs ??= []).push(ref);
+      } else sends.set(key, { fromId: order.planetId, toId: order.toPlanetId, forces: order.forces, ...(ref ? { refs: [ref] } : {}) });
     } else if (order.type === "GENERATE") {
       generateCounts.set(order.planetId, (generateCounts.get(order.planetId) ?? 0) + 1);
     } else if (order.type === "SCAN") {
@@ -174,6 +186,12 @@ export function buildOrderMarkers(
       canIncrease:
         !send.retreat && (view.planets[send.fromId]?.forces ?? 0) - (queuedByOrigin.get(send.fromId) ?? 0) > 0,
       canDecrease: !send.retreat && send.forces > 1,
+      ...(send.refs && send.refs.length > 0
+        ? {
+            cardTarget: send.refs[send.refs.length - 1]!,
+            assault: send.refs.reduce((n, r) => n + (queuedAssault.get(r) ?? 0), 0),
+          }
+        : {}),
     });
   }
 
@@ -257,7 +275,13 @@ export interface ReplayFlight {
   kind: OrderArrowKind;
 }
 
-export type ReplayEffectKind = "clash" | "scan" | "generate" | "capture";
+/** "2 new planets" under SURVEYED, or nothing when the count is unknown. */
+function surveySub(found: unknown): string | undefined {
+  if (typeof found !== "number") return undefined;
+  return found === 0 ? "nothing new" : `${found} new planet${found === 1 ? "" : "s"}`;
+}
+
+export type ReplayEffectKind = "clash" | "scan" | "survey" | "generate" | "capture";
 
 export interface ReplayEffect {
   key: string;
@@ -564,6 +588,11 @@ export function buildRoundReplay(
       case "SCAN_PERFORMED":
         effects.push({ key: `scan-${planetId}-${effects.length}`, planetId, kind: "scan", color: playerColor(actor) });
         pushResult({ planetId, text: "SCANNED", color: playerColor(actor), tone: "info" });
+        break;
+      case "SURVEY":
+        // Deep Space (DDR-012): wider, slower waves than a Scan
+        effects.push({ key: `survey-${planetId}-${effects.length}`, planetId, kind: "survey", color: playerColor(actor) });
+        pushResult({ planetId, text: "SURVEYED", sub: surveySub(e.data?.found), color: playerColor(actor), tone: "info" });
         break;
       case "GENERATE_VOID":
       case "SCAN_VOID":

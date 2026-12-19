@@ -6,7 +6,7 @@ import type { SoundKind } from "./variants.js";
  * The sounds of one round replay (T101). Owner decision: at most ONE sound per kind and round,
  * however many events of that kind there are, so a busy round stays listenable:
  * - one production sound if the viewer generated anywhere (manual or auto Generate),
- * - one scan, one fleet launch, one retreat (the viewer's own actions),
+ * - one scan, one survey (Deep Space), one fleet launch, one retreat (the viewer's own actions),
  * - one battle sound for all battles the viewer fought (attacker or defender), growing with
  *   their number, one space skirmish, one "siege continues",
  * - then ONE result sting from the viewer's point of view: captured > defended > lost,
@@ -54,6 +54,7 @@ export function buildRoundSoundPlan(events: readonly TurnEvent[], round: number,
   const roundEvents = events.filter((e) => e.round === round);
   let production = false;
   let scan = false;
+  let survey = false;
   let launch = false;
   let retreat = false;
   let skirmish = false;
@@ -72,6 +73,9 @@ export function buildRoundSoundPlan(events: readonly TurnEvent[], round: number,
         break;
       case "SCAN_PERFORMED":
         if (own) scan = true;
+        break;
+      case "SURVEY":
+        if (own) survey = true;
         break;
       case "FLEET_DEPARTED":
         if (own) launch = true;
@@ -122,6 +126,8 @@ export function buildRoundSoundPlan(events: readonly TurnEvent[], round: number,
   if (production) cues.push({ kind: "production", atMs: SOUND_TIMES.production });
   if (skirmish) cues.push({ kind: "skirmish", atMs: SOUND_TIMES.skirmish });
   if (scan) cues.push({ kind: "scan", atMs: SOUND_TIMES.scan });
+  // Deep Space (DDR-012): the Survey has its own sound, after the scan's
+  if (survey) cues.push({ kind: "survey", atMs: SOUND_TIMES.scan + (scan ? 450 : 0) });
   if (battles > 0) {
     const n = Math.min(battles, MAX_BATTLE_INTENSITY);
     // More battles: a few more shots, a second volley and a slightly bigger explosion. Capped as

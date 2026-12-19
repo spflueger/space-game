@@ -34,6 +34,8 @@ type HowToPlayConfig = Partial<
     | "baseActions"
     | "planetsPerAction"
     | "sectorBonus"
+    | "deepSpace"
+    | "supplyRounds"
     | "duelMaxRatio"
     | "duelTieRule"
     | "riskTieRule"
@@ -51,6 +53,7 @@ type NonNumericKey =
   | "victoryCondition"
   | "actionBudgetMode"
   | "sectorBonus"
+  | "deepSpace"
   | "duelTieRule"
   | "riskTieRule";
 
@@ -207,11 +210,19 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
       title: "Good to know",
       lines: [
         diceLine,
-        "You only see forces on your own planets and on planets you scanned or fought at lately.",
-        // Sector bonuses (DDR-006): the fog detail makes room for them
-        config?.sectorBonus === true
-          ? "Own all planets of a named sector, none contested, at round end: its bonus (on the map) is yours next round."
-          : "When that runs out, a planet still shows the last owner you saw, but not its forces.",
+        // Deep Space (DDR-012) replaces the fog lines
+        ...(config?.deepSpace === true
+          ? [
+              "Deep Space: you know only your planets. 🔭 Survey finds planets nearby, 📡 Scan their units, a Decoder owners.",
+              `Fly to known planets or click into space; ${known("supplyRounds") ?? 2} rounds of supplies off lanes, then losses. Click a stranded fleet.`,
+            ]
+          : [
+              "You only see forces on your own planets and on planets you scanned or fought at lately.",
+              // Sector bonuses (DDR-006): the fog detail makes room for them
+              config?.sectorBonus === true
+                ? "Own all planets of a named sector, none contested, at round end: its bonus (on the map) is yours next round."
+                : "When that runs out, a planet still shows the last owner you saw, but not its forces.",
+            ]),
       ],
     },
   ];

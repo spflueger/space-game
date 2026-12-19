@@ -1038,3 +1038,13 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T162. Deep Space server, view and bots** (branch `c497fd8`, `bfb8799`)
   - Files: `src/engine/view.ts`, `src/server/http.ts`, `src/bot/greedy-bot.ts`
   - Tests: dev view and bot flights
+
+- [x] **T163. Deep Space on the map** (branch `80ae489`, `880b16f`, `1a31dd1`, `0945e6a`)
+  - Files: `src/client/render.ts`, `src/client/components/PixiMap.tsx`, `src/client/App.tsx`
+  - Build: known planets only, survey, ship fleets, drag flights to points, spotted enemy fleets, survey waves in the replay
+  - Tests: client helpers
+
+- [x] **T164. Deep Space ranges and lobby** (branch `aeb9904`, `906aa8b`, `26271e5`, `7437d89`, `d8d2b42`)
+  - Files: `src/client/components/AdminPanel.tsx`, `src/client/components/PixiMap.tsx`, `src/client/devHistory.ts`
+  - Build: Deep Space lobby section and preset, range hints, ruler toggle (off), cards dropped on fleets, unfogged dev history
+  - Tests: client helpers

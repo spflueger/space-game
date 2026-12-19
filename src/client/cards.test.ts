@@ -341,6 +341,8 @@ describe("target banner (SPEC §3.8.1)", () => {
   });
 
   it("is empty without a play or when every target is picked", () => {
+    // Deep Space (DDR-012 §7): an Assault waits for a fleet
+    expect(targetBannerText({ cardId: "raider", targets: {} }, false, true)?.prompt).toBe("Assault: Click one of your fleets or a flight arrow");
     expect(targetBannerText(null, false)).toBeNull();
     expect(targetBannerText({ cardId: "trade", targets: {} }, false)).toBeNull();
     expect(targetBannerText({ cardId: "supply", targets: { produce: "a" } }, false)).toBeNull();

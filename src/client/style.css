@@ -2104,6 +2104,17 @@ html[data-layout="side"] .lobby-container {
   100% { transform: scale(4); opacity: 0; }
 }
 
+/* Deep Space Survey: three wide dashed waves (DDR-012) */
+.replay-survey circle {
+  opacity: 0;
+  animation: replay-survey-ring 1.6s ease-out var(--delay) 1 none;
+}
+
+@keyframes replay-survey-ring {
+  0% { transform: scale(1); opacity: 0.85; }
+  100% { transform: scale(8); opacity: 0; }
+}
+
 .replay-generate circle {
   animation: replay-generate-glow 0.6s ease-in-out 3 alternate both;
 }
@@ -2543,6 +2554,28 @@ html[data-layout="side"] .lobby-container {
   pointer-events: none;
 }
 .planned-compact-tap { cursor: pointer; }
+/* Deep Space Assault queued on a send's fleet (DDR-012 §7) */
+.planned-assault-chip rect {
+  fill: #7c2d12;
+  stroke: #fb923c;
+  stroke-width: 1;
+}
+.planned-assault-chip text {
+  fill: #ffedd5;
+  font-size: 10px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: middle;
+  font-family: system-ui, sans-serif;
+}
+/* Valid fleet and arrow targets of an Assault card in Deep Space */
+.card-fleet-target {
+  fill: none;
+  stroke: #4ade80;
+  stroke-width: 3;
+  stroke-dasharray: 6, 4;
+  opacity: 0.9;
+}
 .planned-compact-tap:hover .planned-compact-disc { fill: rgba(30, 41, 59, 0.98); }
 .planned-btn-done .planned-btn-bg { fill: rgba(21, 128, 61, 0.95); stroke: #4ade80; }
 .planned-btn-done:hover .planned-btn-bg { fill: #16a34a; }
@@ -4809,4 +4842,220 @@ html[data-layout="wide"] #sidebar {
 }
 #card-bar .card-hint-close {
   min-height: 28px;
+}
+
+/* Deep Space (DDR-012): range rings, unknown owners, own fleets in space */
+.deep-ring {
+  fill: none;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+.deep-ring-one {
+  stroke: rgba(56, 189, 248, 0.55);
+  stroke-dasharray: 5 4;
+}
+.deep-ring-supply {
+  stroke: rgba(251, 191, 36, 0.45);
+  stroke-dasharray: 2 5;
+}
+.deep-ring-label {
+  fill: rgba(203, 213, 225, 0.75);
+  font-family: system-ui, sans-serif;
+}
+.deep-unknown-owner circle {
+  fill: #1f2937;
+  stroke: #94a3b8;
+  stroke-width: 1;
+}
+.deep-unknown-owner text {
+  fill: #e2e8f0;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+}
+.deep-ship {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 0.6;
+  filter: drop-shadow(0 0 2px rgba(56, 189, 248, 0.55));
+}
+.deep-fleet-badge circle {
+  fill: #0f172a;
+  stroke-width: 1.8;
+}
+.deep-fleet text {
+  fill: #e0f2fe;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+}
+.deep-fleet .deep-fleet-supply {
+  fill: #fbbf24;
+  font-weight: 600;
+}
+.deep-fleet-bonus rect {
+  fill: #7c2d12;
+  stroke: #fb923c;
+  stroke-width: 1;
+}
+.deep-fleet-stranded .deep-fleet-ships {
+  animation: deep-fleet-pulse 1.6s ease-in-out infinite;
+}
+.deep-fleet-stranded .deep-ship {
+  stroke-width: 1.2;
+  filter: drop-shadow(0 0 3px rgba(245, 158, 11, 0.8));
+}
+.deep-fleet-ring {
+  fill: rgba(253, 224, 71, 0.08);
+  stroke: #fde047;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+.deep-fleet-info rect {
+  fill: rgba(15, 23, 42, 0.92);
+  stroke: rgba(148, 163, 184, 0.7);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.deep-fleet-info text {
+  fill: #cbd5e1;
+  font-family: system-ui, sans-serif;
+}
+.deep-fleet-info .deep-fleet-info-title {
+  fill: #f8fafc;
+  font-weight: 700;
+}
+.deep-fleet-path {
+  stroke: rgba(56, 189, 248, 0.45);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+.deep-fly-path {
+  stroke: #fde047;
+  stroke-width: 1.6;
+  stroke-dasharray: 6 4;
+  vector-effect: non-scaling-stroke;
+}
+@keyframes deep-fleet-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deep-fleet-stranded .deep-fleet-ships {
+    animation: none;
+  }
+}
+
+/* Deep Space: enemy fleets seen by Scan, Survey or fleet vision (owner Q20) */
+.deep-fleet-enemy .deep-fleet-badge circle {
+  fill: #1c0f14;
+  stroke-dasharray: 3 2;
+}
+.deep-fleet-enemy .deep-ship {
+  stroke: rgba(255, 255, 255, 0.5);
+  filter: none;
+}
+/* DEV and spectator views: where another player's fleet flies, in its owner's colour */
+.deep-spotted-path {
+  stroke-width: 1.1;
+  stroke-dasharray: 3 5;
+  opacity: 0.45;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Deep Space: dragging a flight (owner 2026-12-16): the orange marching line of a planned attack,
+   thicker, with the flight's rounds next to the pointer */
+#drag-trajectory-group.drag-deep #drag-line-glow {
+  stroke: #f97316;
+  stroke-width: 11;
+  opacity: 0.28;
+}
+#drag-trajectory-group.drag-deep #drag-line {
+  stroke: #fb923c;
+  stroke-width: 3.5;
+  stroke-dasharray: 10 6;
+  animation: drag-deep-march 0.7s linear infinite;
+}
+#drag-trajectory-group.drag-deep #drag-target-indicator {
+  stroke: #fb923c;
+}
+@keyframes drag-deep-march {
+  to { stroke-dashoffset: -16; }
+}
+.drag-rounds-label {
+  fill: #fed7aa;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: rgba(2, 6, 23, 0.9);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.drag-rounds-label.drag-rounds-warn {
+  fill: #f87171;
+}
+
+/* Deep Space: the end of a queued flight to a point, draggable, with its rounds */
+.point-handle-knob {
+  fill: #0f172a;
+  stroke: #fb923c;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.point-handle:hover .point-handle-knob,
+.point-handle-active .point-handle-knob {
+  fill: #fb923c;
+}
+.point-handle-label {
+  fill: #fed7aa;
+  font-weight: 700;
+  font-family: system-ui, sans-serif;
+  paint-order: stroke;
+  stroke: rgba(2, 6, 23, 0.9);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.point-handle-warn .point-handle-label {
+  fill: #f87171;
+}
+.point-handle-warn .point-handle-knob {
+  stroke: #f87171;
+}
+@media (prefers-reduced-motion: reduce) {
+  #drag-trajectory-group.drag-deep #drag-line {
+    animation: none;
+  }
+}
+
+/* Deep Space ranges (owner Q23): hit circles and the fleets' vision bands */
+.deep-hit-circle {
+  fill: none;
+  stroke: rgba(250, 204, 21, 0.75);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+.deep-vision line {
+  stroke: rgba(56, 189, 248, 0.14);
+}
+
+/* Deep Space ruler: 1 distance unit at the current zoom (owner 2026-12-16) */
+.deep-unit-ruler-bg {
+  fill: rgba(8, 13, 28, 0.72);
+  stroke: rgba(148, 163, 184, 0.25);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.deep-unit-ruler-line {
+  stroke: #e2e8f0;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.deep-unit-ruler-text {
+  fill: #cbd5e1;
+  font-family: inherit;
 }

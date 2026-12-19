@@ -26,6 +26,8 @@ export interface PlayerOptions {
   musicVolume: number;
   /** Hover time before a card's enlarged view opens, in ms; 0 = off (only the "i" button) */
   cardZoomDelayMs: number;
+  /** Deep Space: draw the planets' hit circles and the fleets' vision on the map (owner Q23) */
+  showRanges: boolean;
 }
 
 /** The choices of the card zoom delay (ms); 0 = off. */
@@ -40,6 +42,7 @@ export const DEFAULT_PLAYER_OPTIONS: PlayerOptions = {
   music: "off",
   musicVolume: 15,
   cardZoomDelayMs: 300,
+  showRanges: false,
 };
 
 /** Minimal storage interface (localStorage in the browser, a stub in tests). */
@@ -76,6 +79,7 @@ export function normalizePlayerOptions(raw: unknown): PlayerOptions {
     music: obj.music === "A" || obj.music === "B" || obj.music === "off" ? obj.music : d.music,
     musicVolume: clampVolume(obj.musicVolume, d.musicVolume),
     cardZoomDelayMs: CARD_ZOOM_DELAYS.includes(obj.cardZoomDelayMs as number) ? (obj.cardZoomDelayMs as number) : d.cardZoomDelayMs,
+    showRanges: typeof obj.showRanges === "boolean" ? obj.showRanges : d.showRanges,
   };
 }
 
