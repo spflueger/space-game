@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.5.0](https://github.com/spflueger/space-game/compare/v0.4.0...v0.5.0) (2026-12-19)
+
+
+### Features
+
+* **cards:** add expiring credits, the economy ladder and new top-tier cards ([2ced634](https://github.com/spflueger/space-game/commit/2ced634e2fbda889ed4fa6332787111d9adc703e))
+* **cards:** disable market rerolls while credits expire ([d4b85f9](https://github.com/spflueger/space-game/commit/d4b85f9ec612be5c93b96ba46bdb29629fbb8ee5))
+* **client:** battle log in a drawer on the left of the map ([be500dd](https://github.com/spflueger/space-game/commit/be500dd231679d54fe0942d680fba6a8393e1434))
+* **client:** battle odds page linked from the lobby's combat settings ([f771f87](https://github.com/spflueger/space-game/commit/f771f87f6e5541b2e34cf77031b3c12771721425))
+* **client:** card zoom by input type ([6a82cde](https://github.com/spflueger/space-game/commit/6a82cdeecc706a51f734e5f3ceee550830b591eb))
+* **client:** fit the top bar and the drawer on tablets ([4b9edc2](https://github.com/spflueger/space-game/commit/4b9edc253e6852fd419b2e09cf97082d8b69a20f))
+* **client:** float the card bar over the bottom of the map ([2909b38](https://github.com/spflueger/space-game/commit/2909b38e930734ec18375336aa408129097dae33))
+* **client:** give every card one playing-card shape ([c3a2723](https://github.com/spflueger/space-game/commit/c3a27231c1ad6c3896e46275d8b62cfa39ab018c))
+* **client:** input type next to the layout mode ([47fc093](https://github.com/spflueger/space-game/commit/47fc09387fa99ea27494bede3d1f029b6e52bf24))
+* **client:** move the orders into a second drawer tab on the left ([0ac7d05](https://github.com/spflueger/space-game/commit/0ac7d0523858096689e2ff1ca6fb1b6bb13780b3))
+* **client:** one market view with a drawer on desktop and a tab on phones ([0b27ec5](https://github.com/spflueger/space-game/commit/0b27ec57455a2daf4d92bd307694cd2dd0dce2db))
+* **client:** phone card flow keeps the map free while a card picks a planet ([19d130f](https://github.com/spflueger/space-game/commit/19d130f2659b585baaaaac895f512c8901f157c4))
+* **client:** port deep space to the map with ranges, fleet cards and dev history ([5664180](https://github.com/spflueger/space-game/commit/56641805560bee836d8e737fccc15c69729a6436))
+* **client:** set planets per player in the lobby ([67f1822](https://github.com/spflueger/space-game/commit/67f18220351c2f4027e0e352cbba57a95c1dc09f))
+* **client:** show the card target prompt as a banner on the map ([904a979](https://github.com/spflueger/space-game/commit/904a9794471c743d486d42c1ed21c6f69206d165))
+* **engine:** blockade card ([50885a6](https://github.com/spflueger/space-game/commit/50885a6824791681e035fefae95c77e6c1b5ddd6))
+* **engine:** no sieges, no siege block and no passive production by default ([ac9b2ea](https://github.com/spflueger/space-game/commit/ac9b2ea7a327f8d5e2814a695a667773df729feb))
+* **engine:** port the deep space engine, fleet assault, dev view and bots ([e65f46b](https://github.com/spflueger/space-game/commit/e65f46beb729eb237cc663d67cb652136f7cde2f))
+* **prototype:** card zoom notes that point at the icon bubbles ([0407524](https://github.com/spflueger/space-game/commit/0407524407c6bf7cae796356c4319d80e4af467d))
+
+
+### Bug Fixes
+
+* **client:** select the clicked copy of a card held twice ([bd15f5c](https://github.com/spflueger/space-game/commit/bd15f5ce82fb6f845e56d71a3025bf08a92fdfc9))
+* **engine:** only a siege from the round start voids a scan ([71b3811](https://github.com/spflueger/space-game/commit/71b3811cb87c3cf1b7c2b5d24ff8c0b431cbc8bb))
+
+
+### Documentation
+
+* **domain:** bring the deep space ddr and spec up to the ported branch ([b531841](https://github.com/spflueger/space-game/commit/b5318416f441b7a272d180fef96af8fcbaae4352))
+* **prototype:** knocked-out players already get the spectator view ([dd21d35](https://github.com/spflueger/space-game/commit/dd21d35caf256db803a429a7877a042472cdce44))
+
 ## [0.4.0](https://github.com/spflueger/space-game/compare/v0.3.0...v0.4.0) (2026-12-18)
 
 
