@@ -85,6 +85,7 @@ export const TARGET_PROMPT: Readonly<Record<TargetKind, string>> = {
   otherPlanet: "click a planet that is not yours",
   adjacentPlanet: "click a planet next to one of yours",
   move: "click the destination of one of your queued moves",
+  fleet: "click one of your fleets or a flight arrow",
 };
 
 /**

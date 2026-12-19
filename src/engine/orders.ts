@@ -1,6 +1,7 @@
 import type { GameConfig } from "../config.js";
 import type {
   BuyCardOrder,
+  FlyOrder,
   GameState,
   Order,
   PlayCardOrder,
@@ -13,6 +14,7 @@ import { allyBonuses } from "./ally.js";
 import { cardKeywords, keywordHandler, moveKey, type ValidateContext } from "./keywords.js";
 import { CAPITAL_RELOCATION_COST, relocationRejection } from "./capital.js";
 import { isTradeRow, tradeBuyPrice } from "./tradeRow.js";
+import { DEFAULT_MAX_FLIGHT_ROUNDS, flightTooLong, knownPlanets, onMap } from "./deepSpace.js";
 
 /**
  * Card orders: no action of their own (a card may use actions through its Action keyword). A
@@ -80,7 +82,7 @@ export function actionBudget(state: Pick<GameState, "planets">, playerId: string
  */
 export function validateOrders(
   state: Pick<GameState, "planets" | "routes"> &
-    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons" | "tradeRow">>,
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons" | "tradeRow" | "fleets" | "discovered" | "space">>,
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
@@ -95,6 +97,9 @@ export function validateOrders(
         | "fixedActions"
         | "baseActions"
         | "planetsPerAction"
+        | "deepSpace"
+        | "strandedOrderCostsAction"
+        | "maxFlightRounds"
       >
     > &
     CardValidationConfig
@@ -119,7 +124,7 @@ export function validateOrders(
 
 function validateOrdersWithBonus(
   state: Pick<GameState, "planets" | "routes"> &
-    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons" | "tradeRow">>,
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "players" | "beacons" | "tradeRow" | "fleets" | "discovered" | "space">>,
   playerId: string,
   orders: Order[],
   config: Pick<GameConfig, "actionsPerPlanet"> &
@@ -134,12 +139,27 @@ function validateOrdersWithBonus(
         | "fixedActions"
         | "baseActions"
         | "planetsPerAction"
+        | "deepSpace"
+        | "strandedOrderCostsAction"
+        | "maxFlightRounds"
       >
     > &
     CardValidationConfig,
   bonusActions: number,
   reservedActions: number
 ): ValidationResult {
+  /** Deep Space (DDR-012): sends to any known planet or point, Survey and Fly orders */
+  const deep = config.deepSpace === true && state.space !== undefined;
+  const known = deep ? knownPlanets({ planets: state.planets, discovered: state.discovered }, playerId) : null;
+  /** Deep Space (DDR-012 §4, owner Q30): why a flight from `from` to the order's target is too long */
+  const maxRounds = config.maxFlightRounds ?? DEFAULT_MAX_FLIGHT_ROUNDS;
+  const tooLong = (from: { x: number; y: number } | undefined, toPlanetId: string, toPoint: { x: number; y: number } | undefined) => {
+    const to = toPlanetId ? state.planets[toPlanetId]?.position : toPoint;
+    return deep && from && to ? flightTooLong(from, to, toPlanetId !== "", state.space!, maxRounds) : null;
+  };
+  const flown = new Set<string>();
+  /** Tags of the accepted sends (DDR-012 §7: card plays name them as `send:<tag>`) */
+  const sendTags = new Set<string>();
   const cardMode = (config.cardMode ?? "off") === "commandDeck";
   /** Card orders are checked after the other orders, with the actions left (DDR-004 §5, DDR-010 §2) */
   const cardOrders: CardOrder[] = [];
@@ -203,6 +223,33 @@ function validateOrdersWithBonus(
       continue;
     }
 
+    if (order.type === "SURVEY" && !deep) {
+      rejectedOrders.push({ order, reason: "SURVEY exists only in the Deep Space mode" });
+      continue;
+    }
+    if (order.type === "FLY") {
+      const fly = order as FlyOrder;
+      const flyCosts = config.strandedOrderCostsAction === true;
+      const fleet = state.fleets?.find((f) => f.id === fly.fleetId);
+      let reason: string | null = null;
+      if (!deep) reason = "FLY exists only in the Deep Space mode";
+      else if (order.playerId !== playerId) reason = `Order playerId '${order.playerId}' does not match submitting player '${playerId}'`;
+      else if (!fleet || fleet.ownerId !== playerId) reason = `No own fleet '${fly.fleetId}'`;
+      else if (!fleet.stranded) reason = "Only a stranded fleet can get a new target";
+      else if (flown.has(fly.fleetId)) reason = "That fleet already has a new target";
+      else if (fly.toPlanetId ? !known!.has(fly.toPlanetId) : !onMap(fly.toPoint)) reason = "The target must be a known planet or a point on the map";
+      else if (tooLong(fleet.toPos, fly.toPlanetId, fly.toPoint)) reason = tooLong(fleet.toPos, fly.toPlanetId, fly.toPoint);
+      else if (flyCosts && spent >= budget) reason = `Action budget exceeded (maximum ${budget} actions allowed)`;
+      if (reason) {
+        rejectedOrders.push({ order, reason });
+        continue;
+      }
+      flown.add(fly.fleetId);
+      if (flyCosts) spent++;
+      acceptedOrders.push(order);
+      continue;
+    }
+
     const costsAction = order.type !== "RETREAT" || retreatCosts;
 
     // Rule 1: Action budget limit, without the actions set aside for +Actions plays (DDR-010 §2)
@@ -257,8 +304,31 @@ function validateOrdersWithBonus(
     if (order.type === "SEND_FORCES") {
       const sendOrder = order as SendForcesOrder;
 
+      // Deep Space (DDR-012 §4): any known planet, or a point on the map
+      if (deep) {
+        const toPlanet = sendOrder.toPlanetId;
+        const bad = toPlanet
+          ? !state.planets[toPlanet] || !known!.has(toPlanet)
+            ? "The target must be a known planet"
+            : toPlanet === order.planetId
+            ? "A fleet cannot fly to its own planet"
+            : null
+          : !onMap(sendOrder.toPoint)
+          ? "The target must be a point on the map"
+          : null;
+        const far = bad ? null : tooLong(state.planets[order.planetId]?.position, toPlanet, sendOrder.toPoint);
+        if (far) {
+          rejectedOrders.push({ order, reason: far });
+          continue;
+        }
+        if (bad) {
+          rejectedOrders.push({ order, reason: bad });
+          continue;
+        }
+      }
+
       // Check destination existence
-      const destPlanet = state.planets[sendOrder.toPlanetId];
+      const destPlanet = deep ? true : state.planets[sendOrder.toPlanetId];
       if (!destPlanet) {
         rejectedOrders.push({
           order,
@@ -268,7 +338,7 @@ function validateOrdersWithBonus(
       }
 
       // Check adjacency
-      if (!adjacency.has(`${order.planetId}-->${sendOrder.toPlanetId}`)) {
+      if (!deep && !adjacency.has(`${order.planetId}-->${sendOrder.toPlanetId}`)) {
         rejectedOrders.push({
           order,
           reason: `No route exists between '${order.planetId}' and '${sendOrder.toPlanetId}'`,
@@ -294,6 +364,11 @@ function validateOrdersWithBonus(
         continue;
       }
 
+      if (sendOrder.tag !== undefined && (typeof sendOrder.tag !== "string" || sendOrder.tag === "" || sendTags.has(sendOrder.tag))) {
+        rejectedOrders.push({ order, reason: `The send tag '${String(sendOrder.tag)}' is empty or already used this round` });
+        continue;
+      }
+
       // Check available forces on origin planet
       const currentAllocated = allocatedForces[order.planetId] || 0;
       if (currentAllocated + sendOrder.forces > originPlanet.forces) {
@@ -305,10 +380,11 @@ function validateOrdersWithBonus(
       }
 
       allocatedForces[order.planetId] = currentAllocated + sendOrder.forces;
+      if (sendOrder.tag) sendTags.add(sendOrder.tag);
       spent++;
       acceptedOrders.push(order);
     } else if (
-      (order.type === "GENERATE" || order.type === "SCAN" || order.type === "MUSTER") &&
+      (order.type === "GENERATE" || order.type === "SCAN" || order.type === "MUSTER" || order.type === "SURVEY") &&
       (config.siegeBlocksPlanet ?? true) &&
       isContested(state, order.planetId)
     ) {
@@ -354,7 +430,7 @@ function validateOrdersWithBonus(
       mustered.add(order.planetId);
       spent++;
       acceptedOrders.push(order);
-    } else if (order.type === "SCAN") {
+    } else if (order.type === "SCAN" || order.type === "SURVEY") {
       spent++;
       acceptedOrders.push(order);
     } else {
@@ -372,6 +448,8 @@ function validateOrdersWithBonus(
     validateCardOrders(state, playerId, cardOrders, config, generateCount, acceptedOrders, rejectedOrders, {
       actionsLeft: Math.max(0, budget - spent),
       moves,
+      deepSpace: deep,
+      sendTags,
     });
   }
 
@@ -421,14 +499,14 @@ function retreatRejection(
  */
 function validateCardOrders(
   state: Pick<GameState, "planets"> &
-    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "routes" | "players" | "beacons" | "tradeRow">>,
+    Partial<Pick<GameState, "round" | "sieges" | "cards" | "equipment" | "routes" | "players" | "beacons" | "tradeRow" | "fleets">>,
   playerId: string,
   cardOrders: CardOrder[],
   config: CardValidationConfig,
   generateCount: Record<string, number>,
   accepted: Order[],
   rejected: OrderRejection[],
-  extra: { actionsLeft: number; moves: Set<string> }
+  extra: { actionsLeft: number; moves: Set<string>; deepSpace: boolean; sendTags: ReadonlySet<string> }
 ): void {
   const cards = state.cards?.[playerId];
   if (!cards) {
@@ -448,6 +526,8 @@ function validateCardOrders(
     moves: extra.moves,
     stealthed: new Set<string>(),
     beaconPlayed: false,
+    deepSpace: extra.deepSpace,
+    sendTags: extra.sendTags,
   };
   const acceptedPlays: PlayCardOrder[] = [];
   // Locked plays first (paid while planning, DDR-010 §3), then plays that give actions, so their

@@ -17,7 +17,7 @@ const play = (cardId: string): PlayCardOrder => ({ type: "PLAY_CARD", playerId: 
 
 describe("GameSession instant draws (DDR-010 §3)", () => {
   it("draws at once, locks the play, drops the ready mark and replays exactly", () => {
-    const session = new GameSession(config, { humanPlayerCount: 2 });
+    const session = new GameSession(config, { humanPlayerCount: 2, playSeed: () => config.seed });
     const hand = session.getPlayerView("player-1").cards!.hand;
     expect(hand).toContain("surveyDrone");
     session.markReady("player-1");
@@ -40,7 +40,7 @@ describe("GameSession instant draws (DDR-010 §3)", () => {
   });
 
   it("refuses bots, spectators, other cards and rooms without cards", () => {
-    const session = new GameSession(config, { humanPlayerCount: 2 });
+    const session = new GameSession(config, { humanPlayerCount: 2, playSeed: () => config.seed });
     expect(session.instantPlay("player-1", play("trade")).success).toBe(false);
     session.surrender("player-2");
     expect(session.instantPlay("player-2", play("surveyDrone")).error).toBe("Game is not in progress");
@@ -49,7 +49,7 @@ describe("GameSession instant draws (DDR-010 §3)", () => {
   });
 
   it("lets bots play their Draw cards first, in the recorded state", () => {
-    const session = new GameSession(config, { humanPlayerCount: 1 });
+    const session = new GameSession(config, { humanPlayerCount: 1, playSeed: () => config.seed });
     const bot = Object.values(session.getSeats()).find((s) => s.isBot)!.id;
     expect(session.instantPlay(bot, { ...play("surveyDrone"), playerId: bot }).success).toBe(false);
     const botHand = session.getState().cards![bot]!.hand;

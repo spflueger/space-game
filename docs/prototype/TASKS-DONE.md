@@ -1024,3 +1024,17 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T159. Top bar fits tablets** (branch `68cf8c2`)
   - Files: `src/client/components/StatusBar.tsx`, `src/client/style.css`
   - Tests: existing suite green
+
+- [x] **T160. Deep Space engine** (DDR-012, branch `81fb6e7`, `77d2524`, `262e16c`, `c9fc09c`, `7c56f96`, `116e133`, `9a5c86c`, `fe81bd2`)
+  - Files: `src/engine/deepSpace.ts`, `src/engine/index.ts`, `src/config.ts`
+  - Build: hidden planets, Survey, free flight to points, supplies and attrition, hit radius and fleet vision in distance units, flight round limit, fleet encounters
+  - Tests: `deepSpace.test.ts`, `encounters.test.ts`, `hitRadius.test.ts`, `replayOrigins.test.ts`
+
+- [x] **T161. Deep Space cards on fleets** (branch `4138092`)
+  - Files: `src/engine/deepSpace.ts`, `src/engine/keywords.ts`
+  - Build: assault plays ride on a fleet, fitted to DDR-010 action costs
+  - Tests: `deepSpace.test.ts`
+
+- [x] **T162. Deep Space server, view and bots** (branch `c497fd8`, `bfb8799`)
+  - Files: `src/engine/view.ts`, `src/server/http.ts`, `src/bot/greedy-bot.ts`
+  - Tests: dev view and bot flights

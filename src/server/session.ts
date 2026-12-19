@@ -10,6 +10,13 @@ import type { GameState, Order, PlayCardOrder, RoundRecord, TurnEvent } from "..
 
 export type { RoundRecord } from "../types.js";
 import { createRng, type Rng } from "../utils/prng.js";
+import crypto from "node:crypto";
+
+/** A new seed per started game: the clock in nanoseconds mixed with random bits (owner 2026-12-16). */
+function freshPlaySeed(): number {
+  const ns = Number(process.hrtime.bigint() % 4294967296n);
+  return (ns ^ crypto.randomInt(0, 2 ** 31)) >>> 0;
+}
 
 export interface Clock {
   now(): number;
@@ -93,6 +100,9 @@ export class GameSession {
   private creatorSeatId: string = "player-1";
   private readonly clock: Clock;
   private rng: Rng;
+  /** Cards, dice and bots of the running game (GameConfig.playSeed); never sent to clients */
+  private playSeed: number | undefined;
+  private nextPlaySeed: () => number;
   private readonly seats: Record<string, PlayerSeat> = {};
   private pendingOrders: Record<string, Order[]> = {};
   private roundEndsAt: number = 0;
@@ -125,8 +135,11 @@ export class GameSession {
       creatorSeatId?: string;
       /** Most watchers outside the resigned players (default DEFAULT_MAX_SPECTATORS) */
       maxSpectators?: number;
+      /** The seed of a started game's cards, dice and bots; default: a fresh one per start */
+      playSeed?: () => number;
     }
   ) {
+    this.nextPlaySeed = options?.playSeed ?? freshPlaySeed;
     this.config = config;
     this.clock = options?.clock ?? systemClock;
     this.rng = createRng(config.seed);
@@ -156,6 +169,10 @@ export class GameSession {
       this.status = "lobby";
     } else {
       this.status = "in_progress";
+      this.playSeed = this.nextPlaySeed();
+      this.rng = createRng(this.playSeed);
+      this.state = createInitialState(this.playConfig());
+      this.syncPlayerNames();
       this.startRound();
     }
   }
@@ -166,6 +183,11 @@ export class GameSession {
 
   public getConfig(): Readonly<GameConfig> {
     return this.config;
+  }
+
+  /** The config the engine plays with: the room's settings plus this game's private seed. */
+  private playConfig(): GameConfig {
+    return this.playSeed === undefined ? this.config : { ...this.config, playSeed: this.playSeed };
   }
 
   public getState(): Readonly<GameState> {
@@ -265,8 +287,8 @@ export class GameSession {
     };
   }
 
-  public getPlayerView(playerId: string): PlayerView {
-    return getPlayerView(this.state, playerId, this.config);
+  public getPlayerView(playerId: string, options: { revealMap?: boolean } = {}): PlayerView {
+    return getPlayerView(this.state, playerId, this.config, options);
   }
 
   /**
@@ -482,7 +504,8 @@ export class GameSession {
     this.eventHistory.length = 0;
     this.roundHistory.length = 0;
 
-    // Reset state & RNG back to base
+    // Reset state & RNG back to base; the next start draws a new game seed
+    this.playSeed = undefined;
     this.rng = createRng(this.config.seed);
     this.state = createInitialState(this.config);
 
@@ -592,9 +615,10 @@ export class GameSession {
 
   public startGame(): boolean {
     if (this.status !== "lobby") return false;
-    // Regenerate state with settled config
-    this.rng = createRng(this.config.seed);
-    this.state = createInitialState(this.config);
+    // Regenerate state with settled config and a new seed for this game's cards, dice and bots
+    this.playSeed = this.nextPlaySeed();
+    this.rng = createRng(this.playSeed);
+    this.state = createInitialState(this.playConfig());
     this.syncPlayerNames();
     this.eventHistory.length = 0;
     this.roundHistory.length = 0;
@@ -953,7 +977,7 @@ export class GameSession {
     const { nextState, events } = resolveTurn(
       this.state,
       this.pendingOrders,
-      this.config
+      this.playConfig()
     );
 
     const roundEvents = [...surrenderEvents, ...events];

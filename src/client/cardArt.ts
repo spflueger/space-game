@@ -246,6 +246,15 @@ const ART: Readonly<Record<string, string>> = {
       fighter(100, 42, 8),
     "industry"
   ),
+  decoder: frame(
+    // A scan beam over a planet whose owner flag lights up (DDR-012 §5)
+    planet(40, 56, 20, "#2b4d6b") +
+      `<path d="M40 36 L40 18" stroke="#9aa6b5" stroke-width="2"/><path d="M40 18 L58 22 L40 27 Z" fill="#38bdf8"/>` +
+      `<path d="M72 14 L112 6 M72 40 L114 40 M72 66 L112 74" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" opacity="0.6"/>` +
+      `<circle cx="72" cy="40" r="7" fill="none" stroke="#7dd3fc" stroke-width="2"/><circle cx="72" cy="40" r="2.5" fill="#e0f2fe"/>` +
+      `<text x="96" y="62" font-size="16" font-weight="700" fill="#7dd3fc" font-family="monospace">01</text>`,
+    "intel"
+  ),
   laserTower: frame(
     // A tower on the planet's surface firing a beam at an incoming fighter
     planet(40, 92, 44, "#3a4a6b") +

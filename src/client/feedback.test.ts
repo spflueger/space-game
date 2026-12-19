@@ -13,7 +13,10 @@ import {
   type PlanetPoint,
 } from "./feedback.js";
 import type { PlayerView } from "../engine/view.js";
-import type { Order, TurnEvent } from "../types.js";
+import type { GameState, Order, TurnEvent } from "../types.js";
+import { resolveTurn } from "../engine/index.js";
+import { spaceGeometry } from "../engine/deepSpace.js";
+import { DEFAULT_CONFIG, type GameConfig } from "../config.js";
 
 const view: PlayerView = {
   round: 3,
@@ -288,6 +291,72 @@ describe("buildRoundReplay", () => {
     ]);
   });
 
+  it("animates Deep Space flights only to this round's point and from the last leg's start", () => {
+    const events: TurnEvent[] = [
+      { type: "FLEET_DEPARTED", round: 4, playerId: "player-1", planetId: "a", description: "", data: { forces: 5, to: "c", reach: "@0.4000,0.5000" } },
+      { type: "FLEET_DEPARTED", round: 4, playerId: "player-1", description: "", data: { forces: 2, to: "b", fromPoint: "@0.2000,0.2000", reach: "b" } },
+      { type: "BATTLE_RESOLVED", round: 4, playerId: "player-2", planetId: "a", description: "", data: { attackerId: "player-2", defenderId: "player-1", attackingForces: 3, attackerLosses: 3, defenderLosses: 0, winnerSide: "defender", origins: { "@0.6000,0.6000": 3 } } },
+    ];
+    const flights = buildRoundReplay(events, 4, "player-1", players).flights.map((f) => [f.fromId, f.toId]);
+    expect(flights).toEqual([
+      ["a", "@0.4000,0.5000"],
+      ["@0.2000,0.2000", "b"],
+      ["@0.6000,0.6000", "a"],
+    ]);
+  });
+
+  it("plays one Deep Space flight for a point order that lands on a planet (owner feedback 2026-12-16)", () => {
+    // A 1-round flight from a to a point beside b: the engine names b as reach and a as the origin
+    const planets = {
+      a: { id: "a", name: "A", ownerId: "player-1", forces: 30, productionRate: 1, position: { x: 0.3, y: 0.5 } },
+      b: { id: "b", name: "B", ownerId: null, forces: 1, productionRate: 1, position: { x: 0.4, y: 0.5 } },
+    };
+    const routes = [
+      { from: "a", to: "b", distance: 1 },
+      { from: "b", to: "a", distance: 1 },
+    ];
+    const state: GameState = {
+      round: 1,
+      turn: 1,
+      planets,
+      routes,
+      players: { "player-1": { id: "player-1", name: "Ann", isAlive: true }, "player-2": { id: "player-2", name: "Bob", isAlive: true } },
+      fleets: [],
+      scanIntel: {},
+      isGameOver: false,
+      winnerId: null,
+      space: spaceGeometry(planets, routes),
+      discovered: { "player-1": ["a", "b"] },
+    };
+    const config = { ...DEFAULT_CONFIG, combatModel: "risk", exchangesPerRound: 0, autoGenerate: "off", deepSpace: true } as GameConfig;
+    const send: Order = { type: "SEND_FORCES", playerId: "player-1", planetId: "a", toPlanetId: "", toPoint: { x: 0.39, y: 0.505 }, forces: 10 };
+    const { events } = resolveTurn(state, { "player-1": [send] }, config, 1);
+    const flights = buildRoundReplay(events, 1, "player-1", players).flights;
+    expect(flights.map((f) => [f.fromId, f.toId, f.kind])).toEqual([["a", "b", "attack"]]);
+  });
+
+  it("shows a Deep Space clash in open space at the meeting point (DDR-012 §4.6)", () => {
+    const events: TurnEvent[] = [
+      {
+        type: "SPACE_SKIRMISH",
+        round: 4,
+        playerId: "player-1",
+        description: "",
+        data: {
+          a: { playerId: "player-1", from: "@0.4000,0.5000", to: "@0.5000,0.5000", forces: 10, losses: 1 },
+          b: { playerId: "player-2", from: "@0.5000,0.6000", to: "@0.5000,0.6000", forces: 2, losses: 2 },
+          exchanges: 2,
+          at: "@0.4900,0.5500",
+          visibleTo: ["player-1", "player-2"],
+        },
+      },
+    ];
+    const replay = buildRoundReplay(events, 4, "player-1", players);
+    expect(replay.skirmishes[0]).toMatchObject({ atId: "@0.4900,0.5500", fromId: "@0.4000,0.5000" });
+    expect(replay.skirmishes[0]!.result.sub).toBe("2 killed · −1 lost");
+    // The survivors fly on along this round's leg; a waiting fleet does not fly
+    expect(replay.flights.map((f) => [f.fromId, f.toId, f.units])).toEqual([["@0.4000,0.5000", "@0.5000,0.5000", 9]]);
+  });
   it("shows an undefended capture without a clash", () => {
     const events: TurnEvent[] = [
       { type: "PLANET_CONQUERED", round: 2, playerId: "player-2", planetId: "a", description: "", data: { previousOwnerId: "player-1", forces: 5, origins: { c: 5 } } },

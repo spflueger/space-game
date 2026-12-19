@@ -4,6 +4,7 @@ import { createRng } from "../utils/prng.js";
 import { newPlayerCards } from "../engine/cards.js";
 import { initialTradeRow, isTradeRow } from "../engine/tradeRow.js";
 import { initialSectorBonus } from "../engine/sectorBonus.js";
+import { initialDiscovered, spaceGeometry } from "../engine/deepSpace.js";
 import { generateLayout } from "./layout.js";
 import { addWarpRoutes, generateRoutes, isMapFair } from "./routes.js";
 
@@ -45,7 +46,7 @@ export function createInitialState(config: GameConfig): GameState {
   let cards: Record<string, PlayerCards> | undefined;
   let tradeRow: GameState["tradeRow"];
   if ((config.cardMode ?? "off") === "commandDeck") {
-    const rng = createRng((config.seed ^ 0x5bd1e995) >>> 0);
+    const rng = createRng(((config.playSeed ?? config.seed) ^ 0x5bd1e995) >>> 0);
     const size = config.baseHandSize ?? 5;
     // Trade row (DDR-010 §7): no personal market, one shared row with its own seeded stream
     const personalMarket = isTradeRow(config) ? {} : config.marketDeck;
@@ -59,7 +60,10 @@ export function createInitialState(config: GameConfig): GameState {
   const subSectors = splitSubSectors(planets, config);
   const sectorBonus = initialSectorBonus(subSectors, config);
 
+  // Deep Space (DDR-012): fixed distances, and each player knows only their own planets
+  const deep = config.deepSpace === true;
   return {
+    ...(deep ? { space: spaceGeometry(planets, routes, config.hitRadius), discovered: initialDiscovered({ planets, players }) } : {}),
     round: 1,
     turn: 1,
     planets,

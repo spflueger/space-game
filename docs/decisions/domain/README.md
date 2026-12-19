@@ -40,3 +40,4 @@ Details of the chosen formula, table, or algorithm.
 - [DDR-009: Command Deck Overhaul (Two-Effect Cards, Production Network, Market Rerolls)](./DDR-009-command-deck-overhaul.md)
 - [DDR-010: Command Deck Rebuild (Actions, Instant Draws, Trade Row with Blind Bids)](./DDR-010-command-deck-rebuild.md)
 - [DDR-011: Blockade Card](./DDR-011-blockade-card.md)
+- [DDR-012: Deep Space Mode (Exploration, Free Flight, Supplies)](./DDR-012-deep-space-mode.md)

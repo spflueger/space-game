@@ -1,5 +1,5 @@
 import type { CombatModel } from "../config.js";
-import type { Fleet, Route } from "../types.js";
+import type { Fleet, Point, Route } from "../types.js";
 import type { Rng } from "../utils/prng.js";
 import { duelExchange } from "./siege.js";
 
@@ -180,4 +180,101 @@ export function resolveCrossingSkirmishes(
   }
 
   return { fleets: copies.filter((f) => f.forces > 0), skirmishes };
+}
+
+/** A fleet's straight track during this round's movement (Deep Space, DDR-012 §4.6). */
+export interface Track {
+  fleet: Fleet;
+  /** Position at the round start and at the end of the movement (equal for a waiting fleet) */
+  from: Point;
+  to: Point;
+}
+
+/** Two enemy fleets that met in open space this round, and what the fight did. */
+export interface Encounter {
+  a: Fleet;
+  b: Fleet;
+  /** Moment of the first contact in the round's movement, 0..1 */
+  t: number;
+  /** Where they met: the middle between the two fleets at that moment */
+  at: Point;
+  aForces: number;
+  bForces: number;
+  aLosses: number;
+  bLosses: number;
+  exchanges: number;
+}
+
+/**
+ * The first moment t in [0, 1] when two points moving straight from `a.from` to `a.to` and from
+ * `b.from` to `b.to` are at most `radius` apart, or null when they never are.
+ */
+export function firstContact(a: { from: Point; to: Point }, b: { from: Point; to: Point }, radius: number): number | null {
+  // Relative position d(t) = d0 + v·t; solve |d(t)|² = r² for the first root in [0, 1]
+  const d0x = a.from.x - b.from.x;
+  const d0y = a.from.y - b.from.y;
+  const vx = a.to.x - a.from.x - (b.to.x - b.from.x);
+  const vy = a.to.y - a.from.y - (b.to.y - b.from.y);
+  const r2 = radius * radius;
+  const c = d0x * d0x + d0y * d0y - r2;
+  if (c <= 1e-12) return 0;
+  const qa = vx * vx + vy * vy;
+  if (qa < 1e-18) return null;
+  const qb = 2 * (d0x * vx + d0y * vy);
+  const disc = qb * qb - 4 * qa * c;
+  if (disc < 0) return null;
+  const t = (-qb - Math.sqrt(disc)) / (2 * qa);
+  return t >= 0 && t <= 1 ? t : null;
+}
+
+/**
+ * Deep Space (DDR-012 §4.6, `crossingFleets: "skirmish"`): fleets of different players whose tracks
+ * come within `radius` of each other during the movement fight, as lane skirmishes do. Pairs fight
+ * one by one in the order of their first contact (ties by fleet ids); a fleet that is gone meets
+ * nobody later, survivors fly on. Two fleets both on a lane are left to the lane rule. Losses are
+ * applied to the given fleets (callers pass copies). Uses the rng only when a fight happens.
+ */
+export function resolveOpenSpaceEncounters(
+  tracks: readonly Track[],
+  radius: number,
+  options: SkirmishOptions,
+  rng: SkirmishRng
+): Encounter[] {
+  const pairs: Array<{ a: Track; b: Track; t: number }> = [];
+  const sorted = [...tracks].sort((x, y) => x.fleet.id.localeCompare(y.fleet.id));
+  for (let i = 0; i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length; j++) {
+      const a = sorted[i]!;
+      const b = sorted[j]!;
+      if (a.fleet.ownerId === b.fleet.ownerId) continue;
+      if (a.fleet.onLane && b.fleet.onLane) continue;
+      const t = firstContact(a, b, radius);
+      if (t !== null) pairs.push({ a, b, t });
+    }
+  }
+  pairs.sort((x, y) => x.t - y.t || x.a.fleet.id.localeCompare(y.a.fleet.id) || x.b.fleet.id.localeCompare(y.b.fleet.id));
+  const encounters: Encounter[] = [];
+  const at = (tr: Track, t: number): Point => ({ x: tr.from.x + (tr.to.x - tr.from.x) * t, y: tr.from.y + (tr.to.y - tr.from.y) * t });
+  for (const { a, b, t } of pairs) {
+    const aForces = a.fleet.forces;
+    const bForces = b.fleet.forces;
+    if (aForces <= 0 || bForces <= 0) continue;
+    const res = fightSkirmish(aForces, bForces, options, rng);
+    a.fleet.forces -= res.aLosses;
+    b.fleet.forces -= res.bLosses;
+    const pa = at(a, t);
+    const pb = at(b, t);
+    encounters.push({
+      a: a.fleet,
+      b: b.fleet,
+      t,
+      at: { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 },
+      aForces,
+      bForces,
+      aLosses: res.aLosses,
+      bLosses: res.bLosses,
+      exchanges: res.exchanges,
+    });
+  }
+  return encounters;
 }

@@ -387,9 +387,11 @@ export function RoundReplayLayer({ replay, points, scale }: RoundReplayLayerProp
       {replay.skirmishes.map((sk) => {
         const from = points[sk.fromId];
         const to = points[sk.toId];
-        if (!from || !to) return null;
-        // Space skirmish (DDR-003 §10): a clash in the middle of the route, then its label there
-        const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2, radius: 8 };
+        const at = sk.atId ? points[sk.atId] : undefined;
+        if (!at && (!from || !to)) return null;
+        // Space skirmish (DDR-003 §10): a clash in the middle of the route, then its label there;
+        // in deep space where the fleets met (DDR-012 §4.6)
+        const mid = at ? { x: at.x, y: at.y, radius: 8 } : { x: (from!.x + to!.x) / 2, y: (from!.y + to!.y) / 2, radius: 8 };
         return (
           <g key={sk.key}>
             <g transform={`translate(${mid.x}, ${mid.y})`} class="replay-effect replay-clash replay-skirmish">
