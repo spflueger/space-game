@@ -46,3 +46,37 @@ export function nextSeenEventCount(
 export function newEventBadge(seen: number | null, total: number): number {
   return seen === null ? 0 : Math.max(0, total - seen);
 }
+
+/**
+ * The floating card bar (owner feedback 2026-12-17) lies over the bottom of the map. What has to
+ * make room for it, in px from the map column's bottom edge: the board fits above `inset`
+ * (`MapFrame.insetBottom`, which counts from the map area inside the column's `mapPadding`), and
+ * the Deep Space ruler (bottom left) and the zoom controls (bottom right) move up above the bar
+ * (`liftLeft`, `liftRight`) only when the bar reaches under them; 0 = stay where they are.
+ */
+export interface CardBarClearance {
+  inset: number;
+  liftLeft: number;
+  liftRight: number;
+}
+
+export const NO_CARD_BAR_CLEARANCE: CardBarClearance = { inset: 0, liftLeft: 0, liftRight: 0 };
+
+/** Width the ruler needs at the column's bottom left (px from the column's left edge). */
+export const RULER_SPACE_PX = 160;
+/** Width the zoom controls need at the column's bottom right. */
+export const CONTROLS_SPACE_PX = 84;
+
+export function cardBarClearance(
+  columnWidth: number,
+  bar: { left: number; width: number; height: number; bottom: number },
+  { gap = 8, mapPadding = 8 }: { gap?: number; mapPadding?: number } = {}
+): CardBarClearance {
+  if (bar.height <= 0) return NO_CARD_BAR_CLEARANCE;
+  const top = bar.bottom + bar.height + gap;
+  return {
+    inset: Math.max(0, top - mapPadding),
+    liftLeft: bar.left < RULER_SPACE_PX ? top : 0,
+    liftRight: columnWidth - (bar.left + bar.width) < CONTROLS_SPACE_PX ? top : 0,
+  };
+}

@@ -4479,3 +4479,117 @@ html[data-layout="side"] .target-banner-miss {
     transform: translateX(7px);
   }
 }
+
+/* ------------------------------------------------------------------------- */
+/* Floating card bar (wide layout, SPEC §3.8.1, owner feedback 2026-12-17):   */
+/* draw pile, hand and discard pile in a centred frame over the map's bottom  */
+/* ------------------------------------------------------------------------- */
+/* Outside the card bar the hand cards are plain items of the card row */
+.card-hand-cards {
+  display: contents;
+}
+/* Centred by left/right + auto margins (no transform), so App.tsx can measure it with offset* */
+#card-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 10px;
+  z-index: 45;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 6px 12px 8px;
+  background: rgba(13, 19, 34, 0.9);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), 0 0 16px rgba(56, 189, 248, 0.1);
+  animation: card-bar-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* An open drawer takes the map's left: the bar centres in the rest, but keeps at least 640 px;
+   on narrow screens the open drawer lies over the bar's left part instead */
+#card-bar.card-bar-drawer-open {
+  left: clamp(0px, 100% - 640px, var(--drawer-w));
+  max-width: calc(100% - clamp(0px, 100% - 640px, var(--drawer-w)) - 24px);
+}
+@keyframes card-bar-in {
+  from {
+    transform: translateY(calc(100% + 16px));
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #card-bar {
+    animation: none;
+  }
+}
+#card-bar .card-panel {
+  margin: 0;
+  min-width: 0;
+}
+#card-bar .card-targeting,
+#card-bar .card-hint {
+  margin: 0 0 6px;
+}
+#card-bar #card-hand {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 0;
+}
+/* A fixed width for the room's hand size (owner 2026-12-18): playing cards does not resize the
+   bar; more cards scroll, narrow screens shrink it */
+#card-bar .card-hand-cards {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  width: calc(var(--hand-slots, 5) * 92px + (var(--hand-slots, 5) - 1) * 6px + 8px);
+  gap: 6px;
+  align-items: flex-end;
+  justify-content: safe center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+  /* Room for the hover lift */
+  padding: 6px 4px 2px;
+}
+#card-bar .card-hand-cards .card-tile {
+  width: 92px;
+}
+/* Played and bought cards: a column right of the hand that scrolls instead of growing the bar */
+#card-bar .card-bar-info {
+  flex: none;
+  align-self: stretch;
+  width: 170px;
+  max-height: 132px;
+  overflow-y: auto;
+  padding-left: 10px;
+  border-left: 1px solid rgba(56, 189, 248, 0.15);
+  scrollbar-width: thin;
+  scrollbar-color: #334155 transparent;
+}
+#card-bar .card-bar-info .card-queued-row {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  margin: 0 0 4px;
+  gap: 3px;
+}
+#card-bar .card-bar-info .card-queued {
+  justify-content: space-between;
+  font-size: 11px;
+}
+@media (max-width: 1099px) {
+  #card-bar .card-bar-info {
+    width: 130px;
+  }
+}
+/* The target banner stands just above the bar */
+#map-container > .target-banner {
+  bottom: calc(16px + var(--card-bar-top, 0px));
+}
