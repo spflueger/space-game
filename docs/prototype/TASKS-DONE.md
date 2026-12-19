@@ -1006,3 +1006,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/phoneCardFlow.ts`, `src/client/App.tsx`, `src/client/style.css`
   - Build: a card that needs a target closes the sheet and shows the banner; all targets picked, Cancel or a tap on empty space reopens it (if it was open); no-target cards play at once; a drag start closes the sheet; a tap on an invalid planet shakes it; 44 px targets
   - Tests: `phoneCardFlow.test.ts`
+
+- [x] **T156. Floating card bar on desktop** (branch `3bc4ce6`, `6f62809`, `4dd27ce`)
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/layout.ts`, `src/client/style.css`
+  - Build: piles and hand in a centred bar over the map's bottom, at the width of a full hand; map controls move up
+  - Tests: `layout.test.ts`

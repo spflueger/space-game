@@ -5,6 +5,7 @@ import { WARP_COLOR, dashSegments, fontCounterScale, type RenderMapModel } from 
 /** Warp planets and routes (render.ts WARP_COLOR) as a Pixi colour. */
 const WARP_HEX = parseInt(WARP_COLOR.slice(1), 16);
 import type { CameraState } from "../camera.js";
+import { frameSide, squareOffset } from "../mapFrame.js";
 import { animationFps, MAP_ANIMATION_FPS, perfCounters } from "../perf.js";
 import { FALLBACK_PIXI_VIEWPORT_PX, createViewportSizer, retryAsync, type ViewportSize } from "../pixiLifecycle.js";
 
@@ -31,6 +32,8 @@ interface PixiMapProps {
   camera: CameraState;
   /** Cap for the map's animation timers (fps); 0 = defaults from MAP_ANIMATION_FPS */
   maxFps?: number;
+  /** Px at the bottom under the floating card bar (`MapFrame.insetBottom`) */
+  insetBottom?: number;
 }
 
 export function PixiMap({
@@ -39,6 +42,7 @@ export function PixiMap({
   reachablePlanetIds,
   camera,
   maxFps = 0,
+  insetBottom = 0,
 }: PixiMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
@@ -63,16 +67,18 @@ export function PixiMap({
   cameraRef.current = camera;
   const maxFpsRef = useRef(maxFps);
   maxFpsRef.current = maxFps;
+  const insetBottomRef = useRef(insetBottom);
+  insetBottomRef.current = insetBottom;
 
   // Single place that maps the camera onto the Pixi scene (world + parallax background).
   function applyCamera() {
     const { width, height } = viewportSizeRef.current;
-    const side = Math.min(width || 800, height || 800);
+    // The same frame as the SVG overlay's viewBox (mapFrame.ts): the board's 800 units sit in
+    // the centred square of the (possibly wider) area above the card bar (T97)
+    const frame = { width: width || 800, height: height || 800, insetBottom: insetBottomRef.current };
+    const side = frameSide(frame);
     const baseScale = side / 800;
-    // The board's 800 units sit in the centred square of the (possibly wider) area (T97), the
-    // same as the SVG overlay's viewBox (mapFrame.ts)
-    const offX = ((width || 800) - side) / 2;
-    const offY = ((height || 800) - side) / 2;
+    const { x: offX, y: offY } = squareOffset(frame);
     const { panX, panY, zoom } = cameraRef.current;
     if (worldContainerRef.current) {
       worldContainerRef.current.position.set(offX + panX * baseScale, offY + panY * baseScale);
@@ -337,7 +343,7 @@ export function PixiMap({
   // Update camera transforms whenever camera state changes
   useEffect(() => {
     applyCamera();
-  }, [camera.panX, camera.panY, camera.zoom]);
+  }, [camera.panX, camera.panY, camera.zoom, insetBottom]);
 
   // Deep space background with nebulae and multi-tier starfield
   function setupCosmicBackground(container: Container) {

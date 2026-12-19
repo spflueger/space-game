@@ -37,7 +37,7 @@ const COLOUR: Readonly<Record<CardColour, string>> = {
   intel: "#38bdf8",
 };
 
-interface CardPanelProps {
+export interface CardPanelProps {
   view: PlayerView;
   orders: readonly Order[];
   targeting: CardTargeting | null;
@@ -63,6 +63,11 @@ interface CardPanelProps {
   locked?: boolean;
   /** Hover / "i" card zoom */
   zoom?: CardZoomHandlers;
+  /**
+   * Which part to show (SPEC §3.8.1): `all` in the phone sheet; on wide screens the hand and its
+   * piles float in the card bar over the map (`hand`) and the market is shown on its own (`market`).
+   */
+  part?: "all" | "hand" | "market";
   /** One-time touch hint above the hand ("Long-press a card for details"), with its ✕ */
   hint?: { text: string; onDismiss: () => void } | null;
   /** This round's refill animation: the last `drawn` hand cards fly in from the draw pile */
@@ -172,6 +177,7 @@ export function CardPanel({
   zoom,
   motion,
   hint,
+  part = "all",
 }: CardPanelProps) {
   const cards = view.cards;
   if (!cards) return null;
@@ -187,20 +193,54 @@ export function CardPanel({
   const tradeRow = view.tradeRow;
   const reroll = tradeRow ? undefined : cards.reroll;
 
-  return (
-    <div class="card-panel" id="card-panel">
-      <h3 class="card-panel-title">
-        Hand{" "}
-        <span class="card-panel-meta">
-          {hand.length} cards · draw {cards.drawCount} · discard {cards.discardCount}
-          {equipped.length > 0 ? ` · equipped ${equipped.length}` : ""}
-          {cards.beacon ? ` · Beacon ${cards.beacon.roundsLeft} round${cards.beacon.roundsLeft === 1 ? "" : "s"}` : ""}
-        </span>
-      </h3>
-      <div class="card-next-round" id="card-next-round">
-        Unplayed cards go to the discard pile at the end of the round; next round: {cards.handSize} new cards
-        {cards.extraDraw > 0 ? ` + ${cards.extraDraw} extra` : ""}.
-      </div>
+  const hasPlayed = (cards.locked ?? []).length > 0 || queued.length > 0;
+  const played = (
+    <>
+      {(cards.locked ?? []).length > 0 && (
+        <div class="card-queued-row" id="card-locked">
+          {(cards.locked ?? []).map((o, i) => (
+            <span
+              key={`locked-${i}`}
+              class="card-queued card-queued-play card-queued-locked"
+              data-card={o.cardId}
+              title="Played at once (Draw): it cannot be undone"
+            >
+              <span class="card-queued-name">🔒 {cardDef(o.cardId)?.name ?? o.cardId}</span>
+              <span class="card-queued-detail">locked</span>
+            </span>
+          ))}
+        </div>
+      )}
+      {queued.length > 0 && (
+        <div class="card-queued-row" id="card-queued">
+          {queued.map((q) => (
+            <span
+              key={q.index}
+              class={`card-queued card-queued-${q.type === "BUY_CARD" ? "buy" : "play"}`}
+              data-card={q.cardId}
+            >
+              <span class="card-queued-name">{q.name}</span>
+              <span class="card-queued-detail">{q.detail}</span>
+              {onUndo && (
+                <button
+                  type="button"
+                  class="card-queued-undo"
+                  disabled={readOnly || locked}
+                  title={locked ? "Orders are locked (Ready)" : q.type === "BUY_CARD" ? "Cancel the buy" : "Take the card back into the hand"}
+                  aria-label={`Undo ${q.name}`}
+                  onClick={() => onUndo(q.index)}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  );
+  const handPart = (
+    <>
       {targeting?.choosing && onChooseMode && (
         <div class="card-targeting card-mode-choice" id="card-mode-choice">
           {targetingName}: choose one effect
@@ -251,6 +291,7 @@ export function CardPanel({
           <span class="card-pile-layer" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARD_BACK_SVG }} />
           <span class="card-pile-count">{cards.drawCount}</span>
         </span>
+        <span class="card-hand-cards" style={{ "--hand-slots": String(Math.max(1, cards.handSize)) } as Record<string, string>}>
         {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
         {handSlots.map(({ id, slot }, i) => (
           <CardTile
@@ -265,6 +306,7 @@ export function CardPanel({
             zoom={zoom}
           />
         ))}
+        </span>
         {(
           <span
             class="card-discard-drop card-pile card-pile-discard"
@@ -275,47 +317,36 @@ export function CardPanel({
             <span class="card-pile-count">{cards.discardCount}</span>
           </span>
         )}
+        {part === "hand" && hasPlayed && <div class="card-bar-info">{played}</div>}
       </div>
-      {(cards.locked ?? []).length > 0 && (
-        <div class="card-queued-row" id="card-locked">
-          {(cards.locked ?? []).map((o, i) => (
-            <span
-              key={`locked-${i}`}
-              class="card-queued card-queued-play card-queued-locked"
-              data-card={o.cardId}
-              title="Played at once (Draw): it cannot be undone"
-            >
-              <span class="card-queued-name">🔒 {cardDef(o.cardId)?.name ?? o.cardId}</span>
-              <span class="card-queued-detail">locked</span>
-            </span>
-          ))}
-        </div>
-      )}
-      {queued.length > 0 && (
-        <div class="card-queued-row" id="card-queued">
-          {queued.map((q) => (
-            <span
-              key={q.index}
-              class={`card-queued card-queued-${q.type === "BUY_CARD" ? "buy" : "play"}`}
-              data-card={q.cardId}
-            >
-              <span class="card-queued-name">{q.name}</span>
-              <span class="card-queued-detail">{q.detail}</span>
-              {onUndo && (
-                <button
-                  type="button"
-                  class="card-queued-undo"
-                  disabled={readOnly || locked}
-                  title={locked ? "Orders are locked (Ready)" : q.type === "BUY_CARD" ? "Cancel the buy" : "Take the card back into the hand"}
-                  aria-label={`Undo ${q.name}`}
-                  onClick={() => onUndo(q.index)}
-                >
-                  ×
-                </button>
-              )}
-            </span>
-          ))}
-        </div>
+      {part !== "hand" && played}
+    </>
+  );
+  if (part === "hand") {
+    return (
+      <div class="card-panel card-panel-bar" id="card-panel">
+        {handPart}
+      </div>
+    );
+  }
+  return (
+    <div class={`card-panel${part === "market" ? " card-panel-market" : ""}`} id={part === "market" ? "card-market-panel" : "card-panel"}>
+      {part === "all" && (
+        <>
+      <h3 class="card-panel-title">
+        Hand{" "}
+        <span class="card-panel-meta">
+          {hand.length} cards · draw {cards.drawCount} · discard {cards.discardCount}
+          {equipped.length > 0 ? ` · equipped ${equipped.length}` : ""}
+          {cards.beacon ? ` · Beacon ${cards.beacon.roundsLeft} round${cards.beacon.roundsLeft === 1 ? "" : "s"}` : ""}
+        </span>
+      </h3>
+      <div class="card-next-round" id="card-next-round">
+        Unplayed cards go to the discard pile at the end of the round; next round: {cards.handSize} new cards
+        {cards.extraDraw > 0 ? ` + ${cards.extraDraw} extra` : ""}.
+      </div>
+          {handPart}
+        </>
       )}
       <h3 class="card-panel-title">
         {tradeRow ? "Trade row" : "Market"}{" "}

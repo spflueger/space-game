@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from "preact/hooks";
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo } from "preact/hooks";
 import { StatusBar } from "./components/StatusBar.js";
 import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
@@ -41,7 +41,7 @@ import { prefersReducedMotion, roundCardMotion } from "./cardMotion.js";
 import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, cardDef } from "../engine/cards.js";
 import { useLayoutMode } from "./useLayoutMode.js";
-import { nextSeenEventCount, newEventBadge } from "./layout.js";
+import { NO_CARD_BAR_CLEARANCE, cardBarClearance, nextSeenEventCount, newEventBadge, type CardBarClearance } from "./layout.js";
 import {
   CameraState,
   DEFAULT_CAMERA,
@@ -107,7 +107,7 @@ import { PerfMeter } from "./components/PerfMeter.js";
 import { FPS_CAPS, type FpsCap } from "./perf.js";
 import { formatTacticalFeedback, getNewEliminationAnnouncements, type TacticalToast } from "./toast.js";
 import { canTogglePause, pausedByLabel } from "./pause.js";
-import { CardPanel } from "./components/CardPanel.js";
+import { CardPanel, type CardPanelProps } from "./components/CardPanel.js";
 import { SubSectorLabels, subSectorLabels } from "./components/SubSectorLabels.js";
 import { CardDropHighlights, CardMarkers, EquipmentBadges, HillMarker } from "./components/CardMarkers.js";
 import { dropCardOnMap, isDrag, lastPlayOnPlanet, undoCardOrder, validCardTargets } from "./cardDrag.js";
@@ -469,7 +469,15 @@ export function App() {
   const viewportWrapperRef = useRef<HTMLDivElement | null>(null);
   // The map fills its whole area (T97). `mapViewportSize` is the shorter side: the 800 board
   // units fit it at zoom 1, and every scale calculation keeps using it.
-  const [mapFrame, setMapFrame] = useState<MapFrame>({ width: 800, height: 800 });
+  const [mapArea, setMapArea] = useState<MapFrame>({ width: 800, height: 800 });
+  // The floating card bar covers the map's bottom on wide screens (SPEC §3.8.1): the board fits
+  // above it, and the zoom controls move up when it reaches under them
+  const [cardBarEl, setCardBarEl] = useState<HTMLDivElement | null>(null);
+  const [cardBarRoom, setCardBarRoom] = useState<CardBarClearance>(NO_CARD_BAR_CLEARANCE);
+  const mapFrame = useMemo<MapFrame>(
+    () => (cardBarRoom.inset > 0 ? { ...mapArea, insetBottom: cardBarRoom.inset } : mapArea),
+    [mapArea, cardBarRoom.inset]
+  );
   const mapViewportSize = frameSide(mapFrame);
   const mapFrameRef = useRef(mapFrame);
   mapFrameRef.current = mapFrame;
@@ -486,7 +494,7 @@ export function App() {
       const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
       const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
       const next = fitMapArea(mapContainerEl.clientWidth, mapContainerEl.clientHeight, padX || 0, padY || 0);
-      setMapFrame((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
+      setMapArea((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
     };
     updateSize();
     const ro = new ResizeObserver(updateSize);
@@ -2576,6 +2584,60 @@ export function App() {
       }}
     />
   );
+  // The card panel's props, shared by the card bar (hand, wide screens) and the sidebar or sheet
+  const cardPanelProps: CardPanelProps | null =
+    view?.cards && orderDraft && !spectator
+      ? {
+          view,
+          orders: orderDraft.orders,
+          targeting: cardTargeting,
+          onHandCard: handleHandCard,
+          onBuy: handleBuyCard,
+          onBidChange: handleBidChange,
+          onChooseMode: handleChooseMode,
+          onConfirmInstant: () => cardTargeting && advanceCardPlay({ ...cardTargeting, confirming: true }),
+          onReroll: handleReroll,
+          onCancelTargeting: () => setCardTargeting(null),
+          readOnly: !!pastRound || (sessionState?.roundInfo.isGameOver ?? false),
+          onCardPointerDown: (cardId, evt, slot) => startCardDrag("play", cardId, evt, slot),
+          onUndo: (index) => {
+            if (orderDraft && !isReady) handleOrdersChanged(undoCardOrder(orderDraft, index));
+          },
+          locked: isReady,
+          zoom: zoomHandlers,
+          motion: cardMotion,
+          hint: inputMode === "touch" && !longPressHintDone ? { text: "Long-press a card for details", onDismiss: dismissLongPressHint } : null,
+        }
+      : null;
+  const cardBarShown = layout === "wide" && cardPanelProps !== null;
+
+  // Where the floating card bar sits in the map container: measured without its slide-in transform
+  useLayoutEffect(() => {
+    const bar = cardBarEl;
+    const column = bar?.parentElement;
+    if (!bar || !column) {
+      setCardBarRoom(NO_CARD_BAR_CLEARANCE);
+      return;
+    }
+    const measure = () => {
+      const bottom = column.clientHeight - (bar.offsetTop + bar.offsetHeight);
+      const next = cardBarClearance(column.clientWidth, {
+        left: bar.offsetLeft,
+        width: bar.offsetWidth,
+        height: bar.offsetHeight,
+        bottom,
+      });
+      setCardBarRoom((prev) =>
+        prev.inset === next.inset && prev.liftLeft === next.liftLeft && prev.liftRight === next.liftRight ? prev : next
+      );
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    ro.observe(column);
+    return () => ro.disconnect();
+  }, [cardBarEl, drawerTab]);
+
   const readyBar = (showToggle: boolean) => (
     <ReadyBar
       isReady={isReady}
@@ -2750,12 +2812,22 @@ export function App() {
         </div>
       )}
       <main data-sheet={sheetOpen ? "open" : "closed"}>
-        <div id="map-container" ref={attachMapContainer}>
+        <div
+          id="map-container"
+          ref={attachMapContainer}
+          style={{ "--card-bar-top": `${cardBarRoom.inset > 0 ? cardBarRoom.inset + 8 : 0}px` } as Record<string, string>}
+        >
           {/* The battle log slides in over the map's left edge on wide screens; phones keep it in the sheet */}
           {layout === "wide" && (
             <SideDrawer openTab={drawerTab} onToggleTab={toggleDrawer} badges={{ log: newLogEvents }}>
               {drawerTab === "log" && battleLog}
             </SideDrawer>
+          )}
+          {/* Wide screens: the hand and its piles float in a bar over the map's bottom (SPEC §3.8.1) */}
+          {cardBarShown && cardPanelProps && (
+            <div id="card-bar" ref={setCardBarEl} class={layout === "wide" && drawerTab ? "card-bar-drawer-open" : undefined}>
+              <CardPanel {...cardPanelProps} part="hand" />
+            </div>
           )}
           {/* While a card waits for its target, a banner over the map says what to pick (SPEC §3.8.1) */}
           <TargetBanner targeting={cardTargeting} touch={inputMode === "touch"} miss={targetMiss} onCancel={() => setCardTargeting(null)} />
@@ -2795,6 +2867,7 @@ export function App() {
               reachablePlanetIds={reachableIds}
               camera={camera}
               maxFps={fpsCap}
+              insetBottom={mapFrame.insetBottom ?? 0}
             />
 
             {/* Interactive SVG overlay for hit-testing, trajectory line, HUD, and action bubbles */}
@@ -2991,7 +3064,7 @@ export function App() {
           </div>
 
           {/* Floating on-screen tactical zoom and camera controls dock */}
-          <div class="map-controls">
+          <div class="map-controls" style={cardBarRoom.liftRight > 0 ? { bottom: `${cardBarRoom.liftRight}px` } : undefined}>
             <button
               type="button"
               class="map-control-btn"
@@ -3147,28 +3220,8 @@ export function App() {
           <div class="sheet-body" id="sheet-body">
             {/* Phones: the dock holds the Ready toggle; the roster and Surrender open with the sheet */}
             {layout === "sheet" && readyBar(false)}
-            {view?.cards && orderDraft && !spectator && (
-              <CardPanel
-                view={view}
-                orders={orderDraft.orders}
-                targeting={cardTargeting}
-                onHandCard={handleHandCard}
-                onBuy={handleBuyCard}
-                onBidChange={handleBidChange}
-                onChooseMode={handleChooseMode}
-                onConfirmInstant={() => cardTargeting && advanceCardPlay({ ...cardTargeting, confirming: true })}
-                onReroll={handleReroll}
-                onCancelTargeting={() => setCardTargeting(null)}
-                readOnly={!!pastRound || (sessionState?.roundInfo.isGameOver ?? false)}
-                onCardPointerDown={(cardId, evt, slot) => startCardDrag("play", cardId, evt, slot)}
-                onUndo={(index) => {
-                  if (orderDraft && !isReady) handleOrdersChanged(undoCardOrder(orderDraft, index));
-                }}
-                locked={isReady}
-                zoom={zoomHandlers}
-                motion={cardMotion}
-                hint={inputMode === "touch" && !longPressHintDone ? { text: "Long-press a card for details", onDismiss: dismissLongPressHint } : null}
-              />
+            {cardPanelProps && (
+              <CardPanel {...cardPanelProps} part={layout === "wide" ? "market" : "all"} />
             )}
             <PlanetActionPanel
               selectedPlanetId={selectedPlanetId}
