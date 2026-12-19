@@ -964,3 +964,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T146. Blockade card** (DDR-011, branch `535bca7` without plain/★ versions)
   - Files: `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/bot/greedy-bot.ts`
   - Tests: `blockade.test.ts`
+
+- [x] **T147. Knocked-out players get the spectator view**
+  - Files: `src/server/http.ts`, `src/client/App.tsx`
+  - Tests: an eliminated player sees what a surrendered one sees
+  - Result: already on main: `GameSession.isSpectator` counts eliminated players (`session.surrender.test.ts`), the state route reveals the map to every spectator of a casual game and the banner says "You were eliminated". No code change.
