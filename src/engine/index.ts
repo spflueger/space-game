@@ -66,6 +66,7 @@ import {
   keywordBattleHooks,
   keywordHandler,
   parseFleetRef,
+  vaultedCredits,
   type RoundContext,
 } from "./keywords.js";
 import { isTradeRow, resolveTradeRow } from "./tradeRow.js";
@@ -99,6 +100,13 @@ export interface ResolveTurnResult {
  *
  * Pure function: does not mutate `state`.
  */
+/** Planets per owner (Tax, DDR-010 §10), by player id. */
+function ownedPlanetsByPlayer(planets: Readonly<Record<string, Pick<Planet, "ownerId">>>): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const p of Object.values(planets)) if (p.ownerId) counts[p.ownerId] = (counts[p.ownerId] ?? 0) + 1;
+  return counts;
+}
+
 export function resolveTurn(
   state: GameState,
   ordersByPlayer: Record<string, Order[]>,
@@ -202,6 +210,7 @@ export function resolveTurn(
     equipment: { ...(state.equipment ?? {}) },
     beacons: { ...(state.beacons ?? {}) },
     capitals: capitalsOf(state.players),
+    ownedPlanets: ownedPlanetsByPlayer(state.planets),
   };
   // A locked play that is not valid any more (it should not happen) still frees its card
   for (const [pId, pc] of Object.entries(cardsNext)) {
@@ -1065,6 +1074,11 @@ export function resolveTurn(
     }
   }
 
+  // Credits granted from here to the sector bonuses (5a, 6g) are for next round: they survive
+  // `creditsExpire` (DDR-010 §10)
+  const bankBeforeGrants: Record<string, number> = {};
+  for (const [pId, pc] of Object.entries(cardsNext)) bankBeforeGrants[pId] = pc.bank;
+
   // 5a. Capital capture reward (SPEC §3.11): once per capital owner, Credits exist only with cards
   const capitalRewardsClaimed = cardMode
     ? awardCapitalCaptures(cardCtx.capitals, state.players, lostPlanetOwnerById, planetsWorking, cardsNext, round, events, playerName)
@@ -1148,6 +1162,8 @@ export function resolveTurn(
     sectorBonusNext = settled.bonus;
     Object.assign(sectorScans, settled.scans);
   }
+  const grantedForNextRound: Record<string, number> = {};
+  for (const [pId, pc] of Object.entries(cardsNext)) grantedForNextRound[pId] = Math.max(0, pc.bank - (bankBeforeGrants[pId] ?? 0));
 
   // 7. Gather scan and combat intel for the upcoming round
   const scanDuration = config.scanDuration ?? 2;
@@ -1382,7 +1398,17 @@ export function resolveTurn(
       data: { cardId: def.id, cost: def.cost },
     });
   }
+  const bankBeforeEndOfRound: Record<string, number> = {};
+  for (const [pId, pc] of Object.entries(cardsNext)) bankBeforeEndOfRound[pId] = pc.bank;
   for (const handler of KEYWORDS) handler.endOfRound?.(cardCtx, planetsAfterProduction);
+  // 7b'. Credits expire (DDR-010 §10): only the Credits granted for next round (capital reward,
+  // sector bonus, equipment income) are kept, plus what this round's Vaults protect
+  if (cardMode && config.creditsExpire === true) {
+    for (const [pId, pc] of Object.entries(cardsNext)) {
+      const granted = (grantedForNextRound[pId] ?? 0) + Math.max(0, pc.bank - (bankBeforeEndOfRound[pId] ?? 0));
+      pc.bank = Math.min(pc.bank, granted + vaultedCredits(cardCtx, pId));
+    }
+  }
 
   // 7c. King of the Hill (DDR-005 §2): the owner of an uncontested Hill scores 1 point
   let hillNext = state.hill ? { planetId: state.hill.planetId, points: { ...state.hill.points } } : undefined;

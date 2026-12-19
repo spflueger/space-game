@@ -53,16 +53,18 @@ describe("instant draws (DDR-010 §3)", () => {
     expect(instantPlay(s, P1, play("supply"), config)).toEqual({ ok: false, error: "Supply has no Draw: queue it as an order" });
     expect(instantPlay(s, P1, play("logisticsHub"), config)).toEqual({ ok: false, error: "Card 'Logistics Hub' is not in the hand" });
     expect(instantPlay(s, P1, play("nope"), config)).toEqual({ ok: false, error: "Unknown card 'nope'" });
-    // 1 planet: 3 actions, each Survey Drone costs 1
+    // Survey Drones cost no action (owner 2026-12-19): three lock with any budget
     let state = s;
     for (let i = 0; i < 3; i++) {
-      const r = instantPlay(state, P1, play("surveyDrone"), config);
+      const r = instantPlay(state, P1, play("surveyDrone"), { ...config, baseActions: 0 });
       if (!r.ok) throw new Error(r.error);
       state = r.nextState;
     }
-    const fourth = instantPlay(state, P1, play("surveyDrone"), config);
-    expect(fourth.ok).toBe(false);
     expect(state.cards![P1]!.locked).toHaveLength(3);
+    // The Logistics Hub's own +2 Actions pay for its action, even with no other action left
+    state.cards![P1]!.hand.push("logisticsHub");
+    const hub = instantPlay(state, P1, play("logisticsHub"), { ...config, baseActions: 0 });
+    expect(hub.ok).toBe(true);
     // Each draw used its own stream: the locked count is part of the seed
     expect(state.cards![P1]!.hand.filter((id) => id === "trade")).toHaveLength(6);
   });

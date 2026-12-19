@@ -56,8 +56,8 @@ describe("GameSession instant draws (DDR-010 §3)", () => {
     session.advanceRound();
     const record = session.getRoundHistory()[0]!;
     const locked = record.stateBefore.cards![bot]!.locked ?? [];
-    // 3 actions: one Survey Drone (cost 1) keeps 2 for the round, a second would not
-    expect(locked.length).toBe(botHand.includes("surveyDrone") ? 1 : 0);
+    // Survey Drones cost no action (owner 2026-12-19): the bot plays every one, drawn ones too
+    expect(locked.length).toBeGreaterThanOrEqual(botHand.filter((id) => id === "surveyDrone").length);
     for (const o of locked) expect(o.cardId).toBe("surveyDrone");
     const replay = resolveTurn(record.stateBefore, record.orders, config);
     expect(replay.nextState.cards).toEqual(session.getState().cards);

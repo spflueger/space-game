@@ -10,6 +10,7 @@ import {
   cardDef,
   cardText,
   countCards,
+  playCredits,
   playEffects,
   playNetActions,
   type CardCategory,
@@ -235,7 +236,7 @@ export function selectedHandSlot(hand: readonly HandCard[], t: CardTargeting | n
 }
 
 /**
- * Bank + Credits of the drafted plays and their Ally bonuses (DDR-010 §5) − Pay of the drafted
+ * Bank + Credits (and Tax) of the drafted plays and their Ally bonuses (DDR-010 §5) − Pay of the drafted
  * plays (Mercenary Contract, DDR-009 §11) − prices of the drafted buys.
  */
 export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Order[]): number {
@@ -244,7 +245,7 @@ export function creditsLeft(view: Pick<PlayerView, "cards">, orders: readonly Or
   for (const o of [...locked, ...orders]) {
     if (o.type === "PLAY_CARD") {
       const e = playEffects(o.cardId, o.mode);
-      credits += (e.credits ?? 0) - (e.pay ?? 0);
+      credits += playCredits(e, view.cards?.ownedPlanets ?? 0) - (e.pay ?? 0);
     }
     if (o.type === "BUY_CARD") credits -= o.bid ?? cardDef(o.cardId)?.cost ?? 0;
     if (o.type === "RELOCATE_CAPITAL") credits -= CAPITAL_RELOCATION_COST;
@@ -471,9 +472,9 @@ export function changeBid(
  * After an order was removed: drops the latest buys while the credits are below 0 (a removed
  * Credits card can leave buys unpaid; the server would refuse the whole set).
  */
-export function dropUnpaidBuys(orders: Order[], bank: number): Order[] {
+export function dropUnpaidBuys(orders: Order[], bank: number, ownedPlanets = 0): Order[] {
   const result = [...orders];
-  const credits = () => creditsLeft({ cards: { bank } as PlayerView["cards"] }, result);
+  const credits = () => creditsLeft({ cards: { bank, ownedPlanets } as PlayerView["cards"] }, result);
   while (credits() < 0) {
     let i = result.length - 1;
     while (i >= 0 && result[i]!.type !== "BUY_CARD") i--;

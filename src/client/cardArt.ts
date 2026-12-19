@@ -266,6 +266,72 @@ const ART: Readonly<Record<string, string>> = {
       fighter(100, 14, 7),
     "military"
   ),
+  // Economy ladder and top tier (DDR-010 §10)
+  taxOffice: frame(
+    // A domed office over a row of planets, coins rising to it
+    planet(22, 60, 8, "#3a4a6b") +
+      planet(44, 64, 6, "#4a5a7b") +
+      `<rect x="62" y="30" width="36" height="24" fill="${HULL.base}"/><rect x="62" y="30" width="36" height="5" fill="${HULL.lit}"/>` +
+      `<path d="M60 30 Q80 10 100 30 Z" fill="${HULL.lit}"/>` +
+      [66, 76, 86].map((x) => `<rect x="${x}" y="38" width="5" height="16" fill="${HULL.dark}"/>`).join("") +
+      coin(34, 28, 7) +
+      coin(48, 18, 5),
+    "commerce"
+  ),
+  miningStation: frame(
+    // A drill rig on an asteroid, coins coming up the shaft
+    planet(56, 84, 40, "#6b5a3a") +
+      `<path d="M48 48 L56 14 L64 48 Z" fill="none" stroke="${HULL.base}" stroke-width="3"/>` +
+      `<path d="M50 40 H62 M52 30 H60" stroke="${HULL.dark}" stroke-width="2"/>` +
+      `<rect x="54" y="44" width="4" height="14" fill="${HULL.lit}"/>` +
+      coin(86, 26, 9) +
+      coin(98, 44, 6),
+    "commerce"
+  ),
+  exchange: frame(
+    // Two coins trading places, with arrows between them
+    coin(38, 36, 13) +
+      coin(82, 36, 13) +
+      `<path d="M50 24 Q60 14 70 24" stroke="${HULL.lit}" stroke-width="2.5" fill="none"/><path d="M66 20 L71 25 L64 26 Z" fill="${HULL.lit}"/>` +
+      `<path d="M70 48 Q60 58 50 48" stroke="${HULL.lit}" stroke-width="2.5" fill="none"/><path d="M54 52 L49 47 L56 46 Z" fill="${HULL.lit}"/>`,
+    "commerce"
+  ),
+  vault: frame(
+    // A round vault door with its handle, a coin kept inside
+    `<rect x="34" y="12" width="52" height="48" rx="6" fill="${HULL.dark}"/><rect x="34" y="12" width="52" height="6" rx="3" fill="${HULL.base}"/>` +
+      `<circle cx="60" cy="38" r="17" fill="${HULL.base}"/><circle cx="58" cy="36" r="14" fill="${HULL.lit}" opacity="0.4"/>` +
+      `<path d="M60 26 V50 M48 38 H72 M52 30 L68 46 M68 30 L52 46" stroke="${HULL.dark}" stroke-width="2.5"/>` +
+      `<circle cx="60" cy="38" r="4" fill="${HULL.dark}"/>` +
+      coin(94, 52, 7),
+    "commerce"
+  ),
+  sabotage: frame(
+    // A cracked tower on a planet with a spark where it breaks
+    planet(60, 92, 44, "#3a4a6b") +
+      `<path d="M50 54 L54 30 L60 34 L66 30 L70 54 Z" fill="${HULL.base}"/><path d="M54 30 L60 34 L57 54 H50 Z" fill="${HULL.lit}"/>` +
+      `<path d="M54 22 L60 30 L56 32 L64 40" stroke="#6aa7ff" stroke-width="2.5" fill="none" stroke-linecap="round"/>` +
+      `<circle cx="64" cy="40" r="5" fill="#ffd2a1" opacity="0.9"/>` +
+      `<path d="M72 26 L78 22 M74 34 L82 34 M46 26 L40 22" stroke="#ffd2a1" stroke-width="2" stroke-linecap="round"/>`,
+    "intel"
+  ),
+  titan: frame(
+    // A capital ship that fills the frame, with fighters in its wake
+    capital(58, 36, 100, 34) +
+      `<rect x="20" y="14" width="22" height="6" fill="${HULL.dark}"/><rect x="48" y="14" width="22" height="6" fill="${HULL.dark}"/>` +
+      `<rect x="20" y="14" width="22" height="2" fill="${HULL.lit}"/><rect x="48" y="14" width="22" height="2" fill="${HULL.lit}"/>` +
+      `<path d="M108 36 H118" stroke="#ff6b5e" stroke-width="4" stroke-linecap="round"/>` +
+      fighter(20, 62, 5) +
+      fighter(38, 64, 5),
+    "military"
+  ),
+  planetaryFortress: frame(
+    // A planet ringed by walls and a shield dome
+    planet(60, 46, 20, "#3a4a6b") +
+      `<path d="M30 52 A30 30 0 0 1 90 52" fill="none" stroke="#ff6b5e" stroke-width="2" opacity="0.8"/>` +
+      `<path d="M26 54 A34 34 0 0 1 94 54" fill="none" stroke="#ffd2c4" stroke-width="1" opacity="0.6"/>` +
+      [36, 52, 68, 84].map((x) => `<rect x="${x - 4}" y="56" width="8" height="10" fill="${HULL.base}"/><rect x="${x - 4}" y="56" width="8" height="2" fill="${HULL.lit}"/>`).join(""),
+    "military"
+  ),
 };
 
 /** Fallback art per colour group, for cards without an own illustration. */

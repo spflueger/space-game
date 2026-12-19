@@ -3281,6 +3281,7 @@ export function App() {
         onToggleDevView={devAvailable ? () => setDevView((on) => !on) : undefined}
         devViewers={devViewerLabels(lobbyData?.seats, sessionState?.seat.id ?? currentSeatId)}
         credits={view?.cards ? creditsLeft(view, orderDraft?.orders ?? []) : undefined}
+        creditsExpire={view?.creditsExpire === true}
         hillScore={view?.hill ? `${view.hill.points[playerId] ?? 0}/${view.hill.pointsToWin}` : undefined}
         capitalRelocation={relocationStatus(view) ?? undefined}
       />

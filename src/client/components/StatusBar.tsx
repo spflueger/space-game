@@ -49,10 +49,19 @@ interface StatusBarProps {
   devViewers?: string[];
   /** Command Deck: credits left this round (bank + plays − buys); hidden when undefined (DDR-004) */
   credits?: number;
+  /** Command Deck: Credits left at the round's end are lost (DDR-010 §10); changes the pill's tooltip */
+  creditsExpire?: boolean;
   /** King of the Hill: "own points / points to win" (DDR-005); hidden when undefined */
   hillScore?: string;
   /** Pending capital relocation (SPEC §3.11): rounds left and a description; hidden when undefined */
   capitalRelocation?: { roundsLeft: number; text: string };
+}
+
+/** Tooltip of the Credits pill: with creditsExpire, what is not spent this round is lost. */
+export function creditsTitle(creditsExpire: boolean): string {
+  return creditsExpire
+    ? `${RESOURCE_NAME} left this round. Spend them: unspent ${RESOURCE_NAME} are lost at the end of the round`
+    : `${RESOURCE_NAME} left this round`;
 }
 
 export function StatusBar({
@@ -66,6 +75,7 @@ export function StatusBar({
   totalBudget,
   autoGenerateHint = null,
   credits,
+  creditsExpire = false,
   hillScore,
   capitalRelocation,
   isCreator = false,
@@ -225,7 +235,7 @@ export function StatusBar({
             {autoGenerateHint && <span class="pill-sub budget-auto-hint">➕auto</span>}
           </div>
           {credits !== undefined && (
-            <div class="hud-pill pill-credits" id="credits-info" title={`${RESOURCE_NAME} left this round`}>
+            <div class="hud-pill pill-credits" id="credits-info" title={creditsTitle(creditsExpire)}>
               <span class="pill-icon">◈</span>
               <span class="pill-value">{credits}</span>
             </div>
@@ -372,7 +382,7 @@ export function StatusBar({
           )}
         </div>
         {credits !== undefined && (
-          <div class="hud-pill pill-credits" id="credits-info" title={`${RESOURCE_NAME} left this round`}>
+          <div class="hud-pill pill-credits" id="credits-info" title={creditsTitle(creditsExpire)}>
             <span class="pill-icon">◈</span>
               <span class="pill-label">{RESOURCE_NAME.toUpperCase()}:</span>
             <span class="pill-value">{credits}</span>

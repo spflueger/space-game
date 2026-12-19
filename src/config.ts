@@ -199,6 +199,11 @@ export interface GameConfig {
   marketMode: MarketMode;
   /** NEW (DDR-010 §7): face-up cards of the trade row (1–10) */
   tradeRowSize: number;
+  /**
+   * NEW (DDR-010 §10, owner 2026-12-19): Credits left in the bank after the round's buys are lost;
+   * Credits the game grants for the next round (sector bonus, capital capture) still arrive
+   */
+  creditsExpire: boolean;
   /** Casual: players who are out spectate with full map visibility; competitive: they keep their fog (SPEC §3.5) */
   matchType: MatchType;
   // Command Deck balance (DDR-009). Card amounts and prices live in the card table (cards.ts).
@@ -356,13 +361,21 @@ export const DEEP_SPACE_DEFAULTS = Object.freeze({
 
 /** Game mode presets (DDR-005 §4), each on top of the New rules. */
 export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>>> = Object.freeze({
-  "Command Deck": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", marketDeck: DEFAULT_MARKET_DECK }),
+  // Credits expire in every Command Deck preset (DDR-010 §10, owner 2026-12-19); the host may turn it off
+  "Command Deck": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", creditsExpire: true, marketDeck: DEFAULT_MARKET_DECK }),
   "King of the Hill": Object.freeze({ ...NEW_RULES, victoryCondition: "hill" }),
   "Limited Moves": Object.freeze({ ...NEW_RULES, actionBudgetMode: "fixed", fixedActions: 3 }),
-  "Deck + Hill": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", victoryCondition: "hill" }),
+  "Deck + Hill": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", creditsExpire: true, victoryCondition: "hill" }),
   Sectors: Object.freeze({ ...NEW_RULES, sectorBonus: true }),
   // Deep Space (DDR-012): exploration with the Command Deck, the Decoder in the market
-  "Deep Space": Object.freeze({ ...NEW_RULES, cardMode: "commandDeck", actionBudgetMode: "deck", deepSpace: true, marketDeck: DEEP_SPACE_MARKET }),
+  "Deep Space": Object.freeze({
+    ...NEW_RULES,
+    cardMode: "commandDeck",
+    actionBudgetMode: "deck",
+    creditsExpire: true,
+    deepSpace: true,
+    marketDeck: DEEP_SPACE_MARKET,
+  }),
 } as Record<string, Partial<GameConfig>>);
 
 /** Command Deck balance defaults (DDR-009). Card amounts and prices are in the card table. */
@@ -407,6 +420,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   marketDeck: DEFAULT_MARKET_DECK,
   marketMode: "personal",
   tradeRowSize: 5,
+  creditsExpire: false,
   hillStartForces: 10,
   hillPointsToWin: 10,
   fixedActions: 3,
@@ -739,7 +753,7 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
   intIn("marketOffers", 1, 6);
 
   // Deep Space (DDR-012 §1)
-  for (const key of ["deepSpace", "scanShowsOwner", "strandedOrderCostsAction", "rangeHints", "showRuler"] as const) {
+  for (const key of ["creditsExpire", "deepSpace", "scanShowsOwner", "strandedOrderCostsAction", "rangeHints", "showRuler"] as const) {
     if (config[key] !== undefined && typeof config[key] !== "boolean") errors.push({ field: key, message: `${key} must be a boolean` });
   }
   intIn("supplyRounds", 0, 5);

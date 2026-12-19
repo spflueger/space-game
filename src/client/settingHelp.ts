@@ -335,6 +335,11 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
     summary: "Where cards are bought: your own market, or one shared trade row with blind bids (DDR-010 §7).",
     examples: ["personal → default, own offers and rerolls", "tradeRow → everyone bids on the same face-up cards"],
   },
+  creditsExpire: {
+    summary:
+      "Credits left after the round's buys are lost, so expensive cards need a deck that makes many Credits in one round. Credits from a sector bonus or a captured capital still arrive for the next round (DDR-010 §10).",
+    examples: ["on → default of the Command Deck presets: buy Credit cards to afford the dear ones", "off → Credits are banked"],
+  },
   tradeRowSize: {
     summary: "Face-up cards in the shared trade row (only with the trade row).",
     examples: ["5 → default", "3 → fewer cards, more contested bids"],

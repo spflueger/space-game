@@ -228,6 +228,14 @@ describe("the sector bonuses (DDR-006 §8)", () => {
     expect(a.cards!["player-1"]!.bank).toBe(b.cards!["player-1"]!.bank + 1);
   });
 
+  it("credit: the +1 survives creditsExpire, it is for the next round (DDR-010 §10)", () => {
+    const expire = { ...DECK_SECTORS, creditsExpire: true } as GameConfig;
+    const a = run(holdHome(expire, "credit").state, expire, 1).state;
+    const b = run(holdHome(expire, "scan").state, expire, 1).state;
+    expect(a.cards!["player-1"]!.bank).toBe(1);
+    expect(b.cards!["player-1"]!.bank).toBe(0);
+  });
+
   it("card: +1 card at the next refill (Command Deck)", () => {
     const a = run(holdHome(DECK_SECTORS, "card").state, DECK_SECTORS, 1).state;
     const b = run(holdHome(DECK_SECTORS, "scan").state, DECK_SECTORS, 1).state;

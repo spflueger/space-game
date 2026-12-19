@@ -90,6 +90,8 @@ export interface CardDef {
    * colour is played in the same round. Missing: no bonus.
    */
   ally?: CardEffects;
+  /** The Ally bonus acts once per other card of this colour played this round, not once (Exchange) */
+  allyEach?: boolean;
 }
 
 /** The card table (DDR-010 §8). Prices and amounts are first drafts; simulations and playtests tune them. */
@@ -108,7 +110,30 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     colour: "commerce",
     effects: { gainActions: 2, draw: 2, credits: 1 },
   },
-  salvageYard: { id: "salvageYard", name: "Salvage Yard", cost: 2, actions: 0, colour: "commerce", effects: { scrap: 1, credits: 1 } },
+  // Owner 2026-12-19: Salvage Yard costs an action (thinning the deck is not free)
+  salvageYard: { id: "salvageYard", name: "Salvage Yard", cost: 2, colour: "commerce", effects: { scrap: 1, credits: 1 } },
+  // Economy ladder for expiring Credits (DDR-010 §10, owner 2026-12-19)
+  taxOffice: { id: "taxOffice", name: "Tax Office", cost: 4, colour: "commerce", effects: { tax: 2 } },
+  miningStation: {
+    id: "miningStation",
+    name: "Mining Station",
+    cost: 5,
+    colour: "commerce",
+    effects: { equip: 1 },
+    // Pays at the end of each round for the next one, the install round included (equip.ts)
+    equip: { effect: "mine", destroy: "planetLost", rounds: 4 },
+  },
+  exchange: {
+    id: "exchange",
+    name: "Exchange",
+    cost: 6,
+    actions: 0,
+    colour: "commerce",
+    effects: { credits: 4 },
+    ally: { credits: 1 },
+    allyEach: true,
+  },
+  vault: { id: "vault", name: "Vault", cost: 3, actions: 0, colour: "commerce", effects: { vault: 3 } },
   // Mercenary Contract (DDR-009 §11): a consumable, outside the card-production limit
   mercenaryContract: {
     id: "mercenaryContract",
@@ -119,7 +144,10 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
     effects: { hire: 3 },
   },
   // Intel: scouting and drawing
-  surveyDrone: { id: "surveyDrone", name: "Survey Drone", cost: 3, colour: "intel", effects: { draw: 2 } },
+  // Owner 2026-12-19: no action cost (with one it was worse than the Logistics Hub), price 4
+  surveyDrone: { id: "surveyDrone", name: "Survey Drone", cost: 4, actions: 0, colour: "intel", effects: { draw: 2 } },
+  // Sabotage: destroys enemy equipment on a planet before the battles (keywords.ts)
+  sabotage: { id: "sabotage", name: "Sabotage", cost: 4, colour: "intel", effects: { sabotage: 1 } },
   reconDrone: {
     id: "reconDrone",
     name: "Recon Drone",
@@ -142,7 +170,7 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   scoutProbe: { id: "scoutProbe", name: "Scout Probe", cost: 1, actions: 0, colour: "intel", category: "consumable", effects: { reveal: 1 } },
   // Industry: production
   assemblyLine: { id: "assemblyLine", name: "Assembly Line", cost: 3, colour: "industry", effects: { produce: 3 } },
-  megaForge: { id: "megaForge", name: "Mega Forge", cost: 6, colour: "industry", effects: { produce: 5 }, ally: { produce: 1 } },
+  megaForge: { id: "megaForge", name: "Mega Forge", cost: 6, colour: "industry", effects: { produce: 6 }, ally: { produce: 1 } },
   autoFactory: {
     id: "autoFactory",
     name: "Autofactory",
@@ -176,6 +204,16 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   raider: { id: "raider", name: "Raider", cost: 3, colour: "military", effects: { assault: 1, credits: 1 }, ally: { assault: 1 } },
   strikeWing: { id: "strikeWing", name: "Strike Wing", cost: 4, colour: "military", effects: { assault: 3 } },
   dreadnought: { id: "dreadnought", name: "Dreadnought", cost: 7, colour: "military", effects: { assault: 5 } },
+  // Top tier (owner 2026-12-19): only a Credit engine reaches it while Credits expire
+  titan: { id: "titan", name: "Titan", cost: 9, colour: "military", effects: { assault: 7 } },
+  planetaryFortress: {
+    id: "planetaryFortress",
+    name: "Planetary Fortress",
+    cost: 8,
+    colour: "military",
+    effects: { equip: 1 },
+    equip: { effect: "laserTower", destroy: "lives", lives: 6, rounds: 5 },
+  },
   // Blockade (DDR-011): a failed attack of 3+ units still stops the planet's production next round
   blockade: { id: "blockade", name: "Blockade", cost: 2, colour: "military", effects: { blockade: 1 } },
   shieldGenerator: {
@@ -214,7 +252,7 @@ export const DEFAULT_STARTING_DECK: DeckCounts = Object.freeze({
 
 /**
  * Default market deck (DDR-010 §8), the lobby setting `marketDeck`: 3 copies of each card costing
- * 2–3, 2 of each costing 4–5, 1 of each costing 6–7, and 1 of each consumable. Every player gets
+ * 2–3, 2 of each costing 4–5, 1 of each costing 6 or more, and 1 of each consumable. Every player gets
  * an own copy that is used up (personal market).
  */
 export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
@@ -222,8 +260,13 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   logisticsHub: 3,
   commandCenter: 2,
   salvageYard: 3,
+  taxOffice: 2,
+  miningStation: 2,
+  exchange: 1,
+  vault: 3,
   mercenaryContract: 1,
-  surveyDrone: 3,
+  surveyDrone: 2,
+  sabotage: 2,
   reconDrone: 3,
   longRangeScanner: 2,
   scoutProbe: 1,
@@ -235,6 +278,8 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   raider: 3,
   strikeWing: 2,
   dreadnought: 1,
+  titan: 1,
+  planetaryFortress: 1,
   blockade: 2,
   shieldGenerator: 2,
   laserTower: 2,
@@ -296,6 +341,15 @@ export function playNetActions(cardId: string, mode: CardPlayMode | undefined): 
   return cardActionCost(cardId) - (playEffects(cardId, mode).gainActions ?? 0);
 }
 
+/**
+ * Credits one play gives this round (DDR-004 §4, DDR-010 §10): its Credits plus Tax, which pays
+ * +1 per `tax` planets owned at the start of the round. Ally bonuses are counted apart (ally.ts).
+ */
+export function playCredits(effects: CardEffects, ownedPlanets: number): number {
+  const tax = effects.tax ?? 0;
+  return (effects.credits ?? 0) + (tax > 0 ? Math.floor(Math.max(0, ownedPlanets) / tax) : 0);
+}
+
 /** Whether a card has an alternative effect. */
 export function hasSecondary(cardId: string): boolean {
   return !!cardDef(cardId)?.secondary;
@@ -315,6 +369,8 @@ export function effectText(effects: CardEffects): string {
     const n = effects[k.id] ?? 0;
     if (n <= 0 || k.id === "equip") continue;
     if (k.id === "gainActions") parts.push(`+${n} Action${n === 1 ? "" : "s"}`);
+    else if (k.id === "tax") parts.push(`+1 ${RESOURCE_NAME} per ${n} planets`);
+    else if (k.id === "vault") parts.push(`Keep ${n} ${RESOURCE_NAME}`);
     else parts.push(`${k.id === "credits" ? RESOURCE_NAME : k.label} ${n}`);
   }
   return parts.join(" · ");

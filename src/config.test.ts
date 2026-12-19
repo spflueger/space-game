@@ -169,4 +169,9 @@ describe("Deep Space lobby settings (DDR-012 §1)", () => {
     expect(fields({ contactRadius: 1.5 })).toContain("contactRadius");
     expect(DEFAULT_CONFIG.contactRadius).toBe(0.2);
   });
+  it("creditsExpire is off by default and must be a boolean (DDR-010 §10)", () => {
+    expect(DEFAULT_CONFIG.creditsExpire).toBe(false);
+    expect(validateConfig({ ...DEFAULT_CONFIG, creditsExpire: true })).toEqual([]);
+    expect(validateConfig({ ...DEFAULT_CONFIG, creditsExpire: "yes" as unknown as boolean }).map((e) => e.field)).toContain("creditsExpire");
+  });
 });

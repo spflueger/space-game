@@ -93,12 +93,14 @@ describe("equip cards (DDR-007)", () => {
     return [...pc.hand, ...pc.draw, ...pc.discard].filter((c) => c === cardId).length;
   };
 
-  it("has five equip cards with a destruction type (DDR-010 §4), a known effect and text", () => {
+  it("has seven equip cards with a destruction type (DDR-010 §4), a known effect and text", () => {
     const equips = Object.values(CARDS).filter((c) => c.equip);
     expect(Object.fromEntries(equips.map((c) => [c.id, c.equip!.destroy]))).toEqual({
       autoFactory: "planetLost",
       laserTower: "lives",
       longRangeScanner: "planetLost",
+      miningStation: "planetLost",
+      planetaryFortress: "lives",
       shieldGenerator: "lives",
       shipyard: "attacked",
     });
