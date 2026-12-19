@@ -1020,3 +1020,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T158. Orders in a second left drawer tab** (branch `63308a4`)
   - Files: `src/client/sideDrawer.ts`, `src/client/App.tsx`
   - Tests: `sideDrawer.test.ts`
+
+- [x] **T159. Top bar fits tablets** (branch `68cf8c2`)
+  - Files: `src/client/components/StatusBar.tsx`, `src/client/style.css`
+  - Tests: existing suite green

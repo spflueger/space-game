@@ -14,9 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-19: port the open features of the `feat/deep-space` branch onto main's DDR-010 command deck, and rework the card UI for phones (one layout per screen size, one input type per device). Tasks name the branch commits they port.
 
-- [ ] **T159. Top bar fits tablets** (branch `68cf8c2`)
-  - Files: `src/client/components/StatusBar.tsx`, `src/client/style.css`
-  - Tests: existing suite green
 - [ ] **T160. Deep Space engine** (DDR-012, branch `81fb6e7`, `77d2524`, `262e16c`, `c9fc09c`, `7c56f96`, `116e133`, `9a5c86c`, `fe81bd2`)
   - Files: `src/engine/deepSpace.ts`, `src/engine/index.ts`, `src/config.ts`
   - Build: hidden planets, Survey, free flight to points, supplies and attrition, hit radius and fleet vision in distance units, flight round limit, fleet encounters

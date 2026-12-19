@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  COMPACT_HEADER_MAX_PX,
+  compactHeader,
   cardBarClearance,
   NO_CARD_BAR_CLEARANCE,
   isCompactLayout,
@@ -123,5 +125,15 @@ describe("cardBarClearance", () => {
 
   it("clears nothing without a bar", () => {
     expect(cardBarClearance(1200, { left: 0, width: 0, height: 0, bottom: 10 })).toBe(NO_CARD_BAR_CLEARANCE);
+  });
+});
+
+describe("compactHeader (top bar on tablets)", () => {
+  it("is compact on phones and on narrower wide screens", () => {
+    expect(compactHeader("sheet", false)).toBe(true);
+    expect(compactHeader("side", false)).toBe(true);
+    expect(compactHeader("wide", true)).toBe(true);
+    expect(compactHeader("wide", false)).toBe(false);
+    expect(COMPACT_HEADER_MAX_PX).toBeLessThan(1360);
   });
 });

@@ -80,3 +80,14 @@ export function cardBarClearance(
     liftRight: columnWidth - (bar.left + bar.width) < CONTROLS_SPACE_PX ? top : 0,
   };
 }
+
+/**
+ * Below this width the wide layout uses the compact top bar too (owner feedback 2026-12-17:
+ * the bar fits tablets): the labels give way to icons, End match and Quit move into the ⋮ menu.
+ */
+export const COMPACT_HEADER_MAX_PX = 1279;
+
+/** Whether the top bar is the compact one: always on phones, and on narrower wide screens. */
+export function compactHeader(layout: LayoutMode, narrow: boolean): boolean {
+  return layout !== "wide" || narrow;
+}

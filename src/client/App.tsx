@@ -8,6 +8,7 @@ import { TargetBanner } from "./components/TargetBanner.js";
 import { isTouchInput } from "./inputMode.js";
 import { needsFreeMap, sheetFlowStep, type SheetFlow } from "./phoneCardFlow.js";
 import { useInputMode } from "./useInputMode.js";
+import { useMediaQuery } from "./useMediaQuery.js";
 import { drawerTabForKey, loadDrawerTab, saveDrawerTab, toggleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
@@ -41,7 +42,7 @@ import { prefersReducedMotion, roundCardMotion } from "./cardMotion.js";
 import { gameGalleryTabs, lobbyGalleryTabs } from "./cardGallery.js";
 import { DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, cardDef } from "../engine/cards.js";
 import { useLayoutMode } from "./useLayoutMode.js";
-import { NO_CARD_BAR_CLEARANCE, cardBarClearance, nextSeenEventCount, newEventBadge, type CardBarClearance } from "./layout.js";
+import { COMPACT_HEADER_MAX_PX, NO_CARD_BAR_CLEARANCE, cardBarClearance, compactHeader, nextSeenEventCount, newEventBadge, type CardBarClearance } from "./layout.js";
 import {
   CameraState,
   DEFAULT_CAMERA,
@@ -264,7 +265,10 @@ export function App() {
   const [surrenderOpen, setSurrenderOpen] = useState(false);
   // Left drawer over the map (SPEC §3.9): the battle log on wide screens, one tab open at a time
   const [drawerTab, setDrawerTab] = useState<DrawerTabId | null>(() =>
-    loadDrawerTab(typeof localStorage === "undefined" ? null : localStorage)
+    loadDrawerTab(
+      typeof localStorage === "undefined" ? null : localStorage,
+      typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${COMPACT_HEADER_MAX_PX}px)`).matches
+    )
   );
   const lastDrawerTabRef = useRef<DrawerTabId>("log");
   const toggleDrawer = useCallback((tab: DrawerTabId) => {
@@ -305,6 +309,8 @@ export function App() {
   const layout = useLayoutMode();
   // Mouse or touch, independent of the layout: a tablet is the wide layout with touch input
   const inputMode = useInputMode();
+  // Tablets and narrow windows get the compact top bar (SPEC §3.9)
+  const narrowHeader = useMediaQuery(`(max-width: ${COMPACT_HEADER_MAX_PX}px)`);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -2876,7 +2882,7 @@ export function App() {
           (lobbyData?.creatorSeatId && sessionState?.seat.id === lobbyData.creatorSeatId) ||
           sessionState?.devMode === true
         }
-        compact={layout !== "wide"}
+        compact={compactHeader(layout, narrowHeader)}
         onQuit={handleQuitGame}
         onResetMatch={handleResetMatchToLobby}
         onShowHelp={() => setHelpOpen(true)}
