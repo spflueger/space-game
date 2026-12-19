@@ -54,6 +54,8 @@ const EVENT_ICONS: Record<string, string> = {
   RETREAT: "↩️",
   PLANET_NEUTRALIZED: "⚪",
   PRODUCTION_BLOCKED: "⏳",
+  BLOCKADE: "🚧",
+  BLOCKADE_WASTED: "🚧",
   SPACE_SKIRMISH: "💥",
 };
 

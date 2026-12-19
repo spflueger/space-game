@@ -22,11 +22,11 @@ const MARKET_POOL = marketCardIds();
 import type { PlayerCards } from "../types.js";
 
 describe("Command Deck card data (DDR-004)", () => {
-  it("has the 10-card starting deck of DDR-010 §8 and a 19-card market", () => {
+  it("has the 10-card starting deck of DDR-010 §8 and a 20-card market (DDR-011 Blockade)", () => {
     expect(STARTING_DECK).toHaveLength(10);
     const count = (id: string) => STARTING_DECK.filter((c) => c === id).length;
     expect({ supply: count("supply"), trade: count("trade"), strike: count("strike") }).toEqual({ supply: 5, trade: 3, strike: 2 });
-    expect(MARKET_POOL).toHaveLength(19);
+    expect(MARKET_POOL).toHaveLength(20);
     for (const id of [...STARTING_DECK, ...MARKET_POOL]) expect(cardDef(id)?.id).toBe(id);
     for (const id of MARKET_POOL) expect(CARDS[id]!.cost).toBeGreaterThanOrEqual(1);
     // Alternatives only where the primary effect often has no target (DDR-010 §5)
@@ -80,6 +80,7 @@ describe("Command Deck card data (DDR-004)", () => {
       "produce",
       "hire",
       "assault",
+      "blockade",
       "credits",
       "draw",
       "scrap",
@@ -160,7 +161,8 @@ describe("deck settings (DDR-004 §3, §5)", () => {
   it("defaults: market counts by cost 3 / 2 / 1, one copy of each consumable (DDR-010 §8)", () => {
     for (const [id, n] of Object.entries(marketDeck)) {
       const cost = CARDS[id]!.cost;
-      const expected = CARDS[id]!.category === "consumable" ? 1 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1;
+      // Blockade: 2 copies by owner decision (DDR-011), not by its cost
+      const expected = id === "blockade" ? 2 : CARDS[id]!.category === "consumable" ? 1 : cost <= 3 ? 3 : cost <= 5 ? 2 : 1;
       expect(n, id).toBe(expected);
     }
   });

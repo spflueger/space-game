@@ -253,7 +253,8 @@ export function resolveTurn(
    * the sector bonus of the planet's sub-sector (Defence), which may remove `attackers` units
    */
   const applyPreBattle = (planet: Planet, colours: readonly string[], attackers: Record<string, number>): BattleHooks => {
-    for (const handler of KEYWORDS) handler.preBattle?.(cardCtx, planet, colours);
+    const attackersBefore = { ...attackers };
+    for (const handler of KEYWORDS) handler.preBattle?.(cardCtx, planet, colours, attackersBefore);
     sectorPreBattle(sectorCtx, state.sectorBonus, state.subSectors, planet, attackers);
     // The battle's hooks (DDR-007 §2–§3: equipment takes hits first, defender's edge)
     return keywordBattleHooks(cardCtx, planet, colours);

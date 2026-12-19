@@ -176,6 +176,8 @@ export const CARDS: Readonly<Record<string, CardDef>> = Object.freeze({
   raider: { id: "raider", name: "Raider", cost: 3, colour: "military", effects: { assault: 1, credits: 1 }, ally: { assault: 1 } },
   strikeWing: { id: "strikeWing", name: "Strike Wing", cost: 4, colour: "military", effects: { assault: 3 } },
   dreadnought: { id: "dreadnought", name: "Dreadnought", cost: 7, colour: "military", effects: { assault: 5 } },
+  // Blockade (DDR-011): a failed attack of 3+ units still stops the planet's production next round
+  blockade: { id: "blockade", name: "Blockade", cost: 2, colour: "military", effects: { blockade: 1 } },
   shieldGenerator: {
     id: "shieldGenerator",
     name: "Shield Generator",
@@ -230,6 +232,7 @@ export const DEFAULT_MARKET_DECK: DeckCounts = Object.freeze({
   raider: 3,
   strikeWing: 2,
   dreadnought: 1,
+  blockade: 2,
   shieldGenerator: 2,
   laserTower: 2,
 });
