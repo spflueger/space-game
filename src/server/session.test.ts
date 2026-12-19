@@ -601,6 +601,12 @@ describe("GameSession", () => {
       expect(session.getHumanCount()).toBe(1);
     });
 
+    it("keeps 2 planets per player when a bot joins (owner 2026-12-16)", () => {
+      const session = new GameSession({ ...testConfig, planetCount: 4 }, { clock: new FakeClock(), humanPlayerCount: 1, startInLobby: true });
+      session.addBot();
+      expect(session.getConfig().planetCount).toBe(6);
+    });
+
     it("supports adding and removing bots in lobby", () => {
       const clock = new FakeClock();
       const session = new GameSession(testConfig, { clock, humanPlayerCount: 1, startInLobby: true });
@@ -610,6 +616,8 @@ describe("GameSession", () => {
       const addRes1 = session.addBot();
       expect(addRes1.success).toBe(true);
       expect(session.getConfig().playerCount).toBe(3);
+      // The planets per player stay (3 each), the total follows (owner 2026-12-16)
+      expect(session.getConfig().planetCount).toBe(9);
       expect(session.getSeats()["player-3"]?.isBot).toBe(true);
 
       // Add another bot -> 4 players (max)

@@ -3,7 +3,7 @@ import { addGenerateOrder, addSendForcesOrder, createOrderDraftState, draftFromO
 import { createTabSync, TAB_CHANNEL } from "./tabSync.js";
 import { lobbyReadyButtonState, readyButtonState, readyRoster } from "./readyState.js";
 import { roomRow, sortRooms, type RoomSummary } from "./rooms.js";
-import { applyFormEdit } from "./components/AdminPanel.js";
+import { applyFormEdit, planetsPerPlayerOptions } from "./components/AdminPanel.js";
 import { SETTING_HELP, settingHelpText } from "./settingHelp.js";
 import { DEFAULT_CONFIG, planetCountOptions } from "../config.js";
 import type { PlayerView } from "../engine/view.js";
@@ -168,10 +168,13 @@ describe("room list rows", () => {
 });
 
 describe("lobby planet count selector", () => {
-  it("moves the planet count with the player count, never to an invalid value", () => {
-    expect(applyFormEdit({ playerCount: 4, planetCount: 28 }, "playerCount", 3)).toMatchObject({ playerCount: 3, planetCount: 27 });
-    expect(applyFormEdit({ playerCount: 4, planetCount: 100 }, "playerCount", 3)).toMatchObject({ planetCount: 99 });
-    expect(applyFormEdit({ playerCount: 3, planetCount: 99 }, "playerCount", 2)).toMatchObject({ planetCount: 100 });
+  it("keeps the planets per player when the player count changes, never an invalid value (owner 2026-12-16)", () => {
+    expect(applyFormEdit({ playerCount: 4, planetCount: 28 }, "playerCount", 3)).toMatchObject({ playerCount: 3, planetCount: 21 });
+    expect(applyFormEdit({ playerCount: 3, planetCount: 18 }, "playerCount", 4)).toMatchObject({ playerCount: 4, planetCount: 24 });
+    // 33 per player do not fit 4 players: the map limit
+    expect(applyFormEdit({ playerCount: 3, planetCount: 99 }, "playerCount", 4)).toMatchObject({ planetCount: 100 });
+    expect(applyFormEdit({ playerCount: 3, planetCount: 99 }, "playerCount", 2)).toMatchObject({ planetCount: 66 });
+    expect(planetsPerPlayerOptions(4)).toEqual(Array.from({ length: 24 }, (_, i) => i + 2));
     expect(applyFormEdit({ playerCount: 4, planetCount: 20 }, "planetCount", 21)).toMatchObject({ planetCount: 20 });
     expect(applyFormEdit({ playerCount: 4, planetCount: 20 }, "planetCount", 22)).toMatchObject({ planetCount: 24 });
     // Other fields are untouched

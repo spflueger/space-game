@@ -14,9 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-19: port the open features of the `feat/deep-space` branch onto main's DDR-010 command deck, and rework the card UI for phones (one layout per screen size, one input type per device). Tasks name the branch commits they port.
 
-- [ ] **T150. Planets per player in the lobby** (branch `a1af576`)
-  - Files: `src/client/components/AdminPanel.tsx`, `src/client/settingsSummary.ts`
-  - Tests: `AdminPanel.test.ts`
 - [ ] **T151. Battle log in a left drawer over the map** (branch `04a6a54`)
   - Files: `src/client/sideDrawer.ts`, `src/client/components/SideDrawer.tsx`, `src/client/App.tsx`
   - Build: bookmark tabs (list), L key, unread badge, open state kept; phones keep the sheet
