@@ -4,6 +4,8 @@ import { PlanetActionPanel } from "./components/PlanetActionPanel.js";
 import { PendingOrders } from "./components/PendingOrders.js";
 import { BattleLog } from "./components/BattleLog.js";
 import { SideDrawer } from "./components/SideDrawer.js";
+import { isTouchInput } from "./inputMode.js";
+import { useInputMode } from "./useInputMode.js";
 import { drawerTabForKey, loadDrawerTab, saveDrawerTab, toggleDrawerTab, type DrawerTabId } from "./sideDrawer.js";
 import { FloatingHud } from "./components/FloatingHud.js";
 import { PixiMap } from "./components/PixiMap.js";
@@ -292,6 +294,8 @@ export function App() {
 
   // Responsive layout: published as `html[data-layout]` (wide | sheet | side) for the CSS
   const layout = useLayoutMode();
+  // Mouse or touch, independent of the layout: a tablet is the wide layout with touch input
+  useInputMode();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [galleryOpen, setGalleryOpen] = useState(false);
@@ -1487,7 +1491,7 @@ export function App() {
       pt.x = x;
       pt.y = y;
       const worldPt = pt.matrixTransform(ctm.inverse());
-      const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+      const coarse = isTouchInput();
       const hit = findClosestPlanetAtPoint(model.planets, worldPt.x, worldPt.y, mapViewportSize, camera.zoom, coarse);
       return { onMap: true, planetId: hit?.id ?? null };
     },
@@ -1886,7 +1890,7 @@ export function App() {
           if (ctm) {
             const worldPt = pt.matrixTransform(ctm.inverse());
             const isCoarse =
-              typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+              isTouchInput();
             const closest = findClosestPlanetAtPoint(
               model.planets,
               worldPt.x,
@@ -2112,7 +2116,7 @@ export function App() {
             if (ctm) {
               const worldPt = pt.matrixTransform(ctm.inverse());
               const isCoarse =
-                typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+                isTouchInput();
               const closest = findClosestPlanetAtPoint(
                 model.planets,
                 worldPt.x,
@@ -2457,7 +2461,7 @@ export function App() {
   const iconScale = playerOptions.iconScale;
   // Popups, badges, arrows and labels grow and shrink with the zoom within limits (T98)
   const coarsePointer =
-    typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    isTouchInput();
   const currentBubbleScale = mapBubbleScale(mapViewportSize, camera.zoom, coarsePointer) * iconScale;
   const feedbackLabelScale = mapLabelScale(mapViewportSize, camera.zoom) * iconScale;
   const planetPoints: Record<string, PlanetPoint> = {};
@@ -2482,7 +2486,7 @@ export function App() {
       ? buildOrderMarkers(orderDraft.orders, view, planetPoints, currentConfig?.generateBonus ?? 2)
       : { arrows: [], badges: [] };
   const isCoarse =
-    typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    isTouchInput();
 
   const selectedRenderPlanet = model?.planets.find((p) => p.id === selectedPlanetId);
   const actionBubbles =

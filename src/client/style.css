@@ -3156,10 +3156,8 @@ html[data-layout="side"] .lobby-container {
 .card-info-btn-always {
   display: block;
 }
-@media (hover: none) {
-  .card-info-btn {
-    display: block;
-  }
+html[data-input="touch"] .card-info-btn {
+  display: block;
 }
 .card-discard-drop {
   display: inline-flex;
@@ -4303,4 +4301,17 @@ html[data-layout="side"] .help-tip > summary {
   color: #cbd5e1;
   font-weight: 600;
   white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Touch input in any layout (inputMode.ts): finger-sized targets, also on    */
+/* tablets that use the wide layout                                           */
+/* ------------------------------------------------------------------------- */
+html[data-input="touch"] .map-control-btn {
+  width: 44px;
+  height: 44px;
+}
+html[data-input="touch"] .card-queued-undo {
+  min-width: 44px;
+  min-height: 44px;
 }

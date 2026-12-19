@@ -1,3 +1,4 @@
+import { isTouchInput } from "../inputMode.js";
 import { useState, useEffect, useRef } from "preact/hooks";
 import { calculateForcePresets } from "../render.js";
 
@@ -30,8 +31,7 @@ export function FloatingHud({
   useEffect(() => {
     const defaultAmount = Math.max(1, Math.floor(availableForces * 0.5));
     setAmount(defaultAmount);
-    const isCoarse =
-      typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    const isCoarse = isTouchInput();
     if (!isCoarse && inputRef.current) {
       inputRef.current.focus();
       inputRef.current.select();
