@@ -14,9 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-19: port the open features of the `feat/deep-space` branch onto main's DDR-010 command deck, and rework the card UI for phones (one layout per screen size, one input type per device). Tasks name the branch commits they port.
 
-- [ ] **T145. New default rules: no sieges, sieges never block, no passive production** (branch `535bca7`, `cc6031b`)
-  - Files: `src/config.ts`, DDR-003, SPEC §5
-  - Tests: presets and defaults
 - [ ] **T146. Blockade card** (DDR-011, branch `535bca7` without plain/★ versions)
   - Files: `src/engine/cards.ts`, `src/engine/keywords.ts`, `src/bot/greedy-bot.ts`
   - Tests: `blockade.test.ts`

@@ -116,7 +116,7 @@ describe("howToPlaySections", () => {
   });
 
   it("explains the New rules only when the room uses them (DDR-003)", () => {
-    const out = text({ ...TUNED, ...NEW_RULES });
+    const out = text({ ...TUNED, ...NEW_RULES, exchangesPerRound: 2, siegeBlocksPlanet: true });
     expect(out).toContain("1 vs 1 (at most 2 vs 1), one d6 roll each");
     expect(out).toContain("2 exchanges per round");
     expect(out).toContain("besieged: no production, Generate or Scan");
@@ -154,14 +154,17 @@ describe("howToPlaySections", () => {
   });
 
   it("explains the Command Deck's network, discard-all hand and Muster (DDR-009, DDR-010)", () => {
-    const deck = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"] });
+    const deck = text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"], passiveProduction: 1 });
     expect(deck).toContain("Your capital and own planets within 1 step of it make 1 force per round");
     expect(deck).toContain("unplayed cards are discarded at the end of the round");
     expect(deck).toContain("Muster: 1 action, +1.");
     expect(deck).not.toContain("Generate:");
-    expect(text({ ...DEFAULT_CONFIG, cardMode: "commandDeck", capitalProductionRadius: -1 })).toContain("Every planet you own makes");
-    expect(text({ ...DEFAULT_CONFIG, cardMode: "commandDeck", capitalProductionRadius: 0 })).toContain("Only your capital makes");
+    expect(text({ ...DEFAULT_CONFIG, passiveProduction: 1, cardMode: "commandDeck", capitalProductionRadius: -1 })).toContain("Every planet you own makes");
+    expect(text({ ...DEFAULT_CONFIG, passiveProduction: 1, cardMode: "commandDeck", capitalProductionRadius: 0 })).toContain("Only your capital makes");
+    // No passive production by default (owner 2026-12-18)
+    expect(text({ ...DEFAULT_CONFIG, ...MODE_PRESETS["Command Deck"] })).toContain("Planets make no forces on their own: Produce cards make them.");
+    expect(text({ ...DEFAULT_CONFIG, passiveProduction: 0 })).toContain("Planets make no forces on their own: Generate makes them.");
     // Without cards the network does not apply
-    expect(text({ ...DEFAULT_CONFIG })).toContain("Every planet you own makes");
+    expect(text({ ...DEFAULT_CONFIG, passiveProduction: 1 })).toContain("Every planet you own makes");
   });
 });

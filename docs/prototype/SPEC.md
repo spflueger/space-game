@@ -99,7 +99,7 @@ For playtest analysis (added after the 2026-12 playtest).
 Added after the 2026-12 playtest; the rules are canonical in [DDR-003](../decisions/domain/DDR-003-combat-and-economy-options.md).
 - Every option is a lobby setting marked **NEW** ([5](#5-game-config-tunable-knobs)). A preset dropdown switches between **New rules** (the default for new games) and **Classic** (the rules before DDR-003). The host can save own presets in their browser, and export or import them as JSON ([DDR-003 §1](../decisions/domain/DDR-003-combat-and-economy-options.md#1-settings-and-presets)).
 - **Duel** combat: units fight in parallel 1 vs 1 (at most 2 vs 1) with a `dieSides` die; ties hit both or neither ([DDR-003 §3](../decisions/domain/DDR-003-combat-and-economy-options.md#3-duel-model-one-attacker)).
-- **Sieges:** a battle runs `exchangesPerRound` exchanges per round. Undecided, the planet stays **contested**: the attackers stay landed, the owner keeps it but, while `siegeBlocksPlanet` is on, it neither produces nor scans. The map shows a dashed amber ring with the landed units to the players involved ([DDR-003 §4](../decisions/domain/DDR-003-combat-and-economy-options.md#4-sieges-exchangesperround-0)).
+- **Sieges** (off by default: `exchangesPerRound` 0 fights every battle to the end; owner decision 2026-12-16): with `exchangesPerRound` ≥ 1 a battle runs that many exchanges per round. Undecided, the planet stays **contested**: the attackers stay landed, the owner keeps it but, while `siegeBlocksPlanet` is on, it neither produces nor scans. The map shows a dashed amber ring with the landed units to the players involved ([DDR-003 §4](../decisions/domain/DDR-003-combat-and-economy-options.md#4-sieges-exchangesperround-0)).
 - **Several attackers** fight the defender one at a time in a rotating order; if the defender falls while two or more colours remain, the planet turns **neutral** ([DDR-003 §5](../decisions/domain/DDR-003-combat-and-economy-options.md#5-several-attackers-on-one-planet-sieges-or-duel)).
 - **Retreat** (↩ in the planet panel, or drag / click from the besieged planet to a neighbour; a queued retreat shows as a dashed amber ↩ arrow with × to cancel): the whole landed force leaves to a neighbouring planet first in the round, before departures, under fire from every defender there at the start of the round ([DDR-003 §6](../decisions/domain/DDR-003-combat-and-economy-options.md#6-retreat)).
 - **Production timing:** `beforeBattles` moves production and `GENERATE` before arrivals and battles; the units defend at once and belong to the owner at the start of the round ([DDR-003 §8](../decisions/domain/DDR-003-combat-and-economy-options.md#8-production-timing-productiontiming)).
@@ -189,7 +189,7 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `maxRounds` | `30` | Round limit for victory |
 | `startingForces` | `10` | Forces on each home planet |
 | `neutralForces` | `5` | Forces on each neutral planet |
-| `passiveProduction` | `1` | Forces per owned planet per round |
+| `passiveProduction` | `0` | Forces per owned planet per round (default 0 since owner decision 2026-12-18: units come from Generate and Produce cards) |
 | `generateBonus` | `2` | Extra forces per `GENERATE` action |
 | `actionsPerPlanet` | `1` | Action budget per owned planet |
 | `scanRadius` | `1` | Route-hops revealed by `SCAN` |
@@ -202,14 +202,14 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `neutralJitter` | `1` | Max random variance added to distance-scaled garrisons (>= 0) |
 | `combatModel` | `duel` | NEW. `duel` or `risk` ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `risk` |
 | `dieSides` | `6` | NEW. Die sides in the Duel model (2–100) |
-| `exchangesPerRound` | `2` | NEW. Exchanges per battle per round, `0` = fight to the end. Classic: `0` |
+| `exchangesPerRound` | `0` | NEW. Exchanges per battle per round, `0` = fight to the end (default since owner decision 2026-12-16; 1+ brings sieges back) |
 | `retreatHitChance` | `0.25` | NEW. Chance per retreat shot to destroy a fleeing unit (0–1) |
 | `retreatCostsAction` | `false` | NEW. Whether a retreat uses one action |
 | `conquestProductionDelayRounds` | `1` | NEW. Rounds without production after the conquest round. Classic: `0` |
 | `maxGeneratePerPlanet` | `1` | NEW. `GENERATE` per planet per round, `0` = unlimited. Classic: `0` |
 | `autoGenerate` | `farthestFromHome` | NEW. `off`, `random` or `farthestFromHome`: unused actions become `GENERATE` at resolve time. Classic: `off` |
 | `crossingFleets` | `skirmish` | NEW. `pass` or `skirmish`: enemy fleets crossing on one route fight in space first ([3.8](#38-combat-and-economy-options-new-rules)). Every preset, Classic too ([DDR-009 §2](../decisions/domain/DDR-009-command-deck-overhaul.md#2-skirmishes-on-by-default-stealth)) |
-| `siegeBlocksPlanet` | `true` | NEW. A contested planet's owner gets no production, `GENERATE` or `SCAN` there ([3.8](#38-combat-and-economy-options-new-rules)) |
+| `siegeBlocksPlanet` | `false` | NEW (default `false` since owner decision 2026-12-18). A contested planet's owner gets no production, `GENERATE` or `SCAN` there ([3.8](#38-combat-and-economy-options-new-rules)) |
 | `productionTiming` | `beforeBattles` | NEW. `afterBattles` or `beforeBattles`: production before arrivals, so new units defend ([3.8](#38-combat-and-economy-options-new-rules)). Classic: `afterBattles` |
 | `cardMode` | `off` | NEW. `off` or `commandDeck` ([3.8.1](#381-command-deck-and-game-modes)) |
 | `baseHandSize` | `5` | NEW. Cards drawn each round after the whole hand went to the discard pile ([DDR-010 §1](../decisions/domain/DDR-010-command-deck-rebuild.md#1-hand)) (1–20) |

@@ -138,7 +138,7 @@ describe("crossingFleets in resolveTurn (DDR-003 §10)", () => {
   });
 
   it("skirmish: the fleets fight in space first, survivors attack with fewer units, only the two see it", () => {
-    const config = { ...DEFAULT_CONFIG, crossingFleets: "skirmish" } as GameConfig;
+    const config = { ...DEFAULT_CONFIG, crossingFleets: "skirmish", exchangesPerRound: 2 } as GameConfig;
     const { events } = resolveTurn(state(), orders, config, 7);
     const sk = events.find((e) => e.type === "SPACE_SKIRMISH")!;
     expect(sk).toBeDefined();

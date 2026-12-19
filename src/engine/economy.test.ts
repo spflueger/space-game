@@ -201,7 +201,7 @@ describe("production timing (DDR-003 §8)", () => {
   it("beforeBattles: a contested planet produces nothing", () => {
     const s = state();
     s.sieges = { h: { landed: { "player-1": 3 }, rotation: ["player-1"], nextStart: 0 } };
-    const duel = { ...before, combatModel: "duel", exchangesPerRound: 1 } as GameConfig;
+    const duel = { ...before, combatModel: "duel", exchangesPerRound: 1, siegeBlocksPlanet: true } as GameConfig;
     const { events } = resolveTurn(s, {}, duel, 3);
     expect(events.some((e) => e.type === "PRODUCTION_AWARDED" && e.planetId === "h")).toBe(false);
     expect(events.some((e) => e.type === "PRODUCTION_BLOCKED" && e.planetId === "h")).toBe(true);

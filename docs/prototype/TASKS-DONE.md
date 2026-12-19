@@ -956,3 +956,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T144. Only a siege from the round start voids a scan** (branch `4b7d186`)
   - Files: `src/engine/index.ts`, `src/engine/economy.test.ts`, DDR-003 §4
   - Tests: a scan from a planet contested only in this round's battles still happens
+
+- [x] **T145. New default rules: no sieges, sieges never block, no passive production** (branch `535bca7`, `cc6031b`)
+  - Files: `src/config.ts`, DDR-003, SPEC §5
+  - Tests: presets and defaults
