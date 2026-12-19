@@ -1,4 +1,4 @@
-import type { Beacon, Fleet, GameState, PlayCardOrder, Player, PlayerCards, Point, Route, SpottedFleet } from "../types.js";
+import type { Beacon, Equipment, Fleet, GameState, LastSeenEquipment, PlayCardOrder, Player, PlayerCards, Point, Route, SpottedFleet } from "../types.js";
 import type { GameConfig } from "../config.js";
 import { actionBudget as computeActionBudget } from "./orders.js";
 import { cardDef } from "./cards.js";
@@ -69,7 +69,22 @@ export interface EquipmentView {
   cardId: string;
   ownerId: string;
   lives: number;
-  roundsLeft: number;
+  /** Missing: it stays until it is destroyed (DDR-010 §4) */
+  roundsLeft?: number;
+  /** Set when the view shows what a scan last saw, not the planet now: the round of that scan */
+  lastSeenRound?: number;
+}
+
+/** One equip card as a view shows it; `lastSeenRound` marks a remembered sighting. */
+function equipmentView(planetId: string, eq: Equipment | LastSeenEquipment, lastSeenRound?: number): EquipmentView {
+  return {
+    planetId,
+    cardId: eq.cardId,
+    ownerId: eq.ownerId,
+    lives: eq.lives,
+    ...(eq.roundsLeft !== undefined ? { roundsLeft: eq.roundsLeft } : {}),
+    ...(lastSeenRound !== undefined ? { lastSeenRound } : {}),
+  };
 }
 
 /** The equipment of the state as views, optionally of one player only, by planet id. */
@@ -77,7 +92,7 @@ export function equipmentViews(state: Pick<GameState, "equipment">, ownerId?: st
   return Object.entries(state.equipment ?? {})
     .filter(([, eq]) => ownerId === undefined || eq.ownerId === ownerId)
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([planetId, eq]) => ({ planetId, cardId: eq.cardId, ownerId: eq.ownerId, lives: eq.lives, roundsLeft: eq.roundsLeft }));
+    .map(([planetId, eq]) => equipmentView(planetId, eq));
 }
 
 /** Card ids sorted by card name, then id: hides the order of a pile. */
@@ -129,8 +144,9 @@ export interface PlanetView {
   /** Landed attacker units per player on a contested planet, shown only to the players involved */
   landed?: Record<string, number>;
   /**
-   * The equip card on the planet (DDR-007 §5), only where the viewer sees the forces live: own
-   * planet, active scan, own landed units. Never from a combat-intel snapshot.
+   * The equip card on the planet (DDR-007 §5) where the viewer sees the forces live: own planet,
+   * active scan, own landed units. Else what an expired scan last saw (`lastSeenRound`, DDR-010 §4).
+   * Never from a combat-intel snapshot.
    */
   equipment?: EquipmentView;
   /** Deep Space (DDR-012 §3): a found planet whose owner the viewer has not seen (shown as "?") */
@@ -324,6 +340,7 @@ export function getPlayerView(
   const intelForces = playerIntel?.planetForces || {};
   const intelPlanets = playerIntel?.planets || {};
   const lastKnownOwners = playerIntel?.lastKnownOwners || {};
+  const lastKnownEquipment = playerIntel?.lastKnownEquipment || {};
 
   const planetsView: Record<string, PlanetView> = {};
 
@@ -393,8 +410,10 @@ export function getPlayerView(
 
     // Equipment (DDR-007 §5): fog rules as for live forces
     const eq = state.equipment?.[id];
-    if (eq && (isOwn || isLiveScan || isLanded)) {
-      planetsView[id]!.equipment = { planetId: id, cardId: eq.cardId, ownerId: eq.ownerId, lives: eq.lives, roundsLeft: eq.roundsLeft };
+    if (isOwn || isLiveScan || isLanded) {
+      if (eq) planetsView[id]!.equipment = equipmentView(id, eq);
+    } else if (lastKnownEquipment[id]) {
+      planetsView[id]!.equipment = equipmentView(id, lastKnownEquipment[id]!, lastKnownEquipment[id]!.round);
     }
   }
 

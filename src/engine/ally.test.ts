@@ -11,8 +11,8 @@ describe("ally effects (DDR-010 §5)", () => {
   it("only cards with an Ally bonus have one; no colour defaults", () => {
     expect(allyText("courier")).toBe("Ally: +1 Credits");
     expect(allyText("raider")).toBe("Ally: +1 Assault");
-    expect(allyText("megaForge")).toBe("Ally: +1 Produce");
-    for (const id of ["strike", "supply", "trade", "surveyDrone", "laserTower"]) {
+    expect(allyText("trade")).toBe("Ally: +1 Credits with a non-Trade Commerce card");
+    for (const id of ["strike", "supply", "megaForge", "surveyDrone", "laserTower"]) {
       expect(allyText(id)).toBe("");
       expect(allyKeywords(id)).toEqual([]);
     }
@@ -106,9 +106,9 @@ describe("ally effects (DDR-010 §5)", () => {
 
   it("books the Ally Credits at validation, so they pay for this round's buys", () => {
     const s = state();
-    s.cards!["player-1"]!.offers = ["megaForge"]; // costs 6
-    const buy: Order = { type: "BUY_CARD", playerId: "player-1", planetId: "", cardId: "megaForge" };
-    // Trade 2 + Courier 3 + Ally 1 = 6
+    s.cards!["player-1"]!.offers = ["exchange"]; // costs 6
+    const buy: Order = { type: "BUY_CARD", playerId: "player-1", planetId: "", cardId: "exchange" };
+    // Trade 1 + its Ally 1 + Courier 3 + its Ally 1 = 6
     expect(validateOrders(s, "player-1", [play("trade"), play("courier"), buy], config).rejectedOrders).toEqual([]);
     // Bank 2 + Courier 3 without a partner card: 5 < 6
     s.cards!["player-1"]!.bank = 2;
@@ -123,13 +123,28 @@ describe("ally effects (DDR-010 §5)", () => {
     );
     // 2 + 2 Produce and no colour default for the Supplies, + 1 passive
     expect(r.nextState.planets.a!.forces).toBe(10 + 4 + 1);
-    // Trade 2 + Courier 3 + its Ally 1
-    expect(r.nextState.cards!["player-1"]!.bank).toBe(2 + 3 + 1);
+    // Trade 1 + its Ally 1 + Courier 3 + its Ally 1
+    expect(r.nextState.cards!["player-1"]!.bank).toBe(1 + 1 + 3 + 1);
     const allies = r.events.filter((e) => e.type === "CARD_ALLY");
     expect(allies.map((e) => e.data!.colour)).toEqual(["commerce"]);
-    expect(allies[0]!.description).toBe("P1's Commerce Ally: +1 Credits (Courier)");
+    expect(allies[0]!.description).toBe("P1's Commerce Ally: +2 Credits (Trade, Courier)");
     expect(filterEventsForPlayer(r.events, "player-2").some((e) => e.type === "CARD_ALLY")).toBe(false);
     expect(filterEventsForPlayer(r.events, "player-1").filter((e) => e.type === "CARD_ALLY")).toHaveLength(1);
+  });
+
+  it("Trade's Ally needs another Commerce card that is not a Trade (owner 2026-12-19)", () => {
+    expect(allyBonuses([{ cardId: "trade" }, { cardId: "trade" }, { cardId: "trade" }])).toEqual([]);
+    const bonuses = allyBonuses([{ cardId: "trade" }, { cardId: "trade" }, { cardId: "salvageYard" }]);
+    expect(bonuses.map((b) => [b.cardId, b.handler.id, b.amount])).toEqual([
+      ["trade", "credits", 1],
+      ["trade", "credits", 1],
+    ]);
+    // Three Trades alone make 3 Credits, not 6
+    const s = state();
+    s.cards!["player-1"]!.hand = ["trade", "trade", "trade"];
+    const r = resolveTurn(s, { "player-1": [play("trade"), play("trade"), play("trade")] }, config);
+    expect(r.nextState.cards!["player-1"]!.bank).toBe(3);
+    expect(r.events.some((e) => e.type === "CARD_ALLY")).toBe(false);
   });
 
   it("does nothing without a partner card of the colour", () => {

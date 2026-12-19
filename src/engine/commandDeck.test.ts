@@ -154,8 +154,8 @@ describe("Command Deck (DDR-004)", () => {
     const s = state();
     s.cards!["player-1"]!.bank = 4;
     const orders = { "player-1": [play("trade"), buy("courier")] };
-    // 4 banked + 2 (Trade) - 3 (Courier) = 3 left
-    expect(resolveTurn(s, orders, config, 5).nextState.cards!["player-1"]!.bank).toBe(3);
+    // 4 banked + 1 (Trade) - 3 (Courier) = 2 left
+    expect(resolveTurn(s, orders, config, 5).nextState.cards!["player-1"]!.bank).toBe(2);
     const expire = { ...config, creditsExpire: true } as GameConfig;
     const { nextState } = resolveTurn(s, orders, expire, 5);
     expect(nextState.cards!["player-1"]!.bank).toBe(0);
@@ -169,7 +169,7 @@ describe("Command Deck (DDR-004)", () => {
 
   it("Produce adds its amount, Credits pay for a buy in the same round, the buy goes to the discard pile", () => {
     const s = state();
-    s.cards!["player-1"]!.bank = 1;
+    s.cards!["player-1"]!.bank = 2;
     const { nextState, events } = resolveTurn(
       s,
       { "player-1": [play("assemblyLine", { produceTarget: "b" }), play("trade"), buy("courier")] },
@@ -179,7 +179,7 @@ describe("Command Deck (DDR-004)", () => {
     // b: 2 + 1 production + 3 from the card
     expect(nextState.planets.b!.forces).toBe(6);
     const c = nextState.cards!["player-1"]!;
-    expect(c.bank).toBe(0); // 1 + 2 (Trade) - 3
+    expect(c.bank).toBe(0); // 2 + 1 (Trade) - 3
     expect(c.discard).toEqual(expect.arrayContaining(["assemblyLine", "trade", "courier"]));
     expect(events.some((e) => e.type === "CARD_BOUGHT" && e.data?.cardId === "courier")).toBe(true);
     expect(events.some((e) => e.type === "GENERATE_APPLIED" && e.data?.card === "assemblyLine" && e.data?.forces === 3)).toBe(true);
@@ -347,7 +347,7 @@ describe("Command Deck (DDR-004)", () => {
     expect(Object.keys(st.cards!)).toEqual(["player-1", "player-2"]);
     for (const c of Object.values(st.cards!)) {
       expect(c.hand).toHaveLength(5);
-      expect(c.draw).toHaveLength(5);
+      expect(c.draw).toHaveLength(7);
     }
     expect(createInitialState({ ...DEFAULT_CONFIG, seed: 4 }).cards).toBeUndefined();
   });

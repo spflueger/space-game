@@ -31,11 +31,11 @@ describe("card gallery (DDR-004)", () => {
   it("shows the room's decks with their counts in the lobby", () => {
     const tabs = lobbyGalleryTabs(DEFAULT_STARTING_DECK, { ...DEFAULT_MARKET_DECK, megaForge: 0 });
     expect(tabs.map((t) => t.id)).toEqual(["starting", "market", "all"]);
-    expect(tabs[0]!.label).toBe("Starting deck (10)");
+    expect(tabs[0]!.label).toBe("Starting deck (12)");
     expect(tabs[0]!.sections[0]!.entries).toEqual([
-      { cardId: "strike", count: 2 },
-      { cardId: "supply", count: 5 },
-      { cardId: "trade", count: 3 },
+      { cardId: "strike", count: 4 },
+      { cardId: "supply", count: 4 },
+      { cardId: "trade", count: 4 },
     ]);
     // Equip cards come last
     expect(lobbyGalleryTabs({ autoFactory: 1, supply: 1 }, {})[0]!.sections[0]!.entries.map((e) => e.cardId)).toEqual(["supply", "autoFactory"]);
@@ -89,7 +89,7 @@ describe("card gallery (DDR-004)", () => {
 
   it("shows an equip card's effect, lives and rounds, and where it lies (DDR-007)", () => {
     const [equip, ally] = cardEffectLines("longRangeScanner");
-    expect(equip!.title).toBe("Equip · lost with the planet · 3 rounds");
+    expect(equip!.title).toBe("Equip · lost with the planet");
     expect(equip!.how).toContain("Scan from this planet reaches 1 route step further");
     expect(ally).toBeUndefined();
     expect(cardEffectLines("laserTower").map((l) => l.keyword)).toEqual(["equip"]);

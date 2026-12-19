@@ -31,7 +31,9 @@ export function allyText(cardId: string): string {
   const parts = allyKeywords(cardId).map(({ handler, amount }) => `+${amount} ${handler.id === "credits" ? RESOURCE_NAME : handler.label}`);
   if (parts.length === 0) return "";
   const def = cardDef(cardId);
-  return def?.allyEach ? `Ally: ${parts.join(", ")} per other ${CARD_COLOUR_NAMES[def.colour]} card` : `Ally: ${parts.join(", ")}`;
+  if (def?.allyEach) return `Ally: ${parts.join(", ")} per other ${CARD_COLOUR_NAMES[def.colour]} card`;
+  if (def?.allyOtherCards) return `Ally: ${parts.join(", ")} with a non-${def.name} ${CARD_COLOUR_NAMES[def.colour]} card`;
+  return `Ally: ${parts.join(", ")}`;
 }
 
 /** A card play as the Ally rule needs it. */
@@ -61,6 +63,8 @@ export function allyBonuses(plays: readonly AllyPlay[]): AllyBonus[] {
     const colour = cardDef(p.cardId)?.colour;
     // Another card of the colour: this play and at least one more
     if (!colour || (counts.get(colour) ?? 0) < 2) return;
+    // Trade (owner 2026-12-19): copies of the same card do not count as the other card
+    if (cardDef(p.cardId)?.allyOtherCards && !plays.some((q) => q.cardId !== p.cardId && cardDef(q.cardId)?.colour === colour)) return;
     // Once, or once per other card of the colour (allyEach, Exchange)
     const times = cardDef(p.cardId)?.allyEach ? counts.get(colour)! - 1 : 1;
     for (const k of allyKeywords(p.cardId, p.mode)) {

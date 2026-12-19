@@ -50,7 +50,7 @@ const scanner: EquipEffect = {
 
 /**
  * Autofactory (DDR-009 §8): +1 unit in every production step while installed, the install round
- * included (4 rounds = 1 at once + 1 in each of the next 3). Outside the card-production limit.
+ * included, every round until the planet is lost (no round limit since DDR-010 §11). Outside the card-production limit.
  */
 const autoFactory: EquipEffect = {
   id: "autoFactory",
@@ -116,11 +116,21 @@ export function equipDestroyText(spec: Pick<EquipSpec, "destroy" | "lives">): st
   return texts[spec.destroy];
 }
 
-/** Short card text, e.g. "Equip: Defender's edge · 5 lives · 4 rounds". */
+/** Short card text, e.g. "Equip: Defender's edge · 5 lives · 4 rounds"; no rounds part without a limit. */
 export function equipText(cardId: string): string {
   const spec = equipSpec(cardId);
   if (!spec) return "";
-  return `Equip: ${equipEffect(cardId)?.short ?? spec.effect} · ${equipDestroyText(spec)} · ${spec.rounds} rounds`;
+  return [`Equip: ${equipEffect(cardId)?.short ?? spec.effect}`, equipDestroyText(spec), equipRoundsText(spec)].filter((t) => t !== "").join(" · ");
+}
+
+/** How long an equip card acts: "4 rounds", or "" when it stays until destroyed (DDR-010 §4). */
+export function equipRoundsText(spec: Pick<EquipSpec, "rounds">): string {
+  return spec.rounds === undefined ? "" : `${spec.rounds} rounds`;
+}
+
+/** Rounds an equip card on the map still acts, e.g. "3 rounds left", or "no round limit". */
+export function roundsLeftText(roundsLeft: number | undefined): string {
+  return roundsLeft === undefined ? "no round limit" : `${roundsLeft} ${roundsLeft === 1 ? "round" : "rounds"} left`;
 }
 
 /** Why `target` cannot take this equip card now (validation), or null. */
@@ -167,7 +177,7 @@ export function placeEquipment(ctx: RoundContext, play: PlayCardOrder, planetId:
   const spec = equipSpec(play.cardId);
   if (!spec) return;
   const lives = spec.destroy === "lives" ? (spec.lives ?? 0) : 0;
-  ctx.equipment[planetId] = { cardId: play.cardId, ownerId: play.playerId, lives, roundsLeft: spec.rounds };
+  ctx.equipment[planetId] = { cardId: play.cardId, ownerId: play.playerId, lives, ...(spec.rounds !== undefined ? { roundsLeft: spec.rounds } : {}) };
 }
 
 /** Production orders of the equipment (Auto Factory), seeded, in planet id order. */
@@ -307,6 +317,8 @@ export function settleEquipment(ctx: RoundContext, planets: Readonly<Record<stri
         data: { cardId: eq.cardId, credits: income },
       });
     }
+    // Without a round limit it stays until it is destroyed (DDR-010 §4)
+    if (eq.roundsLeft === undefined) continue;
     const next = { ...eq, roundsLeft: eq.roundsLeft - 1 };
     ctx.equipment[planetId] = next;
     if (next.roundsLeft <= 0) {

@@ -115,7 +115,9 @@ describe("equip cards (DDR-007)", () => {
     expect(equipText("laserTower")).toBe("Equip: Defender's edge · 4 lives · 4 rounds");
     expect(equipText("shieldGenerator")).toBe("Equip: Shield · 3 lives · 4 rounds");
     expect(equipText("shipyard")).toBe("Equip: +2 units per round · destroyed when attacked · 4 rounds");
-    expect(cardText("longRangeScanner")).toBe("Equip: Scan +1 range · lost with the planet · 3 rounds");
+    // No round limit: stays until the planet is lost (2026-12-19)
+    expect(cardText("longRangeScanner")).toBe("Equip: Scan +1 range · lost with the planet");
+    expect(cardText("autoFactory")).toBe("Equip: +1 unit per round · lost with the planet");
     expect(cardText("raider")).toBe("Assault 1 · Credits 1");
   });
 
@@ -283,6 +285,29 @@ describe("equip cards (DDR-007)", () => {
     expect(getPlayerView(s, "player-2", config).planets.b!.equipment).toMatchObject({ cardId: "laserTower", roundsLeft: 3 });
     expect(getPlayerView(s, "player-2", config).cards!.equipped).toEqual([]);
     expect(equipmentViews(s)).toHaveLength(1);
+  });
+
+  it("stays as last seen after the scan expires, until a new scan (owner 2026-12-19)", () => {
+    let s = state();
+    s.equipment = { b: { cardId: "autoFactory", ownerId: "player-1", lives: 0 } };
+    const scan: Order = { type: "SCAN", playerId: "player-2", planetId: "c" };
+    s = resolveTurn(s, { "player-2": [scan] }, config).nextState; // round 3: the scan is live in rounds 4 and 5
+    expect(getPlayerView(s, "player-2", config).planets.b!.equipment).toMatchObject({ cardId: "autoFactory" });
+    expect(getPlayerView(s, "player-2", config).planets.b!.equipment!.lastSeenRound).toBeUndefined();
+    s = resolveTurn(s, {}, config).nextState;
+    s = resolveTurn(s, {}, config).nextState; // round 5 resolved: the scan has expired
+    expect(s.round).toBe(6);
+    const seen = getPlayerView(s, "player-2", config).planets.b!.equipment;
+    expect(seen).toEqual({ planetId: "b", cardId: "autoFactory", ownerId: "player-1", lives: 0, lastSeenRound: 5 });
+    // Still shown when the card is gone in truth: it is what was last seen
+    s.equipment = {};
+    expect(getPlayerView(s, "player-2", config).planets.b!.equipment?.lastSeenRound).toBe(5);
+    // A new scan shows the planet as it is and forgets the old sighting
+    s = resolveTurn(s, { "player-2": [scan] }, config).nextState;
+    expect(getPlayerView(s, "player-2", config).planets.b!.equipment).toBeUndefined();
+    expect(s.scanIntel["player-2"]!.lastKnownEquipment).toBeUndefined();
+    // The owner never sees a last-seen copy of its own equipment
+    expect(getPlayerView(s, "player-1", config).planets.b!.equipment).toBeUndefined();
   });
 
   it("is deterministic", () => {

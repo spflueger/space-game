@@ -13,6 +13,7 @@ import type {
   PlayCardOrder,
   PlayerCards,
   Order,
+  LastSeenEquipment,
   OwnerIntel,
   Planet,
   PlanetIntel,
@@ -1269,11 +1270,13 @@ export function resolveTurn(
     const carriedPlanets: Record<string, PlanetIntel> = {};
     const carriedForces: Record<string, number> = {};
     const lastKnownOwners: Record<string, OwnerIntel> = {};
-    /** Newer intel on a planet replaces its last known owner */
+    const lastKnownEquipment: Record<string, LastSeenEquipment> = { ...(state.scanIntel?.[pId]?.lastKnownEquipment ?? {}) };
+    /** Newer intel on a planet replaces its last known owner; a live scan also its last-seen equipment */
     const recordIntel = (planetId: string, intel: PlanetIntel): void => {
       carriedPlanets[planetId] = intel;
       carriedForces[planetId] = intel.forces;
       delete lastKnownOwners[planetId];
+      if (intel.source === "scan") delete lastKnownEquipment[planetId];
     };
 
     // 6a. Last known owners never expire (replaced below by newer knowledge)
@@ -1296,6 +1299,10 @@ export function resolveTurn(
             if (intel.ownerSeen !== false) {
               lastKnownOwners[planetId] = { round, ownerId: state.planets[planetId]?.ownerId ?? null };
             }
+            // ...and the equipment it showed is remembered as last seen (DDR-010 §4)
+            const seenEq = state.equipment?.[planetId];
+            if (seenEq) lastKnownEquipment[planetId] = { ...seenEq, round };
+            else delete lastKnownEquipment[planetId];
           } else {
             lastKnownOwners[planetId] = { round: intel.round, ownerId: intel.ownerId };
           }
@@ -1315,11 +1322,14 @@ export function resolveTurn(
       }
     }
 
-    // 6c. A planet that is the player's (again) needs no last known owner
+    // 6c. A planet that is the player's (again) needs no last known owner or equipment
     for (const planetId of Object.keys(lastKnownOwners)) {
       if (planetsAfterProduction[planetId]?.ownerId === pId) {
         delete lastKnownOwners[planetId];
       }
+    }
+    for (const planetId of Object.keys(lastKnownEquipment)) {
+      if (planetsAfterProduction[planetId]?.ownerId === pId) delete lastKnownEquipment[planetId];
     }
 
     // 6d. A player who lost a planet in combat remembers its new owner, but not its forces
@@ -1327,6 +1337,7 @@ export function resolveTurn(
       if (previousOwnerId === pId) {
         delete carriedPlanets[planetId];
         delete carriedForces[planetId];
+        delete lastKnownEquipment[planetId];
         lastKnownOwners[planetId] = {
           round,
           ownerId: planetsAfterProduction[planetId]?.ownerId ?? null,
@@ -1364,12 +1375,14 @@ export function resolveTurn(
     }
 
     const hasLastKnownOwners = Object.keys(lastKnownOwners).length > 0;
-    if (Object.keys(carriedPlanets).length > 0 || hasLastKnownOwners) {
+    const hasLastKnownEquipment = Object.keys(lastKnownEquipment).length > 0;
+    if (Object.keys(carriedPlanets).length > 0 || hasLastKnownOwners || hasLastKnownEquipment) {
       updatedScanIntel[pId] = {
         round,
         planetForces: carriedForces,
         planets: carriedPlanets,
         ...(hasLastKnownOwners ? { lastKnownOwners } : {}),
+        ...(hasLastKnownEquipment ? { lastKnownEquipment } : {}),
       };
     }
   }

@@ -12,7 +12,7 @@ import {
 } from "../engine/cards.js";
 import { cardKeywords } from "../engine/keywords.js";
 import { allyText } from "../engine/ally.js";
-import { equipDestroyText, equipEffect } from "../engine/equip.js";
+import { equipDestroyText, equipEffect, equipRoundsText, roundsLeftText } from "../engine/equip.js";
 
 /**
  * The card gallery (DDR-004): a scrollable dialog that shows cards as full tiles. Pure data here,
@@ -165,7 +165,7 @@ export function cardEffectLines(
         keyword: handler.id,
         label: handler.label,
         amount,
-        title: spec ? `Equip · ${equipDestroyText(spec)} · ${spec.rounds} rounds` : `${handler.label} ${amount}`,
+        title: spec ? ["Equip", equipDestroyText(spec), equipRoundsText(spec)].filter((t) => t !== "").join(" · ") : `${handler.label} ${amount}`,
         how: spec ? `${equipEffect(cardId)?.how ?? ""} ${handler.how(amount)}`.trim() : handler.how(amount),
       };
     });
@@ -208,7 +208,7 @@ export function equippedSection(
     title: "Equipped on planets (out of hand, draw and discard pile)",
     entries: (cards.equipped ?? []).map((e) => ({
       cardId: e.cardId,
-      note: `equipped on ${planetName(e.planetId)} · ${e.lives > 0 ? `${e.lives} lives · ` : ""}${e.roundsLeft} rounds left`,
+      note: `equipped on ${planetName(e.planetId)} · ${e.lives > 0 ? `${e.lives} lives · ` : ""}${roundsLeftText(e.roundsLeft)}`,
     })),
     empty: "No equip cards on planets",
   };

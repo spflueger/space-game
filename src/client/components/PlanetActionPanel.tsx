@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import type { EquipmentView, PlayerView } from "../../engine/view.js";
 import { cardDef } from "../../engine/cards.js";
-import { equipEffect } from "../../engine/equip.js";
+import { equipEffect, roundsLeftText } from "../../engine/equip.js";
 import { CAPITAL_RELOCATION_COST, capitalOf, relocationRoundsLeft } from "../../engine/capital.js";
 
 interface PlanetActionPanelProps {
@@ -73,8 +73,8 @@ export function EquipmentLine({ eq, view }: { eq: EquipmentView; view: Pick<Play
   const owner = eq.ownerId === view.playerId ? "Your" : `${view.players[eq.ownerId]?.name ?? eq.ownerId}'s`;
   return (
     <p class="equipment-line" id="planet-equipment" title={equipEffect(eq.cardId)?.how ?? ""}>
-      🛡 {owner} <strong>{name}</strong>: {eq.lives} {eq.lives === 1 ? "life" : "lives"}, {eq.roundsLeft}{" "}
-      {eq.roundsLeft === 1 ? "round" : "rounds"} left
+      🛡 {owner} <strong>{name}</strong>: {eq.lives} {eq.lives === 1 ? "life" : "lives"}, {roundsLeftText(eq.roundsLeft)}
+      {eq.lastSeenRound !== undefined ? ` (last seen in round ${eq.lastSeenRound})` : ""}
       <span class="equipment-how">{equipEffect(eq.cardId)?.short}</span>
     </p>
   );
