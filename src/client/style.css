@@ -4148,3 +4148,91 @@ html[data-layout="side"] .help-tip > summary {
   background: rgba(56, 189, 248, 0.12);
   text-decoration: underline;
 }
+
+/* ------------------------------------------------------------------------- */
+/* One card shape (63:88) for every card (cardFit.ts, useCardFit.ts)          */
+/* ------------------------------------------------------------------------- */
+/* Full cards: gallery and zoom. One size (--card-w) per place; the font (--card-fs) shrinks first,
+   then the card grows (--card-grow). Every size inside is in em of the card's font. */
+.gallery-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.gallery-card {
+  --card-w: 200px;
+  --card-base-fs: 13px;
+  --card-gw: calc(var(--card-w) * var(--card-grow, 1));
+  flex: none;
+  box-sizing: border-box;
+  width: var(--card-gw);
+  height: calc(var(--card-gw) * 88 / 63);
+  overflow: hidden;
+  gap: 0.45em;
+  font-size: calc(var(--card-base-fs) * var(--card-fs, 1));
+}
+.gallery-card > * {
+  flex: none;
+}
+.gallery-card-cost {
+  width: 2.1em;
+  height: 2.1em;
+  font-size: 1.05em;
+}
+.gallery-card-name {
+  font-size: 1.1em;
+}
+.gallery-card-large .gallery-card-name {
+  font-size: 1.2em;
+}
+.gallery-card-fx {
+  gap: 0.3em;
+  font-size: 1em;
+}
+.gallery-card-note {
+  font-size: 0.85em;
+}
+/* The art keeps its proportions and is cropped to one band of the card */
+.gallery-art-wrap .gallery-card-art {
+  display: flex;
+  align-items: center;
+  height: calc(var(--card-gw) * 0.4);
+  overflow: hidden;
+  border-radius: 8px;
+}
+.gallery-art-wrap .gallery-card-art svg {
+  border-radius: 0;
+}
+.card-zoom-card {
+  width: max-content;
+}
+.card-zoom-card .gallery-card {
+  --card-w: 240px;
+}
+@media (max-width: 440px) {
+  .card-zoom-card .gallery-card {
+    --card-w: 196px;
+  }
+}
+/* Small cards: hand, market and trade row tiles keep one size; only their font shrinks */
+.card-tile {
+  box-sizing: border-box;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: 63 / 88;
+  overflow: hidden;
+  font-size: calc(11px * var(--card-fs, 1));
+}
+.card-tile > * {
+  flex: none;
+}
+.card-tile .card-name {
+  font-size: 1.1em;
+}
+.card-tile .card-effects,
+.card-tile .card-cost {
+  font-size: 0.92em;
+}
+.card-tile .card-ally {
+  font-size: 0.84em;
+}

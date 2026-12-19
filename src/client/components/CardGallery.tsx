@@ -3,6 +3,7 @@ import { cardDef } from "../../engine/cards.js";
 import { CARD_COLOURS, cardEffectLines, type GalleryTab } from "../cardGallery.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers } from "./CardZoom.js";
 import { CardBubbles } from "./CardBubbles.js";
+import { useCardFit } from "../useCardFit.js";
 
 /** Keyword icons of the card tiles. */
 const KEYWORD_ICON: Readonly<Record<string, string>> = {
@@ -58,11 +59,15 @@ export function GalleryCard({
   /** Hover / "i" zoom (gallery thumbnails) */
   zoom?: CardZoomHandlers;
 }) {
+  // One card shape (63:88): the font shrinks, then the card grows, until the text fits
+  const ref = useRef<HTMLDivElement>(null);
+  useCardFit(ref, `${cardId}|${count}|${note}|${large}`);
   const def = cardDef(cardId);
   if (!def) return null;
   const colour = CARD_COLOURS[def.colour];
   return (
     <div
+      ref={ref}
       class={`gallery-card${large ? " gallery-card-large" : ""}`}
       data-card={cardId}
       style={{ "--c": colour.colour } as Record<string, string>}

@@ -973,3 +973,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T148. Select the clicked copy of a card held twice** (branch `76c27b1`)
   - Files: `src/client/cards.ts`, `src/client/components/CardPanel.tsx`, `src/client/App.tsx`
   - Tests: `cards.test.ts`
+
+- [x] **T149. One playing-card shape** (branch `599aceb`, `cc6031b`)
+  - Files: `src/client/cardFit.ts`, `src/client/style.css`, `src/client/components/CardGallery.tsx`
+  - Build: 63:88 cards in zoom, gallery and large hand cards; text that does not fit shrinks its font
+  - Tests: `cardFit.test.ts`

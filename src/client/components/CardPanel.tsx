@@ -1,4 +1,4 @@
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import type { PlayerView } from "../../engine/view.js";
 import type { CardPlayMode, Order } from "../../types.js";
 import {
@@ -27,6 +27,7 @@ import {
 import { queuedCardOrders } from "../cardDrag.js";
 import { CardArt, CardInfoButton, type CardZoomHandlers, type ZoomSource } from "./CardZoom.js";
 import { CardBubbles } from "./CardBubbles.js";
+import { useCardFit } from "../useCardFit.js";
 import { CARD_BACK_SVG } from "../cardArt.js";
 import { drawStaggerMs } from "../cardMotion.js";
 
@@ -98,6 +99,9 @@ function CardTile({
   title?: string;
   showCost?: boolean;
 }) {
+  // One card shape (63:88): a tile keeps its size, only its font shrinks to fit
+  const tileRef = useRef<HTMLButtonElement>(null);
+  useCardFit(tileRef, cardId, { grow: false, minFontPx: 7 });
   const def = cardDef(cardId);
   if (!def) return null;
   const category = cardCategory(cardId);
@@ -107,6 +111,7 @@ function CardTile({
       style={drawDelayMs !== undefined ? { animationDelay: `${drawDelayMs}ms` } : undefined}
     >
       <button
+        ref={tileRef}
         type="button"
         class={`card-tile${active ? " card-active" : ""}`}
         data-card={cardId}
