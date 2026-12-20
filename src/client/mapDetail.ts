@@ -83,3 +83,9 @@ export function nearestPlanetWithin<T extends { x: number; y: number }>(
   }
   return best;
 }
+
+/** The zoom at which planets `spacingUnits` apart sit `px` screen px apart (T180). */
+export function zoomForSpacingPx(spacingUnits: number, unitsPerPx: number, px: number): number {
+  if (!Number.isFinite(spacingUnits) || spacingUnits <= 0) return 1;
+  return (px * unitsPerPx) / spacingUnits;
+}

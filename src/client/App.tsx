@@ -25,9 +25,10 @@ import {
   visibleWorldBounds,
   type MapFrame,
   boundsOf,
+  cameraToCentre,
   cameraToFit,
 } from "./mapFrame.js";
-import { mapDetailAt, nearestPlanetWithin, planetSpacing } from "./mapDetail.js";
+import { NEAR_DETAIL_PX, mapDetailAt, nearestPlanetWithin, planetSpacing, zoomForSpacingPx } from "./mapDetail.js";
 import {
   browserOptionsStorage,
   loadPlayerOptions,
@@ -2599,6 +2600,16 @@ export function App() {
     setCamera(defaultCameraForLayout(layout !== "wide"));
   }, [layout]);
 
+  // ⌂ / H (T180): the own capital in the middle, zoomed in at least to full planet detail
+  const homePlanet = model?.planets.find((p) => p.capital) ?? null;
+  const handleHomeView = useCallback(() => {
+    if (!homePlanet) return;
+    setActiveHud(null);
+    const nearZoom = zoomForSpacingPx(planetSpacingUnits, unitsPerPx(mapFrame), NEAR_DETAIL_PX);
+    const zoom = Math.max(defaultCameraForLayout(layout !== "wide").zoom, nearZoom);
+    setCamera(clampCamera(cameraToCentre(homePlanet, zoom, mapFrame), mapFrame));
+  }, [homePlanet, planetSpacingUnits, mapFrame, layout]);
+
   const handleOverlayWheel = useCallback(
     (evt: WheelEvent) => {
       evt.preventDefault();
@@ -2635,6 +2646,9 @@ export function App() {
       } else if (e.key === "0" || e.key.toLowerCase() === "r") {
         e.preventDefault();
         handleResetView();
+      } else if (e.key.toLowerCase() === "h" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        handleHomeView();
       } else if (e.key.toLowerCase() === "p" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         togglePerf();
@@ -2653,7 +2667,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows, toggleDrawer]);
+  }, [handleZoomIn, handleZoomOut, handleResetView, handleHomeView, clearSelection, togglePerf, toggleExpandAllArrows, toggleDrawer]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -3823,6 +3837,14 @@ export function App() {
               </svg>
               <span class="control-key-hint">⟲</span>
             </button>
+            {homePlanet && (
+              <button type="button" class="map-control-btn" title="Home: centre your capital (Key: H)" onClick={handleHomeView}>
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
+                  <path d="M8 1.5 1 7.5h2v7h4v-4h2v4h4v-7h2L8 1.5Z" />
+                </svg>
+                <span class="control-key-hint">H</span>
+              </button>
+            )}
             <div class="map-control-divider" />
             <button
               type="button"

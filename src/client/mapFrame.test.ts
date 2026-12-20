@@ -4,6 +4,7 @@ import {
   BOARD_UNITS,
   boundsOf,
   cameraToFit,
+  cameraToCentre,
   type MapFrame,
   clampCamera,
   frameSide,
@@ -149,5 +150,17 @@ describe("cameraToFit (T179)", () => {
   it("boundsOf pads the points and is null without points", () => {
     expect(boundsOf([{ x: 0, y: 5 }, { x: 10, y: -5 }], 2)).toEqual({ minX: -2, minY: -7, maxX: 12, maxY: 7 });
     expect(boundsOf([])).toBeNull();
+  });
+});
+
+describe("cameraToCentre (T180)", () => {
+  it("puts the point in the middle of the uncovered area at the clamped zoom", () => {
+    const frame = { width: 1200, height: 900, insetBottom: 100 };
+    const cam = cameraToCentre({ x: 650, y: 200 }, 9, frame);
+    expect(cam.zoom).toBe(MAX_ZOOM);
+    const vb = frameViewBox(frame);
+    const u = unitsPerPx(frame);
+    expect((cam.panX + 650 * cam.zoom - vb.x) / u).toBeCloseTo(600);
+    expect((cam.panY + 200 * cam.zoom - vb.y) / u).toBeCloseTo(400);
   });
 });

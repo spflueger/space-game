@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, nearestPlanetWithin, planetDetailParts, planetSpacing } from "./mapDetail.js";
+import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, nearestPlanetWithin, planetDetailParts, planetSpacing, zoomForSpacingPx } from "./mapDetail.js";
 import { generateLayout } from "../map/layout.js";
 import { DEFAULT_CONFIG } from "../config.js";
 import { MAP_EDGE_MARGIN } from "./render.js";
@@ -83,5 +83,16 @@ describe("nearestPlanetWithin", () => {
   it("is null when nothing is close enough", () => {
     expect(nearestPlanetWithin(ps, 50, 50, 5)).toBeNull();
     expect(nearestPlanetWithin([], 0, 0, Infinity)).toBeNull();
+  });
+});
+
+describe("zoomForSpacingPx", () => {
+  it("is the zoom that puts the spacing at the wanted px", () => {
+    const z = zoomForSpacingPx(50, 2, NEAR_DETAIL_PX);
+    expect(mapDetailAt(50, 2, z)).toBe("near");
+    expect(mapDetailAt(50, 2, z * 0.99)).toBe("mid");
+  });
+  it("is 1 without a spacing", () => {
+    expect(zoomForSpacingPx(Infinity, 2, 70)).toBe(1);
   });
 });

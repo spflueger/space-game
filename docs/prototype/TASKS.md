@@ -14,11 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies (DDR pending). Client only until T184.
 
-- [ ] **T180. Home button**
-  - Files: `src/client/App.tsx`, `src/client/camera.ts`, its test
-  - Build: a ⌂ map-control button (key H) centres the own capital at `near` detail; hidden without a capital
-  - Tests: `cameraToCentre` maths
-
 - [ ] **T181. Fixed planet spacing**
   - Files: `src/client/render.ts`, `src/client/camera.ts`, `src/client/components/PixiMap.tsx`
   - Build: instead of growing the 800-unit board, scale the world-sized parts (planet radius, badges, routes) by `s = min(1, spacing / reference spacing of a 12-planet map)` and raise the zoom maximum by `1/s`, so a 100-planet map looks like a big 12-planet map when zoomed in; SPEC §3.9 updated
