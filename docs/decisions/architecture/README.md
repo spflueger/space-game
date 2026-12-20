@@ -32,3 +32,4 @@ Details of the chosen architecture pattern, library, protocol, or state structur
 
 ## Decisions Index
 - [ADR-001: Pure Deterministic Game Engine](./ADR-001-deterministic-game-engine.md)
+- [ADR-002: Server-Authoritative Client](./ADR-002-server-authoritative-client.md)

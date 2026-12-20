@@ -18,3 +18,7 @@
 4. **Zero-Side-Effect State Representation**
    - The game state is plain JSON-serializable objects (no hidden class state or circular references).
    - Any state can be dumped to disk, reloaded, or sent across the wire trivially.
+
+5. **Server-Authoritative Client**
+   - The server decides everything; the client keeps only player input and shows the server's latest answer, with display-only previews.
+   - See [ADR-002](../decisions/architecture/ADR-002-server-authoritative-client.md).
