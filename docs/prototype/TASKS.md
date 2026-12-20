@@ -14,12 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: buying gets its own phase after the command phase (the round still resolves once, after the market), and the hand becomes a fan at the bottom. New client code follows [ADR-002](../decisions/architecture/ADR-002-server-authoritative-client.md).
 
-- [ ] **T170. Fanned hand in the card bar** ([DDR-013 §5](../decisions/domain/DDR-013-market-phase.md#5-screens))
-  - Files: `src/client/components/CardPanel.tsx`, `src/client/style.css`, `src/client/App.tsx`
-  - Build: the hand renders on the fan (desktop and phone, replacing the phone sheet's hand row where they conflict), about the top half visible; piles stay at the ends; desktop hover lifts a card a little
-  - Tests: suite green; layout logic stays in T169's tested helper
-  - Depends on: T168, T169
-
 - [ ] **T171. Select, play and swipe on the fan** ([DDR-013 §5](../decisions/domain/DDR-013-market-phase.md#5-screens))
   - Files: `src/client/components/CardPanel.tsx`, `src/client/handFan.ts`, `src/client/handFan.test.ts`
   - Build: tap / click selects (the card slides out, fully visible; the others close the gap), tap again plays it (existing click flow: choice bar, targeting, instant confirm), drag plays as today; tap elsewhere deselects; swipe or wheel moves the window of a large hand

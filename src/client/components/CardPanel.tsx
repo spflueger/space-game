@@ -30,6 +30,7 @@ import { CARD_BACK_SVG } from "../cardArt.js";
 import { drawStaggerMs } from "../cardMotion.js";
 import { marketSummary, type SheetCardTab } from "../marketView.js";
 import { MarketView } from "./MarketView.js";
+import { HandFan } from "./HandFan.js";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
 const COLOUR: Readonly<Record<CardColour, string>> = {
@@ -198,6 +199,7 @@ export function CardPanel({
   const handSlots = handLeftSlots(view, orders);
   const hand = handSlots.map((c) => c.id);
   const activeSlot = selectedHandSlot(handSlots, targeting);
+  const activeIndex = handSlots.findIndex((c) => c.slot === activeSlot);
   const offers = offersLeft(view, orders);
   const credits = creditsLeft(view, orders);
   const targetingName = targeting ? (cardDef(targeting.cardId)?.name ?? targeting.cardId) : "";
@@ -305,22 +307,29 @@ export function CardPanel({
           <span class="card-pile-layer" aria-hidden="true" dangerouslySetInnerHTML={{ __html: CARD_BACK_SVG }} />
           <span class="card-pile-count">{cards.drawCount}</span>
         </span>
-        <span class="card-hand-cards" style={{ "--hand-slots": String(Math.max(1, cards.handSize)) } as Record<string, string>}>
-        {hand.length === 0 && <span class="card-empty">No cards left this round</span>}
-        {handSlots.map(({ id, slot }, i) => (
-          <CardTile
-            key={i >= hand.length - drawn ? `${id}-${slot}-${motion?.key}` : `${id}-${slot}`}
-            drawDelayMs={i >= hand.length - drawn ? drawStaggerMs(i - (hand.length - drawn), drawn) : undefined}
-            cardId={id}
-            slot={slot}
-            active={activeSlot === slot}
-            disabled={readOnly}
-            onClick={() => onHandCard(id, slot)}
-            onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt, slot)}
-            zoom={zoom}
+        {hand.length === 0 ? (
+          <span class="card-empty">No cards left this round</span>
+        ) : (
+          <HandFan
+            selected={activeIndex >= 0 ? activeIndex : null}
+            slots={cards.handSize}
+            items={handSlots.map(({ id, slot }, i) => ({
+              key: i >= hand.length - drawn ? `${id}-${slot}-${motion?.key}` : `${id}-${slot}`,
+              node: (
+                <CardTile
+                  drawDelayMs={i >= hand.length - drawn ? drawStaggerMs(i - (hand.length - drawn), drawn) : undefined}
+                  cardId={id}
+                  slot={slot}
+                  active={activeSlot === slot}
+                  disabled={readOnly}
+                  onClick={() => onHandCard(id, slot)}
+                  onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt, slot)}
+                  zoom={zoom}
+                />
+              ),
+            }))}
           />
-        ))}
-        </span>
+        )}
         {(
           <span
             class="card-discard-drop card-pile card-pile-discard"
