@@ -375,6 +375,8 @@ export interface SubSector {
   /** Short mark (A, B, C, …) that starts its planets' names ("A1"); the Core has none */
   letter?: string;
   planetIds: string[];
+  /** Bonus tier 1–3 on a `clusters` map (DDR-014 §3): N × the sector's numeric bonus */
+  tier?: 1 | 2 | 3;
 }
 
 /**

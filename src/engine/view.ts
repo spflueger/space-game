@@ -216,7 +216,7 @@ export interface PlayerView {
   /** Victory condition (DDR-005 §1) */
   victoryCondition?: GameConfig["victoryCondition"];
   /** Named sub-sectors of the map (DDR-006), public */
-  subSectors?: Array<{ id: string; name: string; letter?: string; planetIds: string[] }>;
+  subSectors?: Array<{ id: string; name: string; letter?: string; tier?: 1 | 2 | 3; planetIds: string[] }>;
   /** Sector bonuses (DDR-006 §10), public */
   sectorBonus?: SectorBonusView;
   /** Deep Space mode (DDR-012): only found planets and own lanes are in `planets` and `routes` */
@@ -485,6 +485,7 @@ export function getPlayerView(
             id: ss.id,
             name: ss.name,
             ...(ss.letter ? { letter: ss.letter } : {}),
+            ...(ss.tier ? { tier: ss.tier } : {}),
             planetIds: hideMap ? ss.planetIds.filter((id) => known!.has(id)) : [...ss.planetIds],
           })),
         }
