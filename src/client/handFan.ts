@@ -181,3 +181,13 @@ export function decisionPlacement(
   const left = bar.width >= fanWidth ? (fanWidth - bar.width) / 2 : Math.min(fanWidth - bar.width, Math.max(0, cardX - bar.width / 2));
   return { left, top, reserve: Math.max(0, -top) };
 }
+
+/**
+ * Cards the desktop card bar makes room for (owner 2026-12-20): at least the room's hand size,
+ * more when the hand holds more (extra draws), so the fan stays spread out and swiping is only
+ * needed when the screen runs out of width. `held` is the hand the server dealt, with cards
+ * played this round still in it, so playing a card does not shrink the bar (owner 2026-12-18).
+ */
+export function fanSlots(handSize: number, held: number): number {
+  return Math.max(1, handSize, held);
+}

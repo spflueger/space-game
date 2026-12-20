@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FAN_MAX_ROTATE, FAN_VISIBLE, decisionPlacement, FAN_MIN_STEP, FAN_NATURAL_STEP, fanLayout, fanSwipeOffset, fanTap, isFanSwipe, revealOffset } from "./handFan.js";
+import { FAN_MAX_ROTATE, FAN_VISIBLE, decisionPlacement, fanSlots, FAN_MIN_STEP, FAN_NATURAL_STEP, fanLayout, fanSwipeOffset, fanTap, isFanSwipe, revealOffset } from "./handFan.js";
 
 const card = { cardWidth: 100, cardHeight: 140 };
 
@@ -123,5 +123,11 @@ describe("fan interaction (DDR-013 §5)", () => {
     expect(decisionPlacement(590, -42, 600, { width: 200, height: 40 }).left).toBe(400);
     // Wider than the fan: centred on the fan
     expect(decisionPlacement(100, -42, 150, { width: 250, height: 40 }).left).toBe(-50);
+  });
+
+  it("makes room for the larger of the hand size and the held hand", () => {
+    expect(fanSlots(5, 3)).toBe(5);
+    expect(fanSlots(5, 8)).toBe(8);
+    expect(fanSlots(0, 0)).toBe(1);
   });
 });

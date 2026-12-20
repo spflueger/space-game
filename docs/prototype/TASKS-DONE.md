@@ -1098,3 +1098,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: the bar of the card being played is placed above that card, inside the fan's width; the phone sheet makes room above the fan; in the panel only when the card is not in the fan
   - Tests: `decisionPlacement` above the card, clamped at the edges, centred when wider than the fan
   - Depends on: T173
+- [x] **T175. Card bar: widen the fan for a hand larger than the hand size** (owner 2026-12-20)
+  - Files: `src/client/handFan.ts`, `src/client/handFan.test.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/HandFan.tsx`, `src/client/style.css`, DDR-013 §5
+  - Build: the bar makes room for max(hand size, held hand) up to the screen's width; playing cards still does not shrink it; swiping only once the screen runs out
+  - Tests: `fanSlots`
+  - Depends on: T174

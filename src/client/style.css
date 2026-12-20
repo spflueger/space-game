@@ -4585,8 +4585,9 @@ html[data-layout="side"] .target-banner-miss {
   gap: 10px;
   margin: 0;
 }
-/* The fan keeps the width of a full hand (owner 2026-12-18): playing cards does not resize the
-   bar; narrow screens shrink it, and the fan squeezes its cards (DDR-013 §5) */
+/* The fan makes room for the larger of the hand size and the held hand (fanSlots): playing
+   cards does not resize the bar (owner 2026-12-18), extra draws widen it up to the screen's
+   width (owner 2026-12-20); narrow screens shrink it, and the fan squeezes its cards (DDR-013 §5) */
 #card-bar .hand-fan {
   flex: 0 1 auto;
   width: calc((var(--hand-slots, 5) - 1) * var(--fan-card-w) * 0.82 + var(--fan-card-w) + 40px);
