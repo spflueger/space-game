@@ -256,6 +256,41 @@ describe("the sector bonuses (DDR-006 §8)", () => {
   });
 });
 
+describe("sector bonus tiers (DDR-014 §5)", () => {
+  /** holdHome with a tier on the held sector */
+  const tiered = (config: GameConfig, bonus: SectorBonusId, tier: 1 | 2 | 3) => {
+    const h = holdHome(config, bonus);
+    h.state.subSectors!.find((s) => s.id === h.ss.id)!.tier = tier;
+    return h;
+  };
+
+  it("multiplies production, Credit and cards by the tier", () => {
+    const one = run(tiered(SECTORS, "production", 2).state, SECTORS, 1).state;
+    const oneBase = run(holdHome(SECTORS, "production").state, SECTORS, 1).state;
+    const ss = holdHome(SECTORS, "production").ss;
+    const two = resolveTurn(one, {}, SECTORS).nextState;
+    const twoBase = resolveTurn(oneBase, {}, SECTORS).nextState;
+    for (const id of ss.planetIds) expect(two.planets[id]!.forces).toBe(twoBase.planets[id]!.forces + 1);
+
+    const credit = run(tiered(DECK_SECTORS, "credit", 3).state, DECK_SECTORS, 1).state;
+    const noBonus = run(holdHome(DECK_SECTORS, "scan").state, DECK_SECTORS, 1).state;
+    expect(credit.cards!["player-1"]!.bank).toBe(noBonus.cards!["player-1"]!.bank + 3);
+
+    const cards = run(tiered(DECK_SECTORS, "card", 2).state, DECK_SECTORS, 1).state;
+    expect(cards.cards!["player-1"]!.hand.length).toBe(noBonus.cards!["player-1"]!.hand.length + 2);
+  });
+
+  it("defence of tier 2 destroys 2 units of each attacker", () => {
+    const { state, ss } = tiered(SECTORS, "defence", 2);
+    const held = run(state, SECTORS, 1).state;
+    const route = held.routes.find((r) => ss.planetIds.includes(r.to) && !ss.planetIds.includes(r.from))!;
+    held.planets[route.from] = { ...held.planets[route.from]!, ownerId: "player-2", forces: 20 };
+    const orders = { "player-2": [{ type: "SEND_FORCES", playerId: "player-2", planetId: route.from, toPlanetId: route.to, forces: 10 } as Order] };
+    const ev = resolveTurn(held, orders, SECTORS).events.find((e) => e.type === "SECTOR_DEFENCE")!;
+    expect(ev.data).toMatchObject({ attackerId: "player-2", destroyed: 2 });
+  });
+});
+
 describe("bots and sector bonuses", () => {
   it("prefer the last missing planet of a sub-sector with a bonus", () => {
     const { state, ss } = holdHome(SECTORS, "production");

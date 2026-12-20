@@ -1169,3 +1169,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/map/routes.ts`, `src/config.ts`, tests
   - Build: Gabriel inside a galaxy, setting `galaxyLinks` (default 2–3), links ≤ 2.1 units, connectivity fallback; capital, Warp, Hill and fairness rules still hold
   - Tests: connected, no crossings, link lengths, `isMapFair` over seeds
+- [x] **T193. Mixed-size sectors and bonus tiers** ([DDR-014 §3](../decisions/domain/DDR-014-galaxies.md#3-sectors-and-bonus-tiers))
+  - Files: `src/map/index.ts`, `src/engine/view.ts`, tests
+  - Build: sectors of 2–6 planets for `clusters`, tier from planets × galaxies × attack points, public in the view; tier N multiplies numeric sector bonuses (§5, also `src/engine/sectorBonus.ts`)
+  - Tests: sizes, tier thresholds, rotation symmetry, tier-2 bonus pays double

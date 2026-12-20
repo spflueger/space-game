@@ -151,3 +151,33 @@ export function clusterSector(planetsPerSector: number, playerCount: number, gap
   });
   return { planets, galaxiesPerSector: sizes.length };
 }
+
+/** Fewest and most planets of a sector on a `clusters` map (DDR-014 §3.1). */
+export const CLUSTER_SECTOR_MIN = 2;
+export const CLUSTER_SECTOR_MAX = 6;
+/** Highest score of tier 1 and of tier 2 (DDR-014 §3.2); above is tier 3. */
+export const TIER_LIMITS: readonly [number, number] = Object.freeze([9, 18]) as readonly [number, number];
+
+/** Seeded sector sizes of 2–6 planets that add up to `n` (n >= 2). */
+export function clusterSectorSizes(n: number, rng: Rng): number[] {
+  const sizes: number[] = [];
+  let left = n;
+  while (left > 0) {
+    let size = left <= CLUSTER_SECTOR_MAX ? left : rng.int(CLUSTER_SECTOR_MIN, CLUSTER_SECTOR_MAX);
+    // Never leave a single planet behind
+    if (left - size === 1) size = size === CLUSTER_SECTOR_MAX ? size - 1 : size + 1;
+    sizes.push(size);
+    left -= size;
+  }
+  return sizes;
+}
+
+/** Bonus score of a sector: planets × galaxies it spans × attack points (DDR-014 §3.2). */
+export function sectorScore(planets: number, galaxies: number, attackPoints: number): number {
+  return planets * galaxies * attackPoints;
+}
+
+/** Tier 1–3 of a score. */
+export function sectorTier(score: number): 1 | 2 | 3 {
+  return score <= TIER_LIMITS[0] ? 1 : score <= TIER_LIMITS[1] ? 2 : 3;
+}

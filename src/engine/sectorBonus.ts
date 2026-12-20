@@ -53,6 +53,11 @@ export interface SectorBonusHandler {
   grant?(ctx: SectorGrantContext, ss: SubSector, holderId: string): void;
 }
 
+/** Multiplier of a sector's numeric bonus: its tier on a `clusters` map, else 1 (DDR-014 §5). */
+function tierOf(ss: SubSector): number {
+  return ss.tier ?? 1;
+}
+
 const credit: SectorBonusHandler = {
   id: "credit",
   label: "+1 Credit",
@@ -62,12 +67,13 @@ const credit: SectorBonusHandler = {
   grant(ctx, ss, holderId) {
     const pc = ctx.cards[holderId];
     if (!pc) return;
-    pc.bank += 1;
+    const n = tierOf(ss);
+    pc.bank += n;
     ctx.events.push({
       type: "SECTOR_BONUS",
       round: ctx.round,
       playerId: holderId,
-      description: `${ss.name}: +1 Credit for ${ctx.playerName(holderId)} next round`,
+      description: `${ss.name}: +${n} Credit for ${ctx.playerName(holderId)} next round`,
       data: { subSectorId: ss.id, bonus: "credit" },
     });
   },
@@ -82,12 +88,13 @@ const card: SectorBonusHandler = {
   grant(ctx, ss, holderId) {
     const pc = ctx.cards[holderId];
     if (!pc) return;
-    pc.extraDraw += 1;
+    const n = tierOf(ss);
+    pc.extraDraw += n;
     ctx.events.push({
       type: "SECTOR_BONUS",
       round: ctx.round,
       playerId: holderId,
-      description: `${ss.name}: +1 card for ${ctx.playerName(holderId)} next round`,
+      description: `${ss.name}: +${n} card${n > 1 ? "s" : ""} for ${ctx.playerName(holderId)} next round`,
       data: { subSectorId: ss.id, bonus: "card" },
     });
   },
@@ -103,14 +110,15 @@ const defence: SectorBonusHandler = {
     for (const c of Object.keys(attackers).sort()) {
       if (c === holderId || (attackers[c] ?? 0) <= 0 || used.has(`${planet.id}|${c}`)) continue;
       used.add(`${planet.id}|${c}`);
-      attackers[c] = (attackers[c] ?? 0) - 1;
+      const lost = Math.min(tierOf(ss), attackers[c] ?? 0);
+      attackers[c] = (attackers[c] ?? 0) - lost;
       ctx.events.push({
         type: "SECTOR_DEFENCE",
         round: ctx.round,
         playerId: holderId,
         planetId: planet.id,
-        description: `${ss.name} defence: ${ctx.playerName(c)} lost 1 unit before the battle at ${planet.name}`,
-        data: { subSectorId: ss.id, attackerId: c, destroyed: 1, visibleTo: [holderId, c] },
+        description: `${ss.name} defence: ${ctx.playerName(c)} lost ${lost} unit${lost > 1 ? "s" : ""} before the battle at ${planet.name}`,
+        data: { subSectorId: ss.id, attackerId: c, destroyed: lost, visibleTo: [holderId, c] },
       });
     }
   },
@@ -126,7 +134,7 @@ const production: SectorBonusHandler = {
       type: "GENERATE" as const,
       playerId: holderId,
       planetId,
-      amount: 1,
+      amount: tierOf(ss),
       sectorBonus: ss.name,
     }));
   },

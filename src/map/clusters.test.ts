@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, validateConfig, type GameConfig } from "../config.js";
 import { createRng } from "../utils/prng.js";
-import { GALAXY_MAX_SIZE, GALAXY_MIN_SIZE, MAX_LINK_UNITS, clusterSector, galaxySizes } from "./clusters.js";
+import { GALAXY_MAX_SIZE, GALAXY_MIN_SIZE, MAX_LINK_UNITS, clusterSector, clusterSectorSizes, galaxySizes, sectorScore, sectorTier } from "./clusters.js";
+import { getPlayerView } from "../engine/view.js";
 import { createInitialState } from "./index.js";
 import { generateLayout } from "./layout.js";
 
@@ -231,5 +232,54 @@ describe("clusters routes (DDR-014 §2)", () => {
     expect(validateConfig(clusters({ galaxyLinksMin: 0 })).map((e) => e.field)).toContain("galaxyLinksMin");
     expect(validateConfig(clusters({ galaxyLinksMax: 6 })).map((e) => e.field)).toContain("galaxyLinksMax");
     expect(validateConfig(clusters({ galaxyLinksMin: 3, galaxyLinksMax: 2 })).map((e) => e.field)).toContain("galaxyLinksMax");
+  });
+});
+
+describe("clusters sectors and bonus tiers (DDR-014 §3)", () => {
+  it("splits any sector into sizes of 2–6 that add up", () => {
+    for (let n = 2; n <= 50; n++) {
+      for (let seed = 1; seed <= 5; seed++) {
+        const sizes = clusterSectorSizes(n, createRng(seed + n * 13));
+        expect(sizes.reduce((a, b) => a + b, 0)).toBe(n);
+        for (const s of sizes) expect(s >= 2 && s <= 6).toBe(true);
+      }
+    }
+  });
+
+  it("scores planets × galaxies × attack points into tiers 1–3", () => {
+    expect(sectorScore(3, 1, 3)).toBe(9);
+    expect(sectorTier(9)).toBe(1);
+    expect(sectorTier(10)).toBe(2);
+    expect(sectorTier(18)).toBe(2);
+    expect(sectorTier(19)).toBe(3);
+  });
+
+  it("gives every sector of a clusters map a symmetric grouping and a tier from the formula", () => {
+    for (const [playerCount, planetCount] of [[2, 18], [3, 45], [4, 100]] as const) {
+      const config = clusters({ playerCount, planetCount, seed: 11, victoryCondition: "hill" });
+      const state = createInitialState(config);
+      const sectors = state.subSectors!.filter((ss) => ss.id !== "core");
+      expect(state.subSectors!.find((ss) => ss.id === "core")!.tier).toBeUndefined();
+      const perSector = sectors.length / playerCount;
+      sectors.forEach((ss, i) => {
+        expect(ss.planetIds.length).toBeGreaterThanOrEqual(2);
+        expect(ss.planetIds.length).toBeLessThanOrEqual(6);
+        // same indexes as the matching sector-0 group
+        const base = sectors[i % perSector]!;
+        expect(ss.planetIds.map((id) => id.split("-")[2])).toEqual(base.planetIds.map((id) => id.split("-")[2]));
+        const members = new Set(ss.planetIds);
+        const galaxies = new Set(ss.planetIds.map((id) => state.planets[id]!.galaxy)).size;
+        const attack = new Set(state.routes.filter((r) => members.has(r.from) && !members.has(r.to)).map((r) => r.from)).size;
+        expect(ss.tier).toBe(sectorTier(sectorScore(members.size, galaxies, attack)));
+      });
+      expect(new Set(sectors.map((ss) => ss.tier)).size).toBeGreaterThan(1);
+    }
+  });
+
+  it("shows the tier in the player view, and has no tiers on other maps", () => {
+    const config = clusters({ playerCount: 2, planetCount: 24 });
+    const view = getPlayerView(createInitialState(config), "player-1", config);
+    expect(view.subSectors!.every((ss) => ss.tier !== undefined)).toBe(true);
+    expect(createInitialState(DEFAULT_CONFIG).subSectors!.every((ss) => ss.tier === undefined)).toBe(true);
   });
 });

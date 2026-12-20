@@ -6,6 +6,7 @@ import { initialTradeRow, isTradeRow } from "../engine/tradeRow.js";
 import { initialSectorBonus } from "../engine/sectorBonus.js";
 import { initialDiscovered, spaceGeometry } from "../engine/deepSpace.js";
 import { generateLayout } from "./layout.js";
+import { clusterSectorSizes, sectorScore, sectorTier } from "./clusters.js";
 import { addWarpRoutes, generateRoutes, isMapFair } from "./routes.js";
 
 export { generateLayout } from "./layout.js";
@@ -58,6 +59,7 @@ export function createInitialState(config: GameConfig): GameState {
   }
 
   const subSectors = splitSubSectors(planets, config);
+  if (config.distribution === "clusters") assignTiers(subSectors, planets, routes);
   nameAfterSubSectors(planets, subSectors);
   const sectorBonus = initialSectorBonus(subSectors, config);
 
@@ -129,9 +131,9 @@ function splitSubSectors(planets: Record<string, Planet>, config: GameConfig): S
     return a < 0 ? a + 2 * Math.PI : a;
   };
   const order = Array.from({ length: perSector }, (_, i) => i).sort((a, b) => wrapped(a) - wrapped(b) || a - b);
-  const groups: number[][] = [];
+  const groups: number[][] = config.distribution === "clusters" ? growClusterSectors(planets, config) : [];
   let at = 0;
-  for (const size of subSectorSizes(perSector)) {
+  for (const size of groups.length > 0 ? [] : subSectorSizes(perSector)) {
     groups.push(order.slice(at, at + size));
     at += size;
   }
@@ -151,6 +153,55 @@ function splitSubSectors(planets: Record<string, Planet>, config: GameConfig): S
   }
   if (planets[HILL_PLANET_ID]) result.push({ id: "core", name: "Core", planetIds: [HILL_PLANET_ID] });
   return result;
+}
+
+/**
+ * Sectors of a `clusters` map (DDR-014 §3.1): seeded sizes of 2–6 planets, grown by distance in
+ * sector 0 and independent of the galaxies. Each group starts at the free planet first in angle
+ * (from the sector's start) and takes the free planet nearest its centre until it is full.
+ * Returns planet indexes per group; every sector uses the same grouping.
+ */
+function growClusterSectors(planets: Record<string, Planet>, config: GameConfig): number[][] {
+  const perSector = config.planetCount / config.playerCount;
+  const rng = createRng((config.seed ^ 0x51ed270b) >>> 0);
+  const pos = (i: number) => planets[`p-0-${i}`]?.position ?? { x: 0.5, y: 0.5 };
+  const step = (2 * Math.PI) / config.playerCount;
+  // Angle from the middle of sector 0, in (-π, π], so planets a little past its start sort first
+  const angle = (i: number) => {
+    const a = Math.atan2(pos(i).y - 0.5, pos(i).x - 0.5) - step / 2;
+    return Math.atan2(Math.sin(a), Math.cos(a));
+  };
+  const free = new Set(Array.from({ length: perSector }, (_, i) => i));
+  const groups: number[][] = [];
+  for (const size of clusterSectorSizes(perSector, rng)) {
+    const start = [...free].sort((a, b) => angle(a) - angle(b) || a - b)[0]!;
+    const group = [start];
+    free.delete(start);
+    while (group.length < size && free.size > 0) {
+      const cx = group.reduce((t, i) => t + pos(i).x, 0) / group.length;
+      const cy = group.reduce((t, i) => t + pos(i).y, 0) / group.length;
+      const next = [...free].sort((a, b) => Math.hypot(pos(a).x - cx, pos(a).y - cy) - Math.hypot(pos(b).x - cx, pos(b).y - cy) || a - b)[0]!;
+      group.push(next);
+      free.delete(next);
+    }
+    groups.push(group);
+  }
+  return groups;
+}
+
+/**
+ * Bonus tier of every sector of a `clusters` map (DDR-014 §3.2): planets × galaxies it spans ×
+ * attack points (its planets with a route, Warp routes and the Hill's included, to a planet
+ * outside it). The Core has no tier. Mutates `subSectors`.
+ */
+function assignTiers(subSectors: SubSector[], planets: Record<string, Planet>, routes: Route[]): void {
+  for (const ss of subSectors) {
+    if (ss.id === "core") continue;
+    const members = new Set(ss.planetIds);
+    const galaxies = new Set(ss.planetIds.map((id) => planets[id]?.galaxy)).size;
+    const attackPoints = new Set(routes.filter((r) => members.has(r.from) && !members.has(r.to)).map((r) => r.from)).size;
+    ss.tier = sectorTier(sectorScore(members.size, galaxies, attackPoints));
+  }
 }
 
 /** Letter of the i-th sub-sector: A..Z, then AA, AB, … */
