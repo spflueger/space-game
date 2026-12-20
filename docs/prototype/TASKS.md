@@ -4,7 +4,7 @@
 >
 > Rules: one task = one commit on `main` = 1–3 files + tests. Tasks run in order. Each depends on the ones above it unless noted. Layout follows [Building Blocks](../architecture/05-building-blocks.md).
 
-Legend: `[x]` done, `[ ]` pending. **Next free task ID: T186** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
+Legend: `[x]` done, `[ ]` pending. **Next free task ID: T187** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
 
 Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
 
@@ -48,7 +48,6 @@ Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay pl
 
 ## Parking Lot (not scheduled)
 
-- Deep Space on dense maps: smaller planets (T181) need the engine hit radius (`24/340` of the map radius, DDR-012 §2) to follow the drawn size.
 - Prototype elevation ideas: see [IDEAS.md](./IDEAS.md).
 - Mode: capture special planets for N rounds (ring-based map generation).
 - Variable route distance.

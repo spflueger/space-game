@@ -476,19 +476,20 @@ export interface RenderMapModel {
   /** Normalized map position → map units: x = cx + (nx − 0.5) × scale (Deep Space needs it for points) */
   projection?: { cx: number; cy: number; scale: number };
   /**
-   * Size of the planets and their markers relative to a roomy map (T181, `planetScaleFor`):
-   * 1 up to about 24 planets, smaller on denser maps; the zoom maximum grows by its inverse
+   * Size of the planets and their markers relative to full size (T181, T186, `planetScaleFor`):
+   * about 0.85 on a 12-planet map, smaller on denser maps; the zoom maximum grows by its inverse
    */
   planetScale?: number;
 }
 
 /**
- * Planet spacing (map units) from which planets are drawn at full size (T181). Denser maps draw
- * them smaller instead of letting them overlap, so a big map looks like a small one zoomed out.
+ * Planet spacing (map units) from which planets are drawn at full size (T181): a planet's radius
+ * is about 12 % of the spacing (T186), so planets never crowd out the fleets and arrows between
+ * them, and a big map looks like a small one zoomed out.
  */
-export const PLANET_SPACING_REFERENCE = 120;
+export const PLANET_SPACING_REFERENCE = 200;
 /** Smallest planet scale, so even a crowded map keeps tappable planets when zoomed in. */
-export const MIN_PLANET_SCALE = 0.3;
+export const MIN_PLANET_SCALE = 0.2;
 
 /** The planet scale for a planet spacing in map units (T181). */
 export function planetScaleFor(spacingUnits: number): number {
@@ -601,10 +602,10 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
   // Scale factor: expands the planets outwards proportionally so the outermost planet sits at targetRadius
   const scale = maxNormRadius > 0.001 ? targetRadius / maxNormRadius : 1;
 
-  // Fixed spacing (T181): dense maps draw smaller planets. Deep Space keeps full size, because its
-  // engine counts a point beside the drawn planet as a hit on it (DDR-012 §2).
+  // Planet size follows the spacing (T181, T186). Deep Space takes its distance unit (the median
+  // route length), which is fixed from round 1 while planets are still being found.
   const planetScale = view.deepSpace
-    ? 1
+    ? planetScaleFor(view.deepSpace.unit * scale)
     : planetScaleFor(
         planetSpacing(
           Object.values(view.planets).map((p) => ({
@@ -693,5 +694,29 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     ...(sectorTints.length > 0 ? { sectorTints } : {}),
     projection: { cx, cy, scale },
     ...(planetScale < 1 ? { planetScale } : {}),
+  };
+}
+
+/** Largest on-screen radius (px) of an own planet: zooming in further only adds room between planets (T186). */
+export const PLANET_MAX_SCREEN_RADIUS_PX = 30;
+
+/**
+ * The share of its size a planet keeps at this zoom so an own planet stays within
+ * `PLANET_MAX_SCREEN_RADIUS_PX` on screen (T186); 1 below the cap. Rounded down to 5 % steps, so
+ * the map is redrawn a few times per zoom instead of on every frame of a pinch.
+ */
+export function planetZoomCap(planetScale: number, unitsPerPx: number, zoom: number): number {
+  const px = (24 * planetScale * zoom) / Math.max(1e-6, unitsPerPx);
+  if (px <= PLANET_MAX_SCREEN_RADIUS_PX) return 1;
+  return Math.max(0.05, Math.floor((PLANET_MAX_SCREEN_RADIUS_PX / px) * 20) / 20);
+}
+
+/** The model with every planet shrunk to `cap` of its size (and its markers, via `planetScale`). */
+export function withPlanetCap(model: RenderMapModel, cap: number): RenderMapModel {
+  if (cap >= 1) return model;
+  return {
+    ...model,
+    planets: model.planets.map((p) => ({ ...p, radius: p.radius * cap })),
+    planetScale: (model.planetScale ?? 1) * cap,
   };
 }

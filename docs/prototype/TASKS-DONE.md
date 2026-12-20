@@ -1138,3 +1138,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T183. Playtest of zoom levels (human)**
   - Build: owner plays 4 players × 25 planets on a phone and on a desktop; findings into SPEC §8 and new tasks
   - Depends on: T182
+- [x] **T186. Smaller planets relative to their spacing, Deep Space too** (owner playtest 2026-12-20: planets are huge next to their distance, Assault on a fleet is hard to drop)
+  - Files: `src/client/render.ts`, `src/client/planetScale.test.ts`, SPEC §3.9
+  - Build: planet scale = spacing / 200 map units (0.2–1) on every map, so a planet's radius is about 12 % of the spacing; Deep Space takes its spacing from the distance unit (fixed from round 1) instead of keeping full size
+  - Tests: 12-planet and 100-planet scale, Deep Space scale from the unit, zoom maximum
