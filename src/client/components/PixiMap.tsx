@@ -27,6 +27,10 @@ const SECTOR_TINT_RADIUS = 58;
 const SECTOR_TINT_CORE_RADIUS = 34;
 const SECTOR_TINT_BLUR = 14;
 const SECTOR_TINT_ALPHA = 0.13;
+/** Galaxy outlines (DDR-014 §1.5): a thin, faint ring around each galaxy */
+const GALAXY_OUTLINE_COLOR = 0xc8d2ff;
+const GALAXY_OUTLINE_ALPHA = 0.16;
+const GALAXY_OUTLINE_WIDTH = 1.5;
 
 /** The renderer starts lazily and can fail on a flaky connection: try a few times before giving up. */
 const INIT_ATTEMPTS = 5;
@@ -108,6 +112,7 @@ export function PixiMap({
   const worldContainerRef = useRef<Container | null>(null);
   const routesLayerRef = useRef<Graphics | null>(null);
   const tintLayerRef = useRef<Graphics | null>(null);
+  const galaxyLayerRef = useRef<Graphics | null>(null);
   const planetsContainerRef = useRef<Container | null>(null);
   const reticleContainerRef = useRef<Container | null>(null);
   const reticleLayerRef = useRef<Graphics | null>(null);
@@ -271,6 +276,7 @@ export function PixiMap({
       // overlapping blobs neither stack up nor show hard edges
       const tints = new Graphics();
       tints.filters = [new BlurFilter({ strength: SECTOR_TINT_BLUR }), new AlphaFilter({ alpha: SECTOR_TINT_ALPHA })];
+      const galaxies = new Graphics();
       const routes = new Graphics();
       const planets = new Container();
       const reticleContainer = new Container();
@@ -279,6 +285,7 @@ export function PixiMap({
       reticleContainer.visible = false;
 
       world.addChild(tints);
+      world.addChild(galaxies);
       world.addChild(routes);
       world.addChild(planets);
       world.addChild(reticleContainer);
@@ -290,6 +297,7 @@ export function PixiMap({
       worldContainerRef.current = world;
       routesLayerRef.current = routes;
       tintLayerRef.current = tints;
+      galaxyLayerRef.current = galaxies;
       planetsContainerRef.current = planets;
       reticleContainerRef.current = reticleContainer;
       reticleLayerRef.current = reticle;
@@ -486,6 +494,16 @@ export function PixiMap({
         }
       }
       tintG.visible = areas.length > 0;
+    }
+
+    // 0b. Galaxy outlines (clusters maps)
+    const galaxyG = galaxyLayerRef.current;
+    if (galaxyG) {
+      galaxyG.clear();
+      const outlines = currentModel.galaxyOutlines ?? [];
+      for (const o of outlines) galaxyG.circle(o.x, o.y, o.r);
+      if (outlines.length > 0) galaxyG.stroke({ color: GALAXY_OUTLINE_COLOR, alpha: GALAXY_OUTLINE_ALPHA, width: GALAXY_OUTLINE_WIDTH * ps });
+      galaxyG.visible = outlines.length > 0;
     }
 
     // 1. Draw Routes

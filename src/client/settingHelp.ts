@@ -27,7 +27,21 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
   },
   distribution: {
     summary: "How planets are placed inside each player's sector.",
-    examples: ["scatter → irregular, evenly spaced positions", "ring → regular rings, planets offset like a honeycomb"],
+    examples: [
+      "scatter → irregular, evenly spaced positions",
+      "ring → regular rings, planets offset like a honeycomb",
+      "clusters → galaxies of 4–9 planets with a few links between them; sectors of 2–6 planets with bonus tiers",
+    ],
+  },
+  galaxyGap: {
+    summary:
+      "Galaxy maps only: empty space between two galaxies, in planet spacings. Bigger gaps make the links between galaxies longer; in Deep Space a link is a flight of 1–2 rounds.",
+    examples: ["0 → galaxies touch, most links one round", "0.25 → default: about one link in four is one round", "1 → clear gaps, long links"],
+  },
+  galaxyLinks: {
+    summary:
+      "Galaxy maps only: routes between two neighbouring galaxies, a seeded number between the fewest and the most. Fewer links make stronger chokepoints.",
+    examples: ["1–1 → one link per pair: hard chokepoints", "2–3 → default", "4–5 → open borders between galaxies"],
   },
   extraRoutes: {
     summary:

@@ -12,7 +12,7 @@ small clusters that give the map a structure to read and talk about, without bre
 of [DDR-006](./DDR-006-sub-sectors.md) or the Deep Space flights of [DDR-012](./DDR-012-deep-space-mode.md).
 
 ## Considered Options / Formulas
-Compared on generated samples (`scripts/galaxySpike.ts`, three review rounds):
+Compared on generated samples (a throwaway spike script, three review rounds, removed in T194):
 - **Galaxy sizes:** as even as possible (≤ 9) vs **mixed, 4–9 (chosen)**.
 - **Gap between galaxies:** touching (most links one Deep Space round), medium (two rounds, big
   empty space), **in between, so links take 1–2 rounds (chosen)**. The owner rejected galaxies far

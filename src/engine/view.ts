@@ -151,6 +151,8 @@ export interface PlanetView {
   equipment?: EquipmentView;
   /** Deep Space (DDR-012 §3): a found planet whose owner the viewer has not seen (shown as "?") */
   ownerUnknown?: boolean;
+  /** Galaxy of a `clusters` map (DDR-014 §1), public map structure */
+  galaxy?: number;
 }
 
 /** What the client needs to draw and plan Deep Space flights (DDR-012). */
@@ -387,6 +389,7 @@ export function getPlayerView(
       sector: planet.sector,
       position: planet.position ? { ...planet.position } : undefined,
       ...(planet.warp ? { warp: true as const } : {}),
+      ...(planet.galaxy !== undefined ? { galaxy: planet.galaxy } : {}),
     };
     const ownerSeen = isOwn || (hasIntel && !ownerHidden) || lastKnownOwners[id] !== undefined;
     if (deep && !ownerSeen) planetsView[id]!.ownerUnknown = true;

@@ -465,6 +465,43 @@ export function calculateActionBubbles(
   ];
 }
 
+/** A galaxy's outline: a circle around the shown planets of one galaxy, in map units */
+export interface GalaxyOutline {
+  id: number;
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Map units an outline keeps around its outermost planet centre, at full planet size */
+export const GALAXY_OUTLINE_PAD = 46;
+
+/**
+ * Outline circles of the galaxies (DDR-014 §1.5): the centre of each galaxy's shown planets, out to
+ * the farthest of them plus a pad. In Deep Space only found planets count, so an outline grows as
+ * the galaxy is explored.
+ */
+export function galaxyOutlines(
+  planets: ReadonlyArray<{ id: string; galaxy?: number }>,
+  positions: Readonly<Record<string, { x: number; y: number }>>,
+  planetScale = 1
+): GalaxyOutline[] {
+  const groups = new Map<number, { x: number; y: number }[]>();
+  for (const p of planets) {
+    const pos = positions[p.id];
+    if (p.galaxy === undefined || !pos) continue;
+    groups.set(p.galaxy, [...(groups.get(p.galaxy) ?? []), pos]);
+  }
+  return [...groups]
+    .sort((a, b) => a[0] - b[0])
+    .map(([id, pts]) => {
+      const x = pts.reduce((t, p) => t + p.x, 0) / pts.length;
+      const y = pts.reduce((t, p) => t + p.y, 0) / pts.length;
+      const r = Math.max(...pts.map((p) => Math.hypot(p.x - x, p.y - y))) + GALAXY_OUTLINE_PAD * planetScale;
+      return { id, x, y, r };
+    });
+}
+
 export interface RenderMapModel {
 
   width: number;
@@ -473,6 +510,8 @@ export interface RenderMapModel {
   routes: RenderRoute[];
   /** Faint coloured areas of the sub-sectors (DDR-006 §5), drawn under the routes */
   sectorTints?: SectorTintArea[];
+  /** Faint outline circles of the galaxies on a `clusters` map (DDR-014 §1.5), from the planets shown */
+  galaxyOutlines?: GalaxyOutline[];
   /** Normalized map position → map units: x = cx + (nx − 0.5) × scale (Deep Space needs it for points) */
   projection?: { cx: number; cy: number; scale: number };
   /**
@@ -662,6 +701,8 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     if (tint) p.tint = tint;
   }
 
+  const outlines = galaxyOutlines(Object.values(view.planets), planetPositions, planetScale);
+
   // Deduplicate undirected edges
   const seenRoutes = new Set<string>();
   const renderRoutes: RenderRoute[] = [];
@@ -693,6 +734,7 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     planets: renderPlanets,
     routes: renderRoutes,
     ...(sectorTints.length > 0 ? { sectorTints } : {}),
+    ...(outlines.length > 0 ? { galaxyOutlines: outlines } : {}),
     projection: { cx, cy, scale },
     ...(planetScale < 1 ? { planetScale } : {}),
     ...(Number.isFinite(spacing) ? { spacing } : {}),
