@@ -23,6 +23,8 @@ export interface TopBarMenuOptions {
   devView: boolean;
   /** The toggle is offered because the game is over: it reads "Review", not "DEV view" */
   postGame: boolean;
+  /** The toggle is offered to a spectator (SPEC §3.5): it opens the past rounds of the running game */
+  spectating?: boolean;
   cards: boolean;
   options: boolean;
   help: boolean;
@@ -30,6 +32,8 @@ export interface TopBarMenuOptions {
   /** The creator (or a DEV_MODE seat) may end the match for everyone */
   endMatch: boolean;
   quit: boolean;
+  /** Watching without a seat (SPEC §3.5 "Watching"): the way out reads "Stop watching" */
+  watching?: boolean;
 }
 
 /** Map actions and views first, then the dialogs, then the ways out of the game. */
@@ -45,7 +49,17 @@ export function topBarMenuItems(o: TopBarMenuOptions): TopBarMenuItem[] {
   }
   if (o.viewToggle) {
     items.push(
-      o.postGame
+      o.spectating && !o.postGame
+        ? {
+            id: "view",
+            label: o.devView ? "👁 Hide past rounds" : "👁 Browse past rounds",
+            title: o.devView
+              ? "Close the round history and keep watching live"
+              : "Go back through the rounds played so far; the history grows as the game goes on",
+            tone: "normal",
+            active: o.devView,
+          }
+        : o.postGame
         ? {
             id: "view",
             label: o.devView ? "👁 Back to your view" : "👁 Review the game",
@@ -79,7 +93,11 @@ export function topBarMenuItems(o: TopBarMenuOptions): TopBarMenuItem[] {
     });
   }
   if (o.quit) {
-    items.push({ id: "quit", label: "🚪 Quit Game", title: "Leave this match and return to the game lobby", tone: "normal" });
+    items.push(
+      o.watching
+        ? { id: "quit", label: "👁 Stop watching", title: "Stop watching this game and return to the room list", tone: "normal" }
+        : { id: "quit", label: "🚪 Quit Game", title: "Leave this match and return to the game lobby", tone: "normal" }
+    );
   }
   return items;
 }

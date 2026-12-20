@@ -52,6 +52,8 @@ interface StatusBarProps {
   devView?: boolean;
   /** The toggle is offered because the game is over (not DEV_MODE): the menu reads "Review the game" */
   postGame?: boolean;
+  /** Watching without a seat (SPEC §3.5 "Watching"): the menu's way out reads "Stop watching" */
+  watching?: boolean;
   /** Switches USER / DEV view; only passed on a DEV_MODE server or after the game, hidden without it */
   onToggleDevView?: () => void;
   /** Players who currently use the DEV view and see hidden data, shown to everyone (T99) */
@@ -111,6 +113,7 @@ export function StatusBar({
   onTogglePause,
   devView = false,
   postGame = false,
+  watching = false,
   onToggleDevView,
 }: StatusBarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -168,6 +171,8 @@ export function StatusBar({
     viewToggle: !!onToggleDevView,
     devView,
     postGame,
+    spectating: spectator,
+    watching,
     cards: !!onShowCards,
     options: !!onShowOptions,
     help: !!onShowHelp,

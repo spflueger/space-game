@@ -43,4 +43,14 @@ describe("topBarMenuItems (the top bar's ☰ menu)", () => {
     expect(dev.label).toContain("DEV view");
     expect(dev.active).toBe(true);
   });
+
+  it("lets a spectator browse the past rounds and a watcher stop watching (SPEC §3.5)", () => {
+    const browse = topBarMenuItems({ ...none, viewToggle: true, spectating: true })[0];
+    expect(browse.label).toContain("Browse past rounds");
+    expect(topBarMenuItems({ ...none, viewToggle: true, spectating: true, devView: true })[0].label).toContain("Hide past rounds");
+    // After the game a spectator reviews it like everyone
+    expect(topBarMenuItems({ ...none, viewToggle: true, spectating: true, postGame: true })[0].label).toContain("Review");
+    expect(topBarMenuItems({ ...none, quit: true, watching: true })).toEqual([expect.objectContaining({ id: "quit", label: "👁 Stop watching" })]);
+    expect(topBarMenuItems({ ...none, quit: true })[0].label).toContain("Quit Game");
+  });
 });

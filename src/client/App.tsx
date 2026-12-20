@@ -606,7 +606,9 @@ export function App() {
 
   // DEV history: the selected past round, shown on the map instead of the live view
   // Offered on a DEV_MODE server, and to everyone once the game is over (SPEC §3.7)
-  const devAvailable = sessionState?.devMode === true || sessionState?.postGameReveal === true;
+  // and to casual spectators, who browse the rounds played so far (SPEC §3.5)
+  const devAvailable =
+    sessionState?.devMode === true || sessionState?.postGameReveal === true || sessionState?.spectatorReveal === true;
   const pastRound =
     devView && historyRecord && historyIndex !== null ? (historyRecord.rounds[historyIndex] ?? null) : null;
   // Start board with orders, replay without them, then the end board (T96)
@@ -633,7 +635,7 @@ export function App() {
 
   const liveRoundNumber = sessionState?.roundInfo.round ?? null;
   const fetchHistory = useCallback(async () => {
-    if (!currentGameId || !currentSeatId) return;
+    if (!currentGameId || (!currentSeatId && !isWatching)) return;
     // Never asked for in the USER view: the URL only exists in the DEV view
     const { historyUrl } = devRequestUrls(currentGameId, devView);
     if (!historyUrl) return;
@@ -653,7 +655,7 @@ export function App() {
     } finally {
       setHistoryLoading(false);
     }
-  }, [currentGameId, currentSeatId, devView]);
+  }, [currentGameId, currentSeatId, isWatching, devView]);
 
   // Load the history when the DEV view opens and after every resolved round; drop it when it closes
   useEffect(() => {
@@ -672,7 +674,7 @@ export function App() {
   }, [sessionState, devAvailable, devView]);
 
   const handleDownloadRecord = useCallback(async () => {
-    if (!currentGameId || !currentSeatId) return;
+    if (!currentGameId || (!currentSeatId && !isWatching)) return;
     const { downloadUrl } = devRequestUrls(currentGameId, devView);
     if (!downloadUrl) return;
     try {
@@ -693,7 +695,7 @@ export function App() {
       console.error("Download error:", err);
       setHistoryError("Download failed");
     }
-  }, [currentGameId, currentSeatId, devView]);
+  }, [currentGameId, currentSeatId, isWatching, devView]);
 
   // Round replay: plays once when a newly resolved round shows up in the event log while watching.
   // The first log of a game (page load, rejoin) only sets the baseline, so nothing replays on load.
@@ -3258,7 +3260,8 @@ export function App() {
         roster={roster}
         onToggleReady={handleToggleReady}
         onSurrender={!spectator && !isGameOver ? () => setSurrenderOpen(true) : undefined}
-        onQuit={handleQuitGame}
+        onQuit={sessionState?.watching ? handleStopWatching : handleQuitGame}
+        watching={sessionState?.watching === true}
         onResetMatch={handleResetMatchToLobby}
         onShowHelp={() => setHelpOpen(true)}
         onShowOptions={() => setOptionsOpen(true)}
@@ -3271,7 +3274,7 @@ export function App() {
         isEliminated={sessionState?.view?.players[playerId]?.isAlive === false}
         paused={sessionState?.roundInfo.paused === true}
         pausedBy={pausedByLabel(sessionState?.roundInfo, sessionState?.view?.players, playerId)}
-        onTogglePause={canTogglePause(sessionState?.roundInfo) ? handleTogglePause : undefined}
+        onTogglePause={!spectator && canTogglePause(sessionState?.roundInfo) ? handleTogglePause : undefined}
         devView={devView}
         postGame={sessionState?.postGameReveal === true && sessionState?.devMode !== true}
         onToggleDevView={devAvailable ? () => setDevView((on) => !on) : undefined}

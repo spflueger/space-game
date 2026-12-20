@@ -3950,6 +3950,10 @@ html[data-input="touch"] .side-drawer-tab {
   text-align: center;
   pointer-events: none;
 }
+/* The banner lets the map get clicks, but its Stop watching button must still be clickable */
+.spectator-banner button {
+  pointer-events: auto;
+}
 
 /* ==============================================================================
  * Surrender confirmation dialog
