@@ -4135,10 +4135,12 @@ html[data-layout="side"] .room-actions .btn {
   position: relative;
 }
 
+/* The "?" sits in the row between the label and the field, so it never covers the field; its
+ * popup is positioned against the whole row (.admin-form-group) and opens below it. */
 .help-tip {
-  position: absolute;
-  top: 0;
-  right: 0;
+  position: static;
+  flex: none;
+  margin: 0 8px 0 6px;
 }
 
 .help-tip > summary {
