@@ -1103,3 +1103,10 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: the bar makes room for max(hand size, held hand) up to the screen's width; playing cards still does not shrink it; swiping only once the screen runs out
   - Tests: `fanSlots`
   - Depends on: T174
+
+## Phase: Map scale for many planets (level of detail, fixed spacing, galaxies)
+
+- [x] **T176. Detail level from planet spacing**
+  - Files: `src/client/mapDetail.ts` (new), its test
+  - Build: `planetSpacing(points)` = median nearest-neighbour distance (map units); `mapDetailLevel(pxPerSpacing)` → `far` / `mid` / `near`, limits as constants
+  - Tests: spacing of grids and of 1–2 planets, level limits, a 12-planet map at default zoom is `near` on desktop and phone

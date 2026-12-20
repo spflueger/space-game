@@ -14,11 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies (DDR pending). Client only until T184.
 
-- [ ] **T176. Detail level from planet spacing**
-  - Files: `src/client/mapDetail.ts` (new), its test
-  - Build: `planetSpacing(points)` = median nearest-neighbour distance (map units); `mapDetailLevel(pxPerSpacing)` → `far` / `mid` / `near`, limits as constants
-  - Tests: spacing of grids and of 1–2 planets, level limits, a 12-planet map at default zoom is `near` on desktop and phone
-
 - [ ] **T177. Pixi map draws by detail level**
   - Files: `src/client/components/PixiMap.tsx`, `src/client/App.tsx`
   - Build: `mid` drops the force badge and planet ring (dot in owner colour + short name), `far` drops the names too; the selected and reachable planets always keep full detail
