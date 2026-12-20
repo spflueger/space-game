@@ -3546,9 +3546,12 @@ export function App() {
                     mapView?.subSectors,
                     planetPoints,
                     mapView?.sectorBonus,
-                    Object.fromEntries((model?.sectorTints ?? []).map((a) => [a.id, a.color]))
+                    Object.fromEntries((model?.sectorTints ?? []).map((a) => [a.id, a.color])),
+                    Object.fromEntries((model?.planets ?? []).map((p) => [p.id, p.ownerUnknown ? null : p.ownerId]))
                   )}
                   scale={feedbackLabelScale}
+                  detail={mapDetail}
+                  pxScale={unitsPerPx(mapFrame) / (camera.zoom || 1)}
                   playerName={(id) => mapView?.players[id]?.name ?? id}
                 />
 

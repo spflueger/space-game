@@ -1114,3 +1114,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/PixiMap.tsx`, `src/client/App.tsx`
   - Build: `mid` drops the force badge and planet ring (dot in owner colour + short name), `far` drops the names too; the selected and reachable planets always keep full detail
   - Tests: draw-list test per level
+- [x] **T178. Far level: sub-sector overview**
+  - Files: `src/client/components/SubSectorLabels.tsx`, its test, `src/client/App.tsx`
+  - Build: at `far` the sub-sector label grows (fixed screen size) and shows planets owned per player as coloured counts, plus the bonus icon
+  - Tests: owner counts, label shown only at `far` in full form
