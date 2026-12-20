@@ -1135,3 +1135,6 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: when the whole map is not at `near` on screen, the first camera of a game centres the own capital at `mid` detail; reset (0 / R) still shows the whole map
   - Tests: start camera for small and dense maps
   - Depends on: T180, T181
+- [x] **T183. Playtest of zoom levels (human)**
+  - Build: owner plays 4 players × 25 planets on a phone and on a desktop; findings into SPEC §8 and new tasks
+  - Depends on: T182

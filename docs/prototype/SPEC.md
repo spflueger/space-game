@@ -421,6 +421,10 @@ Greedy bots, 100 games each, 2 players, 6 planets per player, max 30 rounds, see
 - The Command Deck plays about like the New rules for the greedy bots; they play every card they can and buy greedily, so this says little about the card balance.
 - Not checked: human games, 3–4 players, other deck setups.
 
+### 8.5 Playtest: Map zoom levels (T183, owner 2026-12-20)
+
+- Detail levels, the far sub-sector overview, fly-in, Home and fixed spacing on a 4 × 25-planet map, phone and desktop: "looks pretty good". No follow-up tasks.
+
 ## 9. Backlog (explicitly out of scope)
 
 - **Mode: capture "special" planets** for N rounds (with rings of planets around the special planet).
