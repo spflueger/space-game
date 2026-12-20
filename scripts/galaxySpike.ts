@@ -9,6 +9,7 @@
  * Run: node --experimental-strip-types scripts/galaxySpike.ts <out.html>
  */
 import { writeFileSync } from "node:fs";
+import { subSectorTints } from "../src/client/sectorTint.ts";
 
 // ---------- PRNG ----------
 function mulberry32(seed: number): () => number {
@@ -47,12 +48,15 @@ function gabriel(pts: Pt[]): [number, number][] {
 interface Planet extends Pt { sector: number; local: number; galaxy: number; sub: number }
 interface Route { a: number; b: number; inter: boolean }
 interface SubSector { letter: string; size: number; galaxies: number; attackPoints: number; score: number; tier: number }
-interface MapSample { planets: Planet[]; routes: Route[]; galaxyCentres: Pt[]; galaxyRadius: number[]; subs: SubSector[]; radius: number }
+interface MapSample { planets: Planet[]; routes: Route[]; galaxyCentres: Pt[]; galaxyRadius: number[]; subs: SubSector[]; radius: number; unit: number; longestLink: number }
 
-interface Options { players: number; perPlayer: number; maxGalaxy: number; mixedGalaxies: boolean; seed: number }
+interface Options { players: number; perPlayer: number; maxGalaxy: number; mixedGalaxies: boolean; seed: number; gap: number; linksMin: number; linksMax: number }
 
-const SPACING = 1; // fixed planet spacing inside a galaxy
-const GALAXY_GAP = 2.2; // empty space between two galaxies' rims
+const TIER_1 = 9;
+const TIER_2 = 18;
+const SPACING = 1;
+/** Longest link between galaxies, in median route lengths: a one-round Deep Space flight (DDR-012 §2.3). */
+const MAX_LINK_UNITS = 1.1; // fixed planet spacing inside a galaxy
 
 function galaxySizes(n: number, max: number, mixed: boolean, rng: () => number): number[] {
   const k = Math.ceil(n / max);
@@ -92,28 +96,27 @@ function generate(o: Options): MapSample {
   const gRadius = sizes.map((s) => SPACING * (0.35 + 0.42 * Math.sqrt(s)));
   const k = sizes.length;
 
-  // Galaxy centres for sector 0, best-candidate inside the sector wedge, checked against rotated copies.
-  let R = Math.sqrt((o.players * k * Math.pow(2 * Math.max(...gRadius) + GALAXY_GAP, 2)) / Math.PI) * 0.8;
-  let centres0: Pt[] = [];
-  for (;;) {
-    centres0 = [];
-    let ok = true;
-    for (let g = 0; g < k && ok; g++) {
-      let best: Pt | null = null, bestScore = -Infinity;
-      for (let c = 0; c < 300; c++) {
-        const r = (R - gRadius[g]) * Math.sqrt(rng()), a = rng() * step;
+  // Galaxy centres for sector 0, packed from the map centre outwards: each galaxy takes the free spot
+  // (no overlap with any galaxy, rotated copies included, keeping `gap`) closest to the centre, with jitter.
+  const centres0: Pt[] = [];
+  const order = sizes.map((_, g) => g);
+  for (const g of order) {
+    let best: Pt | null = null, bestScore = Infinity;
+    for (let reach = 2; !best; reach *= 1.5) {
+      for (let c = 0; c < 600; c++) {
+        const r = reach * Math.sqrt(rng()), a = rng() * step;
         const p = { x: r * Math.cos(a), y: r * Math.sin(a) };
-        let score = Infinity;
+        let clear = Infinity;
         for (let s = 0; s < o.players; s++) {
-          if (s > 0) score = Math.min(score, dist(p, rot(p, s * step)) - 2 * gRadius[g] - GALAXY_GAP);
-          centres0.forEach((q, h) => { score = Math.min(score, dist(p, rot(q, s * step)) - gRadius[g] - gRadius[h] - GALAXY_GAP); });
+          if (s > 0) clear = Math.min(clear, dist(p, rot(p, s * step)) - 2 * gRadius[g] - o.gap);
+          centres0.forEach((q, h) => { if (h !== g) clear = Math.min(clear, dist(p, rot(q, s * step)) - gRadius[g] - gRadius[h] - o.gap); });
         }
-        if (score > bestScore) { bestScore = score; best = p; }
+        if (clear < 0) continue;
+        const score = Math.hypot(p.x, p.y) + rng() * 0.6 * SPACING;
+        if (score < bestScore) { bestScore = score; best = p; }
       }
-      if (!best || bestScore < 0) ok = false; else centres0.push(best);
     }
-    if (ok) break;
-    R *= 1.06;
+    centres0[g] = best;
   }
 
   // Planets of sector 0, then rotate to every sector.
@@ -126,6 +129,7 @@ function generate(o: Options): MapSample {
     centres0.forEach((c, g) => { galaxyCentres.push(rot(c, s * step)); galaxyRadius.push(gRadius[g]); });
     local.forEach((l, i) => planets.push({ ...rot(l.p, s * step), sector: s, local: i, galaxy: s * k + l.galaxy, sub: -1 }));
   }
+  const R = Math.max(...planets.map((p) => Math.hypot(p.x, p.y))) + 0.5 * SPACING;
   const pid = (sector: number, localIdx: number): number => ((sector % o.players) + o.players) % o.players * n + localIdx;
 
   // Routes inside each galaxy: Gabriel graph of its planets (contains the minimum spanning tree, so connected).
@@ -142,8 +146,11 @@ function generate(o: Options): MapSample {
   }
 
   // Routes between neighbouring galaxies: Gabriel graph of the galaxy centres, 2–3 random short pairs per edge.
+  const intraLens = routes.map((rt) => dist(planets[rt.a], planets[rt.b])).sort((x, y) => x - y);
+  const maxLink = MAX_LINK_UNITS * intraLens[Math.floor(intraLens.length / 2)];
   const gEdges = gabriel(galaxyCentres);
   const done = new Set<string>();
+  const pending: { a: number; b: number; d: number }[] = []; // galaxy pairs too far apart for a one-round link
   for (const [ga, gb] of gEdges) {
     const orbitKey = (a: number, b: number): string => {
       // canonical key of the edge's rotation orbit
@@ -159,8 +166,9 @@ function generate(o: Options): MapSample {
     done.add(ok);
     const inA = planets.map((p, i) => (p.galaxy === ga ? i : -1)).filter((i) => i >= 0);
     const inB = planets.map((p, i) => (p.galaxy === gb ? i : -1)).filter((i) => i >= 0);
-    const pairs = inA.flatMap((a) => inB.map((b) => ({ a, b, d: dist(planets[a], planets[b]) }))).sort((x, y) => x.d - y.d).slice(0, 7);
-    const want = randInt(rng, 2, 3);
+    const pairs = inA.flatMap((a) => inB.map((b) => ({ a, b, d: dist(planets[a], planets[b]) }))).sort((x, y) => x.d - y.d).filter((x, i) => i === 0 || x.d <= maxLink).slice(0, 7);
+    if (pairs[0].d > maxLink) { pending.push(pairs[0]); continue; }
+    const want = randInt(rng, o.linksMin, o.linksMax);
     const used = new Set<number>();
     let got = 0;
     while (got < want && pairs.length) {
@@ -173,6 +181,18 @@ function generate(o: Options): MapSample {
       if (crosses) continue;
       rotated.forEach(([a, b]) => add(a, b, true));
       used.add(pick.a); used.add(pick.b); got++;
+    }
+  }
+
+  // Connectivity fallback: join still separate galaxy groups by their shortest too-long link.
+  const comp = planets.map((_, i) => i);
+  const find = (x: number): number => (comp[x] === x ? x : (comp[x] = find(comp[x])));
+  routes.forEach((rt) => { comp[find(rt.a)] = find(rt.b); });
+  for (const pr of pending.sort((x, y) => x.d - y.d)) {
+    if (find(pr.a) === find(pr.b)) continue;
+    for (let s = 0; s < o.players; s++) {
+      const a = pid(planets[pr.a].sector + s, planets[pr.a].local), b = pid(planets[pr.b].sector + s, planets[pr.b].local);
+      add(a, b, true); comp[find(a)] = find(b);
     }
   }
 
@@ -208,62 +228,77 @@ function generate(o: Options): MapSample {
     const members = planets.filter((p) => p.sector === 0 && p.sub === si).map((p) => planets.indexOf(p));
     const galaxies = new Set(members.map((m) => planets[m].galaxy)).size;
     const attackPoints = members.filter((m) => routes.some((r) => (r.a === m && planets[r.b].sub !== si) || (r.b === m && planets[r.a].sub !== si))).length;
-    const score = members.length + 2 * (galaxies - 1) + attackPoints;
+    const score = members.length * galaxies * attackPoints;
     return { letter: String.fromCharCode(65 + si), size: members.length, galaxies, attackPoints, score, tier: 0 };
   });
-  subs.forEach((s) => { s.tier = s.score <= 6 ? 1 : s.score <= 10 ? 2 : 3; });
+  subs.forEach((s) => { s.tier = s.score <= TIER_1 ? 1 : s.score <= TIER_2 ? 2 : 3; });
 
-  return { planets, routes, galaxyCentres, galaxyRadius, subs, radius: R };
+  // Distance unit as in Deep Space (DDR-012 §2): the median route length.
+  const lens = routes.map((rt) => dist(planets[rt.a], planets[rt.b])).sort((a, b) => a - b);
+  const unit = lens[Math.floor(lens.length / 2)];
+  const longestLink = Math.max(0, ...routes.filter((rt) => rt.inter).map((rt) => dist(planets[rt.a], planets[rt.b]))) / unit;
+  return { planets, routes, galaxyCentres, galaxyRadius, subs, radius: R, unit, longestLink };
 }
 
 // ---------- render ----------
-const SUB_COLOURS = ["#e8a33d", "#4fb3d9", "#8bc34a", "#e26a8d", "#b39ddb", "#4db6ac", "#ffd54f", "#90a4ae", "#f48a5c", "#7986cb"];
 const SECTOR_COLOURS = ["#4fc3f7", "#ef5350", "#66bb6a", "#ffca28"];
 
-function svg(m: MapSample, o: Options): string {
+/** Sector tints as the game draws them (src/client/sectorTint.ts): neighbours get different colours. */
+function tintsOf(m: MapSample): Record<string, string> {
+  const count = Math.max(...m.planets.map((p) => p.sub)) + 1;
+  const list = Array.from({ length: count }, (_, id) => ({ id: String(id), name: "", planetIds: m.planets.map((p, i) => (p.sub === id ? String(i) : "")).filter(Boolean) }));
+  const pts = Object.fromEntries(m.planets.map((p, i) => [String(i), { x: (p.x / m.unit) * 100, y: (p.y / m.unit) * 100 }]));
+  return subSectorTints(list as never, pts);
+}
+
+function svg(m: MapSample, o: Options, tints: Record<string, string>): string {
   const pad = 1.5, R = m.radius + pad, size = 520, sc = size / (2 * R);
-  const X = (p: Pt): number => (p.x + R) * sc, Y = (p: Pt): number => (p.y + R) * sc;
-  const subsPerSector = m.subs.length;
+  const X = (p: Pt): string => ((p.x + R) * sc).toFixed(1), Y = (p: Pt): string => ((p.y + R) * sc).toFixed(1);
+  const per = m.subs.length;
   const parts: string[] = [`<svg viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="sample map">`, `<rect width="${size}" height="${size}" fill="#0b1020"/>`];
-  m.galaxyCentres.forEach((c, g) => parts.push(`<circle cx="${X(c).toFixed(1)}" cy="${Y(c).toFixed(1)}" r="${((m.galaxyRadius[g] + 0.45) * sc).toFixed(1)}" fill="#1b2546" fill-opacity="0.55" stroke="#3a4a80" stroke-dasharray="3 3"/>`));
+  // sector areas: a soft disc per planet in its sector's tint, like the game's tint layer
+  const bySub = new Map<number, Planet[]>();
+  m.planets.forEach((p) => bySub.set(p.sub, [...(bySub.get(p.sub) ?? []), p]));
+  for (const [sub, ps] of bySub) parts.push(`<g fill="${tints[String(sub)]}" fill-opacity="0.22">${ps.map((p) => `<circle cx="${X(p)}" cy="${Y(p)}" r="${(0.7 * m.unit * sc).toFixed(1)}"/>`).join("")}</g>`);
+  m.galaxyCentres.forEach((c, g) => parts.push(`<circle cx="${X(c)}" cy="${Y(c)}" r="${((m.galaxyRadius[g] + 0.35) * sc).toFixed(1)}" fill="none" stroke="#c8d2ff" stroke-opacity="0.35" stroke-dasharray="3 4"/>`));
   for (const r of m.routes) {
     const a = m.planets[r.a], b = m.planets[r.b];
-    parts.push(`<line x1="${X(a).toFixed(1)}" y1="${Y(a).toFixed(1)}" x2="${X(b).toFixed(1)}" y2="${Y(b).toFixed(1)}" stroke="${r.inter ? "#f0b44c" : "#5f6f99"}" stroke-width="${r.inter ? 1.8 : 1.1}"/>`);
+    parts.push(`<line x1="${X(a)}" y1="${Y(a)}" x2="${X(b)}" y2="${Y(b)}" stroke="${r.inter ? "#f0b44c" : "#7f8bb3"}" stroke-width="${r.inter ? 1.8 : 1.1}"/>`);
   }
   const pr = Math.max(3, Math.min(9, 0.22 * sc));
   m.planets.forEach((p) => {
-    const si = p.sub % subsPerSector;
-    const col = SUB_COLOURS[si % SUB_COLOURS.length];
-    parts.push(`<circle cx="${X(p).toFixed(1)}" cy="${Y(p).toFixed(1)}" r="${pr.toFixed(1)}" fill="${col}" stroke="${SECTOR_COLOURS[p.sector]}" stroke-width="1.5"/>`);
-    if (sc > 14) parts.push(`<text x="${X(p).toFixed(1)}" y="${(Y(p) + pr + 8).toFixed(1)}" font-size="8" fill="#cfd8ff" text-anchor="middle">${m.subs[si].letter}</text>`);
+    const col = tints[String(p.sub)];
+    parts.push(`<circle cx="${X(p)}" cy="${Y(p)}" r="${pr.toFixed(1)}" fill="${col}" stroke="${SECTOR_COLOURS[p.sector]}" stroke-width="1.5"/>`);
+    if (sc > 14) parts.push(`<text x="${X(p)}" y="${((p.y + R) * sc + pr + 8).toFixed(1)}" font-size="8" fill="${col}" text-anchor="middle">${m.subs[p.sub % per].letter}</text>`);
   });
   parts.push(`<text x="8" y="16" font-size="12" fill="#cfd8ff">${o.players} players × ${o.perPlayer} = ${o.players * o.perPlayer} planets · seed ${o.seed}</text>`);
   parts.push("</svg>");
   return parts.join("");
 }
 
-function table(m: MapSample): string {
-  const rows = m.subs.map((s, i) => `<tr><td><span class="sw" style="background:${SUB_COLOURS[i % SUB_COLOURS.length]}"></span>${s.letter}</td><td>${s.size}</td><td>${s.galaxies}</td><td>${s.attackPoints}</td><td>${s.score}</td><td><b>+${s.tier}</b></td></tr>`);
-  return `<table><thead><tr><th>Sub-sector</th><th>Planets</th><th>Galaxies</th><th>Attack points</th><th>Score</th><th>Tier</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+function table(m: MapSample, tints: Record<string, string>): string {
+  const rows = m.subs.map((s, i) => `<tr><td><span class="sw" style="background:${tints[String(i)]}"></span>${s.letter}</td><td>${s.size}</td><td>${s.galaxies}</td><td>${s.attackPoints}</td><td>${s.score}</td><td><b>+${s.tier}</b></td></tr>`);
+  return `<table><thead><tr><th>Sector</th><th>Planets</th><th>× Galaxies</th><th>× Attack points</th><th>= Score</th><th>Tier</th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
 }
 
 const configs: [number, number][] = [[2, 9], [2, 18], [3, 15], [2, 25], [4, 25], [3, 33]];
-const variants: { id: string; title: string; mixed: boolean }[] = [
-  { id: "A", title: "Variant A: galaxies as even as possible (≤ 9)", mixed: false },
-  { id: "B", title: "Variant B: galaxies of mixed sizes (4–9)", mixed: true },
+const variants: { id: string; title: string; gap: number }[] = [
+  { id: "C", title: "Close: galaxies touch, a link between galaxies is mostly a one-round flight", gap: 0.05 },
+  { id: "M", title: "Medium: a visible gap, a link between galaxies is mostly a two-round flight", gap: 0.8 },
 ];
 const sections = variants.map((v) => {
   const cards = configs.map(([players, perPlayer], ci) => {
-    const o: Options = { players, perPlayer, maxGalaxy: 9, mixedGalaxies: v.mixed, seed: 1000 + ci * 17 };
+    const o: Options = { players, perPlayer, maxGalaxy: 9, mixedGalaxies: true, seed: 1000 + ci * 17, gap: v.gap, linksMin: 2, linksMax: 3 };
     const m = generate(o);
+    const tints = tintsOf(m);
     const inter = m.routes.filter((r) => r.inter).length;
-    return `<figure><figcaption>${v.id}${ci + 1} · ${m.galaxyCentres.length} galaxies · ${m.routes.length} routes (${inter} between galaxies)</figcaption>${svg(m, o)}${table(m)}</figure>`;
+    return `<figure><figcaption>${v.id}${ci + 1} · ${m.galaxyCentres.length} galaxies · ${m.routes.length} routes (${inter} between galaxies) · longest link between galaxies ${m.longestLink.toFixed(2)} units</figcaption>${svg(m, o, tints)}${table(m, tints)}</figure>`;
   });
   return `<section><h2>${v.title}</h2><div class="grid">${cards.join("")}</div></section>`;
 });
 
 const out = process.argv[2] ?? "galaxy-spike.html";
-writeFileSync(out, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Galaxy spike samples</title><meta name="claude:search" content="Sample star maps for a strategy game prototype, comparing ways to cluster planets into galaxies. Each dark map shows planets as coloured dots grouped in dashed halos, with grey and amber route lines, and a table of region bonus tiers beneath it. A design review sheet of generated map layouts.">
+writeFileSync(out, `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Galaxy spike samples</title><meta name="claude:search" content="Sample star maps for a strategy game prototype, comparing how close clusters of planets (galaxies) sit to each other. Each dark map shows planets on softly tinted sector areas, dashed galaxy outlines, grey and amber route lines, and a table of sector bonus tiers beneath it. A design review sheet of generated map layouts.">
 <style>
 *{box-sizing:border-box;min-width:0}:root{color-scheme:dark}body{overflow-x:clip;font-family:system-ui,sans-serif;background:#070a14;color:#dde3ff;margin:0;padding:24px;line-height:1.45}
 h1{margin:0 0 8px}h2{margin:32px 0 12px}p,li{max-width:820px}
@@ -272,23 +307,23 @@ figure{margin:0;background:#0f1428;border:1px solid #243058;border-radius:10px;p
 figcaption{font-size:13px;margin-bottom:6px;color:#aab5e6}svg{max-width:100%;height:auto;display:block}
 table{border-collapse:collapse;font-size:12px;margin-top:8px;width:100%}th,td{border-bottom:1px solid #243058;padding:3px 6px;text-align:left}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
-.key span{display:inline-block;margin-right:16px}
 </style></head><body>
-<h1>Galaxy spike: sample maps (T184)</h1>
-<p>Throwaway samples for a <code>clusters</code> distribution, for the owner to pick from before DDR-014 is written. Every map is one player's slice, rotated to every player.</p>
+<h1>Galaxy spike: sample maps, round 2 (T184)</h1>
+<p>Galaxies of mixed sizes (4–9 planets), as picked. This round compares how close the galaxies sit, because in Deep Space the gap decides how a fleet gets from one galaxy to the next. Galaxies are now packed from the centre outwards, so the sectors form one connected space. Every map is one player's slice, rotated to every player (the ring colour of a planet shows the player).</p>
 <ul>
-<li><b>Galaxies</b> (dashed halos): at most 9 planets at the fixed spacing, empty space between galaxies.</li>
-<li><b>Routes</b>: grey inside a galaxy (natural neighbours), amber between neighbouring galaxies (2–3 random short links per galaxy pair).</li>
-<li><b>Sub-sectors</b> (planet fill and letter): 2–6 planets each, grown by distance and independent of the galaxies, so one can span two galaxies. The ring colour shows the player sector.</li>
-<li><b>Bonus tier</b>: score = planets + 2 per extra galaxy spanned + attack points (planets with a route out of the sub-sector); score ≤ 6 → +1, ≤ 10 → +2, higher → +3.</li>
+<li><b>Galaxies</b> (dashed outlines): 4–9 planets at the fixed spacing. The gap between galaxies is the only thing that differs between the two sections.</li>
+<li><b>Routes</b>: grey inside a galaxy, amber between neighbouring galaxies (2–3 per galaxy pair, a setting). <b>1 unit</b> is the median route length, the Deep Space distance unit: a fleet flies 1 unit per round, and with <code>maxFlightRounds</code> 1 a flight may be at most about 1.15 units. Each caption gives the longest link between galaxies on that map.</li>
+<li><b>Sectors</b> (tinted areas, coloured as in the game): 2–6 planets each, grown by distance, so a sector can span two galaxies.</li>
+<li><b>Bonus tier</b>: score = planets × galaxies spanned × attack points (planets with a route out of the sector); score ≤ ${TIER_1} → +1, ≤ ${TIER_2} → +2, higher → +3.</li>
 </ul>
 ${sections.join("")}
 </body></html>`);
 console.log(`wrote ${out}`);
 
 // ---------- self-check (printed, not asserted) ----------
+const allScores: number[] = [], linksC: number[] = [], linksM: number[] = [];
 for (const [players, perPlayer] of configs) for (const mixed of [false, true]) for (let seed = 1; seed <= 20; seed++) {
-  const m = generate({ players, perPlayer, maxGalaxy: 9, mixedGalaxies: mixed, seed });
+  const m = generate({ players, perPlayer, maxGalaxy: 9, mixedGalaxies: true, seed, gap: mixed ? 0.8 : 0.05, linksMin: 2, linksMax: 3 });
   const adj = m.planets.map(() => [] as number[]);
   m.routes.forEach((r) => { adj[r.a].push(r.b); adj[r.b].push(r.a); });
   const seen = new Set([0]); const q = [0];
@@ -301,6 +336,10 @@ for (const [players, perPlayer] of configs) for (const mixed of [false, true]) f
   let minD = Infinity;
   for (let i = 0; i < m.planets.length; i++) for (let j = i + 1; j < m.planets.length; j++) minD = Math.min(minD, dist(m.planets[i], m.planets[j]));
   const bad = seen.size !== m.planets.length || crossings > 0 || minD < 0.6 || m.planets.length !== players * perPlayer;
-  if (bad) console.log(`BAD ${players}x${perPlayer} mixed=${mixed} seed=${seed}: connected=${seen.size}/${m.planets.length} crossings=${crossings} minDist=${minD.toFixed(2)}`);
+  allScores.push(...m.subs.map((x) => x.score)); (mixed ? linksM : linksC).push(m.longestLink);
+  if (bad) console.log(`BAD ${players}x${perPlayer} gap=${mixed ? 0.8 : 0.05} seed=${seed}: connected=${seen.size}/${m.planets.length} crossings=${crossings} minDist=${minD.toFixed(2)}`);
 }
+const q = (a: number[], f: number): number => [...a].sort((x, y) => x - y)[Math.floor(f * (a.length - 1))];
+console.log(`scores: n=${allScores.length} p33=${q(allScores, 0.33)} p50=${q(allScores, 0.5)} p67=${q(allScores, 0.67)} max=${q(allScores, 1)}`);
+console.log(`longest link (units) close: median=${q(linksC, 0.5).toFixed(2)} max=${q(linksC, 1).toFixed(2)} · medium: median=${q(linksM, 0.5).toFixed(2)} max=${q(linksM, 1).toFixed(2)}`);
 console.log("self-check done");
