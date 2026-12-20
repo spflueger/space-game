@@ -5,6 +5,7 @@ import { cardActionCost, cardDef, hasSecondary, playCredits, playEffects, playNe
 import { allyBonuses } from "../engine/ally.js";
 import { BLOCKADE_MIN_UNITS, FLEET_REF, SEND_REF, cardKeywords, targetKindOf } from "../engine/keywords.js";
 import { capitalOf } from "../engine/capital.js";
+import { LANE_MAX_FLIGHT_ROUNDS } from "../engine/deepSpace.js";
 import type { Rng } from "../utils/prng.js";
 
 /** The net actions of the round's locked plays (cost minus +Actions, DDR-010 §2–§3). */
@@ -85,7 +86,8 @@ export function botOrders(
     if (deep && maxRounds !== Infinity) {
       const a = view.planets[r.from]?.position;
       const b = view.planets[r.to]?.position;
-      if (!a || !b || flightRoundsTo(deep, a, b, true) > maxRounds) continue;
+      // A shown lane may take up to 2 rounds (DDR-014 §4)
+      if (!a || !b || flightRoundsTo(deep, a, b, true) > Math.max(maxRounds, LANE_MAX_FLIGHT_ROUNDS)) continue;
     }
     if (!adj[r.from]) adj[r.from] = [];
     adj[r.from]!.push(r.to);

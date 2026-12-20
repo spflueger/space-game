@@ -1,6 +1,6 @@
 import type { Fleet, Order, Point } from "../types.js";
 import type { PlayerView } from "../engine/view.js";
-import { RANGE_PER_SCAN_STEP } from "../engine/deepSpace.js";
+import { RANGE_PER_SCAN_STEP, flightLimit } from "../engine/deepSpace.js";
 import { equipEffect } from "../engine/equip.js";
 import { findClosestPlanetAtPoint, type RenderMapModel } from "./render.js";
 import { fleetRef, queuedFleetAssault } from "./cards.js";
@@ -200,10 +200,11 @@ export function maxFlightRounds(view: PlayerView): number {
  * Why a flight from `from` to a target id (planet or "@x,y") is longer than the room allows
  * (DDR-012 §4, owner Q30), or null; the server rejects such orders.
  */
-export function flightTooFar(view: PlayerView, from: Point | null | undefined, targetId: string): string | null {
-  const max = maxFlightRounds(view);
-  if (max <= 0 || !from) return null;
+export function flightTooFar(view: PlayerView, from: Point | null | undefined, targetId: string, originId?: string): string | null {
   const point = parsePointTarget(targetId);
+  // A flight along a shown lane may take up to 2 rounds (DDR-014 §4)
+  const max = flightLimit(maxFlightRounds(view), !point && originId !== undefined && isLaneFlight(view, originId, targetId));
+  if (max <= 0 || !from) return null;
   const to = point ?? view.planets[targetId]?.position;
   const rounds = to ? flightRoundsTo(view, from, to, !point) : null;
   return rounds !== null && rounds > max ? `Too far: ${roundsLabel(rounds)}, at most ${roundsLabel(max)} per flight` : null;
@@ -237,7 +238,7 @@ export function flightPreview(
   const supply = opts.supply ?? view.deepSpace.supplyRounds;
   const roundsInSpace = toPlanet ? rounds - 1 : rounds;
   const outOfSupplies = !opts.onLane && roundsInSpace > supply;
-  const max = maxFlightRounds(view);
+  const max = flightLimit(maxFlightRounds(view), opts.onLane === true);
   const tooFar = max > 0 && rounds > max;
   const label = tooFar
     ? `${roundsLabel(rounds)} · too far (max ${roundsLabel(max)})`

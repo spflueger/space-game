@@ -120,6 +120,23 @@ describe("Deep Space map helpers (DDR-012)", () => {
     expect(m!.tooltip).toContain("flying to");
   });
 
+  it("lets a send along a shown lane take 2 rounds (DDR-014 §4)", () => {
+    const v = view();
+    v.deepSpace!.maxFlightRounds = 1;
+    v.planets.c = { id: "c", name: "C", ownerId: null, forces: null, productionRate: 1, position: { x: 0.7, y: 0.5 } };
+    // c is 2 rounds away: too far in open space, fine along a lane
+    expect(getReachablePlanetIds(v, "a")).toEqual(["b"]);
+    expect(flightTooFar(v, { x: 0.5, y: 0.5 }, "c", "a")).toMatch(/^Too far/);
+    expect(flightPreview(v, { x: 0.5, y: 0.5 }, { x: 0.7, y: 0.5 }, true, { onLane: true })!.tooFar).toBe(false);
+    v.routes = [
+      { from: "a", to: "c", distance: 1 },
+      { from: "c", to: "a", distance: 1 },
+    ];
+    expect(getReachablePlanetIds(v, "a")).toEqual(["b", "c"]);
+    expect(flightTooFar(v, { x: 0.5, y: 0.5 }, "c", "a")).toBeNull();
+    expect(addSendForcesOrder(createOrderDraftState(v), v, "a", "c", 2).success).toBe(true);
+  });
+
   it("refuses flights longer than the room's limit and says so on the drag label (owner Q30)", () => {
     const v = view();
     v.deepSpace!.maxFlightRounds = 1;

@@ -3,6 +3,7 @@ import {
   DEFAULT_HIT_RADIUS,
   attritionLoss,
   distanceToSegment,
+  flightLimit,
   flightRounds,
   planetAtPoint,
   planetsNearSegment,
@@ -282,6 +283,30 @@ describe("Deep Space DEV and spectator views (god mode)", () => {
     expect(v.spottedFleets!.some((f) => "target" in f)).toBe(false);
     expect(v.planets.b!.ownerUnknown).toBe(true);
     expect(v.planets.d).toBeUndefined();
+  });
+});
+
+describe("lane flights up to 2 rounds (DDR-014 §4)", () => {
+  it("raises the limit to 2 rounds on a lane only, and keeps no limit as none", () => {
+    expect(flightLimit(1, true)).toBe(2);
+    expect(flightLimit(1, false)).toBe(1);
+    expect(flightLimit(3, true)).toBe(3);
+    expect(flightLimit(0, true)).toBe(0);
+  });
+
+  it("accepts a 2-round send along a shown lane with maxFlightRounds 1, not in open space or a 3-round lane", () => {
+    const s = state();
+    s.discovered!["player-1"] = ["a", "b", "c", "d"];
+    const one = { ...config, maxFlightRounds: 1 } as GameConfig;
+    // c is 2 units from a: refused in open space, accepted once a lane a–c exists
+    expect(validateOrders(s, "player-1", [send("c", 3)], one).rejectedOrders[0]?.reason).toMatch(/^Too far/);
+    s.routes.push({ from: "a", to: "c", distance: 1 }, { from: "c", to: "a", distance: 1 });
+    expect(validateOrders(s, "player-1", [send("c", 3)], one).rejectedOrders).toEqual([]);
+    // d is 4 units away: a lane does not help beyond 2 rounds
+    s.routes.push({ from: "a", to: "d", distance: 1 }, { from: "d", to: "a", distance: 1 });
+    expect(validateOrders(s, "player-1", [send("d", 3)], one).rejectedOrders[0]?.reason).toBe("Too far: 4 rounds, at most 2 rounds per flight");
+    // A point 1.5 units away stays refused
+    expect(validateOrders(s, "player-1", [send("", 3, { x: 0.45, y: 0.5 })], one).rejectedOrders).toHaveLength(1);
   });
 });
 

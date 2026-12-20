@@ -34,7 +34,7 @@ link up into the known network of lanes, which then are the safe paths.
 | `scanRange` | `1.5` | Range of a Scan in this mode (distance units) |
 | `scanShowsOwner` | `false` | A Scan also shows owners without the Decoder card |
 | `strandedOrderCostsAction` | `false` | Whether giving a stranded fleet a new target costs an action |
-| `maxFlightRounds` | `1` | Most rounds one Send or Fly order may fly (0 = no limit, 0–5; owner Q30, §4.1) |
+| `maxFlightRounds` | `1` | Most rounds one Send or Fly order may fly (0 = no limit, 0–5; owner Q30, §4.1); a lane flight may take up to 2 ([DDR-014 §4](./DDR-014-galaxies.md#4-deep-space-flights-along-lanes)) |
 
 ### 2. Distance
 1. **One distance unit** is the map's typical neighbour distance: the median length of its routes

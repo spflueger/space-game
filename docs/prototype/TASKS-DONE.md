@@ -1177,3 +1177,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/PixiMap.tsx`, lobby settings, `src/client/settingHelp.ts`
   - Build: faint galaxy outlines, sector tier on the map, lobby options `clusters`, `galaxyGap`, `galaxyLinks`; delete `scripts/galaxySpike.ts`
   - Tests: render model and settings tests
+- [x] **T195. Deep Space: lane flights up to 2 rounds** ([DDR-014 §4](../decisions/domain/DDR-014-galaxies.md#4-deep-space-flights-along-lanes))
+  - Files: `src/engine/deepSpace.ts`, its test, client drag label if needed
+  - Build: a flight along a shown lane may take up to 2 rounds whatever `maxFlightRounds`; open space keeps the limit; bots too
+  - Tests: 2-round lane accepted with `maxFlightRounds` 1, same distance in open space rejected
+  - Depends on: T192

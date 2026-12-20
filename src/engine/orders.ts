@@ -14,7 +14,7 @@ import { allyBonuses } from "./ally.js";
 import { cardKeywords, keywordHandler, moveKey, type ValidateContext } from "./keywords.js";
 import { CAPITAL_RELOCATION_COST, relocationRejection } from "./capital.js";
 import { isTradeRow, tradeBuyPrice } from "./tradeRow.js";
-import { DEFAULT_MAX_FLIGHT_ROUNDS, flightTooLong, knownPlanets, onMap } from "./deepSpace.js";
+import { DEFAULT_MAX_FLIGHT_ROUNDS, flightLimit, flightTooLong, isLaneFlight, knownPlanets, onMap } from "./deepSpace.js";
 
 /**
  * Card orders: no action of their own (a card may use actions through its Action keyword). A
@@ -201,9 +201,9 @@ function validateOrdersWithBonus(
   const known = deep ? knownPlanets({ planets: state.planets, discovered: state.discovered }, playerId) : null;
   /** Deep Space (DDR-012 §4, owner Q30): why a flight from `from` to the order's target is too long */
   const maxRounds = config.maxFlightRounds ?? DEFAULT_MAX_FLIGHT_ROUNDS;
-  const tooLong = (from: { x: number; y: number } | undefined, toPlanetId: string, toPoint: { x: number; y: number } | undefined) => {
+  const tooLong = (from: { x: number; y: number } | undefined, toPlanetId: string, toPoint: { x: number; y: number } | undefined, onLane = false) => {
     const to = toPlanetId ? state.planets[toPlanetId]?.position : toPoint;
-    return deep && from && to ? flightTooLong(from, to, toPlanetId !== "", state.space!, maxRounds) : null;
+    return deep && from && to ? flightTooLong(from, to, toPlanetId !== "", state.space!, flightLimit(maxRounds, onLane)) : null;
   };
   const flown = new Set<string>();
   /** Tags of the accepted sends (DDR-012 §7: card plays name them as `send:<tag>`) */
@@ -364,7 +364,9 @@ function validateOrdersWithBonus(
           : !onMap(sendOrder.toPoint)
           ? "The target must be a point on the map"
           : null;
-        const far = bad ? null : tooLong(state.planets[order.planetId]?.position, toPlanet, sendOrder.toPoint);
+        // A flight along a shown lane may take up to 2 rounds (DDR-014 §4)
+        const lane = !bad && !!toPlanet && isLaneFlight(state, playerId, order.planetId, toPlanet);
+        const far = bad ? null : tooLong(state.planets[order.planetId]?.position, toPlanet, sendOrder.toPoint, lane);
         if (far) {
           rejectedOrders.push({ order, reason: far });
           continue;

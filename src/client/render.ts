@@ -1,3 +1,4 @@
+import { flightLimit } from "../engine/deepSpace.js";
 import type { PlayerView, PlanetView } from "../engine/view.js";
 import { planetSpacing } from "./mapDetail.js";
 import type { Order } from "../types.js";
@@ -57,10 +58,13 @@ export function getReachablePlanetIds(view: PlayerView, originPlanetId: string):
   if (view.deepSpace) {
     const ds = view.deepSpace;
     const from = view.planets[originPlanetId]?.position;
-    const reach = ds.maxFlightRounds > 0 ? ds.maxFlightRounds * ds.unit + ds.hitRadius : Infinity;
+    const reachOf = (rounds: number) => (rounds > 0 ? rounds * ds.unit + ds.hitRadius : Infinity);
+    // A shown lane may take up to 2 rounds (DDR-014 §4)
+    const lanes = new Set(view.routes.filter((r) => r.from === originPlanetId).map((r) => r.to));
     return Object.keys(view.planets).filter((id) => {
       if (id === originPlanetId) return false;
       const to = view.planets[id]?.position;
+      const reach = reachOf(flightLimit(ds.maxFlightRounds, lanes.has(id)));
       return !from || !to || Math.hypot(from.x - to.x, from.y - to.y) <= reach + 1e-9;
     });
   }
