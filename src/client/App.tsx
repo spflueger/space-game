@@ -186,6 +186,7 @@ import { SurrenderDialog } from "./components/SurrenderDialog.js";
 import { readyRoster } from "./readyState.js";
 import { createTabSync, type TabSync } from "./tabSync.js";
 import { applyServerPlanning, draftAfterPoll, draftFromOrders, sameOrders } from "./orders.js";
+import { createSerialQueue, readyAfterSync } from "./orderSync.js";
 import type { PlayerView } from "../engine/view.js";
 import type { Order, TurnEvent } from "../types.js";
 
@@ -825,8 +826,12 @@ export function App() {
     [view, orderDraft, playerId]
   );
 
+  // ADR-002 §5: order syncs and Ready reach the server one after another, in the order sent
+  const serverQueueRef = useRef(createSerialQueue());
+
+  /** Sends the draft's orders (queued behind earlier syncs); true when the server accepted them. */
   const syncOrders = useCallback(
-    async (draft: OrderDraftState, gameId: string) => {
+    (draft: OrderDraftState, gameId: string): Promise<boolean> => serverQueueRef.current(async () => {
       try {
         const res = await apiFetch(`/api/games/${gameId}/orders`, {
           method: "POST",
@@ -846,7 +851,9 @@ export function App() {
             setOrderDraft((d) => (d && sameOrders(d.orders, draft.orders) ? applyServerPlanning(d, latestView, data.planning) : d));
           }
           notifyTabs(gameId);
-        } else if (Array.isArray(data?.rejections) && data.rejections.length > 0) {
+          return true;
+        }
+        if (Array.isArray(data?.rejections) && data.rejections.length > 0) {
           // ADR-002: a rejection is shown, and the draft goes back to the orders the server holds
           showTacticalToast(`Order rejected: ${data.rejections[0].reason}`, "error");
           if (Array.isArray(data.pendingOrders) && latestView) {
@@ -854,10 +861,12 @@ export function App() {
             setOrderDraft(data.planning ? applyServerPlanning(held, latestView, data.planning) : held);
           }
         }
+        return false;
       } catch (err) {
         console.error("Failed to auto-sync orders:", err);
+        return false;
       }
-    },
+    }),
     [notifyTabs, showTacticalToast]
   );
 
@@ -2789,12 +2798,20 @@ export function App() {
     } else {
       try {
         soundEngine.click();
-        await syncOrders(orderDraft, currentGameId);
-        await apiFetch(`/api/games/${currentGameId}/ready`, {
-          method: "POST",
-        });
-        setIsReady(true);
-        notifyTabs(currentGameId);
+        const gameId = currentGameId;
+        // ADR-002 §5: Ready only after the server accepted these orders, behind every earlier sync
+        const ready = await readyAfterSync(
+          () => syncOrders(orderDraft, gameId),
+          () =>
+            serverQueueRef.current(async () => {
+              const res = await apiFetch(`/api/games/${gameId}/ready`, { method: "POST" });
+              const data = await res.json().catch(() => null);
+              return res.ok && data?.ready === true;
+            })
+        );
+        // The server's ready flag, not the click, is what the button shows
+        setIsReady(ready === true);
+        notifyTabs(gameId);
         await fetchState();
       } catch (err) {
         console.error("Failed to mark ready:", err);
