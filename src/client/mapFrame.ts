@@ -148,3 +148,17 @@ export function cameraToFit(
   const cy = (bounds.minY + bounds.maxY) / 2;
   return { zoom, panX: vb.x + vb.w / 2 - cx * zoom, panY: vb.y + visibleH / 2 - cy * zoom };
 }
+
+/** The camera at `zoom` (kept within its limits) with `point` in the middle of the uncovered area (T180). */
+export function cameraToCentre(
+  point: { x: number; y: number },
+  zoom: number,
+  frame: MapFrame,
+  minZoom = MIN_ZOOM,
+  maxZoom = MAX_ZOOM
+): CameraState {
+  const vb = frameViewBox(frame);
+  const visibleH = Math.max(1, frame.height - frameInset(frame)) * unitsPerPx(frame);
+  const z = Math.max(minZoom, Math.min(maxZoom, zoom));
+  return { zoom: z, panX: vb.x + vb.w / 2 - point.x * z, panY: vb.y + visibleH / 2 - point.y * z };
+}

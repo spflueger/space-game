@@ -1122,3 +1122,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/camera.ts`, its test, `src/client/App.tsx`
   - Build: `cameraToFit(bounds, frame, pad)`; at `far` a tap on a sub-sector's area or label sets the camera to fit its planets (clamped to the zoom limits)
   - Tests: fit maths (wide and tall frames, a single planet, the zoom clamp)
+- [x] **T180. Home button**
+  - Files: `src/client/App.tsx`, `src/client/camera.ts`, its test
+  - Build: a ⌂ map-control button (key H) centres the own capital at `near` detail; hidden without a capital
+  - Tests: `cameraToCentre` maths
