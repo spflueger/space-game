@@ -57,8 +57,9 @@ market and the trade row with blind bids. Everyone buys at the same time.
   plays it. On touch, a tap selects a card: it slides out, fully visible, and tapping it again
   plays it. Dragging plays it on both; there is no Play button. Playing opens the card's usual
   targeting, choice or confirm step (owner playtest 2026-12-20); a choice or confirm bar sits
-  just above the lifted card, never behind it. When the hand has more cards than stay
-  readable, a few are shown clearly and the player swipes (or scrolls) along the fan to the rest.
+  just above the lifted card, never behind it. On large screens the hand widens for extra
+  cards, up to the screen's width. When the hand has more cards than stay readable on the
+  screen, a few are shown clearly and the player swipes (or scrolls) along the fan to the rest.
 
 ## Gameplay Implications
 - Buys are planned without knowing the round's result, as before; the market phase only gives

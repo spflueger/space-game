@@ -31,7 +31,7 @@ import { drawStaggerMs } from "../cardMotion.js";
 import { marketSummary, type SheetCardTab } from "../marketView.js";
 import { MarketView } from "./MarketView.js";
 import { HandFan } from "./HandFan.js";
-import { fanTap } from "../handFan.js";
+import { fanSlots, fanTap } from "../handFan.js";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
 const COLOUR: Readonly<Record<CardColour, string>> = {
@@ -350,7 +350,7 @@ export function CardPanel({
         ) : (
           <HandFan
             selected={activeIndex >= 0 ? activeIndex : null}
-            slots={cards.handSize}
+            slots={fanSlots(cards.handSize, cards.hand.length)}
             decision={decisionOnCard ? decision : undefined}
             items={handSlots.map(({ id, slot }, i) => ({
               key: i >= hand.length - drawn ? `${id}-${slot}-${motion?.key}` : `${id}-${slot}`,

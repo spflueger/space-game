@@ -27,7 +27,7 @@ export function HandFan({
   items: readonly HandFanItem[];
   /** Index in `items` of the selected card, or null */
   selected: number | null;
-  /** The room's hand size: the card bar keeps the width of a full hand (owner 2026-12-18) */
+  /** Cards the card bar makes room for (`fanSlots`): its width does not change as cards are played */
   slots?: number;
   /** A choice or confirm step of the selected card: shown just above it, not covered by it */
   decision?: ComponentChildren;
