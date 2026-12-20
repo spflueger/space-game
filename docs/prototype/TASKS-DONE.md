@@ -1110,3 +1110,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/mapDetail.ts` (new), its test
   - Build: `planetSpacing(points)` = median nearest-neighbour distance (map units); `mapDetailLevel(pxPerSpacing)` → `far` / `mid` / `near`, limits as constants
   - Tests: spacing of grids and of 1–2 planets, level limits, a 12-planet map at default zoom is `near` on desktop and phone
+- [x] **T177. Pixi map draws by detail level**
+  - Files: `src/client/components/PixiMap.tsx`, `src/client/App.tsx`
+  - Build: `mid` drops the force badge and planet ring (dot in owner colour + short name), `far` drops the names too; the selected and reachable planets always keep full detail
+  - Tests: draw-list test per level

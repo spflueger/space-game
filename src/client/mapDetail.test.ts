@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, planetSpacing } from "./mapDetail.js";
+import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, planetDetailParts, planetSpacing } from "./mapDetail.js";
 import { generateLayout } from "../map/layout.js";
 import { DEFAULT_CONFIG } from "../config.js";
 import { MAP_EDGE_MARGIN } from "./render.js";
@@ -59,5 +59,17 @@ describe("mapDetailLevel", () => {
     const spacing = planetSpacing(boardPoints(4, 100));
     expect(mapDetailAt(spacing, 800 / 375, 1)).toBe("far");
     expect(mapDetailAt(spacing, 800 / 375, 3.5)).toBe("near");
+  });
+});
+
+describe("planetDetailParts", () => {
+  it("drops the badge at mid and the name too at far", () => {
+    expect(planetDetailParts("near")).toEqual({ badge: true, name: true });
+    expect(planetDetailParts("mid")).toEqual({ badge: false, name: true });
+    expect(planetDetailParts("far")).toEqual({ badge: false, name: false });
+  });
+
+  it("keeps every detail of a focused planet", () => {
+    expect(planetDetailParts("far", true)).toEqual({ badge: true, name: true });
   });
 });
