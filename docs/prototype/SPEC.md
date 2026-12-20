@@ -169,6 +169,7 @@ Client only. Every sound is synthesized in the browser with the Web Audio API (o
 - `distribution` controls how planets are placed within a sector (the universe is a circle, and the other sectors are rotations of sector 0):
   - `scatter`: evenly spaced, irregular positions. Seeded best-candidate sampling keeps every planet away from all others, including the rotated copies, so the whole disk is filled without overlaps or large holes.
   - `ring`: regular concentric rings, planets spread by circumference, alternate rings offset like a hex pattern.
+  - `clusters`: galaxies of 4–9 planets ([DDR-014](../decisions/domain/DDR-014-galaxies.md)), packed from the centre outwards with `galaxyGap` between them; every planet knows its galaxy. The capital is the planet nearest the `capitalPlacement` spot; with the Hill the centre stays free.
 - **Routes** link natural neighbours only: the **Gabriel graph** of all planets, so routes never cross and have similar lengths, with a connecting backbone so no planet is isolated and every planet can reach every other planet. Edges are decided once and rotated to every sector, so the graph is symmetric. Then, in this order (`generateRoutes` in `src/map/routes.ts`):
   - **Capital links:** every capital gets **3–4 routes** that lead in different directions (they span at least a right angle where the geometry allows), never to another capital, and no two capitals share a neighbour, so capitals are at least 3 steps apart. Tiny maps (e.g. 2 players × 4 planets in rings) may stay below 3.
   - **Extra route groups** (`extraRoutes`, 0–4, default 2): each group adds one short Gabriel route rotated to every sector. Local links come first (planets 2 steps apart), so they add mobility without cross-map shortcuts that would erase chokepoints; they never duplicate or cross a route and never touch a capital that has 4 routes or a dead end kept as a Warp planet. The map preview colours them.
@@ -186,7 +187,8 @@ All knobs live in a single typed `GameConfig` object with a `DEFAULT_CONFIG`. De
 | `seed` | `1` | Seeds map generation and combat dice |
 | `playerCount` | `2` | Players (2–4) |
 | `planetCount` | `12` | Total planets, a multiple of `playerCount`, 2 per player up to 100 ([4](#4-map)) |
-| `distribution` | `scatter` | `scatter` or `ring` |
+| `distribution` | `scatter` | `scatter`, `ring` or `clusters` ([DDR-014](../decisions/domain/DDR-014-galaxies.md)) |
+| `galaxyGap` | `0.25` | `clusters` only: empty space between two galaxies, in planet spacings (0–2) |
 | `extraRoutes` | `2` | 0–4 symmetric extra route groups on top of the base routes ([4](#4-map)) |
 | `capitalPlacement` | `innerRing` | `outerEdge`, `innerRing`, `nearCenter` or `randomSymmetric` ([4](#4-map)) |
 | `routeDistance` | `1` | Transit rounds per route (uniform in v1) |

@@ -1,6 +1,7 @@
 import type { CapitalPlacement, GameConfig } from "../config.js";
 import type { Planet } from "../types.js";
 import { createRng } from "../utils/prng.js";
+import { DEFAULT_GALAXY_GAP, clusterSector } from "./clusters.js";
 
 export interface PlanetLayoutResult {
   planets: Record<string, Planet>;
@@ -315,12 +316,30 @@ export function generateLayout(config: GameConfig): PlanetLayoutResult {
   const sectorAngle = (2 * Math.PI) / playerCount;
 
   const protoPlanets: ProtoPlanetShape[] = [];
+  /** Galaxy of each sector-0 planet (`clusters` only, DDR-014) */
+  let galaxyOf: number[] | undefined;
+  let galaxiesPerSector = 0;
 
   const placement = config.capitalPlacement ?? "innerRing";
   const home = capitalShape(placement, playerCount, rng);
   if (planetsPerSector === 1) {
     // Only home planets
     protoPlanets.push(home);
+  } else if (distribution === "clusters") {
+    const hill = (config.victoryCondition ?? "elimination") === "hill";
+    const cl = clusterSector(planetsPerSector, playerCount, config.galaxyGap ?? DEFAULT_GALAXY_GAP, hill, rng);
+    // Scale the spacings into the unit disk, then make the planet nearest the capital spot the home
+    const scale = MAX_PLANET_RADIUS / Math.max(...cl.planets.map((p) => p.r));
+    const shapes = cl.planets.map((p) => ({ r: p.r * scale, theta: p.theta }));
+    const gap = (a: ProtoPlanetShape) => Math.hypot(a.r * Math.cos(a.theta) - home.r * Math.cos(home.theta), a.r * Math.sin(a.theta) - home.r * Math.sin(home.theta));
+    let homeIndex = 0;
+    shapes.forEach((sh, i) => {
+      if (gap(sh) < gap(shapes[homeIndex]!)) homeIndex = i;
+    });
+    const order = [homeIndex, ...shapes.map((_, i) => i).filter((i) => i !== homeIndex)];
+    protoPlanets.push(...order.map((i) => shapes[i]!));
+    galaxyOf = order.map((i) => cl.planets[i]!.galaxy);
+    galaxiesPerSector = cl.galaxiesPerSector;
   } else if (distribution === "ring") {
     protoPlanets.push(...withRingCapital(ringSector(planetsPerSector, playerCount), home));
   } else {
@@ -355,6 +374,7 @@ export function generateLayout(config: GameConfig): PlanetLayoutResult {
         productionRate: passiveProduction,
         sector: s,
         position: { x, y },
+        ...(galaxyOf ? { galaxy: s * galaxiesPerSector + galaxyOf[i]! } : {}),
       };
 
       planets[id] = planet;

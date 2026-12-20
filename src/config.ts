@@ -1,7 +1,8 @@
 import { DEFAULT_MAX_FLIGHT_ROUNDS } from "./engine/deepSpace.js";
+import { MAX_GALAXY_GAP } from "./map/clusters.js";
 import { DEEP_SPACE_MARKET, DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, MIN_STARTING_DECK, deckCountsErrors, deckSize } from "./engine/cards.js";
 
-export type MapDistribution = "scatter" | "ring";
+export type MapDistribution = "scatter" | "ring" | "clusters";
 /** Where the starting capitals sit on the map (SPEC §4) */
 export type CapitalPlacement = "outerEdge" | "innerRing" | "nearCenter" | "randomSymmetric";
 export const CAPITAL_PLACEMENTS: readonly CapitalPlacement[] = Object.freeze(["outerEdge", "innerRing", "nearCenter", "randomSymmetric"]);
@@ -90,8 +91,10 @@ export interface GameConfig {
   playerCount: number;
   /** Total planets, must be divisible by playerCount */
   planetCount: number;
-  /** Layout distribution within a sector: 'scatter' or 'ring' */
+  /** Layout distribution within a sector: 'scatter', 'ring' or 'clusters' (galaxies, DDR-014) */
   distribution: MapDistribution;
+  /** `clusters` only: empty space between the rims of two galaxies, in planet spacings (0–2, default 0.25) */
+  galaxyGap?: number;
   /** Symmetric extra route groups on top of the base routes (0–4); one group = one route per sector */
   extraRoutes: number;
   /** Where the starting capitals sit: outer edge, inner ring (default), near the centre or random (symmetric) */
@@ -480,10 +483,17 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     });
   }
 
-  if (config.distribution !== "scatter" && config.distribution !== "ring") {
+  if (config.distribution !== "scatter" && config.distribution !== "ring" && config.distribution !== "clusters") {
     errors.push({
       field: "distribution",
-      message: "distribution must be 'scatter' or 'ring'",
+      message: "distribution must be 'scatter', 'ring' or 'clusters'",
+    });
+  }
+
+  if (config.galaxyGap !== undefined && (typeof config.galaxyGap !== "number" || !(config.galaxyGap >= 0 && config.galaxyGap <= MAX_GALAXY_GAP))) {
+    errors.push({
+      field: "galaxyGap",
+      message: `galaxyGap must be between 0 and ${MAX_GALAXY_GAP} planet spacings`,
     });
   }
 

@@ -18,6 +18,8 @@ export interface Planet {
    * group by Warp routes (map generation, at most 2 per player).
    */
   warp?: true;
+  /** Galaxy of a `clusters` map (DDR-014 §1): sector × galaxies per sector + index in the sector */
+  galaxy?: number;
 }
 
 export interface Route {
