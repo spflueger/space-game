@@ -458,7 +458,7 @@ export function AdminPanel({
       sectorBonusPool: [...(formData.sectorBonusPool ?? [])],
       sectorBonusRotation: ["announce", "surprise", "constant"].includes(formData.sectorBonusRotation)
         ? formData.sectorBonusRotation
-        : "announce",
+        : DEFAULT_CONFIG.sectorBonusRotation,
       sectorBonusEveryRounds: Number(formData.sectorBonusEveryRounds),
       // Deep Space (DDR-012); the server validates the ranges
       deepSpace: formData.deepSpace === true,
@@ -1366,10 +1366,10 @@ export function AdminPanel({
                         Sector Bonus Rotation <NewTag />
                       </label>
                       <HelpTip field="sectorBonusRotation" />
-                      <select id="cfg-sectorBonusRotation" name="sectorBonusRotation" value={formData.sectorBonusRotation ?? "announce"} onChange={handleChange}>
+                      <select id="cfg-sectorBonusRotation" name="sectorBonusRotation" value={formData.sectorBonusRotation ?? DEFAULT_CONFIG.sectorBonusRotation} onChange={handleChange}>
                         <option value="announce">announce (next one shown a round ahead)</option>
                         <option value="surprise">surprise (shown when it starts)</option>
-                        <option value="constant">constant (never changes)</option>
+                        <option value="constant">constant (never changes, default)</option>
                       </select>
                     </div>
                     {formData.sectorBonusRotation !== "constant" && (

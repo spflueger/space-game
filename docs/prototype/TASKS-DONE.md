@@ -1182,3 +1182,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: a flight along a shown lane may take up to 2 rounds whatever `maxFlightRounds`; open space keeps the limit; bots too
   - Tests: 2-round lane accepted with `maxFlightRounds` 1, same distance in open space rejected
   - Depends on: T192
+- [x] **T196. Sector bonus in the Deep Space preset, no rotation by default** (owner 2026-12-20)
+  - Files: `src/config.ts`, `src/engine/sectorBonus.ts`, `src/engine/view.ts`, `src/client/components/AdminPanel.tsx`, `src/client/settingHelp.ts`, `src/engine/sectorBonus.test.ts`, DDR-006 §9, DDR-012 §1, SPEC §3.8.1/§5
+  - Build: preset Deep Space sets `sectorBonus: true`; default `sectorBonusRotation` is `constant`
+  - Tests: presets with the sector bonus, default rotation

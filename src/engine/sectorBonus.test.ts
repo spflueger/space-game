@@ -36,9 +36,11 @@ function run(state: GameState, config: GameConfig, rounds: number, orders: Recor
 }
 
 describe("sector bonus settings (DDR-006 §7–§9)", () => {
-  it("is off in every preset but Sectors, and validates the pool, rotation and interval", () => {
+  it("is on only in Sectors and Deep Space, never rotates by default, and validates the pool, rotation and interval", () => {
     expect(DEFAULT_CONFIG.sectorBonus).toBe(false);
-    for (const [name, p] of Object.entries(MODE_PRESETS)) expect(p.sectorBonus).toBe(name === "Sectors");
+    for (const [name, p] of Object.entries(MODE_PRESETS)) expect(p.sectorBonus ?? false).toBe(name === "Sectors" || name === "Deep Space");
+    // Owner 2026-12-20: the bonuses stay where they are unless the host picks a rotation
+    expect(DEFAULT_CONFIG.sectorBonusRotation).toBe("constant");
     expect(validateConfig(SECTORS)).toEqual([]);
     const bad = (c: Partial<GameConfig>) => validateConfig({ ...SECTORS, ...c } as GameConfig).map((e) => e.field);
     expect(bad({ sectorBonusPool: [] })).toContain("sectorBonusPool");
