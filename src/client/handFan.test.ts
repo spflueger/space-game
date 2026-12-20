@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FAN_MAX_ROTATE, FAN_MIN_STEP, FAN_NATURAL_STEP, fanLayout, fanSwipeOffset, fanTap, isFanSwipe, revealOffset } from "./handFan.js";
+import { FAN_MAX_ROTATE, FAN_VISIBLE, FAN_MIN_STEP, FAN_NATURAL_STEP, fanLayout, fanSwipeOffset, fanTap, isFanSwipe, revealOffset } from "./handFan.js";
 
 const card = { cardWidth: 100, cardHeight: 140 };
 
@@ -60,7 +60,7 @@ describe("fanLayout (DDR-013 §5)", () => {
   it("lifts the selected card out of the fan, fully visible and upright, and closes the gap", () => {
     const plain = fanLayout({ count: 5, width: 1200, ...card, selected: null });
     const { cards } = fanLayout({ count: 5, width: 1200, ...card, selected: 1 });
-    expect(cards[1]).toMatchObject({ y: -70, rotate: 0, selected: true, z: 6 });
+    expect(cards[1]).toMatchObject({ y: -140 * (1 - FAN_VISIBLE), rotate: 0, selected: true, z: 6 });
     // The four others form a centred fan of four
     const rest = cards.filter((c) => !c.selected);
     expect((rest[0]!.x + rest[3]!.x) / 2).toBeCloseTo(600);
@@ -81,6 +81,11 @@ describe("fan interaction (DDR-013 §5)", () => {
     expect(fanTap(null, 2, false)).toEqual({ selected: 2, play: false });
     expect(fanTap(2, 2, false)).toEqual({ selected: null, play: true });
     expect(fanTap(2, 4, false)).toEqual({ selected: 4, play: false });
+  });
+
+  it("plays a mouse click at once: hovering already slid the card out", () => {
+    expect(fanTap(null, 2, false, true)).toEqual({ selected: null, play: true });
+    expect(fanTap(4, 2, false, true)).toEqual({ selected: null, play: true });
   });
 
   it("plays at once while a target is picked in the hand", () => {

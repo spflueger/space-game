@@ -52,9 +52,11 @@ market and the trade row with blind bids. Everyone buys at the same time.
   on small screens the market fills the view with a toggle to the map and back; on large screens
   the market is a large panel next to the map.
 - **Fanned hand** (command phase): the hand lies on an arc at the bottom, cards slightly rotated
-  and overlapping, about the top half visible, so cost, name, colour and action cost stay
-  readable. A tap or click selects a card: it slides out of the fan, fully visible. Tapping it
-  again or dragging it plays it; there is no Play button. When the hand has more cards than stay
+  and overlapping, about the top 70% visible, so cost, name, colour and action cost stay
+  readable. With a mouse, hovering a card slides it out of the fan, fully visible, and a click
+  plays it. On touch, a tap selects a card: it slides out, fully visible, and tapping it again
+  plays it. Dragging plays it on both; there is no Play button. Playing opens the card's usual
+  targeting, choice or confirm step (owner playtest 2026-12-20). When the hand has more cards than stay
   readable, a few are shown clearly and the player swipes (or scrolls) along the fan to the rest.
 
 ## Gameplay Implications

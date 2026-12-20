@@ -1,6 +1,6 @@
 /**
- * The fanned hand (DDR-013 §5): cards on a slight arc at the bottom, overlapping, about the top
- * half visible. The selected card slides up out of the fan, fully visible, and the others close
+ * The fanned hand (DDR-013 §5): cards on a slight arc at the bottom, overlapping, the top
+ * FAN_VISIBLE share visible. The selected card slides up out of the fan, fully visible, and the others close
  * the gap. When the hand is too large to stay readable, only a window of cards is spread out and
  * the player swipes along the fan; the rest wait stacked at the edges. Pure: positions only.
  */
@@ -50,6 +50,8 @@ export const FAN_MIN_STEP = 0.5;
 export const FAN_MAX_ROTATE = 12;
 /** How far the outermost card sits lower than the middle one, as a share of the card height. */
 export const FAN_ARC_DEPTH = 0.08;
+/** Share of a card's height the fan shows; `--fan-visible` in style.css must match. */
+export const FAN_VISIBLE = 0.7;
 /** Stacked cards outside the window: px between them. */
 export const FAN_STACK_STEP = 4;
 
@@ -105,8 +107,8 @@ export function fanLayout(input: FanInput): FanLayout {
     cards[selected] = {
       ...cards[selected]!,
       x: Math.min(width - half, Math.max(half, x)),
-      // Only the top half shows in the fan: lifting by half a card shows all of it
-      y: -cardHeight / 2,
+      // Only the top FAN_VISIBLE shows in the fan: lifting by the rest shows all of it
+      y: -cardHeight * (1 - FAN_VISIBLE),
     };
   }
   return { cards, step, offset, maxOffset };
@@ -119,10 +121,17 @@ function arcY(t: number, cardHeight: number): number {
 /**
  * A tap on a hand card (DDR-013 §5): the first tap selects it (it slides out), a tap on the
  * selected card plays it. `direct`: the hand is where a target is picked (Scrap), so the tap
- * plays at once and the selection stays.
+ * plays at once and the selection stays. `mouse`: hovering already slid the card out, so a click
+ * plays it at once and nothing stays selected.
  */
-export function fanTap(selected: number | null, tapped: number, direct: boolean): { selected: number | null; play: boolean } {
+export function fanTap(
+  selected: number | null,
+  tapped: number,
+  direct: boolean,
+  mouse = false,
+): { selected: number | null; play: boolean } {
   if (direct) return { selected, play: true };
+  if (mouse) return { selected: null, play: true };
   if (selected === tapped) return { selected: null, play: true };
   return { selected: tapped, play: false };
 }
