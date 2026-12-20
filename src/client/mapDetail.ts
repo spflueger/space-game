@@ -103,10 +103,14 @@ export interface HomeCameraInput {
   maxZoom: number;
 }
 
+/** Home zooms this much past the `near` limit. */
+export const HOME_DETAIL_MARGIN = 1.1;
+
 /** ⌂ Home (T180): the own capital in the middle, zoomed in at least to `near` detail. */
 export function homeCamera({ home, spacingUnits, frame, defaultCamera, maxZoom }: HomeCameraInput): CameraState | null {
   if (!home) return null;
-  const zoom = Math.max(defaultCamera.zoom, zoomForSpacingPx(spacingUnits, unitsPerPx(frame), NEAR_DETAIL_PX));
+  // A little past the limit, so rounding never leaves Home one step short of full detail
+  const zoom = Math.max(defaultCamera.zoom, zoomForSpacingPx(spacingUnits, unitsPerPx(frame), NEAR_DETAIL_PX * HOME_DETAIL_MARGIN));
   return clampCamera(cameraToCentre(home, zoom, frame, MIN_ZOOM, maxZoom), frame);
 }
 

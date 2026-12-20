@@ -115,6 +115,8 @@ describe("startCamera (T182)", () => {
     const cam = startCamera(input);
     expect(cam).toEqual(homeCamera(input));
     expect(mapDetailAt(spacing, unitsPerPx(phone), cam.zoom)).toBe("near");
+    // not right at the limit, where rounding could fall back to mid
+    expect(mapDetailAt(spacing, unitsPerPx(phone), cam.zoom / 1.05)).toBe("near");
   });
 
   it("keeps the whole board without a capital", () => {
