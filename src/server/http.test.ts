@@ -163,6 +163,27 @@ describe("HTTP API", () => {
     expect(pEnemy.forces).toBeNull();
   });
 
+  it("answers order changes with the server's planning numbers and the orders it holds (ADR-002)", async () => {
+    const { gameId, playerId } = (await makeRequest(port, "/api/games", { method: "POST", body: { startInLobby: false } })).body;
+    const generate = { type: "GENERATE", playerId: "player-1", planetId: "p-0-0" };
+    const send = (orders: unknown[]) =>
+      makeRequest(port, `/api/games/${gameId}/orders`, { method: "POST", headers: { "x-player-id": playerId }, body: { orders } });
+
+    const accepted = await send([generate]);
+    expect(accepted.status).toBe(200);
+    const { budget, actionsLeft, forcesLeft } = accepted.body.planning;
+    expect(budget).toBeGreaterThan(0);
+    expect(actionsLeft).toBe(budget - 1);
+    expect(forcesLeft["p-0-0"]).toBeGreaterThan(0);
+
+    // Too many orders: rejected with reasons, and the answer names the orders the server still holds
+    const rejected = await send(Array.from({ length: budget + 2 }, () => generate));
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.rejections[0].reason).toMatch(/budget|GENERATE/);
+    expect(rejected.body.pendingOrders).toEqual([generate]);
+    expect(rejected.body.planning.actionsLeft).toBe(budget - 1);
+  });
+
   it("validates and accepts orders, then marks ready", async () => {
     const createRes = await makeRequest(port, "/api/games", {
       method: "POST",

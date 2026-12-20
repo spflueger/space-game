@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { addGenerateOrder, addSendForcesOrder, createOrderDraftState, draftFromOrders, sameOrders } from "./orders.js";
+import { addGenerateOrder, addSendForcesOrder, applyServerPlanning, createOrderDraftState, draftAfterPoll, draftFromOrders, sameOrders } from "./orders.js";
 import { createTabSync, TAB_CHANNEL } from "./tabSync.js";
 import { lobbyReadyButtonState, readyButtonState, readyRoster, readyRosterSummary } from "./readyState.js";
 import { roomRow, sortRooms, type RoomSummary } from "./rooms.js";
@@ -45,6 +45,45 @@ describe("draftFromOrders (cross-tab order sync)", () => {
     const a = [{ type: "GENERATE" as const, playerId: "player-1", planetId: "p-0" }];
     expect(sameOrders(a, [...a])).toBe(true);
     expect(sameOrders(a, [])).toBe(false);
+  });
+});
+
+describe("draftAfterPoll (ADR-002: no budget copy outlives its view)", () => {
+  const lobbyView: PlayerView = { ...view, actionBudget: 1 };
+
+  it("takes the new budget when the game starts in round 1 (lobby 1 action, Command Deck 3)", () => {
+    const lobby = { roundInfo: { round: 1, status: "lobby" }, view: lobbyView };
+    const started = { roundInfo: { round: 1, status: "in_progress" }, view };
+    const first = draftAfterPoll(null, lobby, null)!;
+    expect(first.draft.remainingBudget).toBe(1);
+    const after = draftAfterPoll(lobby, started, first.draft)!;
+    expect(after.reset).toBe(true);
+    expect(after.draft.totalBudget).toBe(3);
+    expect(after.draft.remainingBudget).toBe(3);
+  });
+
+  it("keeps the orders but takes budget and forces from a changed view in the same round", () => {
+    const before = { roundInfo: { round: 1, status: "in_progress" }, view: lobbyView };
+    const now = { roundInfo: { round: 1, status: "in_progress" }, view };
+    const draft = addGenerateOrder(createOrderDraftState(lobbyView), lobbyView, "p-0").nextState;
+    expect(draft.remainingBudget).toBe(0);
+    const after = draftAfterPoll(before, now, draft)!;
+    expect(after.reset).toBe(false);
+    expect(after.draft.orders).toEqual(draft.orders);
+    expect(after.draft.remainingBudget).toBe(2);
+    expect(draftAfterPoll(now, { ...now }, after.draft)).toBeNull();
+  });
+});
+
+describe("applyServerPlanning (ADR-002: the server's numbers replace the preview)", () => {
+  it("shows the server's actions and forces left", () => {
+    const draft = addSendForcesOrder(createOrderDraftState(view), view, "p-0", "p-1", 4).nextState;
+    const shown = applyServerPlanning({ ...draft, remainingBudget: 99 }, view, { budget: 3, actionsLeft: 2, forcesLeft: { "p-0": 6 } });
+    expect(shown.totalBudget).toBe(3);
+    expect(shown.remainingBudget).toBe(2);
+    expect(shown.spentBudget).toBe(1);
+    expect(shown.allocatedForcesByPlanet["p-0"]).toBe(4);
+    expect(shown.orders).toEqual(draft.orders);
   });
 });
 

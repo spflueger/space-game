@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { GameSession, DEV_VIEW_WINDOW_MS, HOST_HANDOVER_MS, ONLINE_WINDOW_MS, type Clock } from "./session.js";
-import { DEFAULT_CONFIG, type GameConfig } from "../config.js";
+import { DEFAULT_CONFIG, MODE_PRESETS, type GameConfig } from "../config.js";
 import type { Order } from "../types.js";
 
 class FakeClock implements Clock {
@@ -47,6 +47,17 @@ describe("GameSession", () => {
     planetCount: 6,
     maxRounds: 5,
   };
+
+  it("still says round 1 when the game starts, but with the budget of the applied rules", () => {
+    // The lobby view and the started game share round 1: only the status tells them apart (ADR-002)
+    const session = new GameSession(testConfig, { clock: new FakeClock(), humanPlayerCount: 1, startInLobby: true });
+    expect(session.getPlayerView("player-1").actionBudget).toBe(1);
+    expect(session.getRoundInfo()).toMatchObject({ round: 1, status: "lobby" });
+    session.updateConfig({ ...MODE_PRESETS["Command Deck"], deepSpace: true });
+    session.startGame();
+    expect(session.getRoundInfo()).toMatchObject({ round: 1, status: "in_progress" });
+    expect(session.getPlayerView("player-1").actionBudget).toBe(3);
+  });
 
   it("initializes session with human seat and bot seat", () => {
     const clock = new FakeClock();

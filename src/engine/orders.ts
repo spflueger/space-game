@@ -66,6 +66,54 @@ export function actionBudget(state: Pick<GameState, "planets">, playerId: string
   return ownedPlanetCount * config.actionsPerPlanet;
 }
 
+/** The settings that decide what an order costs. */
+export type OrderCostConfig = Partial<Pick<GameConfig, "retreatCostsAction" | "strandedOrderCostsAction">>;
+
+/**
+ * Actions an order uses from the budget: a RETREAT only with retreatCostsAction (DDR-003 §6), a
+ * Fly only with strandedOrderCostsAction (DDR-012 §4), buys and relocations never, a card play its
+ * action cost minus the actions it gives (DDR-010 §2, can be negative), every other order 1.
+ */
+export function orderActionCost(order: Order, config: OrderCostConfig): number {
+  if (order.type === "PLAY_CARD") return cardActionCost(order.cardId) - (playEffects(order.cardId, order.mode).gainActions ?? 0);
+  if (order.type === "BUY_CARD" || order.type === "RELOCATE_CAPITAL") return 0;
+  if (order.type === "RETREAT") return config.retreatCostsAction === true ? 1 : 0;
+  if (order.type === "FLY") return config.strandedOrderCostsAction === true ? 1 : 0;
+  return 1;
+}
+
+/** A player's planning numbers for a list of accepted orders (ADR-002: the server's answer). */
+export interface OrderPlanning {
+  /** Action budget of the round, before +Actions plays and locked plays */
+  budget: number;
+  /** Actions still free after the orders (locked plays included) */
+  actionsLeft: number;
+  /** Forces still free per own planet after the sends */
+  forcesLeft: Record<string, number>;
+}
+
+/**
+ * The planning numbers of accepted orders (as validateOrders returns them, locked plays
+ * included), so the client can show what the server holds instead of keeping its own copy.
+ */
+export function orderPlanning(
+  state: Pick<GameState, "planets">,
+  playerId: string,
+  acceptedOrders: readonly Order[],
+  config: ActionBudgetConfig & OrderCostConfig
+): OrderPlanning {
+  const budget = actionBudget(state, playerId, config);
+  const spent = acceptedOrders.reduce((n, o) => n + orderActionCost(o, config), 0);
+  const forcesLeft: Record<string, number> = {};
+  for (const planet of Object.values(state.planets)) {
+    if (planet.ownerId === playerId) forcesLeft[planet.id] = planet.forces;
+  }
+  for (const o of acceptedOrders) {
+    if (o.type === "SEND_FORCES" && forcesLeft[o.planetId] !== undefined) forcesLeft[o.planetId] = forcesLeft[o.planetId]! - o.forces;
+  }
+  return { budget, actionsLeft: budget - spent, forcesLeft };
+}
+
 /**
  * Validates a list of orders submitted by a player.
  *

@@ -84,7 +84,6 @@ import {
   PLAYER_COLORS,
 } from "./render.js";
 import {
-  createOrderDraftState,
   addSendForcesOrder,
   removeDraftOrder,
   getPlanetActiveBubbleAction,
@@ -186,7 +185,7 @@ import { apiFetch } from "./playerId.js";
 import { SurrenderDialog } from "./components/SurrenderDialog.js";
 import { readyRoster } from "./readyState.js";
 import { createTabSync, type TabSync } from "./tabSync.js";
-import { draftFromOrders, sameOrders } from "./orders.js";
+import { applyServerPlanning, draftAfterPoll, draftFromOrders, sameOrders } from "./orders.js";
 import type { PlayerView } from "../engine/view.js";
 import type { Order, TurnEvent } from "../types.js";
 
@@ -602,6 +601,9 @@ export function App() {
   }, [mapContainerEl]);
 
   const view = sessionState?.view ?? null;
+  // The latest server view, for answers that arrive after the callback was made (ADR-002)
+  const viewRef = useRef<PlayerView | null>(null);
+  viewRef.current = view;
   const playerId = sessionState?.seat.id ?? currentSeatId ?? "";
 
   // DEV history: the selected past round, shown on the map instead of the live view
@@ -831,18 +833,30 @@ export function App() {
           },
           body: JSON.stringify({ orders: toServerOrders(draft.orders) }),
         });
+        const data = await res.json().catch(() => null);
+        const latestView = viewRef.current;
         if (res.ok) {
-          const data = await res.json();
-          if (typeof data.ready === "boolean") {
+          if (typeof data?.ready === "boolean") {
             setIsReady(data.ready);
           }
+          // ADR-002: the server's numbers replace the preview while the draft is still the one sent
+          if (data?.planning && latestView) {
+            setOrderDraft((d) => (d && sameOrders(d.orders, draft.orders) ? applyServerPlanning(d, latestView, data.planning) : d));
+          }
           notifyTabs(gameId);
+        } else if (Array.isArray(data?.rejections) && data.rejections.length > 0) {
+          // ADR-002: a rejection is shown, and the draft goes back to the orders the server holds
+          showTacticalToast(`Order rejected: ${data.rejections[0].reason}`, "error");
+          if (Array.isArray(data.pendingOrders) && latestView) {
+            const held = draftFromOrders(latestView, data.pendingOrders);
+            setOrderDraft(data.planning ? applyServerPlanning(held, latestView, data.planning) : held);
+          }
         }
       } catch (err) {
         console.error("Failed to auto-sync orders:", err);
       }
     },
-    [notifyTabs]
+    [notifyTabs, showTacticalToast]
   );
 
   const handleOrdersChanged = useCallback(
@@ -922,15 +936,12 @@ export function App() {
 
       const data: GameSessionState = await res.json();
       setSessionState((prev) => {
-        // Reset or init draft on round advance or initial load
-        if (!prev || prev.roundInfo.round !== data.roundInfo.round) {
-          setOrderDraft(createOrderDraftState(data.view));
+        // ADR-002: budget and forces always come from the latest view (new round, game start, Draw plays)
+        if (!prev || prev.roundInfo.round !== data.roundInfo.round || prev.roundInfo.status !== data.roundInfo.status) {
           setSelectedPlanetId(null);
           setActiveHud(null);
-        } else if (JSON.stringify(prev.view.cards?.locked ?? []) !== JSON.stringify(data.view.cards?.locked ?? [])) {
-          // A Draw play locked (DDR-010 §3): same orders, new hand and budget
-          setOrderDraft((d) => (d ? draftFromOrders(data.view, d.orders) : d));
         }
+        setOrderDraft((d) => draftAfterPoll(prev, data, d)?.draft ?? d);
         // Keep the previous view object when the poll brought no change, so the map keeps its scene
         if (prev && JSON.stringify(prev.view) === JSON.stringify(data.view)) {
           return { ...data, view: prev.view };
