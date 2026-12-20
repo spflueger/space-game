@@ -346,6 +346,8 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
       await host.call(`/api/games/${gameId}/lobby/ready`, { method: "POST", body: { ready: true } });
       await host.call(`/api/games/${gameId}/start`, { method: "POST" });
       await host.call(`/api/games/${gameId}/ready`, { method: "POST", body: { ready: true } });
+      // Command Deck: the second ready ends the market phase (DDR-013 §1)
+      await host.call(`/api/games/${gameId}/ready`, { method: "POST", body: { ready: true } });
 
       const state = await watcher.call(`/api/games/${gameId}/state`);
       expect(state.status).toBe(200);
@@ -379,6 +381,8 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
       expect(all.length).toBeGreaterThan(Object.keys(hostView.body.view.planets).length);
       expect(Object.values(state.body.view.planets).every((p: any) => typeof p.forces === "number")).toBe(true);
 
+      await host.call(`/api/games/${gameId}/ready`, { method: "POST", body: { ready: true } });
+      // Command Deck: the second ready ends the market phase (DDR-013 §1)
       await host.call(`/api/games/${gameId}/ready`, { method: "POST", body: { ready: true } });
       const history = await watcher.call(`/api/games/${gameId}/history`);
       expect(history.status).toBe(200);

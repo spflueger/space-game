@@ -4,6 +4,7 @@ import { resolveTurn } from "../engine/index.js";
 import { applySurrender } from "../engine/surrender.js";
 import { rerollMarket } from "../engine/market.js";
 import { instantPlay } from "../engine/instant.js";
+import { hasMarketPhase, phaseOrders, type RoundPhase } from "../engine/orders.js";
 import { getPlayerView, type PlayerView } from "../engine/view.js";
 import { createInitialState } from "../map/index.js";
 import type { GameState, Order, PlayCardOrder, RoundRecord, TurnEvent } from "../types.js";
@@ -86,6 +87,8 @@ export interface RoundInfo {
   paused: boolean;
   /** Seat id of the player who paused, while paused */
   pausedBy?: string;
+  /** Phase of the round (DDR-013 §1): `roundEndsAt` and `timeRemainingMs` belong to it */
+  phase: RoundPhase;
 }
 
 export interface PauseResult {
@@ -115,6 +118,8 @@ export class GameSession {
   private pausedBy: string | null = null;
   /** Remaining round time, kept while paused */
   private pausedRemainingMs = 0;
+  /** Phase of the running round (DDR-013 §1); always `command` without the Command Deck */
+  private phase: RoundPhase = "command";
   /** When each seat last fetched hidden data (revealAll state or the history), DEV_MODE only */
   private readonly devViewAt = new Map<string, number>();
   /** Last authenticated request per human seat (presence, host handover) */
@@ -284,6 +289,7 @@ export class GameSession {
       timeRemainingMs,
       paused,
       ...(paused ? { pausedBy: this.pausedBy! } : {}),
+      phase: this.phase,
     };
   }
 
@@ -747,8 +753,11 @@ export class GameSession {
     // Modifying or submitting orders automatically resets ready status
     seat.ready = false;
 
-    // Replace previous pending submission for this player
-    this.pendingOrders[playerId] = orders;
+    // Replace previous pending submission for this player; with a market phase only the
+    // phase's own orders count (DDR-013 §1: no buys in command, command orders locked in market)
+    this.pendingOrders[playerId] = hasMarketPhase(this.config)
+      ? phaseOrders(this.phase, this.pendingOrders[playerId] ?? [], orders)
+      : orders;
     return true;
   }
 
@@ -838,7 +847,7 @@ export class GameSession {
     this.clearPause();
     this.roundEndsAt = this.clock.now() + remainingMs;
     this.currentTimeoutId = this.clock.setTimeout(() => {
-      this.advanceRound();
+      this.endPhase();
     }, remainingMs);
   }
 
@@ -895,6 +904,9 @@ export class GameSession {
     if (seat.isBot) return { success: false, error: "Bots do not reroll" };
     if (this.status !== "in_progress" || this.state.isGameOver) return { success: false, error: "Game is not in progress" };
     if (this.isSpectator(seatId)) return { success: false, error: "You are out of the game" };
+    if (hasMarketPhase(this.config) && this.phase !== "market") {
+      return { success: false, error: "Rerolls are only possible in the market phase" };
+    }
     const result = rerollMarket(this.state, seatId, this.config);
     if (!result.ok) return { success: false, error: result.error };
     this.state = result.nextState;
@@ -917,6 +929,7 @@ export class GameSession {
     if (this.status !== "in_progress" || this.state.isGameOver) return { success: false, error: "Game is not in progress" };
     if (this.isSpectator(seatId)) return { success: false, error: "You are out of the game" };
     if (this.isPaused()) return { success: false, error: "The game is paused" };
+    if (this.phase !== "command") return { success: false, error: "Cards are only played in the command phase" };
     const result = instantPlay(this.state, seatId, order, this.config);
     if (!result.ok) return { success: false, error: result.error };
     this.state = result.nextState;
@@ -1026,12 +1039,33 @@ export class GameSession {
   }
 
   private startRound(): void {
-    const durationMs = this.config.roundDurationSeconds * 1000;
-    this.roundEndsAt = this.clock.now() + durationMs;
+    this.phase = "command";
+    this.startPhaseTimer(this.config.roundDurationSeconds);
+  }
 
+  private startPhaseTimer(seconds: number): void {
+    if (this.currentTimeoutId !== null) this.clock.clearTimeout(this.currentTimeoutId);
+    const durationMs = seconds * 1000;
+    this.roundEndsAt = this.clock.now() + durationMs;
     this.currentTimeoutId = this.clock.setTimeout(() => {
-      this.advanceRound();
+      this.endPhase();
     }, durationMs);
+  }
+
+  /**
+   * The running phase is over (all ready or its timer ran out). The command phase hands over to
+   * the market phase (DDR-013 §1), unless there is none: no Command Deck, or no present human to
+   * buy (bots buy at resolution). The market phase, or a round without one, resolves.
+   */
+  private endPhase(): void {
+    if (this.state.isGameOver || this.isPaused()) return;
+    if (this.phase === "command" && hasMarketPhase(this.config) && this.hasActiveHuman()) {
+      this.phase = "market";
+      for (const seat of Object.values(this.seats)) seat.ready = false;
+      this.startPhaseTimer(this.config.marketDurationSeconds ?? 30);
+      return;
+    }
+    this.advanceRound();
   }
 
   private checkAllReady(): void {
@@ -1044,7 +1078,7 @@ export class GameSession {
     const allHumansReady = activeHumanSeats.length > 0 && activeHumanSeats.every((s) => s.ready);
 
     if (allHumansReady) {
-      this.advanceRound();
+      this.endPhase();
     }
   }
 

@@ -14,12 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: buying gets its own phase after the command phase (the round still resolves once, after the market), and the hand becomes a fan at the bottom. New client code follows [ADR-002](../decisions/architecture/ADR-002-server-authoritative-client.md).
 
-- [ ] **T167. Market phase on the server** ([DDR-013 §1, §4](../decisions/domain/DDR-013-market-phase.md#4-readiness-pause-skips))
-  - Files: `src/server/session.ts`, `src/server/http.ts`, `src/server/session.market.test.ts`
-  - Build: session phase; all ready / round timer in command starts the market phase (ready cleared, `marketDurationSeconds` timer); all ready / timer in market resolves; skipped without the Command Deck or without a present human; submissions filtered by `phaseOrders`; rerolls only in market, instant plays only in command; pause and resume keep the phase's remaining time; `RoundInfo.phase` in the session reply
-  - Tests: full round through both phases, timers, pause in market, skip cases, phase errors for reroll and instant play
-  - Depends on: T166
-
 - [ ] **T168. Phase screens in the client** ([DDR-013 §5](../decisions/domain/DDR-013-market-phase.md#5-screens))
   - Files: `src/client/App.tsx`, `src/client/components/StatusBar.tsx`, `src/client/style.css`
   - Build: phase label and the phase timer in the top bar; command phase hides the market (pile and drawer); market phase hides the hand, makes the map read-only and shows the market as the focus (large screens: large panel next to the map; phone: full view with a Market / Map toggle); Ready works in both phases
