@@ -14,11 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies ([DDR-014](../decisions/domain/DDR-014-galaxies.md)). Client only until T184.
 
-- [ ] **T194. Client and lobby for galaxies**
-  - Files: `src/client/components/PixiMap.tsx`, lobby settings, `src/client/settingHelp.ts`
-  - Build: faint galaxy outlines, sector tier on the map, lobby options `clusters`, `galaxyGap`, `galaxyLinks`; delete `scripts/galaxySpike.ts`
-  - Tests: render model and settings tests
-
 - [ ] **T195. Deep Space: lane flights up to 2 rounds** ([DDR-014 §4](../decisions/domain/DDR-014-galaxies.md#4-deep-space-flights-along-lanes))
   - Files: `src/engine/deepSpace.ts`, its test, client drag label if needed
   - Build: a flight along a shown lane may take up to 2 rounds whatever `maxFlightRounds`; open space keeps the limit; bots too

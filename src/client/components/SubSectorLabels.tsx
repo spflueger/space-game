@@ -20,6 +20,13 @@ export interface SubSectorLabel {
   tint?: string;
   /** Planets owned per player, most first (the far overview, SPEC §3.9) */
   owned?: { playerId: string; count: number }[];
+  /** Bonus tier on a `clusters` map (DDR-014 §3): the numeric bonus counts this many times */
+  tier?: number;
+}
+
+/** A bonus label for a tier: "+1 Credit" at tier 3 reads "+3 Credit"; labels without "+1" stay. */
+export function tieredBonusLabel(label: string, tier: number | undefined): string {
+  return tier && tier > 1 ? label.replace("+1", `+${tier}`) : label;
 }
 
 /**
@@ -42,10 +49,11 @@ export function subSectorLabels(
     const y = ps.reduce((a, p) => a + p.y, 0) / ps.length;
     const label: SubSectorLabel = { id: ss.id, name: ss.name, x, y: ps.length === 1 ? y + ps[0]!.radius + 26 : y };
     if (ss.letter) label.letter = ss.letter;
+    if (ss.tier) label.tier = ss.tier;
     const bonus = sectorBonusHandler(sectorBonus?.current[ss.id]);
-    if (bonus) label.bonus = { icon: bonus.icon, label: bonus.label, text: bonus.text };
+    if (bonus) label.bonus = { icon: bonus.icon, label: tieredBonusLabel(bonus.label, ss.tier), text: bonus.text };
     const next = sectorBonusHandler(sectorBonus?.next?.[ss.id]);
-    if (next) label.nextBonus = { icon: next.icon, label: next.label };
+    if (next) label.nextBonus = { icon: next.icon, label: tieredBonusLabel(next.label, ss.tier) };
     const tint = tints[ss.id];
     if (tint) label.tint = tint;
     const holderId = sectorBonus?.holders[ss.id];
@@ -95,6 +103,7 @@ export function SubSectorOverview({ labels, pxScale }: { labels: SubSectorLabel[
             >
               {l.letter ?? l.name.slice(0, 1).toUpperCase()}
               {l.bonus ? ` ${l.bonus.icon}` : ""}
+              {l.tier && l.tier > 1 ? `×${l.tier}` : ""}
             </text>
             {l.owned && (
               <text
@@ -158,6 +167,7 @@ export function SubSectorLabels({
               opacity={holderColour ? 0.7 : l.tint ? 0.5 : 0.35}
             >
               {l.letter ? `${l.letter} · ${l.name.toUpperCase()}` : l.name.toUpperCase()}
+              {l.tier ? ` · TIER ${l.tier}` : ""}
             </text>
             {l.bonus && (
               <text

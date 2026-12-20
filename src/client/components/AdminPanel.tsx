@@ -1,4 +1,5 @@
 import { useState, useEffect } from "preact/hooks";
+import { DEFAULT_GALAXY_GAP, DEFAULT_GALAXY_LINKS_MAX, DEFAULT_GALAXY_LINKS_MIN, MAX_GALAXY_GAP, MAX_GALAXY_LINKS } from "../../map/clusters.js";
 import {
   NEW_RULES,
   SECTOR_BONUS_IDS,
@@ -92,6 +93,20 @@ export function experimentalFormDefaults(): Record<string, any> {
   return { ...EXPERIMENTAL_DEFAULTS };
 }
 
+/**
+ * The galaxy settings of a `clusters` map (DDR-014) from the form, clamped into range; nothing for
+ * the other distributions, so their rooms keep no galaxy settings.
+ */
+export function galaxyConfigFromForm(formData: Record<string, any>): Record<string, number> {
+  if (formData.distribution !== "clusters") return {};
+  const num = (v: unknown, fallback: number) => (Number.isFinite(Number(v)) && v !== "" ? Number(v) : fallback);
+  const gap = Math.max(0, Math.min(MAX_GALAXY_GAP, num(formData.galaxyGap, DEFAULT_GALAXY_GAP)));
+  const links = (v: unknown, fallback: number) => Math.max(1, Math.min(MAX_GALAXY_LINKS, Math.round(num(v, fallback))));
+  const min = links(formData.galaxyLinksMin, DEFAULT_GALAXY_LINKS_MIN);
+  const max = Math.max(min, links(formData.galaxyLinksMax, DEFAULT_GALAXY_LINKS_MAX));
+  return { galaxyGap: gap, galaxyLinksMin: min, galaxyLinksMax: max };
+}
+
 export function configToFormData(config: Record<string, any> | null): Record<string, any> {
   if (!config) return {};
   return {
@@ -99,6 +114,9 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     playerCount: config.playerCount ?? 2,
     planetCount: config.planetCount ?? 12,
     distribution: config.distribution ?? "scatter",
+    galaxyGap: config.galaxyGap ?? DEFAULT_GALAXY_GAP,
+    galaxyLinksMin: config.galaxyLinksMin ?? DEFAULT_GALAXY_LINKS_MIN,
+    galaxyLinksMax: config.galaxyLinksMax ?? DEFAULT_GALAXY_LINKS_MAX,
     extraRoutes: config.extraRoutes ?? 2,
     capitalPlacement: config.capitalPlacement ?? "innerRing",
     routeDistance: config.routeDistance ?? 1,
@@ -383,6 +401,7 @@ export function AdminPanel({
       // Never submit an invalid combination; the server rejects one anyway
       planetCount: normalizePlanetCount(Number(formData.planetCount) || 12, Number(formData.playerCount) || 2),
       distribution: formData.distribution || "scatter",
+      ...galaxyConfigFromForm(formData),
       // Whole route groups 0–4 (older rooms stored a 0–1 share: round it into range)
       extraRoutes: Math.max(0, Math.min(MAX_EXTRA_ROUTES, Math.round(Number(formData.extraRoutes) || 0))),
       capitalPlacement: formData.capitalPlacement || "innerRing",
@@ -632,8 +651,53 @@ export function AdminPanel({
                   >
                     <option value="scatter">scatter (best-candidate Poisson)</option>
                     <option value="ring">ring (concentric circular)</option>
+                    <option value="clusters">clusters (galaxies)</option>
                   </select>
                 </div>
+                {formData.distribution === "clusters" && (
+                  <>
+                    <div class="admin-form-group">
+                      <label htmlFor="cfg-galaxyGap">Galaxy Gap</label>
+                      <HelpTip field="galaxyGap" />
+                      <input
+                        type="number"
+                        id="cfg-galaxyGap"
+                        name="galaxyGap"
+                        min="0"
+                        max={String(MAX_GALAXY_GAP)}
+                        step="0.05"
+                        value={formData.galaxyGap ?? DEFAULT_GALAXY_GAP}
+                        onInput={handleChange}
+                      />
+                    </div>
+                    <div class="admin-form-group">
+                      <label htmlFor="cfg-galaxyLinksMin">Links per Galaxy Pair (min–max)</label>
+                      <HelpTip field="galaxyLinks" />
+                      <input
+                        type="number"
+                        id="cfg-galaxyLinksMin"
+                        name="galaxyLinksMin"
+                        aria-label="Fewest links per galaxy pair"
+                        min="1"
+                        max={String(MAX_GALAXY_LINKS)}
+                        step="1"
+                        value={formData.galaxyLinksMin ?? DEFAULT_GALAXY_LINKS_MIN}
+                        onInput={handleChange}
+                      />
+                      <input
+                        type="number"
+                        id="cfg-galaxyLinksMax"
+                        name="galaxyLinksMax"
+                        aria-label="Most links per galaxy pair"
+                        min="1"
+                        max={String(MAX_GALAXY_LINKS)}
+                        step="1"
+                        value={formData.galaxyLinksMax ?? DEFAULT_GALAXY_LINKS_MAX}
+                        onInput={handleChange}
+                      />
+                    </div>
+                  </>
+                )}
                 <div class="admin-form-group">
                   <label htmlFor="cfg-extraRoutes">Extra Routes</label>
                   <HelpTip field="extraRoutes" />

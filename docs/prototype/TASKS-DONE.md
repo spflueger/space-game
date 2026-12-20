@@ -1173,3 +1173,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/map/index.ts`, `src/engine/view.ts`, tests
   - Build: sectors of 2–6 planets for `clusters`, tier from planets × galaxies × attack points, public in the view; tier N multiplies numeric sector bonuses (§5, also `src/engine/sectorBonus.ts`)
   - Tests: sizes, tier thresholds, rotation symmetry, tier-2 bonus pays double
+- [x] **T194. Client and lobby for galaxies**
+  - Files: `src/client/components/PixiMap.tsx`, lobby settings, `src/client/settingHelp.ts`
+  - Build: faint galaxy outlines, sector tier on the map, lobby options `clusters`, `galaxyGap`, `galaxyLinks`; delete `scripts/galaxySpike.ts`
+  - Tests: render model and settings tests
