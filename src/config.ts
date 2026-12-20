@@ -383,6 +383,8 @@ export const MODE_PRESETS: Readonly<Record<string, Readonly<Partial<GameConfig>>
     creditsExpire: true,
     deepSpace: true,
     marketDeck: DEEP_SPACE_MARKET,
+    // Sector bonuses on, rotation off by default (owner 2026-12-20)
+    sectorBonus: true,
   }),
 } as Record<string, Partial<GameConfig>>);
 
@@ -436,7 +438,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   baseActions: 3,
   planetsPerAction: 4,
   sectorBonusPool: SECTOR_BONUS_IDS,
-  sectorBonusRotation: "announce",
+  sectorBonusRotation: "constant",
   sectorBonusEveryRounds: 2,
   matchType: "casual",
   ...CARD_BALANCE_DEFAULTS,

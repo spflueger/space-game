@@ -54,12 +54,13 @@ holding the whole region, in the genre's tradition of continent bonuses.
    those two is rejected). At game start every sub-sector gets one bonus of the pool, each bonus
    about equally often, in seeded random order. "Extra equip slot" follows when equip cards exist.
 9. **Rotation.** Setting `sectorBonusRotation`:
-   - `announce` (default): every `sectorBonusEveryRounds` rounds (1, 2 or 3, default 2) the same
+   - `announce`: every `sectorBonusEveryRounds` rounds (1, 2 or 3, default 2) the same
      bonuses are reshuffled among the sub-sectors (seeded); the next assignment is public in the
      round before it starts,
    - `surprise`: the same reshuffle, but the next assignment is public only when it starts (it
      never leaves the server before),
-   - `constant`: the start assignment stays for the whole game.
+   - `constant` (default since 2026-12-20, owner; before it was `announce`): the start assignment
+     stays for the whole game.
    With one bonus in the pool every sub-sector has it, public from the start, and nothing rotates.
 10. **Public information.** Every view shows each sub-sector's current bonus, the next one
     (`announce`, the round before the change), the round of the next change, and who holds each

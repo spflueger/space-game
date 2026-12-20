@@ -261,7 +261,7 @@ export function sectorBonusView(
 ): SectorBonusView | undefined {
   const b = state.sectorBonus;
   if (!b) return undefined;
-  const rotation = config?.sectorBonusRotation ?? "announce";
+  const rotation = config?.sectorBonusRotation ?? "constant";
   const view: SectorBonusView = { rotation, current: { ...b.current }, holders: { ...b.holders } };
   if (b.nextChangeRound !== undefined) {
     view.everyRounds = config?.sectorBonusEveryRounds ?? 2;

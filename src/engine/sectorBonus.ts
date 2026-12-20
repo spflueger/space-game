@@ -185,7 +185,7 @@ export function activeSectorBonusPool(config: SectorConfig): SectorBonusId[] {
 
 /** Whether the assignment ever changes: not with "constant" and not with one bonus in the pool. */
 function rotates(config: SectorConfig): boolean {
-  return (config.sectorBonusRotation ?? "announce") !== "constant" && activeSectorBonusPool(config).length > 1;
+  return (config.sectorBonusRotation ?? "constant") !== "constant" && activeSectorBonusPool(config).length > 1;
 }
 
 /** Own seeded stream per assignment, so the bonuses never shift the dice or the cards. */

@@ -22,7 +22,7 @@ link up into the known network of lanes, which then are the safe paths.
 ### 1. Settings (lobby, Deep Space section)
 | Setting | Default | Meaning |
 |---|---|---|
-| `deepSpace` | `false` | The mode; the preset **Deep Space** turns it on (with the Command Deck) |
+| `deepSpace` | `false` | The mode; the preset **Deep Space** turns it on (with the Command Deck and, since 2026-12-20, the sector bonus of [DDR-006](./DDR-006-sub-sectors.md#sector-bonuses-owner-q75q77)) |
 | `supplyRounds` | `2` | Rounds a fleet away from the lanes survives in space without losses (0–5) |
 | `spaceAttrition` | `100` | % of a fleet lost per round once its supplies are used up (0 = never) |
 | `fleetVision` | `0.2` | Radius (in distance units) in which a fleet finds planets |

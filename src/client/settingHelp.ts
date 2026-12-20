@@ -315,7 +315,7 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
   },
   sectorBonusRotation: {
     summary: "How the bonuses change during the game.",
-    examples: ["announce → the next ones are shown a round ahead", "surprise → shown when they start", "constant → never change"],
+    examples: ["constant → default: each sector keeps its bonus all game", "announce → reshuffled, the next ones shown a round ahead", "surprise → reshuffled, shown when they start"],
   },
   sectorBonusEveryRounds: {
     summary: "Rounds between two reshuffles of the sector bonuses.",
