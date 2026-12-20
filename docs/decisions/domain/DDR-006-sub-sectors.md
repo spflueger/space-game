@@ -25,7 +25,11 @@ holding the whole region, in the genre's tradition of continent bonuses.
 4. Names come from a fixed list (Orion Belt, Vega Reach, Lyra Drift, …, 16 names), handed out in
    order; with more than 16 sub-sectors a number is added ("Orion Belt 2").
 5. The sub-sectors are public map structure: in the game state, in every player view, and drawn
-   subtly on the map (the name at the centre of its planets).
+   subtly on the map (the name at the centre of its planets). Every sub-sector but the Core also
+   gets a **letter** (A, B, C, … in order), and its planets are named after the letter and their
+   place in it: **A1, A2, …** (the Hill stays "The Hill"). The map shows each sub-sector as a faint
+   coloured area, neighbours in different colours, and each planet's short name in that colour,
+   so dense maps stay readable (owner, 2026-12-20).
 6. Without the sector bonus (§7) sub-sectors have no rule effect: they are names.
 
 ### Sector bonuses (owner, Q75–Q77)

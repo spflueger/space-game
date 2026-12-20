@@ -58,6 +58,7 @@ export function createInitialState(config: GameConfig): GameState {
   }
 
   const subSectors = splitSubSectors(planets, config);
+  nameAfterSubSectors(planets, subSectors);
   const sectorBonus = initialSectorBonus(subSectors, config);
 
   // Deep Space (DDR-012): fixed distances, and each player knows only their own planets
@@ -150,6 +151,29 @@ function splitSubSectors(planets: Record<string, Planet>, config: GameConfig): S
   }
   if (planets[HILL_PLANET_ID]) result.push({ id: "core", name: "Core", planetIds: [HILL_PLANET_ID] });
   return result;
+}
+
+/** Letter of the i-th sub-sector: A..Z, then AA, AB, … */
+export function subSectorLetter(i: number): string {
+  const letter = String.fromCharCode(65 + (i % 26));
+  return i < 26 ? letter : subSectorLetter(Math.floor(i / 26) - 1) + letter;
+}
+
+/**
+ * Gives every sub-sector but the Core a letter (A, B, C, …) and names its planets after the letter
+ * and their place in it ("A1", "A2", …), so the map shows short names on the sub-sector's tint
+ * (DDR-006 §5). The Core's planet keeps "The Hill". Mutates `planets` and `subSectors`.
+ */
+function nameAfterSubSectors(planets: Record<string, Planet>, subSectors: SubSector[]): void {
+  subSectors
+    .filter((ss) => ss.id !== "core")
+    .forEach((ss, si) => {
+      ss.letter = subSectorLetter(si);
+      ss.planetIds.forEach((id, i) => {
+        const planet = planets[id];
+        if (planet) planet.name = `${ss.letter}${i + 1}`;
+      });
+    });
 }
 
 /** Id of the King of the Hill planet (DDR-005 §2). */

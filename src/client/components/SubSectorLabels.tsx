@@ -5,6 +5,8 @@ import { PLAYER_COLORS } from "../render.js";
 export interface SubSectorLabel {
   id: string;
   name: string;
+  /** Its letter (A, B, …) that starts its planets' names */
+  letter?: string;
   x: number;
   y: number;
   /** Sector bonus this round (DDR-006 §10): icon and short label */
@@ -13,17 +15,20 @@ export interface SubSectorLabel {
   nextBonus?: { icon: string; label: string };
   /** Player who holds the sub-sector */
   holderId?: string;
+  /** Colour of the sub-sector's tint on the map (DDR-006 §5) */
+  tint?: string;
 }
 
 /**
  * Where to write each sub-sector's name (DDR-006): the centre of its planets; a sub-sector of one
  * planet (the Core) gets its name below the planet. With sector bonuses the label also carries the
- * bonus, the next one when it is announced, and the holder.
+ * bonus, the next one when it is announced, and the holder. The name takes its tint's colour.
  */
 export function subSectorLabels(
   subSectors: PlayerView["subSectors"],
   points: Readonly<Record<string, { x: number; y: number; radius: number }>>,
-  sectorBonus?: PlayerView["sectorBonus"]
+  sectorBonus?: PlayerView["sectorBonus"],
+  tints: Readonly<Record<string, string>> = {}
 ): SubSectorLabel[] {
   const labels: SubSectorLabel[] = [];
   for (const ss of subSectors ?? []) {
@@ -32,10 +37,13 @@ export function subSectorLabels(
     const x = ps.reduce((a, p) => a + p.x, 0) / ps.length;
     const y = ps.reduce((a, p) => a + p.y, 0) / ps.length;
     const label: SubSectorLabel = { id: ss.id, name: ss.name, x, y: ps.length === 1 ? y + ps[0]!.radius + 26 : y };
+    if (ss.letter) label.letter = ss.letter;
     const bonus = sectorBonusHandler(sectorBonus?.current[ss.id]);
     if (bonus) label.bonus = { icon: bonus.icon, label: bonus.label, text: bonus.text };
     const next = sectorBonusHandler(sectorBonus?.next?.[ss.id]);
     if (next) label.nextBonus = { icon: next.icon, label: next.label };
+    const tint = tints[ss.id];
+    if (tint) label.tint = tint;
     const holderId = sectorBonus?.holders[ss.id];
     if (holderId) label.holderId = holderId;
     labels.push(label);
@@ -66,10 +74,10 @@ export function SubSectorLabels({
               text-anchor="middle"
               font-size={11 * scale}
               letter-spacing={2 * scale}
-              fill={holderColour ?? "#94a3b8"}
-              opacity={holderColour ? 0.7 : 0.35}
+              fill={holderColour ?? l.tint ?? "#94a3b8"}
+              opacity={holderColour ? 0.7 : l.tint ? 0.5 : 0.35}
             >
-              {l.name.toUpperCase()}
+              {l.letter ? `${l.letter} · ${l.name.toUpperCase()}` : l.name.toUpperCase()}
             </text>
             {l.bonus && (
               <text

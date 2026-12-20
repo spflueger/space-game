@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createInitialState, subSectorSizes, SUB_SECTOR_NAMES } from "./index.js";
+import { createInitialState, subSectorLetter, subSectorSizes, SUB_SECTOR_NAMES } from "./index.js";
 import { resolveTurn } from "../engine/index.js";
 import { getPlayerView } from "../engine/view.js";
 import { DEFAULT_CONFIG, MODE_PRESETS, type GameConfig } from "../config.js";
@@ -43,6 +43,22 @@ describe("sub-sectors (DDR-006 draft)", () => {
         }
       }
     }
+  });
+
+  it("letters the sub-sectors A, B, C, … and names every planet after the letter and its place", () => {
+    const st = createInitialState({ ...DEFAULT_CONFIG, ...MODE_PRESETS["King of the Hill"], seed: 9, playerCount: 3, planetCount: 24 } as GameConfig);
+    const lettered = st.subSectors!.filter((ss) => ss.id !== "core");
+    expect(lettered.map((ss) => ss.letter)).toEqual(lettered.map((_, i) => String.fromCharCode(65 + i)));
+    for (const ss of lettered) {
+      expect(ss.planetIds.map((id) => st.planets[id]!.name)).toEqual(ss.planetIds.map((_, i) => `${ss.letter}${i + 1}`));
+    }
+    expect(st.subSectors!.find((ss) => ss.id === "core")!.letter).toBeUndefined();
+    expect(st.planets.hill!.name).toBe("The Hill");
+    expect(new Set(Object.values(st.planets).map((p) => p.name)).size).toBe(Object.keys(st.planets).length);
+  });
+
+  it("goes on after Z with two letters", () => {
+    expect([0, 1, 25, 26, 27, 51, 52].map(subSectorLetter)).toEqual(["A", "B", "Z", "AA", "AB", "AZ", "BA"]);
   });
 
   it("keeps the sub-sectors through the rounds and shows them in every view", () => {

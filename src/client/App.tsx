@@ -3537,7 +3537,12 @@ export function App() {
 
                 {/* Sub-sector names and sector bonuses (DDR-006), subtle, under everything else */}
                 <SubSectorLabels
-                  labels={subSectorLabels(mapView?.subSectors, planetPoints, mapView?.sectorBonus)}
+                  labels={subSectorLabels(
+                    mapView?.subSectors,
+                    planetPoints,
+                    mapView?.sectorBonus,
+                    Object.fromEntries((model?.sectorTints ?? []).map((a) => [a.id, a.color]))
+                  )}
                   scale={feedbackLabelScale}
                   playerName={(id) => mapView?.players[id]?.name ?? id}
                 />

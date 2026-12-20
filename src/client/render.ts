@@ -2,8 +2,9 @@ import type { PlayerView, PlanetView } from "../engine/view.js";
 import type { Order } from "../types.js";
 import { cardDef } from "../engine/cards.js";
 import { keywordHandler } from "../engine/keywords.js";
-import { CAPITAL_RELOCATION_COST } from "../engine/capital.js";
+import { CAPITAL_RELOCATION_COST, capitalOf } from "../engine/capital.js";
 import { fleetRefLabel } from "./cards.js";
+import { planetSubSectors, sectorTintAreas, type SectorTintArea } from "./sectorTint.js";
 
 export interface RenderPlanet {
   id: string;
@@ -19,6 +20,10 @@ export interface RenderPlanet {
   warp?: boolean;
   /** Deep Space (DDR-012 §3): a found planet whose owner the player has not seen */
   ownerUnknown?: boolean;
+  /** Colour of its sub-sector's tint (sectorTint.ts) */
+  tint?: string;
+  /** The viewer's capital (their home planet unless moved): marked with a star on the map */
+  capital?: boolean;
 }
 
 /** Colour of a Deep Space planet whose owner is unknown (DDR-012 §3) */
@@ -465,6 +470,8 @@ export interface RenderMapModel {
   height: number;
   planets: RenderPlanet[];
   routes: RenderRoute[];
+  /** Faint coloured areas of the sub-sectors (DDR-006 §5), drawn under the routes */
+  sectorTints?: SectorTintArea[];
   /** Normalized map position → map units: x = cx + (nx − 0.5) × scale (Deep Space needs it for points) */
   projection?: { cx: number; cy: number; scale: number };
 }
@@ -575,6 +582,8 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
   const scale = maxNormRadius > 0.001 ? targetRadius / maxNormRadius : 1;
 
   const renderPlanets: RenderPlanet[] = [];
+  // Only the viewer's own capital is in the view (other players' stay server-side)
+  const capitalId = capitalOf(view.players[view.playerId]);
   const planetPositions: Record<string, { x: number; y: number }> = {};
 
   for (const planet of Object.values(view.planets)) {
@@ -605,7 +614,17 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
       radius: isOwned ? 24 : 20,
       ...(planet.warp ? { warp: true } : {}),
       ...(planet.ownerUnknown ? { ownerUnknown: true } : {}),
+      ...(planet.id === capitalId ? { capital: true } : {}),
     });
+  }
+
+  // Sub-sectors (DDR-006 §5): a tint per sub-sector, and each planet's name in its colour
+  const sectorTints = sectorTintAreas(view.subSectors, planetPositions);
+  const tintOf = Object.fromEntries(sectorTints.map((a) => [a.id, a.color]));
+  const subSectorOf = planetSubSectors(view.subSectors);
+  for (const p of renderPlanets) {
+    const tint = tintOf[subSectorOf[p.id] ?? ""];
+    if (tint) p.tint = tint;
   }
 
   // Deduplicate undirected edges
@@ -638,6 +657,7 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     height,
     planets: renderPlanets,
     routes: renderRoutes,
+    ...(sectorTints.length > 0 ? { sectorTints } : {}),
     projection: { cx, cy, scale },
   };
 }
