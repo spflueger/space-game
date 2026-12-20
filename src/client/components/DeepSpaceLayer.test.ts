@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownerBadgePlanets, unknownOwnerBadge } from "./DeepSpaceLayer.js";
+import { deepFleetScale, fleetHitRadius, ownerBadgePlanets, unknownOwnerBadge } from "./DeepSpaceLayer.js";
 
 describe("unknown-owner badge (T186)", () => {
   it("keeps its label size next to a big planet", () => {
@@ -22,5 +22,22 @@ describe("owner badge planets (owner 2026-12-20)", () => {
       { id: "own", forcesDisplay: "10" },
     ];
     expect(ownerBadgePlanets(planets).map((p) => p.id)).toEqual(["scanned"]);
+  });
+});
+
+describe("fleet scale (owner 2026-12-20)", () => {
+  it("grows and shrinks with the planets", () => {
+    expect(deepFleetScale(1, 1, 1)).toBeCloseTo(1.69);
+    expect(deepFleetScale(0.5, 1, 1)).toBeCloseTo(0.845);
+  });
+
+  it("keeps the unit badge readable far out", () => {
+    // 4 map units per px at zoom 0.5: 7 px of badge font need a scale of 5.6
+    expect(deepFleetScale(0.5, 4, 0.5)).toBeCloseTo(5.6);
+  });
+
+  it("hit radius follows the fleet but keeps a minimum", () => {
+    expect(fleetHitRadius(1)).toBeCloseTo(14.3);
+    expect(fleetHitRadius(0.1, 20)).toBe(20);
   });
 });

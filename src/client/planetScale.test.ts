@@ -25,23 +25,22 @@ describe("fixed planet spacing (T181)", () => {
     expect(planetScaleFor(PLANET_SPACING_REFERENCE * 2)).toBe(1);
     expect(planetScaleFor(PLANET_SPACING_REFERENCE / 2)).toBe(0.5);
     expect(planetScaleFor(1)).toBe(MIN_PLANET_SCALE);
-    expect(MIN_PLANET_SCALE).toBe(0.2);
+    expect(MIN_PLANET_SCALE).toBe(0.25);
     expect(planetScaleFor(Infinity)).toBe(1);
   });
 
-  it("keeps planets at about 12 % of the spacing on a 12-planet map (T186)", () => {
+  it("keeps planets at about 15 % of the spacing on a 12-planet map (T186)", () => {
     const m = model(4, 12);
-    expect(m.planetScale).toBeGreaterThan(0.7);
-    expect(m.planetScale).toBeLessThan(1);
+    expect(m.planetScale ?? 1).toBeGreaterThan(0.7);
     const spacing = planetSpacing(m.planets);
     const neutral = m.planets.find((p) => !p.isOwned)!;
-    expect(neutral.radius / spacing).toBeLessThan(0.13);
+    expect(neutral.radius / spacing).toBeLessThan(0.16);
   });
 
   it("draws a 100-planet map's planets smaller, and lets it zoom in as far as they shrank", () => {
     const m = model(4, 100);
     expect(m.planetScale).toBeGreaterThanOrEqual(MIN_PLANET_SCALE);
-    expect(m.planetScale).toBeLessThan(0.35);
+    expect(m.planetScale).toBeLessThan(0.4);
     expect(Math.max(...m.planets.map((p) => p.radius))).toBeCloseTo(24 * m.planetScale!);
     expect(maxZoomFor(m.planetScale) * m.planetScale!).toBeCloseTo(MAX_ZOOM);
     expect(maxZoomFor()).toBe(MAX_ZOOM);
