@@ -1150,3 +1150,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/mapDetail.ts`, its test, `src/client/render.ts`, `src/client/App.tsx`, SPEC §3.9
   - Build: zoom maximum = the zoom at which the shorter map side shows 3 planet spacings, at least the Home and default zoom; a deeper zoom is pulled back
   - Tests: `zoomInLimit` on desktop and phone, the Home floor, the hard maximum
+- [x] **T189. No second "?" on a planet whose units are unknown** (owner 2026-12-20: redundant)
+  - Files: `src/client/components/DeepSpaceLayer.tsx`, its test, `src/client/App.tsx`, SPEC §3.8.1
+  - Build: the owner badge only on planets with unknown owner and known units
+  - Tests: `ownerBadgePlanets`

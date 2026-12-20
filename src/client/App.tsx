@@ -38,7 +38,7 @@ import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { RangeOverlayLayer, UnitRuler } from "./components/RangeOverlayLayer.js";
-import { DeepSpaceLayer, FleetInfoPopup, PointOrderHandles, fleetHitRadius, type PointOrderHandle } from "./components/DeepSpaceLayer.js";
+import { DeepSpaceLayer, FleetInfoPopup, PointOrderHandles, fleetHitRadius, ownerBadgePlanets, type PointOrderHandle } from "./components/DeepSpaceLayer.js";
 import {
   deepTargetAt,
   fleetMarkers,
@@ -3659,7 +3659,7 @@ export function App() {
                     fleets={deepFleets}
                     spotted={mapView ? spottedMarkers(mapView, model) : []}
                     rings={deepRings && selectedRenderPlanet ? { x: selectedRenderPlanet.x, y: selectedRenderPlanet.y, ...deepRings } : null}
-                    unknownOwners={model.planets.filter((p) => p.ownerUnknown)}
+                    unknownOwners={ownerBadgePlanets(model.planets)}
                     flyTargets={deepFlyTargets}
                     selectedFleetId={selectedFleetId}
                     scale={feedbackLabelScale}
