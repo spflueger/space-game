@@ -42,3 +42,4 @@ Details of the chosen formula, table, or algorithm.
 - [DDR-011: Blockade Card](./DDR-011-blockade-card.md)
 - [DDR-012: Deep Space Mode (Exploration, Free Flight, Supplies)](./DDR-012-deep-space-mode.md)
 - [DDR-013: Market Phase and Fanned Hand](./DDR-013-market-phase.md)
+- [DDR-014: Galaxies (Clustered Maps) and Sector Bonus Tiers](./DDR-014-galaxies.md)

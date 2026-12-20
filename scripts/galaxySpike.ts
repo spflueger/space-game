@@ -56,7 +56,7 @@ const TIER_1 = 9;
 const TIER_2 = 18;
 const SPACING = 1;
 /** Longest link between galaxies, in median route lengths: a one-round Deep Space flight (DDR-012 §2.3). */
-const MAX_LINK_UNITS = 1.1; // fixed planet spacing inside a galaxy
+const MAX_LINK_UNITS = 2.1; // fixed planet spacing inside a galaxy
 
 function galaxySizes(n: number, max: number, mixed: boolean, rng: () => number): number[] {
   const k = Math.ceil(n / max);
@@ -172,7 +172,7 @@ function generate(o: Options): MapSample {
     const used = new Set<number>();
     let got = 0;
     while (got < want && pairs.length) {
-      const pick = pairs.splice(Math.floor(rng() * Math.min(pairs.length, 4)), 1)[0];
+      const pick = pairs.splice(Math.floor(rng() * rng() * Math.min(pairs.length, 4)), 1)[0];
       if (used.has(pick.a) || used.has(pick.b)) continue;
       const rotated: [number, number][] = [];
       for (let s = 0; s < o.players; s++) rotated.push([pid(planets[pick.a].sector + s, planets[pick.a].local), pid(planets[pick.b].sector + s, planets[pick.b].local)]);
@@ -283,8 +283,8 @@ function table(m: MapSample, tints: Record<string, string>): string {
 
 const configs: [number, number][] = [[2, 9], [2, 18], [3, 15], [2, 25], [4, 25], [3, 33]];
 const variants: { id: string; title: string; gap: number }[] = [
-  { id: "C", title: "Close: galaxies touch, a link between galaxies is mostly a one-round flight", gap: 0.05 },
-  { id: "M", title: "Medium: a visible gap, a link between galaxies is mostly a two-round flight", gap: 0.8 },
+  { id: "G", title: "Proposed default: gap 0.25, links between galaxies take 1–2 rounds (about 1 in 4 is one round)", gap: 0.25 },
+  { id: "T", title: "A bit tighter: gap 0.15 (about 1 in 3 links is one round)", gap: 0.15 },
 ];
 const sections = variants.map((v) => {
   const cards = configs.map(([players, perPlayer], ci) => {
@@ -308,10 +308,10 @@ figcaption{font-size:13px;margin-bottom:6px;color:#aab5e6}svg{max-width:100%;hei
 table{border-collapse:collapse;font-size:12px;margin-top:8px;width:100%}th,td{border-bottom:1px solid #243058;padding:3px 6px;text-align:left}
 .sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle}
 </style></head><body>
-<h1>Galaxy spike: sample maps, round 2 (T184)</h1>
-<p>Galaxies of mixed sizes (4–9 planets), as picked. This round compares how close the galaxies sit, because in Deep Space the gap decides how a fleet gets from one galaxy to the next. Galaxies are now packed from the centre outwards, so the sectors form one connected space. Every map is one player's slice, rotated to every player (the ring colour of a planet shows the player).</p>
+<h1>Galaxy spike: sample maps, round 3 (T184)</h1>
+<p>Galaxies of mixed sizes (4–9 planets), as picked. Owner pick of round 2: between the close and the medium sample, with links between galaxies of 1–2 Deep Space rounds (at most 2.1 units). Galaxies are now packed from the centre outwards, so the sectors form one connected space. Every map is one player's slice, rotated to every player (the ring colour of a planet shows the player).</p>
 <ul>
-<li><b>Galaxies</b> (dashed outlines): 4–9 planets at the fixed spacing. The gap between galaxies is the only thing that differs between the two sections.</li>
+<li><b>Galaxies</b> (dashed outlines): 4–9 planets at the fixed spacing. The two sections differ only in the gap between galaxies.</li>
 <li><b>Routes</b>: grey inside a galaxy, amber between neighbouring galaxies (2–3 per galaxy pair, a setting). <b>1 unit</b> is the median route length, the Deep Space distance unit: a fleet flies 1 unit per round, and with <code>maxFlightRounds</code> 1 a flight may be at most about 1.15 units. Each caption gives the longest link between galaxies on that map.</li>
 <li><b>Sectors</b> (tinted areas, coloured as in the game): 2–6 planets each, grown by distance, so a sector can span two galaxies.</li>
 <li><b>Bonus tier</b>: score = planets × galaxies spanned × attack points (planets with a route out of the sector); score ≤ ${TIER_1} → +1, ≤ ${TIER_2} → +2, higher → +3.</li>
@@ -321,9 +321,10 @@ ${sections.join("")}
 console.log(`wrote ${out}`);
 
 // ---------- self-check (printed, not asserted) ----------
+const roundsC = [0, 0, 0], roundsM = [0, 0, 0];
 const allScores: number[] = [], linksC: number[] = [], linksM: number[] = [];
 for (const [players, perPlayer] of configs) for (const mixed of [false, true]) for (let seed = 1; seed <= 20; seed++) {
-  const m = generate({ players, perPlayer, maxGalaxy: 9, mixedGalaxies: true, seed, gap: mixed ? 0.8 : 0.05, linksMin: 2, linksMax: 3 });
+  const m = generate({ players, perPlayer, maxGalaxy: 9, mixedGalaxies: true, seed, gap: mixed ? 0.25 : 0.15, linksMin: 2, linksMax: 3 });
   const adj = m.planets.map(() => [] as number[]);
   m.routes.forEach((r) => { adj[r.a].push(r.b); adj[r.b].push(r.a); });
   const seen = new Set([0]); const q = [0];
@@ -336,10 +337,11 @@ for (const [players, perPlayer] of configs) for (const mixed of [false, true]) f
   let minD = Infinity;
   for (let i = 0; i < m.planets.length; i++) for (let j = i + 1; j < m.planets.length; j++) minD = Math.min(minD, dist(m.planets[i], m.planets[j]));
   const bad = seen.size !== m.planets.length || crossings > 0 || minD < 0.6 || m.planets.length !== players * perPlayer;
-  allScores.push(...m.subs.map((x) => x.score)); (mixed ? linksM : linksC).push(m.longestLink);
-  if (bad) console.log(`BAD ${players}x${perPlayer} gap=${mixed ? 0.8 : 0.05} seed=${seed}: connected=${seen.size}/${m.planets.length} crossings=${crossings} minDist=${minD.toFixed(2)}`);
+  allScores.push(...m.subs.map((x) => x.score)); m.routes.filter((r) => r.inter).forEach((r) => { const d = dist(m.planets[r.a], m.planets[r.b]) / m.unit; (mixed ? roundsM : roundsC)[d <= 1.15 ? 0 : d <= 2.15 ? 1 : 2]++; }); (mixed ? linksM : linksC).push(m.longestLink);
+  if (bad) console.log(`BAD ${players}x${perPlayer} gap=${mixed ? 0.25 : 0.15} seed=${seed}: connected=${seen.size}/${m.planets.length} crossings=${crossings} minDist=${minD.toFixed(2)}`);
 }
 const q = (a: number[], f: number): number => [...a].sort((x, y) => x - y)[Math.floor(f * (a.length - 1))];
 console.log(`scores: n=${allScores.length} p33=${q(allScores, 0.33)} p50=${q(allScores, 0.5)} p67=${q(allScores, 0.67)} max=${q(allScores, 1)}`);
 console.log(`longest link (units) close: median=${q(linksC, 0.5).toFixed(2)} max=${q(linksC, 1).toFixed(2)} · medium: median=${q(linksM, 0.5).toFixed(2)} max=${q(linksM, 1).toFixed(2)}`);
+console.log(`links by rounds (1/2/more) gap 0.15: ${roundsC.join("/")} · gap 0.25: ${roundsM.join("/")}`);
 console.log("self-check done");

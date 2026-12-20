@@ -4,7 +4,7 @@
 >
 > Rules: one task = one commit on `main` = 1–3 files + tests. Tasks run in order. Each depends on the ones above it unless noted. Layout follows [Building Blocks](../architecture/05-building-blocks.md).
 
-Legend: `[x]` done, `[ ]` pending. **Next free task ID: T191** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
+Legend: `[x]` done, `[ ]` pending. **Next free task ID: T196** (bump it when you add a task; `npm run check:docs` rejects duplicate IDs).
 
 Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move a task there in the commit that checks it off.
 
@@ -12,12 +12,31 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 ## Phase: Map scale for many planets (level of detail, fixed spacing, galaxies)
 
-Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies (DDR pending). Client only until T184.
+Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies ([DDR-014](../decisions/domain/DDR-014-galaxies.md)). Client only until T184.
 
-- [ ] **T184. Galaxy spike and DDR (owner decisions)**
-  - Files: `scripts/galaxySpike.ts` (throwaway), `docs/decisions/domain/DDR-014-galaxies.md`
-  - Build: sample maps (SVG) for a `clusters` distribution: ≤ 9 planets per galaxy, separate from sub-sectors, a symmetric map, 2–3 random routes between neighbouring galaxies; sub-sectors of mixed sizes; bonus strength tiers from spread across galaxies, attack points and size. Owner picks from the samples, then the DDR is drafted
-  - Depends on: owner review of the samples
+- [ ] **T191. `clusters` distribution: galaxy layout** ([DDR-014 §1](../decisions/domain/DDR-014-galaxies.md#1-the-clusters-distribution))
+  - Files: `src/map/layout.ts`, `src/config.ts`, `src/types.ts`, tests
+  - Build: galaxies of 4–9 planets packed from the centre, setting `galaxyGap` (default 0.25), galaxy of each planet in the state; SPEC §4/§5
+  - Tests: symmetric, sizes 4–9 summing to planets per player, gap kept, < 15 ms at 100 planets
+
+- [ ] **T192. `clusters` routes: links between galaxies** ([DDR-014 §2](../decisions/domain/DDR-014-galaxies.md#2-routes))
+  - Files: `src/map/routes.ts`, `src/config.ts`, tests
+  - Build: Gabriel inside a galaxy, setting `galaxyLinks` (default 2–3), links ≤ 2.1 units, connectivity fallback; capital, Warp, Hill and fairness rules still hold
+  - Tests: connected, no crossings, link lengths, `isMapFair` over seeds
+
+- [ ] **T193. Mixed-size sectors and bonus tiers** ([DDR-014 §3](../decisions/domain/DDR-014-galaxies.md#3-sectors-and-bonus-tiers))
+  - Files: `src/map/index.ts`, `src/engine/view.ts`, tests
+  - Build: sectors of 2–6 planets for `clusters`, tier from planets × galaxies × attack points, public in the view (effect of the tier waits for O2)
+  - Tests: sizes, tier thresholds, rotation symmetry
+
+- [ ] **T194. Client and lobby for galaxies**
+  - Files: `src/client/components/PixiMap.tsx`, lobby settings, `src/client/settingHelp.ts`
+  - Build: faint galaxy outlines, sector tier on the map, lobby options `clusters`, `galaxyGap`, `galaxyLinks`; delete `scripts/galaxySpike.ts`
+  - Tests: render model and settings tests
+
+- [ ] **T195. Deep Space flights over 2-round links (owner decision)**
+  - Build: settle [DDR-014 O1](../decisions/domain/DDR-014-galaxies.md#open-questions) (proposal: lane flights up to 2 rounds whatever `maxFlightRounds`), then implement
+  - Depends on: owner decision, T192
 
 - [ ] **T185. Deep Space without route lines (owner decision)**
   - Build: hide route lines in Deep Space. First settle with the owner how a player then sees the supplied lanes ([DDR-012](../decisions/domain/DDR-012-deep-space-mode.md)): a shaded supplied zone, lanes only while planning a flight, or no supply by lane
