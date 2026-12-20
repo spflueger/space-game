@@ -1130,3 +1130,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/render.ts`, `src/client/camera.ts`, `src/client/components/PixiMap.tsx`
   - Build: instead of growing the 800-unit board, scale the world-sized parts (planet radius, badges, routes) by `s = min(1, spacing / reference spacing of a 12-planet map)` and raise the zoom maximum by `1/s`, so a 100-planet map looks like a big 12-planet map when zoomed in; SPEC §3.9 updated
   - Tests: radius and zoom maximum for 12 and 100 planets; 12-planet maps unchanged
+- [x] **T182. Dense maps start at home**
+  - Files: `src/client/camera.ts`, its test, `src/client/App.tsx`
+  - Build: when the whole map is not at `near` on screen, the first camera of a game centres the own capital at `mid` detail; reset (0 / R) still shows the whole map
+  - Tests: start camera for small and dense maps
+  - Depends on: T180, T181

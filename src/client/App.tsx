@@ -25,10 +25,9 @@ import {
   visibleWorldBounds,
   type MapFrame,
   boundsOf,
-  cameraToCentre,
   cameraToFit,
 } from "./mapFrame.js";
-import { NEAR_DETAIL_PX, mapDetailAt, nearestPlanetWithin, planetSpacing, zoomForSpacingPx } from "./mapDetail.js";
+import { homeCamera, mapDetailAt, nearestPlanetWithin, planetSpacing, startCamera } from "./mapDetail.js";
 import {
   browserOptionsStorage,
   loadPlayerOptions,
@@ -309,6 +308,9 @@ function lastSendRef(orders: readonly Order[], from: string, to: string): string
 }
 
 /** A pointer position in map units (inside the camera world group), or null before the map exists. */
+/** The map area before it is measured (T182 waits for the measured one) */
+const INITIAL_MAP_AREA: MapFrame = { width: 800, height: 800 };
+
 function eventToWorld(evt: { clientX: number; clientY: number }): { x: number; y: number } | null {
   const svg = document.getElementById("game-map-overlay") as unknown as SVGSVGElement | null;
   const worldG = document.getElementById("camera-world-group") as unknown as SVGGElement | null;
@@ -581,7 +583,7 @@ export function App() {
   const viewportWrapperRef = useRef<HTMLDivElement | null>(null);
   // The map fills its whole area (T97). `mapViewportSize` is the shorter side: the 800 board
   // units fit it at zoom 1, and every scale calculation keeps using it.
-  const [mapArea, setMapArea] = useState<MapFrame>({ width: 800, height: 800 });
+  const [mapArea, setMapArea] = useState<MapFrame>(INITIAL_MAP_AREA);
   // The floating card bar covers the map's bottom on wide screens (SPEC §3.8.1): the board fits
   // above it, and the zoom controls move up when it reaches under them
   const [cardBarEl, setCardBarEl] = useState<HTMLDivElement | null>(null);
@@ -2610,13 +2612,30 @@ export function App() {
 
   // ⌂ / H (T180): the own capital in the middle, zoomed in at least to full planet detail
   const homePlanet = model?.planets.find((p) => p.capital) ?? null;
+  const homeInput = {
+    home: homePlanet,
+    spacingUnits: planetSpacingUnits,
+    frame: mapFrame,
+    defaultCamera: defaultCameraForLayout(layout !== "wide"),
+    maxZoom,
+  };
+  const homeInputRef = useRef(homeInput);
+  homeInputRef.current = homeInput;
   const handleHomeView = useCallback(() => {
-    if (!homePlanet) return;
+    const cam = homeCamera(homeInputRef.current);
+    if (!cam) return;
     setActiveHud(null);
-    const nearZoom = zoomForSpacingPx(planetSpacingUnits, unitsPerPx(mapFrame), NEAR_DETAIL_PX);
-    const zoom = Math.max(defaultCameraForLayout(layout !== "wide").zoom, nearZoom);
-    setCamera(clampCamera(cameraToCentre(homePlanet, zoom, mapFrame, MIN_ZOOM, maxZoomRef.current), mapFrame));
-  }, [homePlanet, planetSpacingUnits, mapFrame, layout]);
+    setCamera(cam);
+  }, []);
+
+  // Dense maps open at the own capital (T182), once per game, after the map area is measured
+  const startCameraGameRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!model || !currentGameId || mapArea === INITIAL_MAP_AREA) return;
+    if (startCameraGameRef.current === currentGameId) return;
+    startCameraGameRef.current = currentGameId;
+    setCamera(startCamera(homeInputRef.current));
+  }, [model, currentGameId, mapArea]);
 
   const handleOverlayWheel = useCallback(
     (evt: WheelEvent) => {
