@@ -118,6 +118,16 @@ function FleetInfo({ x, y, below, lines, s }: { x: number; y: number; below: boo
 }
 
 /**
+ * The "?" badge of a planet of unknown owner, on the planet's upper right edge. It follows the
+ * label scale `s`, but never outgrows the planet: at most 45 % of its radius, so it shrinks with
+ * the planets on dense maps and when zoomed in (T186).
+ */
+export function unknownOwnerBadge(p: { x: number; y: number; radius: number }, s: number) {
+  const r = Math.min(7 * s, p.radius * 0.45);
+  return { cx: p.x + p.radius * 0.8, cy: p.y - p.radius * 0.8, r };
+}
+
+/**
  * Deep Space on the map (DDR-012): range rings of the selected planet, a "?" on planets of unknown
  * owner, and fleets in space as small ship formations with a unit badge. Every own fleet is
  * clickable (shows its info); a stranded one can be dragged to its new target.
@@ -158,15 +168,18 @@ export function DeepSpaceLayer({
           </text>
         </g>
       )}
-      {unknownOwners.map((p) => (
-        <g key={p.id} class="deep-unknown-owner" style={{ pointerEvents: "none" }}>
-          <title>Owner unknown: play a Decoder on the planet you scan from to see it</title>
-          <circle cx={p.x + p.radius * 0.8} cy={p.y - p.radius * 0.8} r={7 * s} />
-          <text x={p.x + p.radius * 0.8} y={p.y - p.radius * 0.8 + 3.5 * s} font-size={10 * s} text-anchor="middle">
-            ?
-          </text>
-        </g>
-      ))}
+      {unknownOwners.map((p) => {
+        const b = unknownOwnerBadge(p, s);
+        return (
+          <g key={p.id} class="deep-unknown-owner" style={{ pointerEvents: "none" }}>
+            <title>Owner unknown: play a Decoder on the planet you scan from to see it</title>
+            <circle cx={b.cx} cy={b.cy} r={b.r} />
+            <text x={b.cx} y={b.cy + b.r / 2} font-size={(b.r * 10) / 7} text-anchor="middle">
+              ?
+            </text>
+          </g>
+        );
+      })}
       {spotted.map((f) =>
         f.target ? (
           <line
