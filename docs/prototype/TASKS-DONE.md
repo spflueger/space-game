@@ -1158,3 +1158,6 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/DeepSpaceLayer.tsx`, its test, `src/client/App.tsx`, `src/client/render.ts`, `src/client/planetScale.test.ts`, SPEC §3.9
   - Build: fleet scale from the planet scale (zoom cap included) with a minimum badge size and hit radius; planet radius about 15 % of the spacing, screen cap 36 px
   - Tests: `deepFleetScale`, `fleetHitRadius`, planet scale limits
+- [x] **T184. Galaxy spike and DDR (owner decisions)**
+  - Files: `scripts/galaxySpike.ts` (throwaway), `docs/decisions/domain/DDR-014-galaxies.md`
+  - Build: three sample rounds reviewed by the owner; [DDR-014](../decisions/domain/DDR-014-galaxies.md) drafted
