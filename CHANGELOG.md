@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.7.0](https://github.com/spflueger/space-game/compare/v0.6.0...v0.7.0) (2026-12-20)
+
+
+### Features
+
+* **client:** add the fan layout of the hand ([58ce751](https://github.com/spflueger/space-game/commit/58ce751b0d90d5a7f9a6670fc902558ebd23feba))
+* **client:** let a ready still on its way be cancelled ([d1b08c1](https://github.com/spflueger/space-game/commit/d1b08c140e86fb12823a86b57b6f67340559295e))
+* **client:** select, play and swipe on the fanned hand ([61eae29](https://github.com/spflueger/space-game/commit/61eae29d35cfe806821bfe6ac8641c6b17692032))
+* **client:** show more of the fanned cards, lift on hover, play on click ([75f3afe](https://github.com/spflueger/space-game/commit/75f3afe2852631cff8537f657322250be79a7f53))
+* **client:** show one screen per round phase ([8ef42a2](https://github.com/spflueger/space-game/commit/8ef42a23f0cda13cf2c72b7a68603fd1d1e77c9d))
+* **client:** show the hand as a fan ([ca6abda](https://github.com/spflueger/space-game/commit/ca6abda704d9c0c00472e4050fb15cab468a2038))
+* **client:** widen the card bar for a hand larger than the hand size ([fd8b87e](https://github.com/spflueger/space-game/commit/fd8b87e2deb7f1a5a1a41defa6d2618e98b81061))
+* **engine:** add the round phases and the market phase length ([2cbc44e](https://github.com/spflueger/space-game/commit/2cbc44ec51fc7c81da540a2f2019368a71c29ce0))
+* **server:** add the market phase between command phase and resolution ([465fc4d](https://github.com/spflueger/space-game/commit/465fc4dee912e093e5e363cb89c6aa040af562d0))
+
+
+### Bug Fixes
+
+* **client:** make spectating show the map and let spectators browse past rounds ([5c743ea](https://github.com/spflueger/space-game/commit/5c743ea0e853f6d7b30c88bd8df1751adb4feda1))
+* **client:** mark ready only after the server accepted the orders ([7aeb7ba](https://github.com/spflueger/space-game/commit/7aeb7baad28536c83ad955cd8089dd031535138c))
+* **client:** send only the newest orders and ready together with them ([2789d86](https://github.com/spflueger/space-game/commit/2789d864b54ef04cf22f132a3cacfc57c0a2c04d))
+* **client:** show a card's choice and confirm bar above the lifted card ([287368e](https://github.com/spflueger/space-game/commit/287368e7d314b524ee07d4e02e0676baa8c6d0de))
+* **client:** take the action budget from the server when the game starts ([04fa8ca](https://github.com/spflueger/space-game/commit/04fa8ca414e53e411c10252b001b12b7d45ddd7f))
+
+
+### Documentation
+
+* **adr:** record ADR-002 server-authoritative client ([09c2b1d](https://github.com/spflueger/space-game/commit/09c2b1d1ae1f5e9c206d8b0096f00a5d57d67900))
+* **domain:** record DDR-013 market phase and fanned hand, plan its tasks ([76b9a1d](https://github.com/spflueger/space-game/commit/76b9a1d0e66e943918c9114e369c9fa75bffcc7b))
+
 ## [0.6.0](https://github.com/spflueger/space-game/compare/v0.5.0...v0.6.0) (2026-12-19)
 
 
