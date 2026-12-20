@@ -1193,20 +1193,11 @@ svg#game-map-overlay .interactive {
   align-items: center;
   margin-bottom: 8px;
   font-size: 12px;
-  cursor: help;
 }
 
 .admin-form-group label {
   color: #94a3b8;
   flex: 1;
-  cursor: help;
-}
-
-.admin-form-group label::after {
-  content: " ⓘ";
-  font-size: 10px;
-  color: #38bdf8;
-  opacity: 0.7;
 }
 
 .admin-form-group input,
