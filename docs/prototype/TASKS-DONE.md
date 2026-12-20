@@ -1088,3 +1088,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: tap / click selects (the card slides out, fully visible; the others close the gap), tap again plays it (existing click flow: choice bar, targeting, instant confirm), drag plays as today; tap elsewhere deselects; swipe or wheel moves the window of a large hand
   - Tests: pure select / play / deselect state step and the swipe offset in `handFan.test.ts`
   - Depends on: T170
+- [x] **T173. Fan: show more of each card, hover lifts and click plays with a mouse** (owner playtest 2026-12-20)
+  - Files: `src/client/handFan.ts`, `src/client/handFan.test.ts`, `src/client/components/CardPanel.tsx`, `src/client/style.css`, DDR-013 §5
+  - Build: about 70% of a card visible; on hover devices the hovered card slides fully out and a mouse click plays it; touch keeps tap to lift, tap again to play
+  - Tests: `fanTap` with a mouse plays at once; the lifted card's offset follows the visible share
+  - Depends on: T171

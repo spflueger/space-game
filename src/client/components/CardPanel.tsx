@@ -196,6 +196,13 @@ export function CardPanel({
   const [chosenTab, setSheetTab] = useState<SheetCardTab>("hand");
   /** The hand card tapped once (DDR-013 §5): lifted out of the fan; a second tap plays it */
   const [pickedSlot, setPickedSlot] = useState<number | null>(null);
+  /** Kind of the last press: with a mouse, hover lifts the card and one click plays it */
+  const pointerTypeRef = useRef("");
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => (pointerTypeRef.current = e.pointerType);
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, []);
   // A tap anywhere outside the fan puts the picked card back
   useEffect(() => {
     if (pickedSlot === null) return;
@@ -215,9 +222,10 @@ export function CardPanel({
   const liftedSlot = activeSlot ?? pickedSlot;
   const activeIndex = handSlots.findIndex((c) => c.slot === liftedSlot);
   // While a card is being played (targets, choice, confirm) a tap goes straight to the play flow,
-  // e.g. to pick a Scrap target in the hand; otherwise the first tap picks, the second plays
+  // e.g. to pick a Scrap target in the hand; a mouse click plays the hovered card; otherwise the
+  // first tap picks, the second plays
   const tapHandCard = (id: string, slot: number) => {
-    const step = fanTap(pickedSlot, slot, targeting !== null);
+    const step = fanTap(pickedSlot, slot, targeting !== null, pointerTypeRef.current === "mouse");
     setPickedSlot(targeting ? null : step.selected);
     if (step.play) onHandCard(id, slot);
   };

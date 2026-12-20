@@ -5084,15 +5084,17 @@ html[data-input="touch"] .sheet-card-tab {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Fanned hand (DDR-013 §5): cards on an arc, the top half visible            */
+/* Fanned hand (DDR-013 §5): cards on an arc, the top 70% visible             */
 /* ------------------------------------------------------------------------- */
 .hand-fan {
   --fan-card-w: 92px;
+  /* Share of the card the fan shows: FAN_VISIBLE in handFan.ts must match */
+  --fan-visible: 0.7;
   position: relative;
   flex: 1 1 auto;
   min-width: calc(var(--fan-card-w) + 16px);
-  /* The top ~55% of a card (63:88) plus room for the arc */
-  height: calc(var(--fan-card-w) * 88 / 63 * 0.55 + 10px);
+  /* The top of a card (63:88) plus room for the arc */
+  height: calc(var(--fan-card-w) * 88 / 63 * var(--fan-visible) + 10px);
   /* Cut the cards off at the bottom only: the selected card rises above the fan */
   clip-path: inset(-100vh -100vw 0 -100vw);
 }
@@ -5116,9 +5118,15 @@ html[data-input="touch"] .sheet-card-tab {
 .fan-slot .card-tile:hover:not(:disabled) {
   transform: none;
 }
-@media (hover: hover) {
-  .fan-slot:not(.is-selected):hover {
-    --lift: 14px;
+/* With a mouse the hovered card slides fully out of the fan, upright and on top; a click plays
+   it (owner playtest 2026-12-20). Touch keeps tap to lift, tap again to play. */
+@media (hover: hover) and (pointer: fine) {
+  .fan-slot:not(.is-selected):not(.is-stacked):hover {
+    z-index: 1000 !important;
+    transform: translate(var(--fx), calc(var(--fan-card-w) * 88 / 63 * (var(--fan-visible) - 1)));
+  }
+  .fan-slot:not(.is-selected):not(.is-stacked):hover .card-tile {
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65), 0 0 0 2px #38bdf8;
   }
 }
 .fan-slot.is-selected .card-tile {
