@@ -185,6 +185,7 @@ import { apiFetch } from "./playerId.js";
 import { SurrenderDialog } from "./components/SurrenderDialog.js";
 import { readyRoster } from "./readyState.js";
 import { phaseScreen, roundPhase, sheetOpenOnPhaseChange } from "./phaseView.js";
+import { FAN_SWIPE_PX, isFanSwipe } from "./handFan.js";
 import type { RoundPhase } from "../engine/orders.js";
 import { createTabSync, type TabSync } from "./tabSync.js";
 import { applyServerPlanning, draftAfterPoll, draftFromOrders, sameOrders } from "./orders.js";
@@ -1728,8 +1729,24 @@ export function App() {
         }, 400);
       }
 
+      // A large fan scrolls by a sideways swipe (DDR-013 §5): such a press is no drag
+      const swipeFan = mode === "play" && !!target?.closest("#hand-fan[data-swipe]");
       const onMove = (e: PointerEvent) => {
         if (e.pointerId !== pointerId) return;
+        if (!dragging && swipeFan) {
+          const dx = e.clientX - startX;
+          const dy = e.clientY - startY;
+          if (isFanSwipe(dx, dy, true)) {
+            if (longPressTimer !== null) window.clearTimeout(longPressTimer);
+            longPressTimer = null;
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", onCancel);
+            return;
+          }
+          // Mostly sideways but short: not decided yet between a swipe and a drag
+          if (Math.abs(dx) < FAN_SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.5) return;
+        }
         if (!dragging && !isDrag(e.clientX - startX, e.clientY - startY)) return;
         if (longPressTimer !== null) {
           window.clearTimeout(longPressTimer);

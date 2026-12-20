@@ -14,12 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: buying gets its own phase after the command phase (the round still resolves once, after the market), and the hand becomes a fan at the bottom. New client code follows [ADR-002](../decisions/architecture/ADR-002-server-authoritative-client.md).
 
-- [ ] **T171. Select, play and swipe on the fan** ([DDR-013 §5](../decisions/domain/DDR-013-market-phase.md#5-screens))
-  - Files: `src/client/components/CardPanel.tsx`, `src/client/handFan.ts`, `src/client/handFan.test.ts`
-  - Build: tap / click selects (the card slides out, fully visible; the others close the gap), tap again plays it (existing click flow: choice bar, targeting, instant confirm), drag plays as today; tap elsewhere deselects; swipe or wheel moves the window of a large hand
-  - Tests: pure select / play / deselect state step and the swipe offset in `handFan.test.ts`
-  - Depends on: T170
-
 - [ ] **T172. Playtest of the market phase and the fan (human)**
   - Build: owner plays a Command Deck game on desktop and phone; findings into SPEC §8 and new tasks
   - Depends on: T171

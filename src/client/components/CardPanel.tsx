@@ -1,4 +1,4 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { PlayerView } from "../../engine/view.js";
 import type { CardPlayMode, Order } from "../../types.js";
 import {
@@ -31,6 +31,7 @@ import { drawStaggerMs } from "../cardMotion.js";
 import { marketSummary, type SheetCardTab } from "../marketView.js";
 import { MarketView } from "./MarketView.js";
 import { HandFan } from "./HandFan.js";
+import { fanTap } from "../handFan.js";
 
 /** Colour of a card's edge by its colour group (DDR-004 card data). */
 const COLOUR: Readonly<Record<CardColour, string>> = {
@@ -193,13 +194,33 @@ export function CardPanel({
   onShowMap,
 }: CardPanelProps) {
   const [chosenTab, setSheetTab] = useState<SheetCardTab>("hand");
+  /** The hand card tapped once (DDR-013 §5): lifted out of the fan; a second tap plays it */
+  const [pickedSlot, setPickedSlot] = useState<number | null>(null);
+  // A tap anywhere outside the fan puts the picked card back
+  useEffect(() => {
+    if (pickedSlot === null) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest("#hand-fan")) setPickedSlot(null);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  }, [pickedSlot]);
   const sheetTab: SheetCardTab = only ?? chosenTab;
   const cards = view.cards;
   if (!cards) return null;
   const handSlots = handLeftSlots(view, orders);
   const hand = handSlots.map((c) => c.id);
   const activeSlot = selectedHandSlot(handSlots, targeting);
-  const activeIndex = handSlots.findIndex((c) => c.slot === activeSlot);
+  // The card waiting for a target is lifted; else the picked one, while it is still in the hand
+  const liftedSlot = activeSlot ?? pickedSlot;
+  const activeIndex = handSlots.findIndex((c) => c.slot === liftedSlot);
+  // While a card is being played (targets, choice, confirm) a tap goes straight to the play flow,
+  // e.g. to pick a Scrap target in the hand; otherwise the first tap picks, the second plays
+  const tapHandCard = (id: string, slot: number) => {
+    const step = fanTap(pickedSlot, slot, targeting !== null);
+    setPickedSlot(targeting ? null : step.selected);
+    if (step.play) onHandCard(id, slot);
+  };
   const offers = offersLeft(view, orders);
   const credits = creditsLeft(view, orders);
   const targetingName = targeting ? (cardDef(targeting.cardId)?.name ?? targeting.cardId) : "";
@@ -322,7 +343,7 @@ export function CardPanel({
                   slot={slot}
                   active={activeSlot === slot}
                   disabled={readOnly}
-                  onClick={() => onHandCard(id, slot)}
+                  onClick={() => tapHandCard(id, slot)}
                   onPointerDown={readOnly || !onCardPointerDown ? undefined : (evt) => onCardPointerDown(id, evt, slot)}
                   zoom={zoom}
                 />
