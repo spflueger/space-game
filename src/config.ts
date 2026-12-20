@@ -100,6 +100,8 @@ export interface GameConfig {
   routeDistance: number;
   /** Planning window length in seconds (> 0) */
   roundDurationSeconds: number;
+  /** NEW (DDR-013 §1): market phase length in seconds in Command Deck games (1–600) */
+  marketDurationSeconds: number;
   /** Round limit for victory (> 0) */
   maxRounds: number;
   /** Forces on each home planet (> 0) */
@@ -400,6 +402,7 @@ export const DEFAULT_CONFIG: Readonly<GameConfig> = Object.freeze({
   capitalPlacement: "innerRing",
   routeDistance: 1,
   roundDurationSeconds: 60,
+  marketDurationSeconds: 30,
   maxRounds: 30,
   startingForces: 10,
   neutralForces: 5,
@@ -751,6 +754,7 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
     errors.push({ field: "riskTieRule", message: "riskTieRule must be 'defender' or 'attacker'" });
   }
   intIn("marketOffers", 1, 6);
+  intIn("marketDurationSeconds", 1, 600);
 
   // Deep Space (DDR-012 §1)
   for (const key of ["creditsExpire", "deepSpace", "scanShowsOwner", "strandedOrderCostsAction", "rangeHints", "showRuler"] as const) {

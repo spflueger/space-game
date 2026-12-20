@@ -698,3 +698,24 @@ function validateCardOrders(
     accepted.push(order);
   }
 }
+
+/**
+ * The two phases of a Command Deck round (DDR-013 §1): `command` for map orders and card plays,
+ * `market` for buys. The round resolves once, after the market phase, with both phases' orders.
+ */
+export type RoundPhase = "command" | "market";
+
+/** Whether the room plays a market phase: only with the Command Deck (DDR-013 §4). */
+export function hasMarketPhase(config: Partial<Pick<GameConfig, "cardMode">>): boolean {
+  return (config.cardMode ?? "off") === "commandDeck";
+}
+
+/**
+ * The orders a player holds after a submission in `phase` (DDR-013 §1). In the command phase the
+ * submission replaces everything except buys, which wait for the market. In the market phase the
+ * command orders are locked: the held ones stay, and only the submitted buys are taken.
+ */
+export function phaseOrders(phase: RoundPhase, held: readonly Order[], submitted: readonly Order[]): Order[] {
+  if (phase === "command") return submitted.filter((o) => o.type !== "BUY_CARD");
+  return [...held.filter((o) => o.type !== "BUY_CARD"), ...submitted.filter((o) => o.type === "BUY_CARD")];
+}

@@ -1052,3 +1052,10 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T165. Deep Space docs**
   - Files: DDR-012, SPEC, how to play
   - Tests: `npm run check:docs`
+
+## Phase: Market phase and fanned hand ([DDR-013](../decisions/domain/DDR-013-market-phase.md))
+
+- [x] **T166. Phase rules in the engine** ([DDR-013 §1](../decisions/domain/DDR-013-market-phase.md#1-phases-of-a-round-command-deck-only))
+  - Files: `src/engine/orders.ts`, `src/config.ts`, `src/engine/orders.test.ts`
+  - Build: type `RoundPhase = "command" | "market"`; pure `phaseOrders(phase, held, submitted)` (command: every order but `BUY_CARD`; market: the held command orders plus the submitted `BUY_CARD`s); `hasMarketPhase(config)` (Command Deck on); knob `marketDurationSeconds` (default 30, validated > 0)
+  - Tests: both phases, buys dropped in command, command orders kept in market, config default and validation
