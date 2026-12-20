@@ -14,11 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies ([DDR-014](../decisions/domain/DDR-014-galaxies.md)). Client only until T184.
 
-- [ ] **T191. `clusters` distribution: galaxy layout** ([DDR-014 §1](../decisions/domain/DDR-014-galaxies.md#1-the-clusters-distribution))
-  - Files: `src/map/layout.ts`, `src/config.ts`, `src/types.ts`, tests
-  - Build: galaxies of 4–9 planets packed from the centre, setting `galaxyGap` (default 0.25), galaxy of each planet in the state; SPEC §4/§5
-  - Tests: symmetric, sizes 4–9 summing to planets per player, gap kept, < 15 ms at 100 planets
-
 - [ ] **T192. `clusters` routes: links between galaxies** ([DDR-014 §2](../decisions/domain/DDR-014-galaxies.md#2-routes))
   - Files: `src/map/routes.ts`, `src/config.ts`, tests
   - Build: Gabriel inside a galaxy, setting `galaxyLinks` (default 2–3), links ≤ 2.1 units, connectivity fallback; capital, Warp, Hill and fairness rules still hold

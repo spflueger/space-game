@@ -1161,3 +1161,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
 - [x] **T184. Galaxy spike and DDR (owner decisions)**
   - Files: `scripts/galaxySpike.ts` (throwaway), `docs/decisions/domain/DDR-014-galaxies.md`
   - Build: three sample rounds reviewed by the owner; [DDR-014](../decisions/domain/DDR-014-galaxies.md) drafted
+- [x] **T191. `clusters` distribution: galaxy layout** ([DDR-014 §1](../decisions/domain/DDR-014-galaxies.md#1-the-clusters-distribution))
+  - Files: `src/map/layout.ts`, `src/config.ts`, `src/types.ts`, tests
+  - Build: galaxies of 4–9 planets packed from the centre, setting `galaxyGap` (default 0.25), galaxy of each planet in the state; SPEC §4/§5
+  - Tests: symmetric, sizes 4–9 summing to planets per player, gap kept, < 15 ms at 100 planets
