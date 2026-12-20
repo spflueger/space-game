@@ -35,13 +35,14 @@ export function readyButtonState(opts: {
     return { label: "Game over", shortLabel: "Game over", tone: "inactive", disabled: true, status: "Game over", hint: "The game has ended." };
   }
   if (opts.readyPending && !opts.isReady) {
+    // Not confirmed yet: say so, and let the press take the Ready back
     return {
-      label: "⏳ Sending…",
-      shortLabel: "⏳ Sending",
-      tone: "mark-ready",
-      disabled: true,
+      label: "⏳ Sending… ✕ Cancel",
+      shortLabel: "⏳ ✕ Cancel",
+      tone: "unready",
+      disabled: false,
       status: "Sending your orders",
-      hint: "Your orders and Ready are on their way to the server. You are ready once it has them.",
+      hint: "Your orders and Ready are on their way to the server; you are ready once it has them. Press to cancel the Ready.",
     };
   }
   if (opts.isReady) {
