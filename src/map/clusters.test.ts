@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CONFIG, validateConfig, type GameConfig } from "../config.js";
 import { createRng } from "../utils/prng.js";
-import { GALAXY_MAX_SIZE, GALAXY_MIN_SIZE, clusterSector, galaxySizes } from "./clusters.js";
+import { GALAXY_MAX_SIZE, GALAXY_MIN_SIZE, MAX_LINK_UNITS, clusterSector, galaxySizes } from "./clusters.js";
+import { createInitialState } from "./index.js";
 import { generateLayout } from "./layout.js";
 
 const clusters = (over: Partial<GameConfig> = {}): GameConfig => ({ ...DEFAULT_CONFIG, distribution: "clusters", ...over });
@@ -112,9 +113,13 @@ describe("generateLayout with clusters", () => {
   it("stays fast at 100 planets", () => {
     const config = clusters({ playerCount: 4, planetCount: 100 });
     generateLayout(config);
-    const start = performance.now();
-    for (let i = 0; i < 5; i++) generateLayout({ ...config, seed: i + 1 });
-    expect((performance.now() - start) / 5).toBeLessThan(15);
+    // Best of 5 runs, so a busy parallel test run does not count
+    const times = [1, 2, 3, 4, 5].map((seed) => {
+      const start = performance.now();
+      generateLayout({ ...config, seed });
+      return performance.now() - start;
+    });
+    expect(Math.min(...times)).toBeLessThan(15);
   });
 });
 
@@ -127,5 +132,104 @@ describe("validateConfig for clusters", () => {
     for (const galaxyGap of [-0.1, 2.5, Number.NaN]) {
       expect(validateConfig(clusters({ galaxyGap })).map((e) => e.field)).toContain("galaxyGap");
     }
+  });
+});
+
+describe("clusters routes (DDR-014 §2)", () => {
+  const segmentsCross = (a: P, b: P, c: P, d: P) => {
+    const o = (p: P, q: P, r: P) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    return o(a, b, c) * o(a, b, d) < -1e-12 && o(c, d, a) * o(c, d, b) < -1e-12;
+  };
+  type P = { x: number; y: number };
+  const maps = () =>
+    ([[2, 18], [3, 45], [4, 100], [2, 50]] as const).flatMap(([playerCount, planetCount]) =>
+      [1, 2, 3, 4, 5].flatMap((seed) =>
+        (["elimination", "hill"] as const).map((victoryCondition) => {
+          const config = clusters({ playerCount, planetCount, seed, victoryCondition });
+          return { config, state: createInitialState(config) };
+        })
+      )
+    );
+  const all = maps();
+
+  it("generates fair, connected maps without crossing routes", () => {
+    for (const { state } of all) {
+      const pos = (id: string) => state.planets[id]!.position!;
+      const normal = state.routes.filter((r) => !r.warp && r.from < r.to);
+      const adj = new Map<string, string[]>();
+      for (const r of normal) {
+        adj.set(r.from, [...(adj.get(r.from) ?? []), r.to]);
+        adj.set(r.to, [...(adj.get(r.to) ?? []), r.from]);
+      }
+      const seen = new Set(["p-0-0"]);
+      const queue = ["p-0-0"];
+      while (queue.length > 0) for (const n of adj.get(queue.pop()!) ?? []) if (!seen.has(n)) (seen.add(n), queue.push(n));
+      expect(seen.size).toBe(Object.keys(state.planets).length);
+      const planar = normal.filter((r) => r.from !== "hill" && r.to !== "hill");
+      for (let i = 0; i < planar.length; i++) {
+        for (let j = i + 1; j < planar.length; j++) {
+          const [a, b] = [planar[i]!, planar[j]!];
+          if (new Set([a.from, a.to, b.from, b.to]).size < 4) continue;
+          expect(segmentsCross(pos(a.from), pos(a.to), pos(b.from), pos(b.to))).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("keeps links between galaxies within two Deep Space rounds, apart from rare connecting links", () => {
+    let links = 0;
+    let over = 0;
+    for (const { state } of all) {
+      const pos = (id: string) => state.planets[id]!.position!;
+      const len = (r: { from: string; to: string }) => Math.hypot(pos(r.from).x - pos(r.to).x, pos(r.from).y - pos(r.to).y);
+      const normal = state.routes.filter((r) => !r.warp && r.from < r.to && r.from !== "hill" && r.to !== "hill");
+      const intra = normal.filter((r) => state.planets[r.from]!.galaxy === state.planets[r.to]!.galaxy).map(len).sort((a, b) => a - b);
+      const unit = intra[Math.floor(intra.length / 2)]!;
+      for (const r of normal.filter((r) => state.planets[r.from]!.galaxy !== state.planets[r.to]!.galaxy)) {
+        links++;
+        if (len(r) > MAX_LINK_UNITS * unit + 1e-9) over++;
+      }
+    }
+    expect(links).toBeGreaterThan(0);
+    expect(over / links).toBeLessThan(0.03);
+  });
+
+  it("gives capitals at most 4 routes, and 3 or more on almost every map", () => {
+    let low = 0;
+    let capitals = 0;
+    for (const { state, config } of all) {
+      for (let s = 0; s < config.playerCount; s++) {
+        const degree = state.routes.filter((r) => !r.warp && r.from === `p-${s}-0`).length;
+        expect(degree).toBeLessThanOrEqual(4);
+        capitals++;
+        if (degree < 3) low++;
+      }
+    }
+    expect(low / capitals).toBeLessThan(0.05);
+  });
+
+  it("adds more links between galaxies with a higher galaxyLinks range", () => {
+    const links = (galaxyLinksMin: number, galaxyLinksMax: number) => {
+      const state = createInitialState(clusters({ playerCount: 2, planetCount: 50, seed: 9, galaxyLinksMin, galaxyLinksMax }));
+      return state.routes.filter((r) => !r.warp && r.from < r.to && state.planets[r.from]!.galaxy !== state.planets[r.to]!.galaxy).length;
+    };
+    expect(links(1, 1)).toBeLessThan(links(4, 4));
+  });
+
+  it("stays fast at 100 planets", () => {
+    // Generous bound like generation.test.ts: the suite runs in parallel (about 6 ms alone)
+    const config = clusters({ playerCount: 4, planetCount: 100 });
+    for (let i = 0; i < 3; i++) {
+      const start = performance.now();
+      createInitialState({ ...config, seed: i + 1 });
+      expect(performance.now() - start).toBeLessThan(1500);
+    }
+  });
+
+  it("validates the galaxyLinks range", () => {
+    expect(validateConfig(clusters({ galaxyLinksMin: 1, galaxyLinksMax: 5 }))).toEqual([]);
+    expect(validateConfig(clusters({ galaxyLinksMin: 0 })).map((e) => e.field)).toContain("galaxyLinksMin");
+    expect(validateConfig(clusters({ galaxyLinksMax: 6 })).map((e) => e.field)).toContain("galaxyLinksMax");
+    expect(validateConfig(clusters({ galaxyLinksMin: 3, galaxyLinksMax: 2 })).map((e) => e.field)).toContain("galaxyLinksMax");
   });
 });

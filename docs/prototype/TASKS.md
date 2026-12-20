@@ -14,11 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies ([DDR-014](../decisions/domain/DDR-014-galaxies.md)). Client only until T184.
 
-- [ ] **T192. `clusters` routes: links between galaxies** ([DDR-014 §2](../decisions/domain/DDR-014-galaxies.md#2-routes))
-  - Files: `src/map/routes.ts`, `src/config.ts`, tests
-  - Build: Gabriel inside a galaxy, setting `galaxyLinks` (default 2–3), links ≤ 2.1 units, connectivity fallback; capital, Warp, Hill and fairness rules still hold
-  - Tests: connected, no crossings, link lengths, `isMapFair` over seeds
-
 - [ ] **T193. Mixed-size sectors and bonus tiers** ([DDR-014 §3](../decisions/domain/DDR-014-galaxies.md#3-sectors-and-bonus-tiers))
   - Files: `src/map/index.ts`, `src/engine/view.ts`, tests
   - Build: sectors of 2–6 planets for `clusters`, tier from planets × galaxies × attack points, public in the view; tier N multiplies numeric sector bonuses (§5, also `src/engine/sectorBonus.ts`)

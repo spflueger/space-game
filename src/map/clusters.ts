@@ -13,6 +13,16 @@ export const GALAXY_MAX_SIZE = 9;
 export const DEFAULT_GALAXY_GAP = 0.25;
 /** Range of `galaxyGap` the server accepts. */
 export const MAX_GALAXY_GAP = 2;
+/** Default routes per pair of neighbouring galaxies, a seeded pick in [min, max] (DDR-014 §2.2). */
+export const DEFAULT_GALAXY_LINKS_MIN = 2;
+export const DEFAULT_GALAXY_LINKS_MAX = 3;
+/** Most routes per galaxy pair the server accepts. */
+export const MAX_GALAXY_LINKS = 5;
+/**
+ * Longest link between galaxies, in median route lengths inside the galaxies: a Deep Space flight
+ * of at most 2 rounds (DDR-014 §2.3). A longer link is only added to keep the map connected.
+ */
+export const MAX_LINK_UNITS = 2.1;
 
 const CENTRE_CANDIDATES = 600;
 const PLANET_CANDIDATES = 40;
