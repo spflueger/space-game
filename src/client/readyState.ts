@@ -27,6 +27,8 @@ export function readyButtonState(opts: {
   readyPending?: boolean;
   /** Order changes are on their way to the server */
   syncing?: boolean;
+  /** Command Deck phase (DDR-013 §1): the labels say what comes next */
+  phase?: "command" | "market";
 }): ReadyButtonState {
   if (opts.spectator) {
     return { label: "Spectating", shortLabel: "Spectating", tone: "inactive", disabled: true, status: "Out of the game", hint: "You are out of this game and can only watch." };
@@ -45,6 +47,25 @@ export function readyButtonState(opts: {
       hint: "Your orders and Ready are on their way to the server; you are ready once it has them. Press to cancel the Ready.",
     };
   }
+  if (opts.phase === "market") {
+    return opts.isReady
+      ? {
+          label: "✎ Change buys",
+          shortLabel: "✎ Change",
+          tone: "unready",
+          disabled: false,
+          status: "✓ Done buying",
+          hint: "Your buys are locked in, waiting for the others. The round resolves when everyone is done.",
+        }
+      : {
+          label: "✓ Done buying",
+          shortLabel: "✓ Done",
+          tone: "mark-ready",
+          disabled: false,
+          status: "Market",
+          hint: "Buy cards, then press Done buying. The round resolves when everyone is done or the timer runs out.",
+        };
+  }
   if (opts.isReady) {
     return {
       label: "✎ Change orders",
@@ -61,7 +82,10 @@ export function readyButtonState(opts: {
     tone: "mark-ready",
     disabled: false,
     status: opts.syncing ? "Planning · saving…" : "Planning",
-    hint: "Press Mark ready when your orders are done. The round also ends when the timer runs out.",
+    hint:
+      opts.phase === "command"
+        ? "Press Mark ready when your orders are done; the market phase follows. It also starts when the timer runs out."
+        : "Press Mark ready when your orders are done. The round also ends when the timer runs out.",
   };
 }
 

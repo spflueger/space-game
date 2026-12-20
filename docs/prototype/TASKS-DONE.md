@@ -1065,3 +1065,9 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: session phase; all ready / round timer in command starts the market phase (ready cleared, `marketDurationSeconds` timer); all ready / timer in market resolves; skipped without the Command Deck or without a present human; submissions filtered by `phaseOrders`; rerolls only in market, instant plays only in command; pause and resume keep the phase's remaining time; `RoundInfo.phase` in the session reply
   - Tests: full round through both phases, timers, pause in market, skip cases, phase errors for reroll and instant play
   - Depends on: T166
+
+- [x] **T168. Phase screens in the client** ([DDR-013 §5](../decisions/domain/DDR-013-market-phase.md#5-screens))
+  - Files: `src/client/App.tsx`, `src/client/components/StatusBar.tsx`, `src/client/style.css`, `src/client/phaseView.ts`, `src/client/components/CardPanel.tsx`, `src/client/components/MarketView.tsx`, `src/client/readyState.ts`
+  - Build: phase label and the phase timer in the top bar; command phase hides the market (pile and drawer); market phase hides the hand, makes the map read-only and shows the market as the focus (large screens: large panel next to the map; phone: full view with a Market / Map toggle); Ready works in both phases
+  - Tests: unit tests for any new pure helper (e.g. which parts show per phase and layout); suite green
+  - Depends on: T167

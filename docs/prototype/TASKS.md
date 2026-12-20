@@ -14,12 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: buying gets its own phase after the command phase (the round still resolves once, after the market), and the hand becomes a fan at the bottom. New client code follows [ADR-002](../decisions/architecture/ADR-002-server-authoritative-client.md).
 
-- [ ] **T168. Phase screens in the client** ([DDR-013 §5](../decisions/domain/DDR-013-market-phase.md#5-screens))
-  - Files: `src/client/App.tsx`, `src/client/components/StatusBar.tsx`, `src/client/style.css`
-  - Build: phase label and the phase timer in the top bar; command phase hides the market (pile and drawer); market phase hides the hand, makes the map read-only and shows the market as the focus (large screens: large panel next to the map; phone: full view with a Market / Map toggle); Ready works in both phases
-  - Tests: unit tests for any new pure helper (e.g. which parts show per phase and layout); suite green
-  - Depends on: T167
-
 - [ ] **T169. Fan layout** ([DDR-013 §5](../decisions/domain/DDR-013-market-phase.md#5-screens))
   - Files: `src/client/handFan.ts`, `src/client/handFan.test.ts`
   - Build: pure `fanLayout(count, width, cardWidth, selected, offset)` → per card x, y, rotation, z-order and whether it is in the readable window; overlap shrinks with the hand size down to a readable minimum, past it a window of cards with a scroll offset

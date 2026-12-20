@@ -68,11 +68,16 @@ export interface CardPanelProps {
   /**
    * Which part to show (SPEC §3.8.1): `all` in the phone sheet (Hand | Market tabs); on wide
    * screens the hand and its piles float in the card bar over the map (`hand`), and the market
-   * opens from the bar's Market pile in a drawer (`MarketView`).
+   * shows in a large panel in the market phase (`MarketView`, DDR-013 §5).
    */
   part?: "all" | "hand";
-  /** The card bar's Market pile: opens or closes the market drawer */
-  market?: { open: boolean; onToggle: () => void };
+  /**
+   * Phones (DDR-013 §5): the sheet shows one part per phase, without the Hand | Market tabs:
+   * the hand in the command phase, the market in the market phase. Unset: both, with tabs.
+   */
+  only?: "hand" | "market";
+  /** Phones in the market phase: close the sheet to look at the map */
+  onShowMap?: () => void;
   /** One-time touch hint above the hand ("Long-press a card for details"), with its ✕ */
   hint?: { text: string; onDismiss: () => void } | null;
   /** This round's refill animation: the last `drawn` hand cards fly in from the draw pile */
@@ -183,9 +188,11 @@ export function CardPanel({
   motion,
   hint,
   part = "all",
-  market,
+  only,
+  onShowMap,
 }: CardPanelProps) {
-  const [sheetTab, setSheetTab] = useState<SheetCardTab>("hand");
+  const [chosenTab, setSheetTab] = useState<SheetCardTab>("hand");
+  const sheetTab: SheetCardTab = only ?? chosenTab;
   const cards = view.cards;
   if (!cards) return null;
   const handSlots = handLeftSlots(view, orders);
@@ -324,22 +331,6 @@ export function CardPanel({
             <span class="card-pile-count">{cards.discardCount}</span>
           </span>
         )}
-        {market && (
-          <button
-            type="button"
-            class={`card-pile card-pile-market${market.open ? " is-open" : ""}`}
-            id="card-market-pile"
-            aria-pressed={market.open}
-            title={`${market.open ? "Close" : "Open"} the ${view.tradeRow ? "trade row" : "market"} (M): ${marketSummary(view, orders).affordable} of ${marketSummary(view, orders).offers} offers within your ◈ ${creditsLeft(view, orders)} ${RESOURCE_NAME}`}
-            onClick={market.onToggle}
-          >
-            <span class="card-pile-market-icon" aria-hidden="true">
-              ◈
-            </span>
-            <span class="card-discard-drop-label">{view.tradeRow ? "Trade" : "Market"}</span>
-            <span class="card-pile-count">{creditsLeft(view, orders)}</span>
-          </button>
-        )}
         {part === "hand" && hasPlayed && <div class="card-bar-info">{played}</div>}
       </div>
       {part !== "hand" && played}
@@ -355,6 +346,7 @@ export function CardPanel({
   const summary = marketSummary(view, orders);
   return (
     <div class="card-panel" id="card-panel">
+      {!only && (
       <div class="sheet-card-tabs" role="tablist" aria-label="Cards">
         {(["hand", "market"] as const).map((t) => (
           <button
@@ -378,6 +370,7 @@ export function CardPanel({
           </button>
         ))}
       </div>
+      )}
       {sheetTab === "hand" && (
         <>
       <h3 class="card-panel-title">
@@ -406,6 +399,8 @@ export function CardPanel({
           locked={locked}
           zoom={zoom}
           look="shelf"
+          onUndo={only === "market" ? onUndo : undefined}
+          onShowMap={onShowMap}
         />
       )}
     </div>

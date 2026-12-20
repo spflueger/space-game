@@ -4,9 +4,9 @@ import { cardDef } from "../engine/cards.js";
 import { creditsLeft, offersLeft } from "./cards.js";
 
 /**
- * The market in two looks (SPEC §3.8.1, owner 2026-12-19): on wide screens a Market pile in the
- * card bar opens a drawer on the map's right edge with the offers as full cards; on phones the
- * sheet has a Hand | Market switch and the offers are a swipe shelf. Both use these helpers.
+ * The market in two looks (SPEC §3.8.1), shown in the market phase (DDR-013 §5): on wide screens a
+ * large panel next to the map with the offers as full cards; on phones the sheet with the offers
+ * as a swipe shelf. Both use these helpers.
  */
 
 export interface MarketOffer {

@@ -7,6 +7,8 @@ interface StatusBarProps {
   seatName: string;
   seatId: string;
   round: number;
+  /** Command Deck phase of the round (DDR-013 §1): shown next to the round, names the Ready button */
+  phase?: "command" | "market";
   isGameOver: boolean;
   winnerId: string | null;
   timeRemainingMs: number;
@@ -93,6 +95,7 @@ export function StatusBar({
   creditsExpire = false,
   hillScore,
   capitalRelocation,
+  phase,
   isCreator = false,
   compact = false,
   isReady = false,
@@ -162,12 +165,12 @@ export function StatusBar({
         : "DRAW"
       : `VICTORY: ${winnerId ? `Player ${winnerId}` : "DRAW"}`
     : compact
-      ? `R${round}`
-      : `ROUND ${round}`;
+      ? `R${round}${phase === "market" ? " ◈" : ""}`
+      : `ROUND ${round}${phase ? ` · ${phase === "market" ? "MARKET" : "COMMAND"}` : ""}`;
 
   const pausedTitle = paused ? `Game paused${pausedBy ? ` by ${pausedBy}` : ""}: the round timer is stopped` : undefined;
 
-  const ready = readyButtonState({ isReady, isGameOver, spectator, readyPending, syncing });
+  const ready = readyButtonState({ isReady, isGameOver, spectator, readyPending, syncing, phase });
   const rosterSummary = isGameOver ? null : readyRosterSummary(roster);
   // Out of the game or game over: no Ready button, the round pill and the menu say why
   const showReady = !!onToggleReady && ready.tone !== "inactive";
@@ -234,7 +237,11 @@ export function StatusBar({
         </div>
 
         {/* Round Counter */}
-        <div class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}`} id="round-info">
+        <div
+          class={`hud-pill pill-round ${isGameOver ? "round-gameover" : ""}${phase === "market" && !isGameOver ? " pill-round-market" : ""}`}
+          id="round-info"
+          title={phase === "market" ? "Market phase: buy cards; the round resolves when everyone is done" : phase === "command" ? "Command phase: map orders and card plays; the market phase follows" : undefined}
+        >
           {!compact && <span class="pill-icon">⬡</span>}
           <span class="pill-value">{roundText}</span>
         </div>
