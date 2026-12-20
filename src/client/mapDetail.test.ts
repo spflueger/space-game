@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, nearestPlanetWithin, planetDetailParts, planetSpacing, zoomForSpacingPx } from "./mapDetail.js";
+import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, homeCamera, nearestPlanetWithin, startCamera, planetDetailParts, planetSpacing, zoomForSpacingPx } from "./mapDetail.js";
+import { unitsPerPx } from "./mapFrame.js";
 import { generateLayout } from "../map/layout.js";
 import { DEFAULT_CONFIG } from "../config.js";
 import { MAP_EDGE_MARGIN } from "./render.js";
@@ -94,5 +95,32 @@ describe("zoomForSpacingPx", () => {
   });
   it("is 1 without a spacing", () => {
     expect(zoomForSpacingPx(Infinity, 2, 70)).toBe(1);
+  });
+});
+
+describe("startCamera (T182)", () => {
+  const defaultCamera = { zoom: 1, panX: 0, panY: 0 };
+  const phone = { width: 375, height: 700 };
+
+  it("shows the whole board when its planets are at full detail", () => {
+    const pts = boardPoints(4, 12);
+    const input = { home: pts[0]!, spacingUnits: planetSpacing(pts), frame: phone, defaultCamera, maxZoom: 3.5 };
+    expect(startCamera(input)).toBe(defaultCamera);
+  });
+
+  it("starts a dense map at the capital at near detail", () => {
+    const pts = boardPoints(4, 100);
+    const spacing = planetSpacing(pts);
+    const input = { home: pts[0]!, spacingUnits: spacing, frame: phone, defaultCamera, maxZoom: 10 };
+    const cam = startCamera(input);
+    expect(cam).toEqual(homeCamera(input));
+    expect(mapDetailAt(spacing, unitsPerPx(phone), cam.zoom)).toBe("near");
+  });
+
+  it("keeps the whole board without a capital", () => {
+    const pts = boardPoints(4, 100);
+    expect(startCamera({ home: null, spacingUnits: planetSpacing(pts), frame: phone, defaultCamera, maxZoom: 10 })).toBe(
+      defaultCamera
+    );
   });
 });

@@ -14,12 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies (DDR pending). Client only until T184.
 
-- [ ] **T182. Dense maps start at home**
-  - Files: `src/client/camera.ts`, its test, `src/client/App.tsx`
-  - Build: when the whole map is not at `near` on screen, the first camera of a game centres the own capital at `mid` detail; reset (0 / R) still shows the whole map
-  - Tests: start camera for small and dense maps
-  - Depends on: T180, T181
-
 - [ ] **T183. Playtest of zoom levels (human)**
   - Build: owner plays 4 players × 25 planets on a phone and on a desktop; findings into SPEC §8 and new tasks
   - Depends on: T182

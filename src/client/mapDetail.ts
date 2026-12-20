@@ -1,3 +1,6 @@
+import { MIN_ZOOM, type CameraState } from "./camera.js";
+import { cameraToCentre, clampCamera, unitsPerPx, type MapFrame } from "./mapFrame.js";
+
 /**
  * Level of detail of the map (SPEC §3.9): how much of each planet is drawn depends on how far apart
  * the planets are on screen, so a zoomed-out or dense map shows the sub-sectors instead of a cloud
@@ -88,4 +91,31 @@ export function nearestPlanetWithin<T extends { x: number; y: number }>(
 export function zoomForSpacingPx(spacingUnits: number, unitsPerPx: number, px: number): number {
   if (!Number.isFinite(spacingUnits) || spacingUnits <= 0) return 1;
   return (px * unitsPerPx) / spacingUnits;
+}
+
+export interface HomeCameraInput {
+  /** The own capital, or null without one */
+  home: { x: number; y: number } | null;
+  spacingUnits: number;
+  frame: MapFrame;
+  /** The layout's default camera (whole board) */
+  defaultCamera: CameraState;
+  maxZoom: number;
+}
+
+/** ⌂ Home (T180): the own capital in the middle, zoomed in at least to `near` detail. */
+export function homeCamera({ home, spacingUnits, frame, defaultCamera, maxZoom }: HomeCameraInput): CameraState | null {
+  if (!home) return null;
+  const zoom = Math.max(defaultCamera.zoom, zoomForSpacingPx(spacingUnits, unitsPerPx(frame), NEAR_DETAIL_PX));
+  return clampCamera(cameraToCentre(home, zoom, frame, MIN_ZOOM, maxZoom), frame);
+}
+
+/**
+ * The first camera of a game (T182): the whole board when its planets show every detail there,
+ * otherwise (a dense map, a small screen) the Home view, so the player starts where they act.
+ */
+export function startCamera(input: HomeCameraInput): CameraState {
+  const { spacingUnits, frame, defaultCamera } = input;
+  if (mapDetailAt(spacingUnits, unitsPerPx(frame), defaultCamera.zoom) === "near") return defaultCamera;
+  return homeCamera(input) ?? defaultCamera;
 }
