@@ -5,6 +5,7 @@ import { WARP_COLOR, dashSegments, fontCounterScale, type RenderMapModel } from 
 /** Warp planets and routes (render.ts WARP_COLOR) as a Pixi colour. */
 const WARP_HEX = parseInt(WARP_COLOR.slice(1), 16);
 import type { CameraState } from "../camera.js";
+import { planetDetailParts, type MapDetailLevel } from "../mapDetail.js";
 import { frameSide, squareOffset } from "../mapFrame.js";
 import { animationFps, MAP_ANIMATION_FPS, perfCounters } from "../perf.js";
 import { FALLBACK_PIXI_VIEWPORT_PX, createViewportSizer, retryAsync, type ViewportSize } from "../pixiLifecycle.js";
@@ -40,6 +41,8 @@ interface PixiMapProps {
   maxFps?: number;
   /** Px at the bottom under the floating card bar (`MapFrame.insetBottom`) */
   insetBottom?: number;
+  /** Level of detail of the planets (SPEC §3.9, `mapDetail.ts`) */
+  detail?: MapDetailLevel;
 }
 
 export function PixiMap({
@@ -49,6 +52,7 @@ export function PixiMap({
   camera,
   maxFps = 0,
   insetBottom = 0,
+  detail = "near",
 }: PixiMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const appRef = useRef<Application | null>(null);
@@ -65,6 +69,8 @@ export function PixiMap({
   selectedPlanetIdRef.current = selectedPlanetId;
   const reachablePlanetIdsRef = useRef(reachablePlanetIds);
   reachablePlanetIdsRef.current = reachablePlanetIds;
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
 
   // The init effect and its ResizeObserver run once, so they must read the camera through a
   // ref. Reading the `camera` prop there would pin them to the first render's camera and snap
@@ -530,6 +536,7 @@ export function PixiMap({
       for (const p of currentModel.planets) {
         const isSelected = p.id === currentSelectedId;
         const isReachable = currentReachable.has(p.id);
+        const parts = planetDetailParts(detailRef.current, isSelected || isReachable);
         const hexColor = parseInt(p.color.replace("#", ""), 16);
 
         const planetG = new Graphics();
@@ -566,7 +573,7 @@ export function PixiMap({
         planetG.stroke({ color: rimColor, width: rimWidth });
 
         // Sci-Fi equatorial ring for large planets
-        if (p.radius >= 18) {
+        if (parts.badge && p.radius >= 18) {
           planetG.ellipse(p.x, p.y, p.radius * 1.55, p.radius * 0.42);
           planetG.stroke({ color: 0x94a3b8, width: 1.4, alpha: 0.35 });
         }
@@ -591,14 +598,16 @@ export function PixiMap({
         }
 
         // Forces Display Badge: dark pill backdrop for guaranteed crisp contrast
-        const badgeW = 28;
-        const badgeH = 18;
-        planetG.roundRect(p.x - badgeW / 2, p.y - badgeH / 2, badgeW, badgeH, 5);
-        planetG.fill({ color: 0x030712, alpha: 0.82 });
-        planetG.stroke({
-          color: isSelected ? 0xfacc15 : isReachable ? 0x38bdf8 : 0x334155,
-          width: 1.2,
-        });
+        if (parts.badge) {
+          const badgeW = 28;
+          const badgeH = 18;
+          planetG.roundRect(p.x - badgeW / 2, p.y - badgeH / 2, badgeW, badgeH, 5);
+          planetG.fill({ color: 0x030712, alpha: 0.82 });
+          planetG.stroke({
+            color: isSelected ? 0xfacc15 : isReachable ? 0x38bdf8 : 0x334155,
+            width: 1.2,
+          });
+        }
 
         // The viewer's capital: a gold star sitting on the planet's top edge
         if (p.capital) {
@@ -618,21 +627,24 @@ export function PixiMap({
         const nameScale = fontCounterScale(currentViewportWidth, currentZoom, 11, 11);
 
         // High-DPI Force Count Text
-        const forceText = new Text({
-          text: p.forcesDisplay,
-          style: new TextStyle({
-            fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif",
-            fontSize: 12,
-            fontWeight: "bold",
-            fill: "#ffffff",
-            align: "center",
-          }),
-          resolution: textResolution,
-        });
-        forceText.scale.set(forceScale);
-        forceText.anchor.set(0.5, 0.5);
-        forceText.position.set(p.x, p.y);
-        planetsContainer.addChild(forceText);
+        if (parts.badge) {
+          const forceText = new Text({
+            text: p.forcesDisplay,
+            style: new TextStyle({
+              fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif",
+              fontSize: 12,
+              fontWeight: "bold",
+              fill: "#ffffff",
+              align: "center",
+            }),
+            resolution: textResolution,
+          });
+          forceText.scale.set(forceScale);
+          forceText.anchor.set(0.5, 0.5);
+          forceText.position.set(p.x, p.y);
+          planetsContainer.addChild(forceText);
+        }
+        if (!parts.name) continue;
 
         // Name under the planet, in its sub-sector's colour (DDR-006 §5): short ("B3") on new maps
         const label = p.name;
@@ -717,7 +729,7 @@ export function PixiMap({
     requestRender();
     perfCounters.sceneRebuilds++;
     if (appRef.current) perfCounters.sceneObjects = countDisplayObjects(appRef.current.stage);
-  }, [model, selectedPlanetId, reachablePlanetIds]);
+  }, [model, selectedPlanetId, reachablePlanetIds, detail]);
 
   return (
     <>

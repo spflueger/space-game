@@ -14,11 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies (DDR pending). Client only until T184.
 
-- [ ] **T177. Pixi map draws by detail level**
-  - Files: `src/client/components/PixiMap.tsx`, `src/client/App.tsx`
-  - Build: `mid` drops the force badge and planet ring (dot in owner colour + short name), `far` drops the names too; the selected and reachable planets always keep full detail
-  - Tests: draw-list test per level
-
 - [ ] **T178. Far level: sub-sector overview**
   - Files: `src/client/components/SubSectorLabels.tsx`, its test, `src/client/App.tsx`
   - Build: at `far` the sub-sector label grows (fixed screen size) and shows planets owned per player as coloured counts, plus the bonus icon

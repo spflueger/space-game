@@ -47,3 +47,20 @@ export function mapDetailLevel(pxPerSpacing: number): MapDetailLevel {
 export function mapDetailAt(spacingUnits: number, unitsPerPx: number, zoom: number): MapDetailLevel {
   return mapDetailLevel((spacingUnits / Math.max(1e-6, unitsPerPx)) * zoom);
 }
+
+/** Which parts of a planet the map draws (besides its coloured dot). */
+export interface PlanetDetailParts {
+  /** Force badge with the unit count, and the decorative ring */
+  badge: boolean;
+  /** Short name under the planet */
+  name: boolean;
+}
+
+/**
+ * The parts drawn for one planet at a detail level. The selected planet and the targets of the
+ * current order keep every detail, so a player can always read what they are acting on.
+ */
+export function planetDetailParts(level: MapDetailLevel, focused = false): PlanetDetailParts {
+  if (focused || level === "near") return { badge: true, name: true };
+  return { badge: false, name: level === "mid" };
+}

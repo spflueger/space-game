@@ -25,6 +25,7 @@ import {
   visibleWorldBounds,
   type MapFrame,
 } from "./mapFrame.js";
+import { mapDetailAt, planetSpacing } from "./mapDetail.js";
 import {
   browserOptionsStorage,
   loadPlayerOptions,
@@ -2097,6 +2098,9 @@ export function App() {
   // Stable between renders while the view is unchanged, so the map does not rebuild its scene
   // on every pointer move or poll
   const model = useMemo(() => (mapView ? toRenderModel(mapView, 800, 800) : null), [mapView]);
+  // Level of detail (SPEC §3.9): from the planets' spacing on screen at the current zoom
+  const planetSpacingUnits = useMemo(() => (model ? planetSpacing(model.planets) : Infinity), [model]);
+  const mapDetail = mapDetailAt(planetSpacingUnits, unitsPerPx(mapFrame), camera.zoom);
   cardDragModelRef.current = model;
 
   // Planet interactions
@@ -3458,6 +3462,7 @@ export function App() {
               camera={camera}
               maxFps={fpsCap}
               insetBottom={mapFrame.insetBottom ?? 0}
+              detail={mapDetail}
             />
 
             {/* Interactive SVG overlay for hit-testing, trajectory line, HUD, and action bubbles */}
