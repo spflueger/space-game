@@ -3030,7 +3030,11 @@ export function App() {
       const to = live ? live.point : (point ?? view.planets[o.toPlanetId]?.position);
       if (!to) continue;
       const toPlanet = live ? live.toPlanet : !point;
-      const preview = live && !live.onMap ? null : flightPreview(view, from, to, toPlanet, fleet ? { supply: fleet.supply ?? 0 } : {});
+      const targetId = live ? live.id : o.toPlanetId;
+      const preview =
+        live && !live.onMap
+          ? null
+          : flightPreview(view, from, to, toPlanet, fleet ? { supply: fleet.supply ?? 0 } : { onLane: toPlanet && isLaneFlight(view, o.planetId, targetId) });
       pointHandles.push({
         key,
         x: end.x,

@@ -13,6 +13,18 @@ import type { Fleet, GameState, Planet, Point, Route, SpaceGeometry } from "../t
 export const DEFAULT_HIT_RADIUS = 0.15;
 /** Default of the lobby's `maxFlightRounds` (owner Q30): one round per order, 0 = no limit */
 export const DEFAULT_MAX_FLIGHT_ROUNDS = 1;
+/** A flight along a shown lane may take at least this many rounds (DDR-014 §4) */
+export const LANE_MAX_FLIGHT_ROUNDS = 2;
+
+/**
+ * Rounds one flight may take: the room's `maxFlightRounds` (0 = no limit), raised to
+ * LANE_MAX_FLIGHT_ROUNDS for a flight along a shown lane, so every link between galaxies can be
+ * flown in one order (DDR-014 §4).
+ */
+export function flightLimit(max: number, onLane: boolean): number {
+  if (max <= 0) return 0;
+  return onLane ? Math.max(max, LANE_MAX_FLIGHT_ROUNDS) : max;
+}
 /**
  * Distance units one extra Scan step (Long-range Scanner, DDR-007 §3) adds to a Survey and a Scan
  * in Deep Space (DDR-012 §3)

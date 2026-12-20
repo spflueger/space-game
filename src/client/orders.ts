@@ -158,7 +158,7 @@ export function addSendForcesOrder(
     return { success: false, error: "No direct route between planets", nextState: state };
   }
   // Deep Space: at most the room's rounds per flight (owner Q30)
-  const tooFar = view.deepSpace ? flightTooFar(view, origin.position, targetPlanetId) : null;
+  const tooFar = view.deepSpace ? flightTooFar(view, origin.position, targetPlanetId, originPlanetId) : null;
   if (tooFar) return { success: false, error: tooFar, nextState: state };
 
   const order: SendForcesOrder = {
