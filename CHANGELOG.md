@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.8.0](https://github.com/spflueger/space-game/compare/v0.7.0...v0.8.0) (2026-12-20)
+
+
+### Features
+
+* **client:** Deep Space fleets follow the zoom, planets a bit larger ([7add4f0](https://github.com/spflueger/space-game/commit/7add4f0a366a9345e7a07167497e801b8d07a640))
+* **client:** dense maps open at the own capital ([cf8430f](https://github.com/spflueger/space-game/commit/cf8430f0b73ab038eae8906651694111c346225d))
+* **client:** detail level of the map from the planets' spacing on screen ([e933ae1](https://github.com/spflueger/space-game/commit/e933ae1f4ea94b50087e9cfd059347af597492f4))
+* **client:** draw planets smaller on dense maps and zoom further in ([fae10dd](https://github.com/spflueger/space-game/commit/fae10dd0bc9e8f2b2eb89f7882e808bbe79faaa1))
+* **client:** draw planets with less detail when they sit close on screen ([ac635f2](https://github.com/spflueger/space-game/commit/ac635f2e1b5e1092f6baa04c87e06ede949bdc49))
+* **client:** home map control centres the own capital ([030ae05](https://github.com/spflueger/space-game/commit/030ae0579833203f63258ae596cad2f898b6e51c))
+* **client:** smaller planets next to their spacing, capped on screen when zoomed in ([fedef42](https://github.com/spflueger/space-game/commit/fedef421c918f8dbcf0477438c920f7a7d7a4898))
+* **client:** sub-sector overview with owned planets when zoomed far out ([6a12d93](https://github.com/spflueger/space-game/commit/6a12d938605036be68d282feffe11f8c9dd2671e))
+* **client:** tap a sub-sector when zoomed far out to fly into it ([891f8f3](https://github.com/spflueger/space-game/commit/891f8f34fe3514735b8a97c094c83186968352a6))
+* **client:** tint sub-sectors and name planets A1, B2, … on the map ([9eb2830](https://github.com/spflueger/space-game/commit/9eb28307e07b0caef2af15079e100a5827da2500))
+* **client:** zoom in only until a few planets fill the screen ([ca18244](https://github.com/spflueger/space-game/commit/ca18244282b6dd67162ccbdc7947eb4f302447be))
+* **prototype:** clusters distribution with galaxies packed from the centre (T191) ([1fbd61f](https://github.com/spflueger/space-game/commit/1fbd61fa15457eece24ea71b8ac8c91b18c462fa))
+* **prototype:** clusters routes with links between neighbouring galaxies (T192) ([bd55c4e](https://github.com/spflueger/space-game/commit/bd55c4ec7d1fcb05f14b0d7b9247676031db16a6))
+* **prototype:** Deep Space lane flights may take up to 2 rounds (T195) ([624b7e4](https://github.com/spflueger/space-game/commit/624b7e4f2f957523df54a34d7e66b3225c25cc26))
+* **prototype:** galaxy outlines, sector tiers and galaxy settings in the client (T194) ([3bdb4dd](https://github.com/spflueger/space-game/commit/3bdb4dd10e5a6674babba478d55b59a9ab1c69f0))
+* **prototype:** mixed-size sectors and bonus tiers on galaxy maps (T193) ([65a81fc](https://github.com/spflueger/space-game/commit/65a81fc1066c99ebdf2a7239dc7d496d5c5acf9a))
+* **prototype:** sector bonus in the Deep Space preset, no rotation by default (T196) ([fb7048e](https://github.com/spflueger/space-game/commit/fb7048e60df6fd8d085335021f66ec009075f664))
+
+
+### Bug Fixes
+
+* **client:** drop the hover tooltip on lobby settings, the ? help is the one help ([7af23c4](https://github.com/spflueger/space-game/commit/7af23c44d4dc03f5d95beaaaa48d9160349fea27))
+* **client:** home view zooms a little past the full-detail limit ([3297718](https://github.com/spflueger/space-game/commit/3297718522c997983d6c6d08e70acbc260b8840f))
+* **client:** keep the setting help bubble beside the field instead of over it ([601ef9f](https://github.com/spflueger/space-game/commit/601ef9f130561c0a85ef5fd9b80a83faf6a44a4e))
+* **client:** no owner badge on a Deep Space planet whose units are unknown too ([89a8b08](https://github.com/spflueger/space-game/commit/89a8b0873d97f9276f867a2d42ea42535919e59d))
+* **client:** unknown-owner badge in Deep Space shrinks with its planet ([b3fe59a](https://github.com/spflueger/space-game/commit/b3fe59abe77722874f5bebac6550207201621a5a))
+
+
+### Documentation
+
+* **prototype:** draft DDR-014 galaxies and plan clusters tasks (T184) ([1059179](https://github.com/spflueger/space-game/commit/1059179d1b96dd22b5a97ea6bf6de50cd73db8cd))
+* **prototype:** plan the map scale phase (detail levels, fixed spacing, galaxies) ([87dfe3e](https://github.com/spflueger/space-game/commit/87dfe3eca42939ebb125c83ff7f14aabb81d3123))
+* **prototype:** record the zoom levels playtest ([4bb9f62](https://github.com/spflueger/space-game/commit/4bb9f62cb69cdd710e074191df790a31290e9795))
+* **prototype:** settle DDR-014 open questions on lanes and tiers ([c814063](https://github.com/spflueger/space-game/commit/c81406365f0aa207d364140ed892c2219df8ab0b))
+
 ## [0.7.0](https://github.com/spflueger/space-game/compare/v0.6.0...v0.7.0) (2026-12-20)
 
 

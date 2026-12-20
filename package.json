@@ -1,6 +1,6 @@
 {
   "name": "space-game",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "A multiplayer, turn-based space strategy game",
   "type": "module",
   "scripts": {
