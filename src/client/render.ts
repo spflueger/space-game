@@ -1,4 +1,5 @@
 import type { PlayerView, PlanetView } from "../engine/view.js";
+import { planetSpacing } from "./mapDetail.js";
 import type { Order } from "../types.js";
 import { cardDef } from "../engine/cards.js";
 import { keywordHandler } from "../engine/keywords.js";
@@ -474,6 +475,25 @@ export interface RenderMapModel {
   sectorTints?: SectorTintArea[];
   /** Normalized map position → map units: x = cx + (nx − 0.5) × scale (Deep Space needs it for points) */
   projection?: { cx: number; cy: number; scale: number };
+  /**
+   * Size of the planets and their markers relative to a roomy map (T181, `planetScaleFor`):
+   * 1 up to about 24 planets, smaller on denser maps; the zoom maximum grows by its inverse
+   */
+  planetScale?: number;
+}
+
+/**
+ * Planet spacing (map units) from which planets are drawn at full size (T181). Denser maps draw
+ * them smaller instead of letting them overlap, so a big map looks like a small one zoomed out.
+ */
+export const PLANET_SPACING_REFERENCE = 120;
+/** Smallest planet scale, so even a crowded map keeps tappable planets when zoomed in. */
+export const MIN_PLANET_SCALE = 0.3;
+
+/** The planet scale for a planet spacing in map units (T181). */
+export function planetScaleFor(spacingUnits: number): number {
+  if (!Number.isFinite(spacingUnits)) return 1;
+  return Math.max(MIN_PLANET_SCALE, Math.min(1, spacingUnits / PLANET_SPACING_REFERENCE));
 }
 
 /**
@@ -581,6 +601,19 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
   // Scale factor: expands the planets outwards proportionally so the outermost planet sits at targetRadius
   const scale = maxNormRadius > 0.001 ? targetRadius / maxNormRadius : 1;
 
+  // Fixed spacing (T181): dense maps draw smaller planets. Deep Space keeps full size, because its
+  // engine counts a point beside the drawn planet as a hit on it (DDR-012 §2).
+  const planetScale = view.deepSpace
+    ? 1
+    : planetScaleFor(
+        planetSpacing(
+          Object.values(view.planets).map((p) => ({
+            x: ((p.position?.x ?? 0.5) - 0.5) * scale,
+            y: ((p.position?.y ?? 0.5) - 0.5) * scale,
+          }))
+        )
+      );
+
   const renderPlanets: RenderPlanet[] = [];
   // Only the viewer's own capital is in the view (other players' stay server-side)
   const capitalId = capitalOf(view.players[view.playerId]);
@@ -611,7 +644,7 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
       color,
       x,
       y,
-      radius: isOwned ? 24 : 20,
+      radius: (isOwned ? 24 : 20) * planetScale,
       ...(planet.warp ? { warp: true } : {}),
       ...(planet.ownerUnknown ? { ownerUnknown: true } : {}),
       ...(planet.id === capitalId ? { capital: true } : {}),
@@ -659,5 +692,6 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     routes: renderRoutes,
     ...(sectorTints.length > 0 ? { sectorTints } : {}),
     projection: { cx, cy, scale },
+    ...(planetScale < 1 ? { planetScale } : {}),
   };
 }

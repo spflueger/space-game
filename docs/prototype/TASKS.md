@@ -14,11 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies (DDR pending). Client only until T184.
 
-- [ ] **T181. Fixed planet spacing**
-  - Files: `src/client/render.ts`, `src/client/camera.ts`, `src/client/components/PixiMap.tsx`
-  - Build: instead of growing the 800-unit board, scale the world-sized parts (planet radius, badges, routes) by `s = min(1, spacing / reference spacing of a 12-planet map)` and raise the zoom maximum by `1/s`, so a 100-planet map looks like a big 12-planet map when zoomed in; SPEC §3.9 updated
-  - Tests: radius and zoom maximum for 12 and 100 planets; 12-planet maps unchanged
-
 - [ ] **T182. Dense maps start at home**
   - Files: `src/client/camera.ts`, its test, `src/client/App.tsx`
   - Build: when the whole map is not at `near` on screen, the first camera of a game centres the own capital at `mid` detail; reset (0 / R) still shows the whole map
@@ -63,6 +58,7 @@ Owner decisions of 2026-12-18. Each task keeps the tree green; old cards stay pl
 
 ## Parking Lot (not scheduled)
 
+- Deep Space on dense maps: smaller planets (T181) need the engine hit radius (`24/340` of the map radius, DDR-012 §2) to follow the drawn size.
 - Prototype elevation ideas: see [IDEAS.md](./IDEAS.md).
 - Mode: capture special planets for N rounds (ring-based map generation).
 - Variable route distance.

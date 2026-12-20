@@ -68,6 +68,8 @@ import { COMPACT_HEADER_MAX_PX, NO_CARD_BAR_CLEARANCE, cardBarClearance, compact
 import {
   CameraState,
   DEFAULT_CAMERA,
+  MIN_ZOOM,
+  maxZoomFor,
   defaultCameraForLayout,
   calculateZoom,
   wheelZoomFactor,
@@ -2104,6 +2106,10 @@ export function App() {
   // Level of detail (SPEC §3.9): from the planets' spacing on screen at the current zoom
   const planetSpacingUnits = useMemo(() => (model ? planetSpacing(model.planets) : Infinity), [model]);
   const mapDetail = mapDetailAt(planetSpacingUnits, unitsPerPx(mapFrame), camera.zoom);
+  // Dense maps draw smaller planets and zoom further in (T181); a ref for the zoom handlers
+  const maxZoom = maxZoomFor(model?.planetScale);
+  const maxZoomRef = useRef(maxZoom);
+  maxZoomRef.current = maxZoom;
   // Far out (SPEC §3.9) a tap with nothing selected flies into the tapped sub-sector (T179)
   const flyToSubSectorOf = useCallback(
     (planetId: string): boolean => {
@@ -2114,7 +2120,7 @@ export function App() {
       const bounds = boundsOf(ps, pad);
       if (!bounds) return false;
       setActiveHud(null);
-      setCamera(clampCamera(cameraToFit(bounds, mapFrame), mapFrame));
+      setCamera(clampCamera(cameraToFit(bounds, mapFrame, MIN_ZOOM, maxZoomRef.current), mapFrame));
       return true;
     },
     [mapView, model, planetSpacingUnits, mapFrame]
@@ -2301,7 +2307,9 @@ export function App() {
             rel(currP1),
             rel(currP2),
             frameSide(frame),
-            800
+            800,
+            MIN_ZOOM,
+            maxZoomRef.current
           );
           setCamera(next);
         }
@@ -2587,12 +2595,12 @@ export function App() {
   // Zoom and Camera Controls
   const handleZoomIn = useCallback(() => {
     setActiveHud(null);
-    setCamera((c) => calculateZoom(c, 400, 400, 1.25));
+    setCamera((c) => calculateZoom(c, 400, 400, 1.25, MIN_ZOOM, maxZoomRef.current));
   }, []);
 
   const handleZoomOut = useCallback(() => {
     setActiveHud(null);
-    setCamera((c) => calculateZoom(c, 400, 400, 1 / 1.25));
+    setCamera((c) => calculateZoom(c, 400, 400, 1 / 1.25, MIN_ZOOM, maxZoomRef.current));
   }, []);
 
   const handleResetView = useCallback(() => {
@@ -2607,7 +2615,7 @@ export function App() {
     setActiveHud(null);
     const nearZoom = zoomForSpacingPx(planetSpacingUnits, unitsPerPx(mapFrame), NEAR_DETAIL_PX);
     const zoom = Math.max(defaultCameraForLayout(layout !== "wide").zoom, nearZoom);
-    setCamera(clampCamera(cameraToCentre(homePlanet, zoom, mapFrame), mapFrame));
+    setCamera(clampCamera(cameraToCentre(homePlanet, zoom, mapFrame, MIN_ZOOM, maxZoomRef.current), mapFrame));
   }, [homePlanet, planetSpacingUnits, mapFrame, layout]);
 
   const handleOverlayWheel = useCallback(
@@ -2621,7 +2629,7 @@ export function App() {
       // Scale with the wheel delta: a trackpad sends many tiny events and a fixed step per
       // event made it zoom to the limit within a single two-finger swipe.
       const factor = wheelZoomFactor(evt.deltaY, evt.deltaMode, evt.ctrlKey);
-      setCamera((c) => calculateZoom(c, focalX, focalY, factor));
+      setCamera((c) => calculateZoom(c, focalX, focalY, factor, MIN_ZOOM, maxZoomRef.current));
     },
     []
   );

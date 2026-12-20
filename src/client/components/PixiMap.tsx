@@ -470,6 +470,9 @@ export function PixiMap({
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const textResolution = Math.max(3, dpr * 2);
 
+    // Fixed spacing (T181): markers shrink with the planets on dense maps
+    const ps = currentModel.planetScale ?? 1;
+
     // 0. Sub-sector tints: a blob around every planet, then a smaller one so each planet sits on
     // its own colour where neighbouring blobs overlap
     const tintG = tintLayerRef.current;
@@ -478,7 +481,7 @@ export function PixiMap({
       const areas = currentModel.sectorTints ?? [];
       for (const pass of [SECTOR_TINT_RADIUS, SECTOR_TINT_CORE_RADIUS]) {
         for (const area of areas) {
-          for (const pt of area.points) tintG.circle(pt.x, pt.y, pass);
+          for (const pt of area.points) tintG.circle(pt.x, pt.y, pass * ps);
           tintG.fill({ color: parseInt(area.color.slice(1), 16) });
         }
       }
@@ -499,29 +502,29 @@ export function PixiMap({
             routeG.moveTo(x1, y1);
             routeG.lineTo(x2, y2);
           }
-          routeG.stroke({ color: WARP_HEX, width: isConnectedToSelected ? 3.0 : 2.0, alpha: isConnectedToSelected ? 0.95 : 0.55 });
+          routeG.stroke({ color: WARP_HEX, width: (isConnectedToSelected ? 3.0 : 2.0) * ps, alpha: isConnectedToSelected ? 0.95 : 0.55 });
         } else if (isConnectedToSelected) {
           // Hyperspace active route: outer electric glow + mid laser + core white beam
           routeG.moveTo(r.x1, r.y1);
           routeG.lineTo(r.x2, r.y2);
-          routeG.stroke({ color: 0x1d4ed8, width: 6.5, alpha: 0.4 });
+          routeG.stroke({ color: 0x1d4ed8, width: 6.5 * ps, alpha: 0.4 });
 
           routeG.moveTo(r.x1, r.y1);
           routeG.lineTo(r.x2, r.y2);
-          routeG.stroke({ color: 0x38bdf8, width: 3.0, alpha: 0.95 });
+          routeG.stroke({ color: 0x38bdf8, width: 3.0 * ps, alpha: 0.95 });
 
           routeG.moveTo(r.x1, r.y1);
           routeG.lineTo(r.x2, r.y2);
-          routeG.stroke({ color: 0xffffff, width: 1.5, alpha: 0.95 });
+          routeG.stroke({ color: 0xffffff, width: 1.5 * ps, alpha: 0.95 });
         } else {
           // Standard galactic route corridor
           routeG.moveTo(r.x1, r.y1);
           routeG.lineTo(r.x2, r.y2);
-          routeG.stroke({ color: 0x1e293b, width: 3.0, alpha: 0.5 });
+          routeG.stroke({ color: 0x1e293b, width: 3.0 * ps, alpha: 0.5 });
 
           routeG.moveTo(r.x1, r.y1);
           routeG.lineTo(r.x2, r.y2);
-          routeG.stroke({ color: 0x334155, width: 1.5, alpha: 0.9 });
+          routeG.stroke({ color: 0x334155, width: 1.5 * ps, alpha: 0.9 });
         }
       }
     }
@@ -542,10 +545,10 @@ export function PixiMap({
         const planetG = new Graphics();
 
         // Atmospheric radial halo
-        planetG.circle(p.x, p.y, p.radius + 7);
+        planetG.circle(p.x, p.y, p.radius + 7 * ps);
         planetG.fill({ color: hexColor, alpha: 0.2 });
 
-        planetG.circle(p.x, p.y, p.radius + 3.5);
+        planetG.circle(p.x, p.y, p.radius + 3.5 * ps);
         planetG.fill({ color: hexColor, alpha: 0.35 });
 
         // Base planetary sphere
@@ -567,20 +570,20 @@ export function PixiMap({
           : p.isOwned
           ? 0xffffff
           : 0x475569;
-        const rimWidth = isSelected || isReachable ? 2.5 : p.isOwned ? 2.0 : 1.5;
+        const rimWidth = (isSelected || isReachable ? 2.5 : p.isOwned ? 2.0 : 1.5) * ps;
 
         planetG.circle(p.x, p.y, p.radius);
         planetG.stroke({ color: rimColor, width: rimWidth });
 
         // Sci-Fi equatorial ring for large planets
-        if (parts.badge && p.radius >= 18) {
+        if (parts.badge && p.radius >= 18 * ps) {
           planetG.ellipse(p.x, p.y, p.radius * 1.55, p.radius * 0.42);
-          planetG.stroke({ color: 0x94a3b8, width: 1.4, alpha: 0.35 });
+          planetG.stroke({ color: 0x94a3b8, width: 1.4 * ps, alpha: 0.35 });
         }
 
         // Warp planet: a dashed violet ring outside the halo
         if (p.warp) {
-          const ring = p.radius + 10;
+          const ring = p.radius + 10 * ps;
           const steps = 16;
           for (let i = 0; i < steps; i += 2) {
             const a0 = (i / steps) * Math.PI * 2;
@@ -588,43 +591,45 @@ export function PixiMap({
             planetG.moveTo(p.x + Math.cos(a0) * ring, p.y + Math.sin(a0) * ring);
             planetG.arc(p.x, p.y, ring, a0, a1);
           }
-          planetG.stroke({ color: WARP_HEX, width: 2.0, alpha: 0.9 });
+          planetG.stroke({ color: WARP_HEX, width: 2.0 * ps, alpha: 0.9 });
         }
 
         // Reachable tactical target ring
         if (isReachable) {
-          planetG.circle(p.x, p.y, p.radius + 6);
-          planetG.stroke({ color: 0x38bdf8, width: 2.0, alpha: 0.85 });
+          planetG.circle(p.x, p.y, p.radius + 6 * ps);
+          planetG.stroke({ color: 0x38bdf8, width: 2.0 * ps, alpha: 0.85 });
         }
+
+        const currentZoom = cameraRef.current.zoom;
+        // The shorter side shows the board's 800 units (T97), so the scales follow it. Shrunk
+        // planets (T181) shrink their texts too, down to the same on-screen minimum.
+        const currentViewportWidth =
+          Math.min(viewportSizeRef.current.width || 800, viewportSizeRef.current.height || 800);
+        const forceScale = ps * fontCounterScale(currentViewportWidth, currentZoom * ps, 11, 12);
+        const nameScale = ps * fontCounterScale(currentViewportWidth, currentZoom * ps, 11, 11);
 
         // Forces Display Badge: dark pill backdrop for guaranteed crisp contrast
         if (parts.badge) {
-          const badgeW = 28;
-          const badgeH = 18;
-          planetG.roundRect(p.x - badgeW / 2, p.y - badgeH / 2, badgeW, badgeH, 5);
+          const badgeW = 28 * ps;
+          const badgeH = 18 * ps;
+          planetG.roundRect(p.x - badgeW / 2, p.y - badgeH / 2, badgeW, badgeH, 5 * ps);
           planetG.fill({ color: 0x030712, alpha: 0.82 });
           planetG.stroke({
             color: isSelected ? 0xfacc15 : isReachable ? 0x38bdf8 : 0x334155,
-            width: 1.2,
+            width: 1.2 * ps,
           });
         }
 
         // The viewer's capital: a gold star sitting on the planet's top edge
         if (p.capital) {
-          const sy = p.y - p.radius - 2;
-          planetG.star(p.x, sy, 5, 9, 4);
+          const sy = p.y - p.radius - 2 * ps;
+          planetG.star(p.x, sy, 5, 9 * ps, 4 * ps);
           planetG.fill({ color: 0xfacc15 });
-          planetG.stroke({ color: 0x030712, width: 1.5, alpha: 0.9 });
+          planetG.stroke({ color: 0x030712, width: 1.5 * ps, alpha: 0.9 });
         }
 
         planetsContainer.addChild(planetG);
 
-        const currentZoom = cameraRef.current.zoom;
-        // The shorter side shows the board's 800 units (T97), so the scales follow it
-        const currentViewportWidth =
-          Math.min(viewportSizeRef.current.width || 800, viewportSizeRef.current.height || 800);
-        const forceScale = fontCounterScale(currentViewportWidth, currentZoom, 11, 12);
-        const nameScale = fontCounterScale(currentViewportWidth, currentZoom, 11, 11);
 
         // High-DPI Force Count Text
         if (parts.badge) {
@@ -684,7 +689,9 @@ export function PixiMap({
       if (selected) {
         reticleContainerRef.current.visible = true;
         reticleContainerRef.current.position.set(selected.x, selected.y);
-        const r = selected.radius + 8;
+        // Drawn at full size and scaled with the planets (T181)
+        reticleContainerRef.current.scale.set(ps);
+        const r = selected.radius / ps + 8;
         // Outer pulsing beacon halo
         reticleG.circle(0, 0, r + 5);
         reticleG.stroke({ color: 0xfef08a, width: 1.2, alpha: 0.5 });
