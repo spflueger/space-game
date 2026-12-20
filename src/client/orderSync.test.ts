@@ -70,6 +70,20 @@ describe("createOrderSender (ADR-002 §5)", () => {
     expect(await ready).toBeNull();
   });
 
+  it("takes back a Ready already on the way: the cancel follows it and its answer is out of date", async () => {
+    const { calls, post } = slowServer();
+    const sender = createOrderSender(post);
+    const ready = sender.send([gen("a")], true);
+    const cancel = sender.send([gen("a")], false);
+    expect(sender.hasWaiting()).toBe(true);
+    calls[0]!.answer("ready");
+    await tick();
+    expect(calls[1]).toMatchObject({ ready: false });
+    calls[1]!.answer("not ready");
+    expect(await ready).toBe("ready");
+    expect(await cancel).toBe("not ready");
+  });
+
   it("goes on after a failed request and reports busy while sending", async () => {
     const { calls, post } = slowServer();
     const busy: boolean[] = [];
@@ -86,10 +100,11 @@ describe("createOrderSender (ADR-002 §5)", () => {
 });
 
 describe("readyButtonState while sending (ADR-002 §5)", () => {
-  it("shows Sending until the server confirmed Ready, and that orders are being saved", () => {
+  it("shows Sending with a cancel until the server confirmed Ready, and that orders are being saved", () => {
     expect(readyButtonState({ isReady: false, isGameOver: false, spectator: false, readyPending: true })).toMatchObject({
-      label: "⏳ Sending…",
-      disabled: true,
+      label: "⏳ Sending… ✕ Cancel",
+      tone: "unready",
+      disabled: false,
     });
     expect(readyButtonState({ isReady: true, isGameOver: false, spectator: false, readyPending: true }).label).toBe("✎ Change orders");
     expect(readyButtonState({ isReady: false, isGameOver: false, spectator: false, syncing: true }).status).toBe("Planning · saving…");

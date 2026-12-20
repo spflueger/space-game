@@ -2794,19 +2794,23 @@ export function App() {
   // Ready toggle (ADR-002 §5): Ready and its take-back go with the newest orders, in one request
   // (storing orders clears Ready on the server), so neither can overtake an order change
   const [readyPending, setReadyPending] = useState(false);
+  /** Counts presses, so only the newest press ends the Sending state */
+  const readyPressRef = useRef(0);
   const handleToggleReady = useCallback(async () => {
     if (!orderDraft || !currentGameId || !currentSeatId) return;
-    const markReady = !isReady;
+    // While Ready is on its way the press cancels it: the same orders follow without Ready
+    const markReady = !isReady && !readyPending;
     if (markReady) soundEngine.click();
+    const press = ++readyPressRef.current;
     setReadyPending(markReady);
     try {
       // The server's ready flag, not the click, is what the button shows (set by the answer)
       await syncOrders(orderDraft, markReady);
       await fetchState();
     } finally {
-      setReadyPending(false);
+      if (readyPressRef.current === press) setReadyPending(false);
     }
-  }, [orderDraft, currentGameId, currentSeatId, isReady, syncOrders, fetchState]);
+  }, [orderDraft, currentGameId, currentSeatId, isReady, readyPending, syncOrders, fetchState]);
 
   // Restart game
   const handleRestart = useCallback(
