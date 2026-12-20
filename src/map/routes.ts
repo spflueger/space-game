@@ -1,6 +1,7 @@
 import { MAX_EXTRA_ROUTES, type GameConfig } from "../config.js";
 import type { GameState, Planet, Route } from "../types.js";
-import { createRng } from "../utils/prng.js";
+import { createRng, type Rng } from "../utils/prng.js";
+import { DEFAULT_GALAXY_LINKS_MAX, DEFAULT_GALAXY_LINKS_MIN, MAX_LINK_UNITS } from "./clusters.js";
 
 export interface RouteGenerationOptions {
   planets: Record<string, Planet>;
@@ -177,6 +178,11 @@ export function warpCandidateIndexes(planetIds: readonly string[], routes: reado
  *    ends kept for Warp planets.
  * 5. Dead-end repair: dead ends beyond the MAX_WARP_PLANETS_PER_PLAYER kept for Warp planets get
  *    one more short, non-crossing symmetric link (another dead end first).
+ *
+ * On a `clusters` map (DDR-014 §2) the candidates of step 1 are instead the Gabriel edges inside
+ * each galaxy plus `galaxyLinksMin`–`galaxyLinksMax` links per pair of neighbouring galaxies
+ * ({@link galaxyLinkCandidates}); step 2 adds every candidate that keeps the capital rules, and
+ * steps 3 and 5 only use candidates or routes inside one galaxy.
  * 6. Safety net: if the graph is somehow still disconnected (degenerate geometry), the shortest
  *    symmetric edges between components are added.
  *
@@ -224,6 +230,15 @@ export function generateRoutes(planets: Record<string, Planet>, config: GameConf
   }
 
   const byLength = (a: EdgeOrbit, b: EdgeOrbit): number => a.length - b.length || a.key.localeCompare(b.key);
+  // Clusters (DDR-014 §2): Gabriel inside each galaxy, chosen links between neighbouring galaxies
+  const clustered = config.distribution === "clusters" && planetList.some((p) => p.galaxy !== undefined);
+  if (clustered) {
+    gabriel.clear();
+    for (const orbit of galaxyLinkCandidates(planets, config, rng, orbitOf)) if (!linksHomes(orbit)) gabriel.set(orbit.key, orbit);
+  }
+  const sameGalaxy = (o: EdgeOrbit) => planets[o.edges[0]![0]]?.galaxy === planets[o.edges[0]![1]]?.galaxy;
+  /** Clusters: the steps below only add candidates or routes inside one galaxy */
+  const allowed = (o: EdgeOrbit) => !clustered || gabriel.has(o.key) || sameGalaxy(o);
   const chosen = new Map<string, EdgeOrbit>();
   const extraKeys = new Set<string>();
   const uf = new UnionFind(ids);
@@ -299,7 +314,9 @@ export function generateRoutes(planets: Record<string, Planet>, config: GameConf
   const backboneLengths: number[] = [];
   for (const strict of [true, false]) {
     for (const orbit of sortedGabriel) {
-      if (joinsComponents(orbit) && (!strict || (capitalRoom(orbit) && keepsCapitalsApart(orbit)))) {
+      // Clusters keep every candidate that fits; other maps take a spanning tree
+      const wanted = clustered && strict ? fits(orbit) : joinsComponents(orbit);
+      if (wanted && (!strict || (capitalRoom(orbit) && keepsCapitalsApart(orbit)))) {
         addOrbit(orbit);
         backboneLengths.push(orbit.length);
       }
@@ -329,7 +346,7 @@ export function generateRoutes(planets: Record<string, Planet>, config: GameConf
     const otherEnd = (o: EdgeOrbit) => (o.edges[0]![0] === home ? o.edges[0]![1] : o.edges[0]![0]);
     const options = [...allOrbits.values()]
       .filter((o) => o.edges[0]![0] === home || o.edges[0]![1] === home)
-      .filter((o) => !linksHomes(o) && o.length <= maxAdded)
+      .filter((o) => !linksHomes(o) && o.length <= maxAdded && allowed(o))
       .sort(byLength);
     const settled = () => degree(home) >= CAPITAL_MIN_ROUTES && spreadOf([...adj.get(home)!]) >= Math.PI / 2;
     while (degree(home) < CAPITAL_MAX_ROUTES && !settled()) {
@@ -391,7 +408,7 @@ export function generateRoutes(planets: Record<string, Planet>, config: GameConf
     const excessIdx = new Set(excess.map((e) => parsePlanetId(e)!.index));
     const candidates = [...allOrbits.values()]
       .filter((o) => o.edges[0]![0] === deadEnd || o.edges[0]![1] === deadEnd)
-      .filter((o) => !linksHomes(o) && !touchesKept(o) && respectsCapitals(o) && fits(o))
+      .filter((o) => !linksHomes(o) && !touchesKept(o) && respectsCapitals(o) && allowed(o) && fits(o))
       .map((o) => {
         const other = o.edges[0]![0] === deadEnd ? o.edges[0]![1] : o.edges[0]![0];
         return { o, pairs: excessIdx.has(parsePlanetId(other)!.index) && degree(other) === 1, apart: keepsCapitalsApart(o) };
@@ -416,6 +433,114 @@ export function generateRoutes(planets: Record<string, Planet>, config: GameConf
   }
 
   return routesOf(chosen, routeDistance, extraKeys);
+}
+
+/**
+ * Candidate routes of a `clusters` map (DDR-014 §2), as sector-0 orbits:
+ * - every Gabriel edge among the planets of one galaxy (natural neighbours, connected, no crossing),
+ * - for every pair of neighbouring galaxies (Gabriel graph of the galaxy centres) a seeded number
+ *   in [`galaxyLinksMin`, `galaxyLinksMax`] of links, picked among the shortest planet pairs, at
+ *   most MAX_LINK_UNITS median in-galaxy route lengths long, never crossing another candidate and
+ *   never two links of one pair on the same planet. Pairs whose shortest link is longer get none;
+ *   the safety net of `generateRoutes` links them if the map would fall apart.
+ */
+function galaxyLinkCandidates(
+  planets: Record<string, Planet>,
+  config: GameConfig,
+  rng: Rng,
+  orbitOf: (a: string, b: string) => EdgeOrbit
+): EdgeOrbit[] {
+  const { playerCount } = config;
+  const list = Object.values(planets).filter((p) => p.galaxy !== undefined && parsePlanetId(p.id));
+  const pt = (id: string) => pointOf(planets[id]!);
+  const len = (a: string, b: string) => Math.hypot(pt(a).x - pt(b).x, pt(a).y - pt(b).y);
+  /** The orbit of a-b, from the copy whose first end is in sector 0 */
+  const orbit = (a: string, b: string): EdgeOrbit => {
+    const pa = parsePlanetId(a)!;
+    const pb = parsePlanetId(b)!;
+    return orbitOf(`p-0-${pa.index}`, `p-${(pb.sector - pa.sector + playerCount) % playerCount}-${pb.index}`);
+  };
+
+  const byGalaxy = new Map<number, Planet[]>();
+  for (const p of list) byGalaxy.set(p.galaxy!, [...(byGalaxy.get(p.galaxy!) ?? []), p]);
+  const result = new Map<string, EdgeOrbit>();
+  const segments: [string, string][] = [];
+  const addOrbit = (o: EdgeOrbit) => {
+    result.set(o.key, o);
+    for (const [x, y] of o.edges) if (x !== y) segments.push([x, y]);
+  };
+
+  // Inside each galaxy: its Gabriel graph (sector-0 galaxies; the orbits add the rotated copies)
+  const intraLengths: number[] = [];
+  for (const members of byGalaxy.values()) {
+    if (parsePlanetId(members[0]!.id)!.sector !== 0) continue;
+    for (let i = 0; i < members.length; i++) {
+      for (let j = i + 1; j < members.length; j++) {
+        if (!isGabrielEdge(members[i]!, members[j]!, members)) continue;
+        const o = orbit(members[i]!.id, members[j]!.id);
+        if (!result.has(o.key)) addOrbit(o);
+        intraLengths.push(o.length);
+      }
+    }
+  }
+  intraLengths.sort((a, b) => a - b);
+  const unit = intraLengths.length > 0 ? intraLengths[Math.floor(intraLengths.length / 2)]! : Infinity;
+
+  // Neighbouring galaxies: Gabriel graph of the galaxy centres
+  const galaxies = [...byGalaxy.keys()].sort((a, b) => a - b);
+  const centre = new Map<number, Planet>(
+    galaxies.map((g) => {
+      const ms = byGalaxy.get(g)!;
+      const x = ms.reduce((t, p) => t + pt(p.id).x, 0) / ms.length;
+      const y = ms.reduce((t, p) => t + pt(p.id).y, 0) / ms.length;
+      return [g, { id: `g-${g}`, name: "", ownerId: null, forces: 0, productionRate: 0, position: { x, y } }];
+    })
+  );
+  const centres = [...centre.values()];
+  const perSector = galaxies.length / playerCount;
+  const doneGalaxyPairs = new Set<string>();
+  const minLinks = config.galaxyLinksMin ?? DEFAULT_GALAXY_LINKS_MIN;
+  const maxLinks = Math.max(minLinks, config.galaxyLinksMax ?? DEFAULT_GALAXY_LINKS_MAX);
+  const crosses = (edges: [string, string][]) =>
+    edges.some(([x, y]) =>
+      [...segments, ...edges].some(([u, v]) => u !== x && u !== y && v !== x && v !== y && segmentsCross(pt(x), pt(y), pt(u), pt(v)))
+    );
+
+  for (const ga of galaxies) {
+    for (const gb of galaxies) {
+      if (gb <= ga || !isGabrielEdge(centre.get(ga)!, centre.get(gb)!, centres)) continue;
+      // One decision per rotation orbit of the galaxy pair
+      const pairKey = Array.from({ length: playerCount }, (_, s) => {
+        const rot = (g: number) => ((Math.floor(g / perSector) + s) % playerCount) * perSector + (g % perSector);
+        const [x, y] = [rot(ga), rot(gb)].sort((a, b) => a - b);
+        return `${x}-${y}`;
+      }).sort()[0]!;
+      if (doneGalaxyPairs.has(pairKey)) continue;
+      doneGalaxyPairs.add(pairKey);
+
+      const pairs = byGalaxy
+        .get(ga)!
+        .flatMap((a) => byGalaxy.get(gb)!.map((b) => ({ a: a.id, b: b.id, d: len(a.id, b.id) })))
+        .sort((x, y) => x.d - y.d || x.a.localeCompare(y.a) || x.b.localeCompare(y.b))
+        .filter((p) => p.d <= MAX_LINK_UNITS * unit)
+        .slice(0, 7);
+      const want = rng.int(minLinks, maxLinks);
+      const used = new Set<string>();
+      let got = 0;
+      while (got < want && pairs.length > 0) {
+        // Seeded pick that favours the shortest pairs
+        const pick = pairs.splice(Math.floor(rng.next() * rng.next() * Math.min(pairs.length, 4)), 1)[0]!;
+        if (used.has(pick.a) || used.has(pick.b)) continue;
+        const o = orbit(pick.a, pick.b);
+        if (result.has(o.key) || crosses(o.edges.filter(([x, y]) => x !== y))) continue;
+        addOrbit(o);
+        used.add(pick.a);
+        used.add(pick.b);
+        got++;
+      }
+    }
+  }
+  return [...result.values()];
 }
 
 /** Bidirectional routes of the chosen orbits, sorted; routes of `extraKeys` orbits carry `extra`. */

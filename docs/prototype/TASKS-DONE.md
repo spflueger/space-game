@@ -1165,3 +1165,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/map/layout.ts`, `src/config.ts`, `src/types.ts`, tests
   - Build: galaxies of 4–9 planets packed from the centre, setting `galaxyGap` (default 0.25), galaxy of each planet in the state; SPEC §4/§5
   - Tests: symmetric, sizes 4–9 summing to planets per player, gap kept, < 15 ms at 100 planets
+- [x] **T192. `clusters` routes: links between galaxies** ([DDR-014 §2](../decisions/domain/DDR-014-galaxies.md#2-routes))
+  - Files: `src/map/routes.ts`, `src/config.ts`, tests
+  - Build: Gabriel inside a galaxy, setting `galaxyLinks` (default 2–3), links ≤ 2.1 units, connectivity fallback; capital, Warp, Hill and fairness rules still hold
+  - Tests: connected, no crossings, link lengths, `isMapFair` over seeds

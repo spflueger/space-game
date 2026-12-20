@@ -1,5 +1,5 @@
 import { DEFAULT_MAX_FLIGHT_ROUNDS } from "./engine/deepSpace.js";
-import { MAX_GALAXY_GAP } from "./map/clusters.js";
+import { MAX_GALAXY_GAP, MAX_GALAXY_LINKS } from "./map/clusters.js";
 import { DEEP_SPACE_MARKET, DEFAULT_MARKET_DECK, DEFAULT_STARTING_DECK, MIN_STARTING_DECK, deckCountsErrors, deckSize } from "./engine/cards.js";
 
 export type MapDistribution = "scatter" | "ring" | "clusters";
@@ -95,6 +95,9 @@ export interface GameConfig {
   distribution: MapDistribution;
   /** `clusters` only: empty space between the rims of two galaxies, in planet spacings (0–2, default 0.25) */
   galaxyGap?: number;
+  /** `clusters` only: fewest and most routes per pair of neighbouring galaxies (1–5, default 2–3) */
+  galaxyLinksMin?: number;
+  galaxyLinksMax?: number;
   /** Symmetric extra route groups on top of the base routes (0–4); one group = one route per sector */
   extraRoutes: number;
   /** Where the starting capitals sit: outer edge, inner ring (default), near the centre or random (symmetric) */
@@ -495,6 +498,16 @@ export function validateConfig(config: GameConfig): ConfigValidationError[] {
       field: "galaxyGap",
       message: `galaxyGap must be between 0 and ${MAX_GALAXY_GAP} planet spacings`,
     });
+  }
+
+  for (const field of ["galaxyLinksMin", "galaxyLinksMax"] as const) {
+    const v = config[field];
+    if (v !== undefined && (!Number.isInteger(v) || v < 1 || v > MAX_GALAXY_LINKS)) {
+      errors.push({ field, message: `${field} must be a whole number between 1 and ${MAX_GALAXY_LINKS}` });
+    }
+  }
+  if ((config.galaxyLinksMin ?? 2) > (config.galaxyLinksMax ?? 3)) {
+    errors.push({ field: "galaxyLinksMax", message: "galaxyLinksMax must be at least galaxyLinksMin" });
   }
 
   if (!Number.isInteger(config.extraRoutes) || config.extraRoutes < 0 || config.extraRoutes > MAX_EXTRA_ROUTES) {
