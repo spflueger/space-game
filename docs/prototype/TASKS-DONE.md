@@ -1118,3 +1118,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/SubSectorLabels.tsx`, its test, `src/client/App.tsx`
   - Build: at `far` the sub-sector label grows (fixed screen size) and shows planets owned per player as coloured counts, plus the bonus icon
   - Tests: owner counts, label shown only at `far` in full form
+- [x] **T179. Tap a sub-sector to fly in**
+  - Files: `src/client/camera.ts`, its test, `src/client/App.tsx`
+  - Build: `cameraToFit(bounds, frame, pad)`; at `far` a tap on a sub-sector's area or label sets the camera to fit its planets (clamped to the zoom limits)
+  - Tests: fit maths (wide and tall frames, a single planet, the zoom clamp)

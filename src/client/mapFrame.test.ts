@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
+import { MAX_ZOOM, MIN_ZOOM } from "./camera.js";
 import {
   BOARD_UNITS,
+  boundsOf,
+  cameraToFit,
+  type MapFrame,
   clampCamera,
   frameSide,
   frameViewBox,
@@ -97,5 +101,53 @@ describe("map frame with a covered bottom (floating card bar)", () => {
   it("never lets the cover take more than 60 % of the height", () => {
     expect(frameSide({ width: 1200, height: 800, insetBottom: 5000 })).toBeCloseTo(320, 9);
     expect(frameSide({ width: 1200, height: 800, insetBottom: -50 })).toBe(800);
+  });
+});
+
+describe("cameraToFit (T179)", () => {
+  /** Screen px of a world point under a camera */
+  const toScreen = (frame: MapFrame, cam: { zoom: number; panX: number; panY: number }, x: number, y: number) => {
+    const vb = frameViewBox(frame);
+    const u = unitsPerPx(frame);
+    return { x: (cam.panX + x * cam.zoom - vb.x) / u, y: (cam.panY + y * cam.zoom - vb.y) / u };
+  };
+
+  it("centres the bounds and fills the shorter fit on a wide frame", () => {
+    const frame = { width: 1600, height: 800 };
+    const cam = cameraToFit({ minX: 300, minY: 300, maxX: 500, maxY: 400 }, frame);
+    const c = toScreen(frame, cam, 400, 350);
+    expect(c.x).toBeCloseTo(800);
+    expect(c.y).toBeCloseTo(400);
+    // height 100 units on 800 px: zoom 8 hits the maximum
+    expect(cam.zoom).toBe(MAX_ZOOM);
+  });
+
+  it("fits a large area by its wider side on a tall frame", () => {
+    const frame = { width: 400, height: 900 };
+    const cam = cameraToFit({ minX: 0, minY: 0, maxX: 600, maxY: 300 }, frame);
+    const left = toScreen(frame, cam, 0, 150);
+    const right = toScreen(frame, cam, 600, 150);
+    expect(left.x).toBeCloseTo(0);
+    expect(right.x).toBeCloseTo(400);
+    expect(left.y).toBeCloseTo(450);
+  });
+
+  it("keeps the zoom within its limits, also for a single point", () => {
+    const frame = { width: 800, height: 800 };
+    expect(cameraToFit({ minX: 0, minY: 0, maxX: 8000, maxY: 8000 }, frame).zoom).toBe(MIN_ZOOM);
+    const one = cameraToFit(boundsOf([{ x: 100, y: 100 }])!, frame);
+    expect(one.zoom).toBe(MAX_ZOOM);
+    expect(toScreen(frame, one, 100, 100).x).toBeCloseTo(400);
+  });
+
+  it("centres in the part above a covered bottom", () => {
+    const frame = { width: 800, height: 1000, insetBottom: 200 };
+    const cam = cameraToFit({ minX: 350, minY: 350, maxX: 450, maxY: 450 }, frame, 0.5, 2);
+    expect(toScreen(frame, cam, 400, 400).y).toBeCloseTo(400);
+  });
+
+  it("boundsOf pads the points and is null without points", () => {
+    expect(boundsOf([{ x: 0, y: 5 }, { x: 10, y: -5 }], 2)).toEqual({ minX: -2, minY: -7, maxX: 12, maxY: 7 });
+    expect(boundsOf([])).toBeNull();
   });
 });

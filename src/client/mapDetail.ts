@@ -64,3 +64,22 @@ export function planetDetailParts(level: MapDetailLevel, focused = false): Plane
   if (focused || level === "near") return { badge: true, name: true };
   return { badge: false, name: level === "mid" };
 }
+
+/** The point closest to (x, y) within `maxDist` map units, or null. */
+export function nearestPlanetWithin<T extends { x: number; y: number }>(
+  points: readonly T[],
+  x: number,
+  y: number,
+  maxDist: number
+): T | null {
+  let best: T | null = null;
+  let bestD = maxDist;
+  for (const p of points) {
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d <= bestD) {
+      best = p;
+      bestD = d;
+    }
+  }
+  return best;
+}

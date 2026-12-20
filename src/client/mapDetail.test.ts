@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, planetDetailParts, planetSpacing } from "./mapDetail.js";
+import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, nearestPlanetWithin, planetDetailParts, planetSpacing } from "./mapDetail.js";
 import { generateLayout } from "../map/layout.js";
 import { DEFAULT_CONFIG } from "../config.js";
 import { MAP_EDGE_MARGIN } from "./render.js";
@@ -71,5 +71,17 @@ describe("planetDetailParts", () => {
 
   it("keeps every detail of a focused planet", () => {
     expect(planetDetailParts("far", true)).toEqual({ badge: true, name: true });
+  });
+});
+
+describe("nearestPlanetWithin", () => {
+  const ps = [{ id: "a", x: 0, y: 0 }, { id: "b", x: 10, y: 0 }];
+  it("takes the closest point within the distance", () => {
+    expect(nearestPlanetWithin(ps, 7, 0, 5)?.id).toBe("b");
+    expect(nearestPlanetWithin(ps, 2, 1, 5)?.id).toBe("a");
+  });
+  it("is null when nothing is close enough", () => {
+    expect(nearestPlanetWithin(ps, 50, 50, 5)).toBeNull();
+    expect(nearestPlanetWithin([], 0, 0, Infinity)).toBeNull();
   });
 });

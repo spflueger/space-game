@@ -24,8 +24,10 @@ import {
   unitsPerPx,
   visibleWorldBounds,
   type MapFrame,
+  boundsOf,
+  cameraToFit,
 } from "./mapFrame.js";
-import { mapDetailAt, planetSpacing } from "./mapDetail.js";
+import { mapDetailAt, nearestPlanetWithin, planetSpacing } from "./mapDetail.js";
 import {
   browserOptionsStorage,
   loadPlayerOptions,
@@ -2101,6 +2103,21 @@ export function App() {
   // Level of detail (SPEC §3.9): from the planets' spacing on screen at the current zoom
   const planetSpacingUnits = useMemo(() => (model ? planetSpacing(model.planets) : Infinity), [model]);
   const mapDetail = mapDetailAt(planetSpacingUnits, unitsPerPx(mapFrame), camera.zoom);
+  // Far out (SPEC §3.9) a tap with nothing selected flies into the tapped sub-sector (T179)
+  const flyToSubSectorOf = useCallback(
+    (planetId: string): boolean => {
+      const ss = mapView?.subSectors?.find((s) => s.planetIds.includes(planetId));
+      if (!ss || !model) return false;
+      const ps = model.planets.filter((p) => ss.planetIds.includes(p.id));
+      const pad = Math.max(...ps.map((p) => p.radius)) + Math.min(80, planetSpacingUnits * 0.6);
+      const bounds = boundsOf(ps, pad);
+      if (!bounds) return false;
+      setActiveHud(null);
+      setCamera(clampCamera(cameraToFit(bounds, mapFrame), mapFrame));
+      return true;
+    },
+    [mapView, model, planetSpacingUnits, mapFrame]
+  );
   cardDragModelRef.current = model;
 
   // Planet interactions
@@ -2172,6 +2189,7 @@ export function App() {
 
       // A click on a planet also folds an expanded order arrow (T95)
       setExpandedArrowKey(null);
+      if (mapDetail === "far" && !selectedPlanetId && flyToSubSectorOf(resolvedPlanetId)) return;
       if (selectedPlanetId === resolvedPlanetId) {
         clearSelection();
         return;
@@ -2209,6 +2227,8 @@ export function App() {
       selectedFleetId,
       handleOrdersChanged,
       pickCardFleet,
+      mapDetail,
+      flyToSubSectorOf,
     ]
   );
 
@@ -2658,15 +2678,21 @@ export function App() {
     [trackPointerDown]
   );
 
-  const handleBackgroundClick = useCallback(() => {
+  const handleBackgroundClick = useCallback((evt: MouseEvent) => {
     if (justFinishedPinchRef.current || panMovedRef.current) return;
+    // Far out with nothing selected: fly into the sub-sector of the planet next to the tap (T179)
+    if (mapDetail === "far" && !selectedPlanetId && !selectedFleetId && !cardTargeting && model) {
+      const w = eventToWorld(evt);
+      const near = w ? nearestPlanetWithin(model.planets, w.x, w.y, planetSpacingUnits * 1.5) : null;
+      if (near && flyToSubSectorOf(near.id)) return;
+    }
     clearSelection();
     // A tap on empty space cancels a card that waits for a planet (SPEC §3.8.1, owner 2026-12-19)
     setCardTargeting((t) => {
       const need = t ? nextCardTarget(t) : null;
       return need && need.target !== "handCard" ? null : t;
     });
-  }, [clearSelection]);
+  }, [clearSelection, mapDetail, selectedPlanetId, selectedFleetId, cardTargeting, model, planetSpacingUnits, flyToSubSectorOf]);
 
   const handleFleetClick = useCallback(
     (evt: MouseEvent, fleetId: string) => {
