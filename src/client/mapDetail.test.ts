@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, planetSpacing } from "./mapDetail.js";
+import { generateLayout } from "../map/layout.js";
+import { DEFAULT_CONFIG } from "../config.js";
+import { MAP_EDGE_MARGIN } from "./render.js";
+
+function grid(n: number, step: number) {
+  const ps: { x: number; y: number }[] = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) ps.push({ x: i * step, y: j * step });
+  return ps;
+}
+
+/** Planet positions as `toRenderModel` places them on the 800-unit board */
+function boardPoints(playerCount: number, planetCount: number) {
+  const ps = Object.values(generateLayout({ ...DEFAULT_CONFIG, playerCount, planetCount, seed: 7 }).planets);
+  const pos = ps.map((p) => ({ x: (p.position?.x ?? 0.5) - 0.5, y: (p.position?.y ?? 0.5) - 0.5 }));
+  const max = Math.max(...pos.map((p) => Math.hypot(p.x, p.y)));
+  const scale = (400 - MAP_EDGE_MARGIN) / max;
+  return pos.map((p) => ({ x: 400 + p.x * scale, y: 400 + p.y * scale }));
+}
+
+describe("planetSpacing", () => {
+  it("is the grid step on a regular grid", () => {
+    expect(planetSpacing(grid(4, 50))).toBe(50);
+  });
+
+  it("is the distance of two planets, and Infinity for fewer", () => {
+    expect(planetSpacing([{ x: 0, y: 0 }, { x: 3, y: 4 }])).toBe(5);
+    expect(planetSpacing([{ x: 0, y: 0 }])).toBe(Infinity);
+    expect(planetSpacing([])).toBe(Infinity);
+  });
+
+  it("takes the median, so one tight pair does not shrink it", () => {
+    const ps = [...grid(3, 100), { x: 1, y: 0 }];
+    expect(planetSpacing(ps)).toBe(100);
+  });
+
+  it("shrinks as the board holds more planets", () => {
+    expect(planetSpacing(boardPoints(4, 100))).toBeLessThan(planetSpacing(boardPoints(4, 12)) / 2);
+  });
+});
+
+describe("mapDetailLevel", () => {
+  it("has limits at the constants", () => {
+    expect(mapDetailLevel(NEAR_DETAIL_PX)).toBe("near");
+    expect(mapDetailLevel(NEAR_DETAIL_PX - 0.1)).toBe("mid");
+    expect(mapDetailLevel(MID_DETAIL_PX)).toBe("mid");
+    expect(mapDetailLevel(MID_DETAIL_PX - 0.1)).toBe("far");
+    expect(mapDetailLevel(Infinity)).toBe("near");
+  });
+
+  it("shows a 12-planet map in full at the default zoom on desktop and phone", () => {
+    const spacing = planetSpacing(boardPoints(4, 12));
+    expect(mapDetailAt(spacing, 800 / 900, 1)).toBe("near"); // desktop, 900 px map
+    expect(mapDetailAt(spacing, 800 / 375, 1.15)).toBe("near"); // phone, compact default camera
+  });
+
+  it("drops details on a 100-planet phone map at zoom 1 and brings them back zoomed in", () => {
+    const spacing = planetSpacing(boardPoints(4, 100));
+    expect(mapDetailAt(spacing, 800 / 375, 1)).toBe("far");
+    expect(mapDetailAt(spacing, 800 / 375, 3.5)).toBe("near");
+  });
+});

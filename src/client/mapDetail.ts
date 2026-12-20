@@ -1,0 +1,49 @@
+/**
+ * Level of detail of the map (SPEC §3.9): how much of each planet is drawn depends on how far apart
+ * the planets are on screen, so a zoomed-out or dense map shows the sub-sectors instead of a cloud
+ * of overlapping badges and names.
+ *
+ * - `near`: everything (force badge, ring, name, markers),
+ * - `mid`: a dot in its owner's colour with its short name,
+ * - `far`: dots only; the sub-sector labels carry the overview.
+ */
+export type MapDetailLevel = "far" | "mid" | "near";
+
+/** Screen px between neighbouring planets from which every detail fits (badge, name, markers). */
+export const NEAR_DETAIL_PX = 70;
+/** Screen px between neighbouring planets from which the short names still fit. */
+export const MID_DETAIL_PX = 36;
+
+/**
+ * The typical distance between neighbouring planets, in map units: the median of every planet's
+ * distance to its nearest neighbour. Fewer than 2 planets have no neighbour: `Infinity`.
+ */
+export function planetSpacing(points: readonly { x: number; y: number }[]): number {
+  if (points.length < 2) return Infinity;
+  const nearest = points.map((a) => {
+    let best = Infinity;
+    for (const b of points) {
+      if (b === a) continue;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < best) best = d;
+    }
+    return best;
+  });
+  nearest.sort((a, b) => a - b);
+  const mid = nearest.length >> 1;
+  return nearest.length % 2 === 1 ? nearest[mid]! : (nearest[mid - 1]! + nearest[mid]!) / 2;
+}
+
+/** The detail level for a planet spacing of `pxPerSpacing` screen px. */
+export function mapDetailLevel(pxPerSpacing: number): MapDetailLevel {
+  if (!(pxPerSpacing < NEAR_DETAIL_PX)) return "near";
+  return pxPerSpacing >= MID_DETAIL_PX ? "mid" : "far";
+}
+
+/**
+ * The detail level on screen: the spacing in map units times the screen px per map unit
+ * (`unitsPerPx` of the map frame, inverted) times the zoom.
+ */
+export function mapDetailAt(spacingUnits: number, unitsPerPx: number, zoom: number): MapDetailLevel {
+  return mapDetailLevel((spacingUnits / Math.max(1e-6, unitsPerPx)) * zoom);
+}
