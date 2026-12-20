@@ -486,12 +486,12 @@ export interface RenderMapModel {
 
 /**
  * Planet spacing (map units) from which planets are drawn at full size (T181): a planet's radius
- * is about 12 % of the spacing (T186), so planets never crowd out the fleets and arrows between
+ * is about 15 % of the spacing (T186, owner 2026-12-20: a bit larger than 12 %), so planets never crowd out the fleets and arrows between
  * them, and a big map looks like a small one zoomed out.
  */
-export const PLANET_SPACING_REFERENCE = 200;
+export const PLANET_SPACING_REFERENCE = 160;
 /** Smallest planet scale, so even a crowded map keeps tappable planets when zoomed in. */
-export const MIN_PLANET_SCALE = 0.2;
+export const MIN_PLANET_SCALE = 0.25;
 
 /** The planet scale for a planet spacing in map units (T181). */
 export function planetScaleFor(spacingUnits: number): number {
@@ -700,7 +700,7 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
 }
 
 /** Largest on-screen radius (px) of an own planet: zooming in further only adds room between planets (T186). */
-export const PLANET_MAX_SCREEN_RADIUS_PX = 30;
+export const PLANET_MAX_SCREEN_RADIUS_PX = 36;
 
 /**
  * The share of its size a planet keeps at this zoom so an own planet stays within

@@ -18,6 +18,10 @@ interface Props {
   flyTargets: Array<{ fleetId: string; x: number; y: number }>;
   selectedFleetId: string | null;
   scale: number;
+  /** Scale of fleets and their badges (`deepFleetScale`); the label scale without it */
+  fleetScale?: number;
+  /** Smallest hit radius of a fleet (map units), so small fleets stay easy to tap */
+  fleetMinHit?: number;
   /** The player's colour (own fleets) */
   ownColor: string;
   onFleetClick: (evt: MouseEvent, fleetId: string) => void;
@@ -76,9 +80,24 @@ export function FleetBadge({ x, y, label, s, stroke, bonus }: FleetBadgeProps) {
   );
 }
 
-/** Radius (map units) of an own fleet's hit area at this label scale: click, drag and card drops. */
-export function fleetHitRadius(scale: number): number {
-  return 11 * 1.3 * Math.max(1, scale) * 1.3;
+/** Radius (map units) of an own fleet's hit area at this fleet scale: click, drag and card drops. */
+export function fleetHitRadius(fleetScale: number, minUnits = 0): number {
+  return Math.max(11 * 1.3 * fleetScale, minUnits);
+}
+
+/** Fleet scale of a full-size planet: the formation is about as wide as the planet. */
+const FLEET_SCALE_AT_FULL_PLANET = 1.69;
+/** Smallest on-screen font (px) of a fleet's unit badge, so it stays readable far out. */
+const MIN_FLEET_BADGE_PX = 7;
+
+/**
+ * Scale of the fleets in space (owner 2026-12-20): they grow and shrink with the planets
+ * (`planetScale` of the drawn model, the zoom cap included) and so with the zoom, instead of
+ * keeping one screen size; far out the unit badge keeps `MIN_FLEET_BADGE_PX`.
+ */
+export function deepFleetScale(planetScale: number, unitsPerPx: number, zoom: number): number {
+  const minScale = (MIN_FLEET_BADGE_PX / 10) * (unitsPerPx / Math.max(1e-6, zoom));
+  return Math.max(FLEET_SCALE_AT_FULL_PLANET * planetScale, minScale);
 }
 
 /** Where a fleet's badge sits: behind the formation, so it never covers the path ahead. */
@@ -149,12 +168,16 @@ export function DeepSpaceLayer({
   flyTargets,
   selectedFleetId,
   scale,
+  fleetScale,
+  fleetMinHit = 0,
   ownColor,
   onFleetClick,
   onFleetPointerDown,
 }: Props) {
   const s = Math.max(1, scale) * 1.3;
-  const size = 1.3 * s;
+  // Fleets follow the planets' size and the zoom (owner 2026-12-20), see `deepFleetScale`
+  const fs = fleetScale ?? s;
+  const fsize = 1.3 * fs;
   return (
     <g id="deep-space-layer">
       {rings && (
@@ -204,14 +227,14 @@ export function DeepSpaceLayer({
       )}
       {spotted.map((f) => {
         const colour = f.ownerId ? (PLAYER_COLORS[f.ownerId] ?? "#9b59b6") : UNKNOWN_OWNER_COLOR;
-        const r = Math.max(8.5, [...f.label].length * 2.9 + 3.5) * s;
-        const badge = badgeAnchor(f.x, f.y, f.heading, size, r);
+        const r = Math.max(8.5, [...f.label].length * 2.9 + 3.5) * fs;
+        const badge = badgeAnchor(f.x, f.y, f.heading, fsize, r);
         return (
           <g key={`spotted-${f.id}`} class="deep-fleet deep-fleet-enemy" style={{ pointerEvents: "all" }}>
             <title>{f.tooltip}</title>
-            <circle cx={f.x} cy={f.y} r={11 * size} fill="rgba(0,0,0,0.001)" />
-            <FleetShips x={f.x} y={f.y} heading={f.heading} size={size} color={colour} />
-            <FleetBadge x={badge.x} y={badge.y} label={f.label} s={s} stroke={colour} />
+            <circle cx={f.x} cy={f.y} r={fleetHitRadius(fs, fleetMinHit)} fill="rgba(0,0,0,0.001)" />
+            <FleetShips x={f.x} y={f.y} heading={f.heading} size={fsize} color={colour} />
+            <FleetBadge x={badge.x} y={badge.y} label={f.label} s={fs} stroke={colour} />
           </g>
         );
       })}
@@ -230,8 +253,8 @@ export function DeepSpaceLayer({
         const fly = flyTargets.find((t) => t.fleetId === f.id);
         const heading = fly ? headingDeg(f.x, f.y, fly.x, fly.y, f.heading) : f.heading;
         const label = String(f.forces);
-        const r = Math.max(8.5, [...label].length * 2.9 + 3.5) * s;
-        const badge = badgeAnchor(f.x, f.y, heading, size, r);
+        const r = Math.max(8.5, [...label].length * 2.9 + 3.5) * fs;
+        const badge = badgeAnchor(f.x, f.y, heading, fsize, r);
         const isSelected = f.id === selectedFleetId;
         const cls = `deep-fleet${f.stranded ? " deep-fleet-stranded" : ""}${isSelected ? " deep-fleet-selected" : ""}${f.supply === 0 ? " deep-fleet-starving" : ""}`;
         const badgeStroke = f.supply === 0 ? "#ef4444" : f.stranded ? STRANDED_ACCENT : ownColor;
@@ -247,16 +270,16 @@ export function DeepSpaceLayer({
           >
             <title>{f.tooltip}</title>
             {/* Hit area over the formation and its badge */}
-            <circle cx={f.x} cy={f.y} r={11 * size} fill="rgba(0,0,0,0.001)" />
-            {isSelected && <circle cx={f.x} cy={f.y} r={13 * size} class="deep-fleet-ring" />}
-            <FleetShips x={f.x} y={f.y} heading={heading} size={size} color={ownColor} outline={f.stranded ? STRANDED_ACCENT : undefined} />
-            <FleetBadge x={badge.x} y={badge.y} label={label} s={s} stroke={badgeStroke} bonus={assaultChip(f.assault)} />
+            <circle cx={f.x} cy={f.y} r={fleetHitRadius(fs, fleetMinHit)} fill="rgba(0,0,0,0.001)" />
+            {isSelected && <circle cx={f.x} cy={f.y} r={13 * fsize} class="deep-fleet-ring" />}
+            <FleetShips x={f.x} y={f.y} heading={heading} size={fsize} color={ownColor} outline={f.stranded ? STRANDED_ACCENT : undefined} />
+            <FleetBadge x={badge.x} y={badge.y} label={label} s={fs} stroke={badgeStroke} bonus={assaultChip(f.assault)} />
             {f.supply !== null && (
               // On the far side of the badge from the ships, so it never covers them
               <text
-                x={badge.x + ((badge.x - f.x) / Math.hypot(badge.x - f.x, badge.y - f.y)) * (r + 7 * s)}
-                y={badge.y + ((badge.y - f.y) / Math.hypot(badge.x - f.x, badge.y - f.y)) * (r + 7 * s) + 3 * s}
-                font-size={8.5 * s}
+                x={badge.x + ((badge.x - f.x) / Math.hypot(badge.x - f.x, badge.y - f.y)) * (r + 7 * fs)}
+                y={badge.y + ((badge.y - f.y) / Math.hypot(badge.x - f.x, badge.y - f.y)) * (r + 7 * fs) + 3 * fs}
+                font-size={8.5 * fs}
                 text-anchor="middle"
                 class="deep-fleet-supply"
               >

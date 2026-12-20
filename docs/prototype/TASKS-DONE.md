@@ -1154,3 +1154,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/DeepSpaceLayer.tsx`, its test, `src/client/App.tsx`, SPEC §3.8.1
   - Build: the owner badge only on planets with unknown owner and known units
   - Tests: `ownerBadgePlanets`
+- [x] **T190. Deep Space fleets follow the zoom; planets a bit larger** (owner 2026-12-20)
+  - Files: `src/client/components/DeepSpaceLayer.tsx`, its test, `src/client/App.tsx`, `src/client/render.ts`, `src/client/planetScale.test.ts`, SPEC §3.9
+  - Build: fleet scale from the planet scale (zoom cap included) with a minimum badge size and hit radius; planet radius about 15 % of the spacing, screen cap 36 px
+  - Tests: `deepFleetScale`, `fleetHitRadius`, planet scale limits

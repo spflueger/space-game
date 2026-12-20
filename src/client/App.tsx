@@ -38,7 +38,15 @@ import { ActionBubble, ActionPopupClose } from "./components/ActionBubble.js";
 import { Lobby, type LobbySeat } from "./components/Lobby.js";
 import { SheetDock } from "./components/SheetDock.js";
 import { RangeOverlayLayer, UnitRuler } from "./components/RangeOverlayLayer.js";
-import { DeepSpaceLayer, FleetInfoPopup, PointOrderHandles, fleetHitRadius, ownerBadgePlanets, type PointOrderHandle } from "./components/DeepSpaceLayer.js";
+import {
+  DeepSpaceLayer,
+  FleetInfoPopup,
+  PointOrderHandles,
+  deepFleetScale,
+  fleetHitRadius,
+  ownerBadgePlanets,
+  type PointOrderHandle,
+} from "./components/DeepSpaceLayer.js";
 import {
   deepTargetAt,
   fleetMarkers,
@@ -2993,6 +3001,9 @@ export function App() {
   const deepFleets = view && model && !pastRound ? fleetMarkers(view, model, orderDraft?.orders ?? []) : [];
   const rangeHintOverlay = view?.deepSpace && model && !pastRound ? rangeOverlay(view, model) : null;
   labelScaleRef.current = feedbackLabelScale;
+  // Deep Space fleets follow the planets and the zoom (owner 2026-12-20); a finger-sized hit area
+  const fleetScale = deepFleetScale(model?.planetScale ?? 1, unitsPerPx(mapFrame), camera.zoom);
+  const fleetMinHit = ((isCoarsePointer() ? 22 : 14) * unitsPerPx(mapFrame)) / (camera.zoom || 1);
   const deepFlyTargets = (orderDraft?.orders ?? []).flatMap((o) => {
     if (o.type !== "FLY") return [];
     const to = planetPoints[o.toPlanetId];
@@ -3058,7 +3069,7 @@ export function App() {
   const cardSpots: CardRefSpot[] =
     view?.deepSpace && !pastRound
       ? cardRefSpots(deepFleets, plannedMarkers.arrows, {
-          fleet: fleetHitRadius(feedbackLabelScale),
+          fleet: fleetHitRadius(fleetScale, fleetMinHit),
           disc: (COMPACT_R + 6) * feedbackLabelScale,
           end: 12 * feedbackLabelScale,
         })
@@ -3663,6 +3674,8 @@ export function App() {
                     flyTargets={deepFlyTargets}
                     selectedFleetId={selectedFleetId}
                     scale={feedbackLabelScale}
+                    fleetScale={fleetScale}
+                    fleetMinHit={fleetMinHit}
                     ownColor={PLAYER_COLORS[playerId ?? ""] ?? "#38bdf8"}
                     onFleetClick={handleFleetClick}
                     onFleetPointerDown={handleFleetPointerDown}
