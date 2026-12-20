@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { actionBudget, validateOrders } from "./orders.js";
+import { actionBudget, orderActionCost, orderPlanning, validateOrders } from "./orders.js";
 import type { GameConfig } from "../config.js";
 import type { GameState, Order } from "../types.js";
 
@@ -22,6 +22,30 @@ describe("actionBudget", () => {
     expect(actionBudget(state, "player-1", { actionsPerPlanet: 3 })).toBe(6);
     expect(actionBudget(state, "player-2", { actionsPerPlanet: 2 })).toBe(2);
     expect(actionBudget(state, "player-3", { actionsPerPlanet: 2 })).toBe(0);
+  });
+});
+
+describe("orderActionCost and orderPlanning (ADR-002)", () => {
+  const send: Order = { type: "SEND_FORCES", playerId: "player-1", planetId: "p1", toPlanetId: "p2", forces: 4 };
+  const retreat: Order = { type: "RETREAT", playerId: "player-1", planetId: "p3", toPlanetId: "p1" };
+
+  it("charges one action per order, retreats and flights only when the room says so", () => {
+    expect(orderActionCost(send, {})).toBe(1);
+    expect(orderActionCost(retreat, {})).toBe(0);
+    expect(orderActionCost(retreat, { retreatCostsAction: true })).toBe(1);
+    expect(orderActionCost({ type: "FLY", playerId: "player-1", fleetId: "f1", toPlanetId: "p2" } as Order, {})).toBe(0);
+    expect(orderActionCost({ type: "FLY", playerId: "player-1", fleetId: "f1", toPlanetId: "p2" } as Order, { strandedOrderCostsAction: true })).toBe(1);
+  });
+
+  it("gives the deck budget of round 1 with one planet: 3 actions (DDR-010 §2)", () => {
+    const state: Pick<GameState, "planets"> = {
+      planets: {
+        p1: { id: "p1", name: "P1", ownerId: "player-1", forces: 10, productionRate: 1 },
+        p2: { id: "p2", name: "P2", ownerId: null, forces: 3, productionRate: 1 },
+      },
+    };
+    const planning = orderPlanning(state, "player-1", [send], { actionsPerPlanet: 1, actionBudgetMode: "deck", baseActions: 3, planetsPerAction: 4 });
+    expect(planning).toEqual({ budget: 3, actionsLeft: 2, forcesLeft: { p1: 6 } });
   });
 });
 

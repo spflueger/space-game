@@ -2,6 +2,7 @@ import type { Order, SendForcesOrder, GenerateOrder, ScanOrder, RetreatOrder, Mu
 import { fleetPoint, flightTooFar, parsePointTarget, pointOnMap } from "./deepSpace.js";
 import type { PlayerView } from "../engine/view.js";
 import { playNetActions } from "../engine/cards.js";
+import { orderActionCost as engineOrderActionCost, type OrderPlanning } from "../engine/orders.js";
 import { CAPITAL_RELOCATION_COST, capitalOf, relocationRoundsLeft } from "../engine/capital.js";
 import { creditsLeft, dropUnpaidBuys, sendRef } from "./cards.js";
 
@@ -57,17 +58,10 @@ export function createOrderDraftState(view: PlayerView): OrderDraftState {
 }
 
 /**
- * Actions an order uses from the budget: a RETREAT only if the room says so; buys never; a card
- * play its action cost minus the actions it gives (DDR-010 §2), which can be negative.
+ * Actions an order uses from the budget, by the engine's rule (ADR-002: no rule of its own here).
  */
 export function orderActionCost(state: Pick<OrderDraftState, "retreatCostsAction" | "flyCostsAction">, order: Order): number {
-  if (order.type === "PLAY_CARD") return playNetActions(order.cardId, order.mode);
-  if (order.type === "BUY_CARD") return 0;
-  if (order.type === "RELOCATE_CAPITAL") return 0;
-  if (order.type === "RETREAT") return (state.retreatCostsAction ?? false) ? 1 : 0;
-  // Deep Space (DDR-012 §4): a stranded fleet's Fly order, only if the room says so
-  if (order.type === "FLY") return (state.flyCostsAction ?? false) ? 1 : 0;
-  return 1;
+  return engineOrderActionCost(order, { retreatCostsAction: state.retreatCostsAction, strandedOrderCostsAction: state.flyCostsAction });
 }
 
 /**
@@ -892,6 +886,49 @@ export function draftFromOrders(view: PlayerView, orders: readonly Order[]): Ord
     spentBudget: spent,
     remainingBudget: draft.totalBudget - spent,
   };
+}
+
+/**
+ * Takes the server's planning numbers for the draft's orders (ADR-002): they replace the preview.
+ * The budget comes from the latest view, never from an earlier copy.
+ */
+export function applyServerPlanning(draft: OrderDraftState, view: PlayerView, planning: OrderPlanning): OrderDraftState {
+  const totalBudget = createOrderDraftState(view).totalBudget;
+  const allocated = { ...draft.allocatedForcesByPlanet };
+  for (const [id, left] of Object.entries(planning.forcesLeft)) {
+    allocated[id] = Math.max(0, (view.planets[id]?.forces ?? 0) - left);
+  }
+  return {
+    ...draft,
+    totalBudget,
+    spentBudget: totalBudget - planning.actionsLeft,
+    remainingBudget: planning.actionsLeft,
+    allocatedForcesByPlanet: allocated,
+  };
+}
+
+/** What a state poll brings for the draft: the round, the room status and the player's view. */
+export interface PolledState {
+  roundInfo: { round: number; status?: string };
+  view: PlayerView;
+}
+
+/**
+ * The draft after a state poll (ADR-002), or null when it stays as it is. A new round, a status
+ * change (the game started: round 1 again, with the new map and rules) or the first poll start an
+ * empty draft (`reset`); any other change of the view keeps the orders and takes budget and forces
+ * from the new view, so no number from an earlier view survives.
+ */
+export function draftAfterPoll(
+  prev: PolledState | null,
+  next: PolledState,
+  draft: OrderDraftState | null
+): { draft: OrderDraftState; reset: boolean } | null {
+  if (!prev || prev.roundInfo.round !== next.roundInfo.round || prev.roundInfo.status !== next.roundInfo.status) {
+    return { draft: createOrderDraftState(next.view), reset: true };
+  }
+  if (JSON.stringify(prev.view) === JSON.stringify(next.view)) return null;
+  return { draft: draft ? draftFromOrders(next.view, draft.orders) : createOrderDraftState(next.view), reset: false };
 }
 
 /** Whether two order lists are the same (order matters). */

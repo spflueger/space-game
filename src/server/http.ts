@@ -5,7 +5,7 @@ import path from "node:path";
 import { type GameConfig, DEFAULT_CONFIG, validateConfig } from "../config.js";
 import { GameSession, type PlayerSeat, type SessionStatus } from "./session.js";
 import { cleanName, PLAYER_ID_HEADER, PlayerStore, type Player } from "./identity.js";
-import { validateOrders } from "../engine/orders.js";
+import { orderPlanning, validateOrders } from "../engine/orders.js";
 import { withLockedPlays } from "../engine/instant.js";
 import { filterEventsForPlayer } from "../engine/log.js";
 import { allCardsView, revealView, type PlayerView } from "../engine/view.js";
@@ -868,11 +868,17 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
 
           // Validate orders with engine, together with the round's locked plays (DDR-010 §3)
           const state = session.getState();
-          const validation = validateOrders(state, seat.id, withLockedPlays(state, seat.id, orders), session.getConfig());
+          const config = session.getConfig();
+          const validation = validateOrders(state, seat.id, withLockedPlays(state, seat.id, orders), config);
           if (!validation.valid) {
+            // ADR-002: the orders the server still holds and their numbers, so the client shows them
+            const pendingOrders = session.getPendingOrders(seat.id);
+            const held = validateOrders(state, seat.id, withLockedPlays(state, seat.id, pendingOrders), config);
             return sendJson(400, {
               error: "Invalid orders submitted",
               rejections: validation.rejectedOrders,
+              pendingOrders,
+              planning: orderPlanning(state, seat.id, held.acceptedOrders, config),
             });
           }
 
@@ -887,6 +893,8 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
             success: true,
             acceptedOrdersCount: validation.acceptedOrders.length,
             ready: seat.ready,
+            // ADR-002: the server's planning numbers replace the client's preview
+            planning: orderPlanning(state, seat.id, validation.acceptedOrders, config),
           });
         });
         return;
