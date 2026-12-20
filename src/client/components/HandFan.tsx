@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { CARD_RATIO } from "../cardFit.js";
-import { fanLayout, fanSwipeOffset, isFanSwipe, revealOffset } from "../handFan.js";
+import { decisionPlacement, fanLayout, fanSwipeOffset, isFanSwipe, revealOffset } from "../handFan.js";
 
 /** Width of a hand card when the CSS gives none (`--fan-card-w`), px. */
 const DEFAULT_CARD_W = 92;
@@ -22,12 +22,15 @@ export function HandFan({
   items,
   selected,
   slots,
+  decision,
 }: {
   items: readonly HandFanItem[];
   /** Index in `items` of the selected card, or null */
   selected: number | null;
   /** The room's hand size: the card bar keeps the width of a full hand (owner 2026-12-18) */
   slots?: number;
+  /** A choice or confirm step of the selected card: shown just above it, not covered by it */
+  decision?: ComponentChildren;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, cardWidth: DEFAULT_CARD_W });
@@ -51,6 +54,24 @@ export function HandFan({
   const cardHeight = size.cardWidth * CARD_RATIO;
   const layout = fanLayout({ count: items.length, width: size.width, cardWidth: size.cardWidth, cardHeight, selected, offset });
   const canSwipe = layout.maxOffset > 0;
+  const lifted = selected !== null ? layout.cards[selected] : undefined;
+  const showDecision = decision !== undefined && decision !== null && lifted !== undefined;
+  // The decision bar's size, so it stays inside the fan and the phone sheet makes room for it
+  const decisionRef = useRef<HTMLDivElement>(null);
+  const [decisionBox, setDecisionBox] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const el = decisionRef.current;
+    if (!el) return;
+    const measure = () =>
+      setDecisionBox((prev) =>
+        prev.width === el.offsetWidth && prev.height === el.offsetHeight ? prev : { width: el.offsetWidth, height: el.offsetHeight }
+      );
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [showDecision]);
+  const decisionPos = showDecision ? decisionPlacement(lifted.x, lifted.y, size.width, decisionBox) : null;
   const windowSize = layout.cards.filter((c) => c.inWindow && !c.selected).length;
 
   const onPointerDown = (evt: PointerEvent) => {
@@ -97,7 +118,12 @@ export function HandFan({
       ref={ref}
       id="hand-fan"
       data-swipe={canSwipe ? "" : undefined}
-      style={slots ? ({ "--hand-slots": String(Math.max(1, slots)) } as Record<string, string>) : undefined}
+      style={
+        {
+          ...(slots ? { "--hand-slots": String(Math.max(1, slots)) } : {}),
+          ...(decisionPos ? { "--fan-reserve": `${decisionPos.reserve}px` } : {}),
+        } as Record<string, string>
+      }
       onPointerDown={onPointerDown}
       onWheel={onWheel}
       onClickCapture={(evt) => {
@@ -138,6 +164,15 @@ export function HandFan({
           </span>
         );
       })}
+      {decisionPos && (
+        <div
+          class="fan-decision"
+          ref={decisionRef}
+          style={{ left: `${decisionPos.left}px`, top: `${decisionPos.top}px` }}
+        >
+          {decision}
+        </div>
+      )}
       {canSwipe && (
         <span class="hand-fan-more" aria-hidden="true">
           {layout.offset > 0 ? "‹" : ""} {layout.offset + 1}–{layout.offset + windowSize} / {items.length - (selected !== null ? 1 : 0)}{" "}

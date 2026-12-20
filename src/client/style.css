@@ -5161,3 +5161,29 @@ html[data-input="touch"] .sheet-card-tab {
   font-size: 10px;
   pointer-events: none;
 }
+/* The choice or confirm step of the card being played sits just above the lifted card, not in
+   the panel behind it (owner playtest 2026-12-20; position from decisionPlacement) */
+.fan-decision {
+  position: absolute;
+  z-index: 3000;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 8px 10px;
+  background: rgba(13, 19, 34, 0.97);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  border-radius: 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7);
+}
+.fan-decision .card-targeting,
+#card-bar .fan-decision .card-targeting {
+  margin: 0;
+  flex-wrap: wrap;
+  justify-content: center;
+  text-align: center;
+}
+/* The phone sheet scrolls and would cut the bar off: the fan makes room above itself */
+html[data-layout="sheet"] .hand-fan {
+  margin-top: var(--fan-reserve, 0px);
+  transition: margin-top 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}

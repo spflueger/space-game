@@ -1093,3 +1093,8 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: about 70% of a card visible; on hover devices the hovered card slides fully out and a mouse click plays it; touch keeps tap to lift, tap again to play
   - Tests: `fanTap` with a mouse plays at once; the lifted card's offset follows the visible share
   - Depends on: T171
+- [x] **T174. Fan: the choice and confirm bars sit just above the lifted card** (owner playtest 2026-12-20: the card covered them)
+  - Files: `src/client/handFan.ts`, `src/client/handFan.test.ts`, `src/client/components/HandFan.tsx`, `src/client/components/CardPanel.tsx`, `src/client/style.css`, DDR-013 §5
+  - Build: the bar of the card being played is placed above that card, inside the fan's width; the phone sheet makes room above the fan; in the panel only when the card is not in the fan
+  - Tests: `decisionPlacement` above the card, clamped at the edges, centred when wider than the fan
+  - Depends on: T173
