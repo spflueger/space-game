@@ -184,6 +184,8 @@ import { devViewerLabels } from "./devViewers.js";
 import { apiFetch } from "./playerId.js";
 import { SurrenderDialog } from "./components/SurrenderDialog.js";
 import { readyRoster } from "./readyState.js";
+import { phaseScreen, roundPhase, sheetOpenOnPhaseChange } from "./phaseView.js";
+import type { RoundPhase } from "../engine/orders.js";
 import { createTabSync, type TabSync } from "./tabSync.js";
 import { applyServerPlanning, draftAfterPoll, draftFromOrders, sameOrders } from "./orders.js";
 import { createOrderSender, type OrderSender } from "./orderSync.js";
@@ -210,6 +212,8 @@ interface GameSessionState {
     timeRemainingMs: number;
     paused?: boolean;
     pausedBy?: string;
+    /** Command Deck phase of the round (DDR-013 §1) */
+    phase?: RoundPhase;
   };
   view: PlayerView;
   eventLog: TurnEvent[];
@@ -334,6 +338,8 @@ export function App() {
   const lastLocalEditRef = useRef(0);
   /** Spectators (SPEC §3.5) never queue orders; read by handleOrdersChanged */
   const spectatorRef = useRef(false);
+  /** The market phase (DDR-013 §5): the map is read-only, so map handlers take no order input */
+  const marketPhaseRef = useRef(false);
   const tabSyncRef = useRef<TabSync | null>(null);
   const notifyTabs = useCallback((gameId: string | null) => {
     tabSyncRef.current?.post({ type: "refresh", gameId });
@@ -605,6 +611,17 @@ export function App() {
   // The latest server view, for answers that arrive after the callback was made (ADR-002)
   const viewRef = useRef<PlayerView | null>(null);
   viewRef.current = view;
+  const phase = roundPhase(sessionState?.roundInfo);
+  const screen = phaseScreen(phase, !!view?.cards && sessionState?.spectator !== true);
+  marketPhaseRef.current = !screen.mapInput;
+  // Phones: the market fills the sheet when the market phase starts (DDR-013 §5)
+  const lastPhaseRef = useRef<RoundPhase | null>(null);
+  useEffect(() => {
+    const prev = lastPhaseRef.current;
+    lastPhaseRef.current = phase;
+    setSheetOpen((open) => sheetOpenOnPhaseChange(prev, phase, open));
+    if (phase === "market") setCardTargeting(null);
+  }, [phase]);
   const playerId = sessionState?.seat.id ?? currentSeatId ?? "";
 
   // DEV history: the selected past round, shown on the map instead of the live view
@@ -1453,9 +1470,6 @@ export function App() {
 
   // Command Deck (DDR-004): a card play waiting for its target(s)
   const [cardTargeting, setCardTargeting] = useState<CardTargeting | null>(null);
-  // The market drawer on wide screens (SPEC §3.8.1): opened from the card bar's Market pile or M
-  const [marketOpen, setMarketOpen] = useState(false);
-  const toggleMarket = useCallback(() => setMarketOpen((o) => !o), []);
   /** Counts taps on planets that are no valid target, so the target banner shakes each time */
   const [targetMiss, setTargetMiss] = useState(0);
   useEffect(() => {
@@ -1684,7 +1698,7 @@ export function App() {
 
   const startCardDrag = useCallback(
     (mode: "play" | "undo", key: string, evt: PointerEvent, slot?: number) => {
-      if (viewingPastRef.current || evt.button > 0) return;
+      if ((viewingPastRef.current || marketPhaseRef.current) || evt.button > 0) return;
       if (mode === "undo" && dragLatestRef.current.isReady) return;
       const target = evt.currentTarget as Element | null;
       const rect = target?.getBoundingClientRect();
@@ -2073,7 +2087,7 @@ export function App() {
     (evt: MouseEvent, planetId: string) => {
       evt.stopPropagation();
       if (justFinishedPinchRef.current || justFinishedDragRef.current) return;
-      if (viewingPastRef.current) return; // a past round is shown: no order input
+      if ((viewingPastRef.current || marketPhaseRef.current)) return; // a past round is shown: no order input
 
       // When multiple planet hit areas overlap on coarse pointers, the closer planet to the tap wins
       let resolvedPlanetId = planetId;
@@ -2185,7 +2199,7 @@ export function App() {
       }
       if (!view) return;
       if (view.planets[planetId]?.ownerId !== playerId && !isMySiegeOrigin(view, playerId, planetId)) return;
-      if (viewingPastRef.current) return; // a past round is shown: no order input
+      if ((viewingPastRef.current || marketPhaseRef.current)) return; // a past round is shown: no order input
       dragOriginIdRef.current = planetId;
       dragMovedRef.current = false;
       dragStartPosRef.current = { x: evt.clientX, y: evt.clientY };
@@ -2197,7 +2211,7 @@ export function App() {
   const handleFleetPointerDown = useCallback(
     (evt: PointerEvent, fleetId: string) => {
       trackPointerDown(evt);
-      if (activePointersRef.current.size >= 2 || viewingPastRef.current || !view?.deepSpace) return;
+      if (activePointersRef.current.size >= 2 || (viewingPastRef.current || marketPhaseRef.current) || !view?.deepSpace) return;
       fleetDragIdRef.current = fleetId;
       dragMovedRef.current = false;
       dragStartPosRef.current = { x: evt.clientX, y: evt.clientY };
@@ -2209,7 +2223,7 @@ export function App() {
   const handlePointOrderPointerDown = useCallback(
     (evt: PointerEvent, key: string) => {
       trackPointerDown(evt);
-      if (activePointersRef.current.size >= 2 || viewingPastRef.current) return;
+      if (activePointersRef.current.size >= 2 || (viewingPastRef.current || marketPhaseRef.current)) return;
       const colon = key.indexOf(":");
       const kind = key.slice(0, colon) === "fly" ? "fly" : "send";
       const [id = "", oldTarget = ""] = key.slice(colon + 1).split("|");
@@ -2589,10 +2603,6 @@ export function App() {
       } else if (drawerTabForKey(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         toggleDrawer(drawerTabForKey(e.key)!);
-      } else if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey && !e.altKey && document.getElementById("card-market-pile")) {
-        // The market drawer (wide screens, where the card bar has its Market pile)
-        e.preventDefault();
-        toggleMarket();
       } else if (e.key === "Escape") {
         e.preventDefault();
         setActiveHud(null);
@@ -2602,7 +2612,7 @@ export function App() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows, toggleDrawer, toggleMarket]);
+  }, [handleZoomIn, handleZoomOut, handleResetView, clearSelection, togglePerf, toggleExpandAllArrows, toggleDrawer]);
 
   const handleBackgroundPointerDown = useCallback(
     (evt: PointerEvent) => {
@@ -2640,7 +2650,7 @@ export function App() {
   const handleFleetClick = useCallback(
     (evt: MouseEvent, fleetId: string) => {
       evt.stopPropagation();
-      if (viewingPastRef.current || justFinishedPinchRef.current || justFinishedDragRef.current) return;
+      if ((viewingPastRef.current || marketPhaseRef.current) || justFinishedPinchRef.current || justFinishedDragRef.current) return;
       // An Assault card waiting for its fleet (DDR-012 §7)
       if (pickCardFleet(fleetRef(fleetId))) return;
       setActiveHud(null);
@@ -3034,7 +3044,9 @@ export function App() {
           hint: inputMode === "touch" && !longPressHintDone ? { text: "Long-press a card for details", onDismiss: dismissLongPressHint } : null,
         }
       : null;
-  const cardBarShown = layout === "wide" && cardPanelProps !== null;
+  // Wide screens (DDR-013 §5): the hand bar in the command phase, the market panel in the market phase
+  const cardBarShown = layout === "wide" && cardPanelProps !== null && screen.hand;
+  const marketOpen = layout === "wide" && cardPanelProps !== null && screen.market;
 
   // Where the floating card bar sits in the map container: measured without its slide-in transform
   useLayoutEffect(() => {
@@ -3306,6 +3318,7 @@ export function App() {
         creditsExpire={view?.creditsExpire === true}
         hillScore={view?.hill ? `${view.hill.points[playerId] ?? 0}/${view.hill.pointsToWin}` : undefined}
         capitalRelocation={relocationStatus(view) ?? undefined}
+        phase={screen.label ? phase : undefined}
       />
       {helpDialog}
       {galleryDialog}
@@ -3341,7 +3354,7 @@ export function App() {
         <div
           id="map-container"
           ref={attachMapContainer}
-          class={cardBarShown && marketOpen ? "market-open" : undefined}
+          class={marketOpen ? "market-open" : undefined}
           style={{ "--card-bar-top": `${cardBarRoom.inset > 0 ? cardBarRoom.inset + 8 : 0}px` } as Record<string, string>}
         >
           {/* The battle log slides in over the map's left edge on wide screens; phones keep it in the sheet */}
@@ -3363,12 +3376,12 @@ export function App() {
               ref={setCardBarEl}
               class={[drawerTab ? "card-bar-drawer-open" : "", marketOpen ? "card-bar-market-open" : ""].join(" ").trim() || undefined}
             >
-              <CardPanel {...cardPanelProps} part="hand" market={{ open: marketOpen, onToggle: toggleMarket }} />
+              <CardPanel {...cardPanelProps} part="hand" />
             </div>
           )}
-          {/* Wide screens: the market opens from the bar's Market pile in a drawer on the map's right edge */}
-          {cardBarShown && cardPanelProps && marketOpen && (
-            <aside class="market-drawer" id="market-drawer" aria-label="Market">
+          {/* Wide screens, market phase: the market is a large panel next to the map (DDR-013 §5) */}
+          {cardPanelProps && marketOpen && (
+            <aside class="market-drawer market-drawer-phase" id="market-drawer" aria-label="Market">
               <MarketView
                 view={cardPanelProps.view}
                 orders={cardPanelProps.orders}
@@ -3379,9 +3392,15 @@ export function App() {
                 locked={cardPanelProps.locked}
                 zoom={cardPanelProps.zoom}
                 look="drawer"
-                onClose={toggleMarket}
+                onUndo={cardPanelProps.onUndo}
               />
             </aside>
+          )}
+          {/* Phones, market phase: the map is shown, one tap goes back to the market (DDR-013 §5) */}
+          {layout !== "wide" && screen.market && !sheetOpen && (
+            <button type="button" class="btn btn-primary market-return" id="market-return" onClick={() => setSheetOpen(true)}>
+              ◈ Back to market
+            </button>
           )}
           {/* While a card waits for its target, a banner over the map says what to pick (SPEC §3.8.1) */}
           <TargetBanner targeting={cardTargeting} touch={inputMode === "touch"} deepSpace={!!view?.deepSpace} miss={targetMiss} onCancel={() => setCardTargeting(null)} />
@@ -3861,7 +3880,14 @@ export function App() {
             />
 
             <div class="sheet-body" id="sheet-body">
-              {cardPanelProps && <CardPanel {...cardPanelProps} part="all" />}
+              {cardPanelProps && (screen.hand || screen.market) && (
+                <CardPanel
+                  {...cardPanelProps}
+                  part="all"
+                  only={screen.market ? "market" : "hand"}
+                  onShowMap={screen.market ? () => setSheetOpen(false) : undefined}
+                />
+              )}
               {ordersPanels}
               {battleLog}
             </div>

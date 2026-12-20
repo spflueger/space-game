@@ -5072,3 +5072,30 @@ html[data-input="touch"] .sheet-card-tab {
   fill: #cbd5e1;
   font-family: inherit;
 }
+
+/* ------------------------------------------------------------------------- */
+/* Market phase (DDR-013 §5): the market is the focus, the map stays visible  */
+/* ------------------------------------------------------------------------- */
+/* Wide: a large market panel next to the map instead of the narrow drawer */
+#map-container.market-open {
+  --market-w: min(620px, 55%);
+}
+.pill-round-market {
+  border-color: rgba(234, 179, 8, 0.6);
+  color: #facc15;
+}
+/* Phones: the market fills the sheet; with the sheet closed one button leads back */
+.market-return {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 47;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+.market-view-map {
+  white-space: nowrap;
+}
+#market-buys {
+  margin: 4px 0 8px;
+}

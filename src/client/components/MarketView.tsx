@@ -3,6 +3,7 @@ import type { PlayerView } from "../../engine/view.js";
 import type { Order } from "../../types.js";
 import { RESOURCE_NAME, cardDef, cardText } from "../../engine/cards.js";
 import { creditsLeft } from "../cards.js";
+import { queuedCardOrders } from "../cardDrag.js";
 import { marketFit, type MarketFit } from "../cardFit.js";
 import { marketOffers } from "../marketView.js";
 import type { CardZoomHandlers } from "./CardZoom.js";
@@ -25,6 +26,10 @@ export interface MarketViewProps {
    */
   look: "drawer" | "shelf";
   onClose?: () => void;
+  /** Takes a queued buy back (index in the draft); the market phase lists the buys here (DDR-013 §5) */
+  onUndo?: (index: number) => void;
+  /** Phones in the market phase: switch to the map (DDR-013 §5) */
+  onShowMap?: () => void;
 }
 
 /**
@@ -32,13 +37,14 @@ export interface MarketViewProps {
  * Credits left and the reroll; a click on an offer buys it (it goes to the discard pile). In trade
  * row mode (DDR-010 §7) both looks show the trade row with its bids and the supplies.
  */
-export function MarketView({ view, orders, onBuy, onBidChange, onReroll, readOnly, locked, zoom, look, onClose }: MarketViewProps) {
+export function MarketView({ view, orders, onBuy, onBidChange, onReroll, readOnly, locked, zoom, look, onClose, onUndo, onShowMap }: MarketViewProps) {
   const cards = view.cards;
   if (!cards) return null;
   const tradeRow = view.tradeRow;
   const credits = creditsLeft(view, orders);
   const reroll = tradeRow ? undefined : cards.reroll;
   const offers = marketOffers(view, orders);
+  const buys = onUndo ? queuedCardOrders(view, orders).filter((q) => q.type === "BUY_CARD") : [];
   return (
     <div class={`market-view market-view-${look}`} id="market-view">
       <h3 class="card-panel-title market-view-title">
@@ -68,6 +74,11 @@ export function MarketView({ view, orders, onBuy, onBidChange, onReroll, readOnl
               🎲 Reroll {reroll.nextCost === 0 ? "(free)" : `(◈ ${reroll.nextCost})`}
             </button>
           )}
+          {onShowMap && (
+            <button type="button" class="btn btn-secondary btn-sm market-view-map" id="market-show-map" title="Look at the map; the market stays open below" onClick={onShowMap}>
+              🗺 Map
+            </button>
+          )}
           {onClose && (
             <button type="button" class="btn btn-secondary btn-sm market-view-close" id="market-close" aria-label="Close the market (M)" title="Close the market (M)" onClick={onClose}>
               ✕
@@ -75,6 +86,26 @@ export function MarketView({ view, orders, onBuy, onBidChange, onReroll, readOnl
           )}
         </span>
       </h3>
+      {buys.length > 0 && (
+        <div class="card-queued-row" id="market-buys">
+          {buys.map((q) => (
+            <span key={q.index} class="card-queued card-queued-buy" data-card={q.cardId}>
+              <span class="card-queued-name">{q.name}</span>
+              <span class="card-queued-detail">{q.detail}</span>
+              <button
+                type="button"
+                class="card-queued-undo"
+                disabled={readOnly || locked}
+                title={locked ? "Buys are locked (Done buying)" : "Cancel the buy"}
+                aria-label={`Undo ${q.name}`}
+                onClick={() => onUndo!(q.index)}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       {look === "drawer" && !tradeRow && <div class="market-view-hint">Click a card to buy it: it goes to your discard pile.</div>}
       {tradeRow ? (
         <TradeRowMarket view={view} orders={orders} credits={credits} readOnly={readOnly || locked} onBuy={onBuy} onBidChange={onBidChange} zoom={zoom} />
