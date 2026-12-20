@@ -1,6 +1,6 @@
 # DDR-014: Galaxies (Clustered Maps) and Sector Bonus Tiers
 
-- **Status**: Accepted (open questions O1–O3 below)
+- **Status**: Accepted
 - **Date**: 2026-12-20
 - **Deciders**: Owner (T184 sample reviews of 2026-12-20), drafted by Agent
 
@@ -56,19 +56,25 @@ Compared on generated samples (`scripts/galaxySpike.ts`, three review rounds):
 2. Each sector gets a **bonus tier** from
    `score = planets × galaxies it spans × attack points`, where an attack point is a planet of the
    sector with a route leaving it. Tier **1** for score ≤ 9, **2** for ≤ 18, **3** above (the
-   thirds of about 1,300 sample sectors). The tier is public like the bonus itself.
+   thirds of about 1,300 sample sectors). The tier is public like the bonus itself; §5 says what it does.
+
+### 4. Deep Space: flights along lanes
+A flight along a shown lane ([DDR-012 §4.2](./DDR-012-deep-space-mode.md#4-flights)) may take up to
+**2 rounds** whatever `maxFlightRounds` says, so every link between galaxies can be flown in one
+order. Lanes use no supplies anyway (owner, 2026-12-20). Flights in open space keep `maxFlightRounds`.
+
+### 5. What a tier does
+Only on `clusters` maps. A sector of tier N gives **N ×** its bonus where the bonus is a number
+(Credit, card, defence, production); a free scan stays one scan. The values are to be tuned in
+playtests; the mechanic is what matters now (owner, 2026-12-20). On `scatter` and `ring` maps
+sectors have no tier and work as in DDR-006.
 
 ## Gameplay Implications
 - Galaxies are natural chokepoints: 2–3 links per neighbouring galaxy pair.
-- In Deep Space a jump to the next galaxy usually takes 2 rounds, so it needs a rule for flights
-  over 1 round (O1).
+- On the normal map a link is a route like any other (`routeDistance`, one round). Only in Deep
+  Space does its length count, and a jump to the next galaxy usually takes 2 rounds (§4).
 - Big, spread-out sectors with many entries are worth more but are harder to hold.
 
-## Open questions
-- **O1 (Deep Space, 2-round links):** with the default `maxFlightRounds` of 1 a 2-round link cannot be
-  flown in one order. Proposal: a flight along a shown lane may take up to 2 rounds whatever
-  `maxFlightRounds` (lanes need no supplies anyway).
-- **O2 (what a tier does):** proposal: tier N gives N × the sector's bonus where it is a number
-  (Credit, card, defence, production); a scan stays a scan.
-- **O3 (tier for the other distributions):** compute tiers for `scatter` and `ring` too (galaxies = 1),
-  or only with `clusters`.
+## Decided questions
+- **O1–O3 (owner, 2026-12-20):** lane flights up to 2 rounds (§4), tier multiplies numeric bonuses
+  (§5), tiers only on galaxy maps (§5).

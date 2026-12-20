@@ -26,17 +26,19 @@ Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. F
 
 - [ ] **T193. Mixed-size sectors and bonus tiers** ([DDR-014 §3](../decisions/domain/DDR-014-galaxies.md#3-sectors-and-bonus-tiers))
   - Files: `src/map/index.ts`, `src/engine/view.ts`, tests
-  - Build: sectors of 2–6 planets for `clusters`, tier from planets × galaxies × attack points, public in the view (effect of the tier waits for O2)
-  - Tests: sizes, tier thresholds, rotation symmetry
+  - Build: sectors of 2–6 planets for `clusters`, tier from planets × galaxies × attack points, public in the view; tier N multiplies numeric sector bonuses (§5, also `src/engine/sectorBonus.ts`)
+  - Tests: sizes, tier thresholds, rotation symmetry, tier-2 bonus pays double
 
 - [ ] **T194. Client and lobby for galaxies**
   - Files: `src/client/components/PixiMap.tsx`, lobby settings, `src/client/settingHelp.ts`
   - Build: faint galaxy outlines, sector tier on the map, lobby options `clusters`, `galaxyGap`, `galaxyLinks`; delete `scripts/galaxySpike.ts`
   - Tests: render model and settings tests
 
-- [ ] **T195. Deep Space flights over 2-round links (owner decision)**
-  - Build: settle [DDR-014 O1](../decisions/domain/DDR-014-galaxies.md#open-questions) (proposal: lane flights up to 2 rounds whatever `maxFlightRounds`), then implement
-  - Depends on: owner decision, T192
+- [ ] **T195. Deep Space: lane flights up to 2 rounds** ([DDR-014 §4](../decisions/domain/DDR-014-galaxies.md#4-deep-space-flights-along-lanes))
+  - Files: `src/engine/deepSpace.ts`, its test, client drag label if needed
+  - Build: a flight along a shown lane may take up to 2 rounds whatever `maxFlightRounds`; open space keeps the limit; bots too
+  - Tests: 2-round lane accepted with `maxFlightRounds` 1, same distance in open space rejected
+  - Depends on: T192
 
 - [ ] **T185. Deep Space without route lines (owner decision)**
   - Build: hide route lines in Deep Space. First settle with the owner how a player then sees the supplied lanes ([DDR-012](../decisions/domain/DDR-012-deep-space-mode.md)): a shaded supplied zone, lanes only while planning a flight, or no supply by lane
