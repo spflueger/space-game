@@ -175,3 +175,18 @@ describe("Deep Space lobby settings (DDR-012 §1)", () => {
     expect(validateConfig({ ...DEFAULT_CONFIG, creditsExpire: "yes" as unknown as boolean }).map((e) => e.field)).toContain("creditsExpire");
   });
 });
+
+describe("Market phase length (DDR-013 §1)", () => {
+  it("defaults to 30 seconds", () => {
+    expect(DEFAULT_CONFIG.marketDurationSeconds).toBe(30);
+    expect(validateConfig(DEFAULT_CONFIG)).toEqual([]);
+  });
+
+  it("rejects values outside 1–600 seconds", () => {
+    for (const bad of [0, -5, 601, 2.5]) {
+      const errors = validateConfig({ ...DEFAULT_CONFIG, marketDurationSeconds: bad } as GameConfig);
+      expect(errors.map((e) => e.field)).toContain("marketDurationSeconds");
+    }
+    expect(validateConfig({ ...DEFAULT_CONFIG, marketDurationSeconds: 600 })).toEqual([]);
+  });
+});

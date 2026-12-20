@@ -14,11 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: buying gets its own phase after the command phase (the round still resolves once, after the market), and the hand becomes a fan at the bottom. New client code follows [ADR-002](../decisions/architecture/ADR-002-server-authoritative-client.md).
 
-- [ ] **T166. Phase rules in the engine** ([DDR-013 §1](../decisions/domain/DDR-013-market-phase.md#1-phases-of-a-round-command-deck-only))
-  - Files: `src/engine/orders.ts`, `src/config.ts`, `src/engine/orders.test.ts`
-  - Build: type `RoundPhase = "command" | "market"`; pure `phaseOrders(phase, held, submitted)` (command: every order but `BUY_CARD`; market: the held command orders plus the submitted `BUY_CARD`s); `hasMarketPhase(config)` (Command Deck on); knob `marketDurationSeconds` (default 30, validated > 0)
-  - Tests: both phases, buys dropped in command, command orders kept in market, config default and validation
-
 - [ ] **T167. Market phase on the server** ([DDR-013 §1, §4](../decisions/domain/DDR-013-market-phase.md#4-readiness-pause-skips))
   - Files: `src/server/session.ts`, `src/server/http.ts`, `src/server/session.market.test.ts`
   - Build: session phase; all ready / round timer in command starts the market phase (ready cleared, `marketDurationSeconds` timer); all ready / timer in market resolves; skipped without the Command Deck or without a present human; submissions filtered by `phaseOrders`; rerolls only in market, instant plays only in command; pause and resume keep the phase's remaining time; `RoundInfo.phase` in the session reply

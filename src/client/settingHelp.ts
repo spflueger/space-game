@@ -56,6 +56,10 @@ export const SETTING_HELP: Readonly<Record<string, SettingHelp>> = {
     summary: "Planning time per round. The round also ends early once every player is Ready.",
     examples: ["30 → fast, hectic games", "60 → default", "180 → time to think and talk"],
   },
+  marketDurationSeconds: {
+    summary: "Command Deck only: time to buy cards after the command phase, before the round resolves. Ends early once every player is Ready.",
+    examples: ["15 → quick shopping", "30 → default", "90 → time to compare offers"],
+  },
   maxRounds: {
     summary: "Round limit. If nobody has won by then, most planets wins (ties: most units).",
     examples: ["15 → short games, often decided by the limit", "30 → default", "100 → games end by conquest"],

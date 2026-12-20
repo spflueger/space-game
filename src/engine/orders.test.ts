@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { actionBudget, orderActionCost, orderPlanning, validateOrders } from "./orders.js";
+import { actionBudget, hasMarketPhase, orderActionCost, orderPlanning, phaseOrders, validateOrders } from "./orders.js";
 import type { GameConfig } from "../config.js";
 import type { GameState, Order } from "../types.js";
 
@@ -151,5 +151,42 @@ describe("validateOrders", () => {
     expect(result.valid).toBe(false);
     expect(result.acceptedOrders).toHaveLength(0);
     expect(result.rejectedOrders).toHaveLength(2);
+  });
+});
+
+describe("phaseOrders (DDR-013 §1)", () => {
+  const base = { playerId: "player-1", planetId: "p1" };
+  const send: Order = { ...base, type: "SEND_FORCES", toPlanetId: "p2", forces: 3 };
+  const play: Order = { ...base, type: "PLAY_CARD", cardId: "trade" };
+  const buy: Order = { ...base, type: "BUY_CARD", cardId: "raider" };
+  const buy2: Order = { ...base, type: "BUY_CARD", cardId: "courier", slot: 1, bid: 4 };
+
+  it("drops buys from a command phase submission", () => {
+    expect(phaseOrders("command", [], [send, buy, play])).toEqual([send, play]);
+  });
+
+  it("replaces the held command orders in the command phase", () => {
+    expect(phaseOrders("command", [send, play], [play])).toEqual([play]);
+  });
+
+  it("keeps the held command orders in the market phase and takes only the submitted buys", () => {
+    expect(phaseOrders("market", [send, play], [buy, play, buy2])).toEqual([send, play, buy, buy2]);
+  });
+
+  it("ignores changed command orders in the market phase", () => {
+    expect(phaseOrders("market", [send], [play, buy])).toEqual([send, buy]);
+  });
+
+  it("replaces earlier buys in the market phase", () => {
+    expect(phaseOrders("market", [send, buy], [buy2])).toEqual([send, buy2]);
+    expect(phaseOrders("market", [send, buy], [])).toEqual([send]);
+  });
+});
+
+describe("hasMarketPhase (DDR-013 §4)", () => {
+  it("is on only with the Command Deck", () => {
+    expect(hasMarketPhase({ cardMode: "commandDeck" })).toBe(true);
+    expect(hasMarketPhase({ cardMode: "off" })).toBe(false);
+    expect(hasMarketPhase({})).toBe(false);
   });
 });

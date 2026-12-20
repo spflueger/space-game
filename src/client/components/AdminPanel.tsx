@@ -104,6 +104,7 @@ export function configToFormData(config: Record<string, any> | null): Record<str
     capitalPlacement: config.capitalPlacement ?? "innerRing",
     routeDistance: config.routeDistance ?? 1,
     roundDurationSeconds: config.roundDurationSeconds ?? 60,
+    marketDurationSeconds: config.marketDurationSeconds ?? 30,
     maxRounds: config.maxRounds ?? 30,
     startingForces: config.startingForces ?? 10,
     neutralForces: config.neutralForces ?? 5,
@@ -388,6 +389,7 @@ export function AdminPanel({
       capitalPlacement: formData.capitalPlacement || "innerRing",
       routeDistance: Number(formData.routeDistance) ?? 1,
       roundDurationSeconds: Number(formData.roundDurationSeconds) ?? 60,
+      marketDurationSeconds: Number(formData.marketDurationSeconds) || 30,
       maxRounds: Number(formData.maxRounds) ?? 30,
       startingForces: Number(formData.startingForces) ?? 10,
       neutralForces: Number(formData.neutralForces) ?? 5,
@@ -691,6 +693,22 @@ export function AdminPanel({
                     required
                   />
                 </div>
+                {formData.cardMode === "commandDeck" && (
+                  <div class="admin-form-group" title={settingHelpText("marketDurationSeconds")}>
+                    <label htmlFor="cfg-marketDurationSeconds">Market Time (s)</label>
+                    <HelpTip field="marketDurationSeconds" />
+                    <input
+                      type="number"
+                      id="cfg-marketDurationSeconds"
+                      name="marketDurationSeconds"
+                      min="5"
+                      max="300"
+                      value={formData.marketDurationSeconds ?? 30}
+                      onInput={handleChange}
+                      required
+                    />
+                  </div>
+                )}
                 <div class="admin-form-group" title={settingHelpText("maxRounds")}>
                   <label htmlFor="cfg-maxRounds">Max Rounds</label>
                   <HelpTip field="maxRounds" />
