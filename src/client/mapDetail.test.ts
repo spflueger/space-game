@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, homeCamera, nearestPlanetWithin, startCamera, planetDetailParts, planetSpacing, zoomForSpacingPx } from "./mapDetail.js";
+import { MID_DETAIL_PX, NEAR_DETAIL_PX, mapDetailAt, mapDetailLevel, homeCamera, nearestPlanetWithin, startCamera, zoomInLimit, MIN_SPACINGS_ON_SCREEN, planetDetailParts, planetSpacing, zoomForSpacingPx } from "./mapDetail.js";
 import { unitsPerPx } from "./mapFrame.js";
 import { generateLayout } from "../map/layout.js";
 import { DEFAULT_CONFIG } from "../config.js";
@@ -124,5 +124,29 @@ describe("startCamera (T182)", () => {
     expect(startCamera({ home: null, spacingUnits: planetSpacing(pts), frame: phone, defaultCamera, maxZoom: 10 })).toBe(
       defaultCamera
     );
+  });
+});
+
+describe("zoomInLimit (owner 2026-12-20)", () => {
+  const desktop = { width: 1400, height: 900 };
+  const phone = { width: 390, height: 800 };
+
+  it("stops where the shorter side still shows a few planet spacings", () => {
+    const z = zoomInLimit(100, desktop, 1, 10);
+    expect(z).toBeCloseTo(800 / (MIN_SPACINGS_ON_SCREEN * 100));
+  });
+
+  it("still allows the Home view's zoom and the default camera", () => {
+    // 50-unit spacing on a phone: the Home view needs more than the few-planets zoom
+    const spacing = 50;
+    const z = zoomInLimit(spacing, phone, 1.15, 20);
+    expect(mapDetailAt(spacing, unitsPerPx(phone), z)).toBe("near");
+    expect(zoomInLimit(1000, phone, 1.15, 20)).toBe(1.15);
+  });
+
+  it("never goes above the hard maximum, and is it without a spacing", () => {
+    expect(zoomInLimit(1, desktop, 1, 3.5)).toBe(3.5);
+    expect(zoomInLimit(undefined, desktop, 1, 3.5)).toBe(3.5);
+    expect(zoomInLimit(Infinity, desktop, 1, 3.5)).toBe(3.5);
   });
 });

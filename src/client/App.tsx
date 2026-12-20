@@ -27,7 +27,7 @@ import {
   boundsOf,
   cameraToFit,
 } from "./mapFrame.js";
-import { homeCamera, mapDetailAt, nearestPlanetWithin, planetSpacing, startCamera } from "./mapDetail.js";
+import { homeCamera, mapDetailAt, nearestPlanetWithin, planetSpacing, startCamera, zoomInLimit } from "./mapDetail.js";
 import {
   browserOptionsStorage,
   loadPlayerOptions,
@@ -2114,9 +2114,21 @@ export function App() {
   const planetSpacingUnits = useMemo(() => (model ? planetSpacing(model.planets) : Infinity), [model]);
   const mapDetail = mapDetailAt(planetSpacingUnits, unitsPerPx(mapFrame), camera.zoom);
   // Dense maps draw smaller planets and zoom further in (T181); a ref for the zoom handlers
-  const maxZoom = maxZoomFor(baseModel?.planetScale);
+  // Zoom in only until a few planets fill the screen (owner 2026-12-20)
+  const maxZoom = zoomInLimit(
+    baseModel?.spacing,
+    mapFrame,
+    defaultCameraForLayout(layout !== "wide").zoom,
+    maxZoomFor(baseModel?.planetScale)
+  );
   const maxZoomRef = useRef(maxZoom);
   maxZoomRef.current = maxZoom;
+  // A lower maximum (a new map, a resize) pulls a deeper zoom back, around the view's centre
+  useEffect(() => {
+    if (camera.zoom <= maxZoom + 1e-6) return;
+    const vb = frameViewBox(mapFrame);
+    setCamera((c) => calculateZoom(c, vb.x + vb.w / 2, vb.y + vb.h / 2, maxZoom / c.zoom, MIN_ZOOM, maxZoom));
+  }, [camera.zoom, maxZoom, mapFrame]);
   // Far out (SPEC §3.9) a tap with nothing selected flies into the tapped sub-sector (T179)
   const flyToSubSectorOf = useCallback(
     (planetId: string): boolean => {

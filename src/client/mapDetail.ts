@@ -123,3 +123,19 @@ export function startCamera(input: HomeCameraInput): CameraState {
   if (mapDetailAt(spacingUnits, unitsPerPx(frame), defaultCamera.zoom) === "near") return defaultCamera;
   return homeCamera(input) ?? defaultCamera;
 }
+
+/** Planet spacings the shorter side of the map still shows at the zoom maximum (owner 2026-12-20). */
+export const MIN_SPACINGS_ON_SCREEN = 3;
+
+/**
+ * The zoom maximum (owner 2026-12-20): zoom in only until the shorter side of the map shows
+ * `MIN_SPACINGS_ON_SCREEN` planet spacings, a few planets; never below what the Home view and the
+ * default camera need, never above `hardMax` (`maxZoomFor`). Without a spacing: `hardMax`.
+ */
+export function zoomInLimit(spacingUnits: number | undefined, frame: MapFrame, defaultZoom: number, hardMax: number): number {
+  if (spacingUnits === undefined || !Number.isFinite(spacingUnits) || spacingUnits <= 0) return hardMax;
+  // At zoom z the shorter side shows 800 / z map units (`mapFrame.ts`)
+  const fewPlanets = 800 / (MIN_SPACINGS_ON_SCREEN * spacingUnits);
+  const home = zoomForSpacingPx(spacingUnits, unitsPerPx(frame), NEAR_DETAIL_PX * HOME_DETAIL_MARGIN);
+  return Math.min(hardMax, Math.max(fewPlanets, home, defaultZoom));
+}
