@@ -158,3 +158,26 @@ export function revealOffset(pos: number, offset: number, windowSize: number, ma
   const next = pos < offset ? pos : pos >= offset + windowSize ? pos - windowSize + 1 : offset;
   return Math.min(maxOffset, Math.max(0, next));
 }
+
+/** Top of a fan card below the fan's top edge, px (`.fan-slot { top }` in style.css). */
+export const FAN_SLOT_TOP = 8;
+/** Gap between the lifted card and the decision bar above it, px. */
+export const FAN_DECISION_GAP = 8;
+
+/**
+ * Where the choice or confirm bar of the lifted card goes (DDR-013 §5): just above the card, so
+ * the card does not cover it, centred on it but kept inside the fan's width. `left` and `top` are
+ * the bar's top-left corner in the fan; `reserve` is the room it needs above the fan's top edge
+ * (the phone sheet scrolls and would cut it off otherwise).
+ */
+export function decisionPlacement(
+  cardX: number,
+  cardY: number,
+  fanWidth: number,
+  bar: { width: number; height: number },
+): { left: number; top: number; reserve: number } {
+  const bottom = FAN_SLOT_TOP + cardY - FAN_DECISION_GAP;
+  const top = bottom - bar.height;
+  const left = bar.width >= fanWidth ? (fanWidth - bar.width) / 2 : Math.min(fanWidth - bar.width, Math.max(0, cardX - bar.width / 2));
+  return { left, top, reserve: Math.max(0, -top) };
+}

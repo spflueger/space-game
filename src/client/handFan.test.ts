@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FAN_MAX_ROTATE, FAN_VISIBLE, FAN_MIN_STEP, FAN_NATURAL_STEP, fanLayout, fanSwipeOffset, fanTap, isFanSwipe, revealOffset } from "./handFan.js";
+import { FAN_MAX_ROTATE, FAN_VISIBLE, decisionPlacement, FAN_MIN_STEP, FAN_NATURAL_STEP, fanLayout, fanSwipeOffset, fanTap, isFanSwipe, revealOffset } from "./handFan.js";
 
 const card = { cardWidth: 100, cardHeight: 140 };
 
@@ -113,5 +113,15 @@ describe("fan interaction (DDR-013 §5)", () => {
     expect(revealOffset(11, 3, 7, 5)).toBe(5);
     expect(revealOffset(10, 0, 7, 5)).toBe(4);
     expect(revealOffset(5, 3, 7, 5)).toBe(3);
+  });
+
+  it("puts the decision bar just above the lifted card, inside the fan", () => {
+    // Card lifted 42 px: its top is at 8 - 42 = -34; the bar ends 8 px above that
+    expect(decisionPlacement(300, -42, 600, { width: 200, height: 40 })).toEqual({ left: 200, top: -82, reserve: 82 });
+    // Near the edges the bar is pushed back inside the fan
+    expect(decisionPlacement(20, -42, 600, { width: 200, height: 40 }).left).toBe(0);
+    expect(decisionPlacement(590, -42, 600, { width: 200, height: 40 }).left).toBe(400);
+    // Wider than the fan: centred on the fan
+    expect(decisionPlacement(100, -42, 150, { width: 250, height: 40 }).left).toBe(-50);
   });
 });

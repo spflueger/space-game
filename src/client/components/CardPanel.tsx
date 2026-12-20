@@ -284,38 +284,47 @@ export function CardPanel({
       )}
     </>
   );
+  // A choice or confirm step of the card being played (DDR-013 §5): shown just above the lifted
+  // card, where the card does not cover it; in the panel only when the card is not in the fan
+  const decision =
+    (targeting?.choosing && onChooseMode) || (targeting?.confirming && onConfirmInstant) ? (
+      <>
+        {targeting?.choosing && onChooseMode && (
+          <div class="card-targeting card-mode-choice" id="card-mode-choice">
+            {targetingName}: choose one effect
+            {(["primary", "secondary"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                class="btn btn-secondary card-mode-btn"
+                id={`card-mode-${m}`}
+                onClick={() => onChooseMode(m)}
+              >
+                {modeLabel(targeting.cardId, m)}: {modeText(targeting.cardId, m)}
+              </button>
+            ))}
+            <button type="button" class="btn btn-secondary card-cancel" onClick={onCancelTargeting}>
+              Cancel
+            </button>
+          </div>
+        )}
+        {targeting?.confirming && onConfirmInstant && (
+          <div class="card-targeting" id="card-instant-confirm">
+            {targetingName}: draws at once, cannot be undone
+            <button type="button" class="btn btn-primary btn-sm" id="card-instant-play" onClick={onConfirmInstant}>
+              Draw now
+            </button>
+            <button type="button" class="btn btn-secondary card-cancel" onClick={onCancelTargeting}>
+              Cancel
+            </button>
+          </div>
+        )}
+      </>
+    ) : null;
+  const decisionOnCard = decision !== null && activeSlot !== null && activeIndex >= 0;
   const handPart = (
     <>
-      {targeting?.choosing && onChooseMode && (
-        <div class="card-targeting card-mode-choice" id="card-mode-choice">
-          {targetingName}: choose one effect
-          {(["primary", "secondary"] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              class="btn btn-secondary card-mode-btn"
-              id={`card-mode-${m}`}
-              onClick={() => onChooseMode(m)}
-            >
-              {modeLabel(targeting.cardId, m)}: {modeText(targeting.cardId, m)}
-            </button>
-          ))}
-          <button type="button" class="btn btn-secondary card-cancel" onClick={onCancelTargeting}>
-            Cancel
-          </button>
-        </div>
-      )}
-      {targeting?.confirming && onConfirmInstant && (
-        <div class="card-targeting" id="card-instant-confirm">
-          {targetingName}: draws at once, cannot be undone
-          <button type="button" class="btn btn-primary btn-sm" id="card-instant-play" onClick={onConfirmInstant}>
-            Draw now
-          </button>
-          <button type="button" class="btn btn-secondary card-cancel" onClick={onCancelTargeting}>
-            Cancel
-          </button>
-        </div>
-      )}
+      {!decisionOnCard && decision}
       {/* The prompt for a target is a banner over the map (TargetBanner.tsx) */}
       {hint && (
         <div class="card-hint" id="card-hint" role="note">
@@ -342,6 +351,7 @@ export function CardPanel({
           <HandFan
             selected={activeIndex >= 0 ? activeIndex : null}
             slots={cards.handSize}
+            decision={decisionOnCard ? decision : undefined}
             items={handSlots.map(({ id, slot }, i) => ({
               key: i >= hand.length - drawn ? `${id}-${slot}-${motion?.key}` : `${id}-${slot}`,
               node: (
