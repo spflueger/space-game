@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FAN_MAX_ROTATE, FAN_MIN_STEP, FAN_NATURAL_STEP, fanLayout } from "./handFan.js";
+import { FAN_MAX_ROTATE, FAN_MIN_STEP, FAN_NATURAL_STEP, fanLayout, fanSwipeOffset, fanTap, isFanSwipe, revealOffset } from "./handFan.js";
 
 const card = { cardWidth: 100, cardHeight: 140 };
 
@@ -73,5 +73,40 @@ describe("fanLayout (DDR-013 §5)", () => {
     const { cards } = fanLayout({ count: 5, width: 340, ...card, selected: 4 });
     expect(cards[4]!.x).toBeLessThanOrEqual(340 - 50);
     expect(fanLayout({ count: 3, width: 800, ...card, selected: 7 }).cards.some((c) => c.selected)).toBe(false);
+  });
+});
+
+describe("fan interaction (DDR-013 §5)", () => {
+  it("selects on the first tap and plays on the second", () => {
+    expect(fanTap(null, 2, false)).toEqual({ selected: 2, play: false });
+    expect(fanTap(2, 2, false)).toEqual({ selected: null, play: true });
+    expect(fanTap(2, 4, false)).toEqual({ selected: 4, play: false });
+  });
+
+  it("plays at once while a target is picked in the hand", () => {
+    expect(fanTap(1, 3, true)).toEqual({ selected: 1, play: true });
+  });
+
+  it("tells a sideways swipe on a large fan from a drag", () => {
+    expect(isFanSwipe(30, 5, true)).toBe(true);
+    expect(isFanSwipe(-30, 5, true)).toBe(true);
+    expect(isFanSwipe(30, 25, true)).toBe(false);
+    expect(isFanSwipe(8, 0, true)).toBe(false);
+    expect(isFanSwipe(30, 0, false)).toBe(false);
+  });
+
+  it("moves the window by whole cards and clamps it", () => {
+    expect(fanSwipeOffset(3, -100, 50, 5)).toBe(5);
+    expect(fanSwipeOffset(3, -50, 50, 5)).toBe(4);
+    expect(fanSwipeOffset(3, 120, 50, 5)).toBe(1);
+    expect(fanSwipeOffset(1, 400, 50, 5)).toBe(0);
+    expect(fanSwipeOffset(2, 100, 0, 5)).toBe(2);
+  });
+
+  it("brings a stacked card into the window", () => {
+    expect(revealOffset(1, 3, 7, 5)).toBe(1);
+    expect(revealOffset(11, 3, 7, 5)).toBe(5);
+    expect(revealOffset(10, 0, 7, 5)).toBe(4);
+    expect(revealOffset(5, 3, 7, 5)).toBe(3);
   });
 });

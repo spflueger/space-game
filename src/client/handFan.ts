@@ -115,3 +115,37 @@ export function fanLayout(input: FanInput): FanLayout {
 function arcY(t: number, cardHeight: number): number {
   return t * t * cardHeight * FAN_ARC_DEPTH;
 }
+
+/**
+ * A tap on a hand card (DDR-013 §5): the first tap selects it (it slides out), a tap on the
+ * selected card plays it. `direct`: the hand is where a target is picked (Scrap), so the tap
+ * plays at once and the selection stays.
+ */
+export function fanTap(selected: number | null, tapped: number, direct: boolean): { selected: number | null; play: boolean } {
+  if (direct) return { selected, play: true };
+  if (selected === tapped) return { selected: null, play: true };
+  return { selected: tapped, play: false };
+}
+
+/** Least horizontal travel before a press on a large fan becomes a swipe, px. */
+export const FAN_SWIPE_PX = 14;
+
+/**
+ * Whether a press that moved (dx, dy) is a swipe along the fan rather than a drag to the map:
+ * only on a fan with a window to move, and mostly sideways.
+ */
+export function isFanSwipe(dx: number, dy: number, canSwipe: boolean): boolean {
+  return canSwipe && Math.abs(dx) >= FAN_SWIPE_PX && Math.abs(dx) > Math.abs(dy) * 1.5;
+}
+
+/** The window's offset after a swipe of `dx` px (right shows earlier cards), clamped. */
+export function fanSwipeOffset(startOffset: number, dx: number, step: number, maxOffset: number): number {
+  const moved = step > 0 ? Math.round(-dx / step) : 0;
+  return Math.min(maxOffset, Math.max(0, startOffset + moved));
+}
+
+/** The offset that brings the fanned card at position `pos` into a window of `windowSize`. */
+export function revealOffset(pos: number, offset: number, windowSize: number, maxOffset: number): number {
+  const next = pos < offset ? pos : pos >= offset + windowSize ? pos - windowSize + 1 : offset;
+  return Math.min(maxOffset, Math.max(0, next));
+}

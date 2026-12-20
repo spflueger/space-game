@@ -193,7 +193,7 @@ export function howToPlaySections(config?: HowToPlayConfig | null): HowToPlaySec
         } (⚡ in the header). ${unusedActions}`,
         "Send: select your planet, then a neighbour (or drag to it). Tap a planned move's number to change it.",
         ...(cards
-          ? [`Cards: drag onto a planet; unplayed cards are discarded at the end of the round. Buy with ◈ Credits, 🎲 rerolls offers.`]
+          ? [`Cards: tap twice or drag onto a planet; unplayed cards are discarded at the end of the round. Buy after Ready.`]
           : [
               `Generate: ${bonus === null ? "extra forces" : `+${plural(bonus, "extra force")}`} on that planet${generateCap !== null && generateCap > 0 ? `, at most ${generateCap}× per round` : ""}.`,
             ]),

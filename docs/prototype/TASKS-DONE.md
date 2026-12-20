@@ -1082,3 +1082,9 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Build: the hand renders on the fan (desktop and phone, replacing the phone sheet's hand row where they conflict), about the top half visible; piles stay at the ends; desktop hover lifts a card a little
   - Tests: suite green; layout logic stays in T169's tested helper
   - Depends on: T168, T169
+
+- [x] **T171. Select, play and swipe on the fan** ([DDR-013 §5](../decisions/domain/DDR-013-market-phase.md#5-screens))
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/components/HandFan.tsx`, `src/client/handFan.ts`, `src/client/handFan.test.ts`, `src/client/App.tsx` (swipe is no drag), `src/client/howToPlay.ts`
+  - Build: tap / click selects (the card slides out, fully visible; the others close the gap), tap again plays it (existing click flow: choice bar, targeting, instant confirm), drag plays as today; tap elsewhere deselects; swipe or wheel moves the window of a large hand
+  - Tests: pure select / play / deselect state step and the swipe offset in `handFan.test.ts`
+  - Depends on: T170
