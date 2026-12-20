@@ -370,6 +370,8 @@ export interface Beacon {
 export interface SubSector {
   id: string;
   name: string;
+  /** Short mark (A, B, C, …) that starts its planets' names ("A1"); the Core has none */
+  letter?: string;
   planetIds: string[];
 }
 

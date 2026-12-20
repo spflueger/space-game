@@ -78,6 +78,14 @@ describe("toRenderModel", () => {
     expect(p1.color).toBe(PLAYER_COLORS.neutral);
   });
 
+  it("marks only the viewer's capital: the home planet, or where it was moved", () => {
+    const home = { ...mockView, players: { ...mockView.players, "player-1": { ...mockView.players["player-1"]!, homePlanetId: "p-0" } } };
+    expect(toRenderModel(home).planets.filter((p) => p.capital).map((p) => p.id)).toEqual(["p-0"]);
+    const moved = { ...home, players: { ...home.players, "player-1": { ...home.players["player-1"]!, capitalPlanetId: "p-1" } } };
+    expect(toRenderModel(moved).planets.filter((p) => p.capital).map((p) => p.id)).toEqual(["p-1"]);
+    expect(toRenderModel(mockView).planets.some((p) => p.capital)).toBe(false);
+  });
+
   it("deduplicates bidirectional routes into single render routes", () => {
     const model = toRenderModel(mockView, 500, 500);
     expect(model.routes).toHaveLength(1);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Application, Container, Graphics, Text, TextStyle } from "pixi.js";
+import { AlphaFilter, Application, BlurFilter, Container, Graphics, Text, TextStyle } from "pixi.js";
 import { WARP_COLOR, dashSegments, fontCounterScale, type RenderMapModel } from "../render.js";
 
 /** Warp planets and routes (render.ts WARP_COLOR) as a Pixi colour. */
@@ -20,6 +20,12 @@ function countDisplayObjects(node: Container): number {
   for (const child of node.children) count += countDisplayObjects(child as Container);
   return count;
 }
+
+/** Sub-sector tints (map units, opacity): blob radius around a planet, the planet's own core, blur. */
+const SECTOR_TINT_RADIUS = 58;
+const SECTOR_TINT_CORE_RADIUS = 34;
+const SECTOR_TINT_BLUR = 14;
+const SECTOR_TINT_ALPHA = 0.13;
 
 /** The renderer starts lazily and can fail on a flaky connection: try a few times before giving up. */
 const INIT_ATTEMPTS = 5;
@@ -95,6 +101,7 @@ export function PixiMap({
   const backgroundContainerRef = useRef<Container | null>(null);
   const worldContainerRef = useRef<Container | null>(null);
   const routesLayerRef = useRef<Graphics | null>(null);
+  const tintLayerRef = useRef<Graphics | null>(null);
   const planetsContainerRef = useRef<Container | null>(null);
   const reticleContainerRef = useRef<Container | null>(null);
   const reticleLayerRef = useRef<Graphics | null>(null);
@@ -254,6 +261,10 @@ export function PixiMap({
       // Layers hierarchy
       const bgContainer = new Container();
       const world = new Container();
+      // Sub-sector tints (DDR-006 §5): drawn opaque, then blurred and faded as one layer, so
+      // overlapping blobs neither stack up nor show hard edges
+      const tints = new Graphics();
+      tints.filters = [new BlurFilter({ strength: SECTOR_TINT_BLUR }), new AlphaFilter({ alpha: SECTOR_TINT_ALPHA })];
       const routes = new Graphics();
       const planets = new Container();
       const reticleContainer = new Container();
@@ -261,6 +272,7 @@ export function PixiMap({
       reticleContainer.addChild(reticle);
       reticleContainer.visible = false;
 
+      world.addChild(tints);
       world.addChild(routes);
       world.addChild(planets);
       world.addChild(reticleContainer);
@@ -271,6 +283,7 @@ export function PixiMap({
       backgroundContainerRef.current = bgContainer;
       worldContainerRef.current = world;
       routesLayerRef.current = routes;
+      tintLayerRef.current = tints;
       planetsContainerRef.current = planets;
       reticleContainerRef.current = reticleContainer;
       reticleLayerRef.current = reticle;
@@ -451,6 +464,21 @@ export function PixiMap({
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const textResolution = Math.max(3, dpr * 2);
 
+    // 0. Sub-sector tints: a blob around every planet, then a smaller one so each planet sits on
+    // its own colour where neighbouring blobs overlap
+    const tintG = tintLayerRef.current;
+    if (tintG) {
+      tintG.clear();
+      const areas = currentModel.sectorTints ?? [];
+      for (const pass of [SECTOR_TINT_RADIUS, SECTOR_TINT_CORE_RADIUS]) {
+        for (const area of areas) {
+          for (const pt of area.points) tintG.circle(pt.x, pt.y, pass);
+          tintG.fill({ color: parseInt(area.color.slice(1), 16) });
+        }
+      }
+      tintG.visible = areas.length > 0;
+    }
+
     // 1. Draw Routes
     const routeG = routesLayerRef.current;
     if (routeG) {
@@ -572,6 +600,14 @@ export function PixiMap({
           width: 1.2,
         });
 
+        // The viewer's capital: a gold star sitting on the planet's top edge
+        if (p.capital) {
+          const sy = p.y - p.radius - 2;
+          planetG.star(p.x, sy, 5, 9, 4);
+          planetG.fill({ color: 0xfacc15 });
+          planetG.stroke({ color: 0x030712, width: 1.5, alpha: 0.9 });
+        }
+
         planetsContainer.addChild(planetG);
 
         const currentZoom = cameraRef.current.zoom;
@@ -598,14 +634,16 @@ export function PixiMap({
         forceText.position.set(p.x, p.y);
         planetsContainer.addChild(forceText);
 
-        // Planet Name Pill Backdrop & Text
+        // Name under the planet, in its sub-sector's colour (DDR-006 §5): short ("B3") on new maps
+        const label = p.name;
+        const labelColor = p.tint ?? "#94a3b8";
         const nameText = new Text({
-          text: p.name,
+          text: label,
           style: new TextStyle({
             fontFamily: "-apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif",
             fontSize: 11,
-            fontWeight: "600",
-            fill: "#94a3b8",
+            fontWeight: p.tint ? "700" : "600",
+            fill: labelColor,
             align: "center",
             letterSpacing: 0.4,
           }),
@@ -615,12 +653,12 @@ export function PixiMap({
         nameText.anchor.set(0.5, 0);
         nameText.position.set(p.x, p.y + p.radius + 6 * nameScale);
 
-        const nameW = Math.max(34 * nameScale, (p.name.length * 7 + 10) * nameScale);
+        const nameW = Math.max(22 * nameScale, (label.length * 7 + 10) * nameScale);
         const nameH = 17 * nameScale;
         const nameBg = new Graphics();
-        nameBg.roundRect(p.x - nameW / 2, p.y + p.radius + 4 * nameScale, nameW, nameH, 4 * nameScale);
+        nameBg.roundRect(p.x - nameW / 2, p.y + p.radius + 4 * nameScale, nameW, nameH, (label.length <= 3 ? 8.5 : 4) * nameScale);
         nameBg.fill({ color: 0x030712, alpha: 0.85 });
-        nameBg.stroke({ color: 0x1e293b, width: 1, alpha: 0.9 });
+        nameBg.stroke({ color: p.tint ? parseInt(p.tint.slice(1), 16) : 0x1e293b, width: 1, alpha: p.tint ? 0.6 : 0.9 });
 
         planetsContainer.addChild(nameBg);
         planetsContainer.addChild(nameText);
