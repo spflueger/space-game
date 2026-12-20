@@ -19,12 +19,30 @@ export interface ReadyButtonState {
   hint: string;
 }
 
-export function readyButtonState(opts: { isReady: boolean; isGameOver: boolean; spectator: boolean }): ReadyButtonState {
+export function readyButtonState(opts: {
+  isReady: boolean;
+  isGameOver: boolean;
+  spectator: boolean;
+  /** Ready is on its way to the server with the orders (ADR-002 §5) */
+  readyPending?: boolean;
+  /** Order changes are on their way to the server */
+  syncing?: boolean;
+}): ReadyButtonState {
   if (opts.spectator) {
     return { label: "Spectating", shortLabel: "Spectating", tone: "inactive", disabled: true, status: "Out of the game", hint: "You are out of this game and can only watch." };
   }
   if (opts.isGameOver) {
     return { label: "Game over", shortLabel: "Game over", tone: "inactive", disabled: true, status: "Game over", hint: "The game has ended." };
+  }
+  if (opts.readyPending && !opts.isReady) {
+    return {
+      label: "⏳ Sending…",
+      shortLabel: "⏳ Sending",
+      tone: "mark-ready",
+      disabled: true,
+      status: "Sending your orders",
+      hint: "Your orders and Ready are on their way to the server. You are ready once it has them.",
+    };
   }
   if (opts.isReady) {
     return {
@@ -41,7 +59,7 @@ export function readyButtonState(opts: { isReady: boolean; isGameOver: boolean; 
     shortLabel: "✓ Ready",
     tone: "mark-ready",
     disabled: false,
-    status: "Planning",
+    status: opts.syncing ? "Planning · saving…" : "Planning",
     hint: "Press Mark ready when your orders are done. The round also ends when the timer runs out.",
   };
 }

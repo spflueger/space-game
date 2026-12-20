@@ -186,7 +186,7 @@ import { SurrenderDialog } from "./components/SurrenderDialog.js";
 import { readyRoster } from "./readyState.js";
 import { createTabSync, type TabSync } from "./tabSync.js";
 import { applyServerPlanning, draftAfterPoll, draftFromOrders, sameOrders } from "./orders.js";
-import { createSerialQueue, readyAfterSync } from "./orderSync.js";
+import { createOrderSender, type OrderSender } from "./orderSync.js";
 import type { PlayerView } from "../engine/view.js";
 import type { Order, TurnEvent } from "../types.js";
 
@@ -826,32 +826,36 @@ export function App() {
     [view, orderDraft, playerId]
   );
 
-  // ADR-002 §5: order syncs and Ready reach the server one after another, in the order sent
-  const serverQueueRef = useRef(createSerialQueue());
-
-  /** Sends the draft's orders (queued behind earlier syncs); true when the server accepted them. */
-  const syncOrders = useCallback(
-    (draft: OrderDraftState, gameId: string): Promise<boolean> => serverQueueRef.current(async () => {
-      try {
+  // ADR-002 §5: only the newest order list goes to the server, Ready together with it
+  const gameIdRef = useRef<string | null>(null);
+  gameIdRef.current = currentGameId;
+  /** Whether orders are on the way to the server (the poll must not put older ones back meanwhile) */
+  const syncingRef = useRef(false);
+  const [syncing, setSyncing] = useState(false);
+  const senderRef = useRef<OrderSender<{ ok: boolean; ready: boolean }> | null>(null);
+  if (!senderRef.current) {
+    senderRef.current = createOrderSender(
+      async (orders, ready) => {
+        const gameId = gameIdRef.current;
+        if (!gameId) return { ok: false, ready: false };
         const res = await apiFetch(`/api/games/${gameId}/orders`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ orders: toServerOrders(draft.orders) }),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orders: toServerOrders([...orders]), ...(ready ? { ready: true } : {}) }),
         });
         const data = await res.json().catch(() => null);
+        // A newer order list waits: this answer is already out of date, the next one counts
+        if (senderRef.current?.hasWaiting()) return { ok: res.ok, ready: false };
         const latestView = viewRef.current;
         if (res.ok) {
-          if (typeof data?.ready === "boolean") {
-            setIsReady(data.ready);
-          }
+          const isReadyNow = data?.ready === true;
+          setIsReady(isReadyNow);
           // ADR-002: the server's numbers replace the preview while the draft is still the one sent
           if (data?.planning && latestView) {
-            setOrderDraft((d) => (d && sameOrders(d.orders, draft.orders) ? applyServerPlanning(d, latestView, data.planning) : d));
+            setOrderDraft((d) => (d && sameOrders(d.orders, orders) ? applyServerPlanning(d, latestView, data.planning) : d));
           }
           notifyTabs(gameId);
-          return true;
+          return { ok: true, ready: isReadyNow };
         }
         if (Array.isArray(data?.rejections) && data.rejections.length > 0) {
           // ADR-002: a rejection is shown, and the draft goes back to the orders the server holds
@@ -861,14 +865,21 @@ export function App() {
             setOrderDraft(data.planning ? applyServerPlanning(held, latestView, data.planning) : held);
           }
         }
-        return false;
-      } catch (err) {
-        console.error("Failed to auto-sync orders:", err);
-        return false;
+        setIsReady(false);
+        return { ok: false, ready: false };
+      },
+      (busy) => {
+        syncingRef.current = busy;
+        setSyncing(busy);
       }
-    }),
-    [notifyTabs, showTacticalToast]
-  );
+    );
+  }
+
+  /** Sends the draft's orders (and Ready); resolves with the server's ready flag, false if not confirmed. */
+  const syncOrders = useCallback(async (draft: OrderDraftState, ready = false): Promise<boolean> => {
+    const answer = await senderRef.current!.send(draft.orders, ready);
+    return answer?.ready === true;
+  }, []);
 
   const handleOrdersChanged = useCallback(
     (newDraft: OrderDraftState) => {
@@ -879,7 +890,7 @@ export function App() {
       setOrderDraft(newDraft);
       setIsReady(false);
       if (currentGameId && currentSeatId) {
-        syncOrders(newDraft, currentGameId);
+        void syncOrders(newDraft);
       }
     },
     [currentGameId, currentSeatId, syncOrders]
@@ -962,7 +973,7 @@ export function App() {
       spectatorRef.current = data.spectator === true;
       // The draft queued on the server wins unless this tab just edited its own (other tabs, reloads)
       const serverOrders = data.spectator ? [] : data.pendingOrders;
-      if (serverOrders && Date.now() - lastLocalEditRef.current > 2500) {
+      if (serverOrders && !syncingRef.current && Date.now() - lastLocalEditRef.current > 2500) {
         setOrderDraft((prev) =>
           prev && prev.playerId === data.view.playerId && sameOrders(prev.orders, serverOrders)
             ? prev
@@ -2780,44 +2791,22 @@ export function App() {
     [orderDraft, view, handleOrdersChanged]
   );
 
-  // Ready toggle
+  // Ready toggle (ADR-002 §5): Ready and its take-back go with the newest orders, in one request
+  // (storing orders clears Ready on the server), so neither can overtake an order change
+  const [readyPending, setReadyPending] = useState(false);
   const handleToggleReady = useCallback(async () => {
     if (!orderDraft || !currentGameId || !currentSeatId) return;
-
-    if (isReady) {
-      try {
-        await apiFetch(`/api/games/${currentGameId}/unready`, {
-          method: "POST",
-        });
-        setIsReady(false);
-        notifyTabs(currentGameId);
-        await fetchState();
-      } catch (err) {
-        console.error("Failed to unready:", err);
-      }
-    } else {
-      try {
-        soundEngine.click();
-        const gameId = currentGameId;
-        // ADR-002 §5: Ready only after the server accepted these orders, behind every earlier sync
-        const ready = await readyAfterSync(
-          () => syncOrders(orderDraft, gameId),
-          () =>
-            serverQueueRef.current(async () => {
-              const res = await apiFetch(`/api/games/${gameId}/ready`, { method: "POST" });
-              const data = await res.json().catch(() => null);
-              return res.ok && data?.ready === true;
-            })
-        );
-        // The server's ready flag, not the click, is what the button shows
-        setIsReady(ready === true);
-        notifyTabs(gameId);
-        await fetchState();
-      } catch (err) {
-        console.error("Failed to mark ready:", err);
-      }
+    const markReady = !isReady;
+    if (markReady) soundEngine.click();
+    setReadyPending(markReady);
+    try {
+      // The server's ready flag, not the click, is what the button shows (set by the answer)
+      await syncOrders(orderDraft, markReady);
+      await fetchState();
+    } finally {
+      setReadyPending(false);
     }
-  }, [orderDraft, currentGameId, currentSeatId, isReady, syncOrders, fetchState, notifyTabs]);
+  }, [orderDraft, currentGameId, currentSeatId, isReady, syncOrders, fetchState]);
 
   // Restart game
   const handleRestart = useCallback(
@@ -3284,6 +3273,8 @@ export function App() {
         }
         compact={compactHeader(layout, narrowHeader)}
         isReady={isReady}
+        readyPending={readyPending}
+        syncing={syncing}
         spectator={spectator}
         roster={roster}
         onToggleReady={handleToggleReady}

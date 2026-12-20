@@ -1,60 +1,97 @@
-import { describe, it, expect, vi } from "vitest";
-import { createSerialQueue, readyAfterSync } from "./orderSync.js";
+import { describe, it, expect } from "vitest";
+import { createOrderSender } from "./orderSync.js";
+import { readyButtonState } from "./readyState.js";
+import type { Order } from "../types.js";
 
-/** A promise to settle by hand, to finish requests in any order. */
-function deferred<T>() {
-  let resolve!: (v: T) => void;
-  let reject!: (e: unknown) => void;
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res;
-    reject = rej;
-  });
-  return { promise, resolve, reject };
+/** A request the test answers by hand, to make the server slow. */
+interface Call {
+  orders: readonly Order[];
+  ready: boolean;
+  answer: (v: string) => void;
+  fail: (e: unknown) => void;
 }
 
-describe("createSerialQueue (ADR-002 §5)", () => {
-  it("starts a task only after the one before it finished, even when the later one is faster", async () => {
-    const queue = createSerialQueue();
-    const log: string[] = [];
-    const slowSync = deferred<void>();
-    const first = queue(async () => {
-      log.push("sync 1 sent");
-      await slowSync.promise;
-      log.push("sync 1 done");
+function slowServer() {
+  const calls: Call[] = [];
+  const post = (orders: readonly Order[], ready: boolean) =>
+    new Promise<string>((answer, fail) => {
+      calls.push({ orders, ready, answer, fail });
     });
-    const second = queue(async () => {
-      log.push("ready sent");
-    });
-    await Promise.resolve();
-    expect(log).toEqual(["sync 1 sent"]);
-    slowSync.resolve();
-    await Promise.all([first, second]);
-    expect(log).toEqual(["sync 1 sent", "sync 1 done", "ready sent"]);
+  return { calls, post };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const gen = (planetId: string): Order => ({ type: "GENERATE", playerId: "player-1", planetId });
+
+describe("createOrderSender (ADR-002 §5)", () => {
+  it("sends only the newest order list after a slow request, not every step in between", async () => {
+    const { calls, post } = slowServer();
+    const sender = createOrderSender(post);
+    const first = sender.send([gen("a")], false);
+    const second = sender.send([gen("a"), gen("b")], false);
+    const third = sender.send([gen("a"), gen("b"), gen("c")], false);
+    expect(calls).toHaveLength(1);
+    expect(sender.hasWaiting()).toBe(true);
+
+    calls[0]!.answer("first");
+    await tick();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.orders).toHaveLength(3);
+    calls[1]!.answer("third");
+
+    expect(await first).toBe("first");
+    expect(await second).toBeNull();
+    expect(await third).toBe("third");
+    expect(sender.hasWaiting()).toBe(false);
   });
 
-  it("goes on with the next task after a failed one, and the failure reaches its caller", async () => {
-    const queue = createSerialQueue();
-    const failed = queue(() => Promise.reject(new Error("offline")));
-    const next = queue(async () => "ok");
-    await expect(failed).rejects.toThrow("offline");
-    await expect(next).resolves.toBe("ok");
+  it("sends Ready together with the newest orders, after the request on the way", async () => {
+    const { calls, post } = slowServer();
+    const sender = createOrderSender(post);
+    void sender.send([gen("a")], false);
+    const ready = sender.send([gen("a"), gen("b")], true);
+    calls[0]!.answer("orders");
+    await tick();
+    expect(calls[1]).toMatchObject({ ready: true });
+    expect(calls[1]!.orders).toHaveLength(2);
+    calls[1]!.answer("ready");
+    expect(await ready).toBe("ready");
+  });
+
+  it("drops a Ready that a newer order change replaced before it was sent", async () => {
+    const { calls, post } = slowServer();
+    const sender = createOrderSender(post);
+    void sender.send([gen("a")], false);
+    const ready = sender.send([gen("a")], true);
+    void sender.send([gen("a"), gen("b")], false);
+    calls[0]!.answer("x");
+    await tick();
+    expect(calls[1]).toMatchObject({ ready: false });
+    expect(await ready).toBeNull();
+  });
+
+  it("goes on after a failed request and reports busy while sending", async () => {
+    const { calls, post } = slowServer();
+    const busy: boolean[] = [];
+    const sender = createOrderSender(post, (b) => busy.push(b));
+    const failed = sender.send([gen("a")], false);
+    calls[0]!.fail(new Error("offline"));
+    expect(await failed).toBeNull();
+    const next = sender.send([gen("a")], false);
+    calls[1]!.answer("ok");
+    expect(await next).toBe("ok");
+    await tick();
+    expect(busy).toEqual([true, false, true, false]);
   });
 });
 
-describe("readyAfterSync (ADR-002 §5)", () => {
-  it("marks ready after the orders were accepted and returns the server's flag", async () => {
-    const markReady = vi.fn(async () => true);
-    expect(await readyAfterSync(async () => true, markReady)).toBe(true);
-    expect(markReady).toHaveBeenCalledOnce();
-  });
-
-  it("does not mark ready when the server rejected the orders", async () => {
-    const markReady = vi.fn(async () => true);
-    expect(await readyAfterSync(async () => false, markReady)).toBeNull();
-    expect(markReady).not.toHaveBeenCalled();
-  });
-
-  it("shows not ready when the server did not take the ready", async () => {
-    expect(await readyAfterSync(async () => true, async () => false)).toBe(false);
+describe("readyButtonState while sending (ADR-002 §5)", () => {
+  it("shows Sending until the server confirmed Ready, and that orders are being saved", () => {
+    expect(readyButtonState({ isReady: false, isGameOver: false, spectator: false, readyPending: true })).toMatchObject({
+      label: "⏳ Sending…",
+      disabled: true,
+    });
+    expect(readyButtonState({ isReady: true, isGameOver: false, spectator: false, readyPending: true }).label).toBe("✎ Change orders");
+    expect(readyButtonState({ isReady: false, isGameOver: false, spectator: false, syncing: true }).status).toBe("Planning · saving…");
   });
 });

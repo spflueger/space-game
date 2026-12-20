@@ -888,6 +888,8 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           if (!success) {
             return sendError(400, "Game is over or orders cannot be accepted");
           }
+          // ADR-002 §5: Ready together with the orders it locks in, in one step
+          if (body.ready === true) session.markReady(seat.id);
 
           return sendJson(200, {
             success: true,
