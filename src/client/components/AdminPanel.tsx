@@ -34,7 +34,6 @@ export const CARD_BALANCE_FIELDS: ReadonlyArray<{
 ];
 import { HelpTip } from "./HelpTip.js";
 import { battleOddsUrl } from "../oddsLink.js";
-import { settingHelpText } from "../settingHelp.js";
 import {
   BUILT_IN_PRESETS,
   deleteCustomPreset,
@@ -507,7 +506,7 @@ export function AdminPanel({
           <form onSubmit={handleSubmit} class="settings-form">
             <fieldset disabled={readOnly} style={{ border: 0, padding: 0, margin: 0 }}>
               <SettingsSection id="presets" title="Presets" layout={layout}>
-                <div class="admin-form-group" title={settingHelpText("preset")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-preset">
                     Preset <NewTag />
                   </label>
@@ -564,7 +563,7 @@ export function AdminPanel({
                     🎲 Reroll Seed
                   </button>
                 )}
-                <div class="admin-form-group" title={settingHelpText("seed")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-seed">Seed</label>
                   <HelpTip field="seed" />
                   <input
@@ -576,7 +575,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("playerCount")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-playerCount">Players (2–4)</label>
                   <HelpTip field="playerCount" />
                   <select
@@ -596,7 +595,7 @@ export function AdminPanel({
                     ))}
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("planetCount")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-planetCount">
                     Planets per player{" "}
                     <span class="cfg-planet-total" id="cfg-planetTotal">
@@ -622,7 +621,7 @@ export function AdminPanel({
                     ))}
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("distribution")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-distribution">Distribution</label>
                   <HelpTip field="distribution" />
                   <select
@@ -635,7 +634,7 @@ export function AdminPanel({
                     <option value="ring">ring (concentric circular)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("extraRoutes")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-extraRoutes">Extra Routes</label>
                   <HelpTip field="extraRoutes" />
                   <input
@@ -650,7 +649,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("capitalPlacement")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-capitalPlacement">Capital Placement</label>
                   <HelpTip field="capitalPlacement" />
                   <select
@@ -665,7 +664,7 @@ export function AdminPanel({
                     <option value="randomSymmetric">Random Symmetric</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("routeDistance")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-routeDistance">Route Distance</label>
                   <HelpTip field="routeDistance" />
                   <input
@@ -679,7 +678,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("roundDurationSeconds")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-roundDurationSeconds">Round Time (s)</label>
                   <HelpTip field="roundDurationSeconds" />
                   <input
@@ -694,7 +693,7 @@ export function AdminPanel({
                   />
                 </div>
                 {formData.cardMode === "commandDeck" && (
-                  <div class="admin-form-group" title={settingHelpText("marketDurationSeconds")}>
+                  <div class="admin-form-group">
                     <label htmlFor="cfg-marketDurationSeconds">Market Time (s)</label>
                     <HelpTip field="marketDurationSeconds" />
                     <input
@@ -709,7 +708,7 @@ export function AdminPanel({
                     />
                   </div>
                 )}
-                <div class="admin-form-group" title={settingHelpText("maxRounds")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-maxRounds">Max Rounds</label>
                   <HelpTip field="maxRounds" />
                   <input
@@ -723,7 +722,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("startingForces")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-startingForces">Starting Forces</label>
                   <HelpTip field="startingForces" />
                   <input
@@ -736,7 +735,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("neutralForces")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-neutralForces">Neutral Base</label>
                   <HelpTip field="neutralForces" />
                   <input
@@ -749,7 +748,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("neutralDistribution")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-neutralDistribution">Neutral Mode</label>
                   <HelpTip field="neutralDistribution" />
                   <select
@@ -763,7 +762,7 @@ export function AdminPanel({
                     <option value="distance">distance (distance-interpolated)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("neutralForcesMin")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-neutralForcesMin">Neutral Min</label>
                   <HelpTip field="neutralForcesMin" />
                   <input
@@ -776,7 +775,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("neutralForcesMax")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-neutralForcesMax">Neutral Max</label>
                   <HelpTip field="neutralForcesMax" />
                   <input
@@ -789,7 +788,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("neutralDistanceFocus")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-neutralDistanceFocus">Distance Focus</label>
                   <HelpTip field="neutralDistanceFocus" />
                   <select
@@ -802,7 +801,7 @@ export function AdminPanel({
                     <option value="home">home (further from home = stronger)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("neutralJitter")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-neutralJitter">Distance Jitter (±)</label>
                   <HelpTip field="neutralJitter" />
                   <input
@@ -815,7 +814,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("fogHidesOwnership")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-fogHidesOwnership">Hide Enemy Owners</label>
                   <HelpTip field="fogHidesOwnership" />
                   <select
@@ -828,7 +827,7 @@ export function AdminPanel({
                     <option value="false">false (public owners)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("matchType")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-matchType">Match Type</label>
                   <HelpTip field="matchType" />
                   <select id="cfg-matchType" name="matchType" value={formData.matchType ?? "casual"} onChange={handleChange}>
@@ -838,7 +837,7 @@ export function AdminPanel({
                 </div>
               </SettingsSection>
               <SettingsSection id="combat" title="Combat" layout={layout}>
-                <div class="admin-form-group" title={settingHelpText("combatModel")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-combatModel">
                     Combat Model <NewTag />
                   </label>
@@ -848,7 +847,7 @@ export function AdminPanel({
                     <option value="risk">risk (3 vs 2 dice)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("dieSides")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-dieSides">
                     Die Sides <NewTag />
                   </label>
@@ -867,14 +866,14 @@ export function AdminPanel({
                     🎲 Battle odds table
                   </a>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("exchangesPerRound")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-exchangesPerRound">
                     Siege Exchanges / Round <NewTag />
                   </label>
                   <HelpTip field="exchangesPerRound" />
                   <input type="number" id="cfg-exchangesPerRound" name="exchangesPerRound" min="0" value={formData.exchangesPerRound ?? NEW_RULES.exchangesPerRound} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("crossingFleets")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-crossingFleets">
                     Crossing Fleets <NewTag />
                   </label>
@@ -884,14 +883,14 @@ export function AdminPanel({
                     <option value="pass">pass (fly past each other)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("retreatHitChance")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-retreatHitChance">
                     Retreat Hit Chance <NewTag />
                   </label>
                   <HelpTip field="retreatHitChance" />
                   <input type="number" id="cfg-retreatHitChance" name="retreatHitChance" min="0" max="1" step="0.05" value={formData.retreatHitChance ?? 0.25} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("retreatCostsAction")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-retreatCostsAction">
                     Retreat Costs Action <NewTag />
                   </label>
@@ -901,7 +900,7 @@ export function AdminPanel({
                     <option value="true">true (1 action)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("siegeBlocksPlanet")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-siegeBlocksPlanet">
                     Siege Blocks Production &amp; Scan <NewTag />
                   </label>
@@ -913,21 +912,21 @@ export function AdminPanel({
                 </div>
               </SettingsSection>
               <SettingsSection id="economy" title="Economy & production" layout={layout}>
-                <div class="admin-form-group" title={settingHelpText("conquestProductionDelayRounds")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-conquestProductionDelayRounds">
                     Production Delay After Conquest <NewTag />
                   </label>
                   <HelpTip field="conquestProductionDelayRounds" />
                   <input type="number" id="cfg-conquestProductionDelayRounds" name="conquestProductionDelayRounds" min="0" value={formData.conquestProductionDelayRounds ?? 1} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("maxGeneratePerPlanet")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-maxGeneratePerPlanet">
                     Max Generate / Planet <NewTag />
                   </label>
                   <HelpTip field="maxGeneratePerPlanet" />
                   <input type="number" id="cfg-maxGeneratePerPlanet" name="maxGeneratePerPlanet" min="0" value={formData.maxGeneratePerPlanet ?? 1} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("productionTiming")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-productionTiming">
                     Production Timing <NewTag />
                   </label>
@@ -937,7 +936,7 @@ export function AdminPanel({
                     <option value="beforeBattles">before battles (new units defend)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("autoGenerate")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-autoGenerate">
                     Auto Generate Unused Actions <NewTag />
                   </label>
@@ -948,7 +947,7 @@ export function AdminPanel({
                     <option value="off">off (unused actions are lost)</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("passiveProduction")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-passiveProduction">Passive Prod</label>
                   <HelpTip field="passiveProduction" />
                   <input
@@ -961,7 +960,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("generateBonus")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-generateBonus">Generate Bonus</label>
                   <HelpTip field="generateBonus" />
                   <input
@@ -974,7 +973,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("actionsPerPlanet")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-actionsPerPlanet">Actions / Planet</label>
                   <HelpTip field="actionsPerPlanet" />
                   <input
@@ -987,7 +986,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("scanRadius")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-scanRadius">Scan Radius</label>
                   <HelpTip field="scanRadius" />
                   <input
@@ -1000,7 +999,7 @@ export function AdminPanel({
                     required
                   />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("scanDuration")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-scanDuration">Scan Duration</label>
                   <HelpTip field="scanDuration" />
                   <input
@@ -1015,7 +1014,7 @@ export function AdminPanel({
                 </div>
               </SettingsSection>
               <SettingsSection id="deck" title="Command Deck" layout={layout}>
-                <div class="admin-form-group" title={settingHelpText("cardMode")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-cardMode">
                     Card Mode <NewTag />
                   </label>
@@ -1027,14 +1026,14 @@ export function AdminPanel({
                 </div>
                 {formData.cardMode === "commandDeck" && (
                   <>
-                    <div class="admin-form-group" title={settingHelpText("baseHandSize")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-baseHandSize">
                         Base Hand Size <NewTag />
                       </label>
                       <HelpTip field="baseHandSize" />
                       <input type="number" id="cfg-baseHandSize" name="baseHandSize" min="1" max="20" value={formData.baseHandSize ?? 5} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("marketMode")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-marketMode">
                         Market <NewTag />
                       </label>
@@ -1044,7 +1043,7 @@ export function AdminPanel({
                         <option value="tradeRow">trade row (shared, blind bids)</option>
                       </select>
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("creditsExpire")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-creditsExpire">
                         Credits Expire <NewTag />
                       </label>
@@ -1055,7 +1054,7 @@ export function AdminPanel({
                       </select>
                     </div>
                     {formData.marketMode === "tradeRow" && (
-                      <div class="admin-form-group" title={settingHelpText("tradeRowSize")}>
+                      <div class="admin-form-group">
                         <label htmlFor="cfg-tradeRowSize">
                           Trade row size <NewTag />
                         </label>
@@ -1064,7 +1063,7 @@ export function AdminPanel({
                       </div>
                     )}
                     {CARD_BALANCE_FIELDS.map((f) => (
-                      <div class="admin-form-group" key={f.field} title={settingHelpText(f.field)}>
+                      <div class="admin-form-group" key={f.field}>
                         <label htmlFor={`cfg-${f.field}`}>
                           {f.label} <NewTag />
                         </label>
@@ -1081,7 +1080,7 @@ export function AdminPanel({
                         />
                       </div>
                     ))}
-                    <div class="admin-form-group" title={settingHelpText("rerollCosts")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-rerollCosts">
                         Reroll prices <NewTag />
                       </label>
@@ -1108,7 +1107,7 @@ export function AdminPanel({
                 )}
               </SettingsSection>
               <SettingsSection id="modes" title="Modes" layout={layout}>
-                <div class="admin-form-group" title={settingHelpText("victoryCondition")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-victoryCondition">
                     Victory Condition <NewTag />
                   </label>
@@ -1120,14 +1119,14 @@ export function AdminPanel({
                 </div>
                 {formData.victoryCondition === "hill" && (
                   <>
-                    <div class="admin-form-group" title={settingHelpText("hillStartForces")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-hillStartForces">
                         Hill Start Forces <NewTag />
                       </label>
                       <HelpTip field="hillStartForces" />
                       <input type="number" id="cfg-hillStartForces" name="hillStartForces" min="0" max="1000" value={formData.hillStartForces ?? 10} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("hillPointsToWin")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-hillPointsToWin">
                         Hill Points to Win <NewTag />
                       </label>
@@ -1136,7 +1135,7 @@ export function AdminPanel({
                     </div>
                   </>
                 )}
-                <div class="admin-form-group" title={settingHelpText("actionBudgetMode")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-actionBudgetMode">
                     Action Budget <NewTag />
                   </label>
@@ -1149,14 +1148,14 @@ export function AdminPanel({
                 </div>
                 {formData.actionBudgetMode === "deck" && (
                   <>
-                    <div class="admin-form-group" title={settingHelpText("baseActions")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-baseActions">
                         Base Actions <NewTag />
                       </label>
                       <HelpTip field="baseActions" />
                       <input type="number" id="cfg-baseActions" name="baseActions" min="0" max="50" value={formData.baseActions ?? 3} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("planetsPerAction")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-planetsPerAction">
                         Planets per Extra Action <NewTag />
                       </label>
@@ -1166,7 +1165,7 @@ export function AdminPanel({
                   </>
                 )}
                 {formData.actionBudgetMode === "fixed" && (
-                  <div class="admin-form-group" title={settingHelpText("fixedActions")}>
+                  <div class="admin-form-group">
                     <label htmlFor="cfg-fixedActions">
                       Fixed Actions <NewTag />
                     </label>
@@ -1174,10 +1173,11 @@ export function AdminPanel({
                     <input type="number" id="cfg-fixedActions" name="fixedActions" min="1" max="50" value={formData.fixedActions ?? 3} onInput={handleChange} required />
                   </div>
                 )}
-                <div class="admin-form-group" title={settingHelpText("deepSpace")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-deepSpace">
                     Deep Space <NewTag />
                   </label>
+                  <HelpTip field="deepSpace" />
                   <select id="cfg-deepSpace" name="deepSpace" value={String(formData.deepSpace ?? false)} onChange={handleChange}>
                     <option value="false">off</option>
                     <option value="true">on</option>
@@ -1185,47 +1185,57 @@ export function AdminPanel({
                 </div>
                 {formData.deepSpace === true && (
                   <>
-                    <div class="admin-form-group" title={settingHelpText("supplyRounds")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-supplyRounds">Supply Rounds</label>
+                      <HelpTip field="supplyRounds" />
                       <input type="number" id="cfg-supplyRounds" name="supplyRounds" min="0" max="5" value={formData.supplyRounds ?? 2} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("maxFlightRounds")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-maxFlightRounds">Max Flight (rounds)</label>
+                      <HelpTip field="maxFlightRounds" />
                       <input type="number" id="cfg-maxFlightRounds" name="maxFlightRounds" min="0" max="5" value={formData.maxFlightRounds ?? 1} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("spaceAttrition")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-spaceAttrition">Losses Without Supplies (%)</label>
+                      <HelpTip field="spaceAttrition" />
                       <input type="number" id="cfg-spaceAttrition" name="spaceAttrition" min="0" max="100" value={formData.spaceAttrition ?? 100} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("fleetVision")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-fleetVision">Fleet Vision (units)</label>
+                      <HelpTip field="fleetVision" />
                       <input type="number" id="cfg-fleetVision" name="fleetVision" min="0" max="1" step="0.05" value={formData.fleetVision ?? 0.2} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("hitRadius")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-hitRadius">Hit Radius (units)</label>
+                      <HelpTip field="hitRadius" />
                       <input type="number" id="cfg-hitRadius" name="hitRadius" min="0.05" max="1" step="0.01" value={formData.hitRadius ?? 0.15} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("contactRadius")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-contactRadius">Fleet Contact Radius (units)</label>
+                      <HelpTip field="contactRadius" />
                       <input type="number" id="cfg-contactRadius" name="contactRadius" min="0.05" max="1" step="0.05" value={formData.contactRadius ?? 0.2} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("surveyRange")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-surveyRange">Survey Range (units)</label>
+                      <HelpTip field="surveyRange" />
                       <input type="number" id="cfg-surveyRange" name="surveyRange" min="0.5" max="5" step="0.1" value={formData.surveyRange ?? 2} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("scanRange")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-scanRange">Scan Range (units)</label>
+                      <HelpTip field="scanRange" />
                       <input type="number" id="cfg-scanRange" name="scanRange" min="0.5" max="5" step="0.1" value={formData.scanRange ?? 1.5} onInput={handleChange} required />
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("scanShowsOwner")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-scanShowsOwner">Scan Shows Owners</label>
+                      <HelpTip field="scanShowsOwner" />
                       <select id="cfg-scanShowsOwner" name="scanShowsOwner" value={String(formData.scanShowsOwner ?? false)} onChange={handleChange}>
                         <option value="false">no (Decoder card needed)</option>
                         <option value="true">yes</option>
                       </select>
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("strandedOrderCostsAction")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-strandedOrderCostsAction">Stranded Fleet Order Costs Action</label>
+                      <HelpTip field="strandedOrderCostsAction" />
                       <select
                         id="cfg-strandedOrderCostsAction"
                         name="strandedOrderCostsAction"
@@ -1243,8 +1253,9 @@ export function AdminPanel({
                         <option value="false">off</option>
                       </select>
                     </div>
-                    <div class="admin-form-group" title={settingHelpText("showRuler")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-showRuler">Show Ruler</label>
+                      <HelpTip field="showRuler" />
                       <select id="cfg-showRuler" name="showRuler" value={String(formData.showRuler ?? false)} onChange={handleChange}>
                         <option value="true">on</option>
                         <option value="false">off</option>
@@ -1252,7 +1263,7 @@ export function AdminPanel({
                     </div>
                   </>
                 )}
-                <div class="admin-form-group" title={settingHelpText("sectorBonus")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-sectorBonus">
                     Sector Bonus <NewTag />
                   </label>
@@ -1286,7 +1297,7 @@ export function AdminPanel({
                         );
                       })}
                     </fieldset>
-                    <div class="admin-form-group" title={settingHelpText("sectorBonusRotation")}>
+                    <div class="admin-form-group">
                       <label htmlFor="cfg-sectorBonusRotation">
                         Sector Bonus Rotation <NewTag />
                       </label>
@@ -1298,7 +1309,7 @@ export function AdminPanel({
                       </select>
                     </div>
                     {formData.sectorBonusRotation !== "constant" && (
-                      <div class="admin-form-group" title={settingHelpText("sectorBonusEveryRounds")}>
+                      <div class="admin-form-group">
                         <label htmlFor="cfg-sectorBonusEveryRounds">
                           Reshuffle Every <NewTag />
                         </label>
@@ -1317,14 +1328,14 @@ export function AdminPanel({
                 <p class="settings-note" id="experimental-note">
                   For trying out rules; defaults = current game rules (DDR-008). Min hand size: Base Hand Size in Command Deck.
                 </p>
-                <div class="admin-form-group" title={settingHelpText("duelMaxRatio")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-duelMaxRatio">
                     Duel: Max Units per Duel <NewTag />
                   </label>
                   <HelpTip field="duelMaxRatio" />
                   <input type="number" id="cfg-duelMaxRatio" name="duelMaxRatio" min="1" max="5" value={formData.duelMaxRatio ?? 2} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("duelTieRule")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-duelTieRule">
                     Duel: Tie Rule <NewTag />
                   </label>
@@ -1337,28 +1348,28 @@ export function AdminPanel({
                     <option value="none">neither dies</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("riskAttackerDice")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-riskAttackerDice">
                     Risk: Attacker Dice <NewTag />
                   </label>
                   <HelpTip field="riskAttackerDice" />
                   <input type="number" id="cfg-riskAttackerDice" name="riskAttackerDice" min="1" max="4" value={formData.riskAttackerDice ?? 3} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("riskDefenderDice")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-riskDefenderDice">
                     Risk: Defender Dice <NewTag />
                   </label>
                   <HelpTip field="riskDefenderDice" />
                   <input type="number" id="cfg-riskDefenderDice" name="riskDefenderDice" min="1" max="3" value={formData.riskDefenderDice ?? 2} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("riskDieSides")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-riskDieSides">
                     Risk: Die Sides <NewTag />
                   </label>
                   <HelpTip field="riskDieSides" />
                   <input type="number" id="cfg-riskDieSides" name="riskDieSides" min="2" max="20" value={formData.riskDieSides ?? 6} onInput={handleChange} required />
                 </div>
-                <div class="admin-form-group" title={settingHelpText("riskTieRule")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-riskTieRule">
                     Risk: Ties Go To <NewTag />
                   </label>
@@ -1368,7 +1379,7 @@ export function AdminPanel({
                     <option value="attacker">attacker</option>
                   </select>
                 </div>
-                <div class="admin-form-group" title={settingHelpText("marketOffers")}>
+                <div class="admin-form-group">
                   <label htmlFor="cfg-marketOffers">
                     Deck: Market Offers <NewTag />
                   </label>
