@@ -118,6 +118,15 @@ function FleetInfo({ x, y, below, lines, s }: { x: number; y: number; below: boo
 }
 
 /**
+ * Planets that get the "?" owner badge: owner unknown but units known (a Scan without Decoder).
+ * After a Survey the units are unknown too: the "?" in the planet and its dark colour say it all,
+ * a second "?" would only repeat it (owner 2026-12-20).
+ */
+export function ownerBadgePlanets<T extends { ownerUnknown?: boolean; forcesDisplay: string }>(planets: readonly T[]): T[] {
+  return planets.filter((p) => p.ownerUnknown && p.forcesDisplay !== "?");
+}
+
+/**
  * The "?" badge of a planet of unknown owner, on the planet's upper right edge. It follows the
  * label scale `s`, but never outgrows the planet: at most 45 % of its radius, so it shrinks with
  * the planets on dense maps and when zoomed in (T186).
