@@ -25,6 +25,11 @@ export function defaultCameraForLayout(compact: boolean): CameraState {
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 3.5;
 
+/** Zoom maximum of a map whose planets are drawn at `planetScale` (T181): they can be zoomed to the same size. */
+export function maxZoomFor(planetScale = 1): number {
+  return MAX_ZOOM / Math.max(0.05, Math.min(1, planetScale));
+}
+
 /** Pointer travel (screen px) before a press on the background becomes a pan instead of a click. */
 export const PAN_DRAG_THRESHOLD_PX = 5;
 
