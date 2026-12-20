@@ -1076,3 +1076,9 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/handFan.ts`, `src/client/handFan.test.ts`
   - Build: pure `fanLayout(count, width, cardWidth, selected, offset)` → per card x, y, rotation, z-order and whether it is in the readable window; overlap shrinks with the hand size down to a readable minimum, past it a window of cards with a scroll offset
   - Tests: 1, 5 and 12 cards, narrow and wide, selected card raised, offset clamped
+
+- [x] **T170. Fanned hand in the card bar** ([DDR-013 §5](../decisions/domain/DDR-013-market-phase.md#5-screens))
+  - Files: `src/client/components/CardPanel.tsx`, `src/client/components/HandFan.tsx`, `src/client/style.css`
+  - Build: the hand renders on the fan (desktop and phone, replacing the phone sheet's hand row where they conflict), about the top half visible; piles stay at the ends; desktop hover lifts a card a little
+  - Tests: suite green; layout logic stays in T169's tested helper
+  - Depends on: T168, T169

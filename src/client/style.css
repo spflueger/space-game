@@ -4531,10 +4531,6 @@ html[data-layout="side"] .target-banner-miss {
 /* Floating card bar (wide layout, SPEC §3.8.1, owner feedback 2026-12-17):   */
 /* draw pile, hand and discard pile in a centred frame over the map's bottom  */
 /* ------------------------------------------------------------------------- */
-/* Outside the card bar the hand cards are plain items of the card row */
-.card-hand-cards {
-  display: contents;
-}
 /* Centred by left/right + auto margins (no transform), so App.tsx can measure it with offset* */
 #card-bar {
   position: absolute;
@@ -4589,24 +4585,11 @@ html[data-layout="side"] .target-banner-miss {
   gap: 10px;
   margin: 0;
 }
-/* A fixed width for the room's hand size (owner 2026-12-18): playing cards does not resize the
-   bar; more cards scroll, narrow screens shrink it */
-#card-bar .card-hand-cards {
-  display: flex;
+/* The fan keeps the width of a full hand (owner 2026-12-18): playing cards does not resize the
+   bar; narrow screens shrink it, and the fan squeezes its cards (DDR-013 §5) */
+#card-bar .hand-fan {
   flex: 0 1 auto;
-  min-width: 0;
-  width: calc(var(--hand-slots, 5) * 92px + (var(--hand-slots, 5) - 1) * 6px + 8px);
-  gap: 6px;
-  align-items: flex-end;
-  justify-content: safe center;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #334155 transparent;
-  /* Room for the hover lift */
-  padding: 6px 4px 2px;
-}
-#card-bar .card-hand-cards .card-tile {
-  width: 92px;
+  width: calc((var(--hand-slots, 5) - 1) * var(--fan-card-w) * 0.82 + var(--fan-card-w) + 40px);
 }
 /* Played and bought cards: a column right of the hand that scrolls instead of growing the bar */
 #card-bar .card-bar-info {
@@ -5098,4 +5081,59 @@ html[data-input="touch"] .sheet-card-tab {
 }
 #market-buys {
   margin: 4px 0 8px;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Fanned hand (DDR-013 §5): cards on an arc, the top half visible            */
+/* ------------------------------------------------------------------------- */
+.hand-fan {
+  --fan-card-w: 92px;
+  position: relative;
+  flex: 1 1 auto;
+  min-width: calc(var(--fan-card-w) + 16px);
+  /* The top ~55% of a card (63:88) plus room for the arc */
+  height: calc(var(--fan-card-w) * 88 / 63 * 0.55 + 10px);
+  /* Cut the cards off at the bottom only: the selected card rises above the fan */
+  clip-path: inset(-100vh -100vw 0 -100vw);
+}
+.fan-slot {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  width: var(--fan-card-w);
+  transform-origin: 50% 100%;
+  transform: translate(var(--fx), calc(var(--fy) - var(--lift, 0px))) rotate(var(--fr));
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.fan-slot .card-tile-wrap {
+  display: flex;
+}
+.fan-slot .card-tile {
+  width: 100%;
+  box-shadow: -3px 0 8px rgba(0, 0, 0, 0.45);
+}
+/* The fan moves the card; the tile's own hover tilt would fight it */
+.fan-slot .card-tile:hover:not(:disabled) {
+  transform: none;
+}
+@media (hover: hover) {
+  .fan-slot:not(.is-selected):hover {
+    --lift: 14px;
+  }
+}
+.fan-slot.is-selected .card-tile {
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65), 0 0 0 2px #38bdf8;
+}
+.fan-slot.is-stacked {
+  filter: brightness(0.7);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fan-slot {
+    transition: none;
+  }
+}
+/* Piles at the ends, the fan between them, on one line in the bar and the phone sheet */
+#card-hand {
+  flex-wrap: nowrap;
+  align-items: flex-end;
 }
