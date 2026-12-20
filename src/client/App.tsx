@@ -77,6 +77,8 @@ import {
 } from "./camera.js";
 import {
   toRenderModel,
+  planetZoomCap,
+  withPlanetCap,
   calculateActionBubbles,
   actionPopupCloseAnchor,
   getReachablePlanetIds,
@@ -2104,12 +2106,15 @@ export function App() {
 
   // Stable between renders while the view is unchanged, so the map does not rebuild its scene
   // on every pointer move or poll
-  const model = useMemo(() => (mapView ? toRenderModel(mapView, 800, 800) : null), [mapView]);
+  const baseModel = useMemo(() => (mapView ? toRenderModel(mapView, 800, 800) : null), [mapView]);
+  // Zoomed in, planets stop growing on screen past a cap, so fleets and arrows keep room (T186)
+  const planetCap = baseModel ? planetZoomCap(baseModel.planetScale ?? 1, unitsPerPx(mapFrame), camera.zoom) : 1;
+  const model = useMemo(() => (baseModel ? withPlanetCap(baseModel, planetCap) : null), [baseModel, planetCap]);
   // Level of detail (SPEC §3.9): from the planets' spacing on screen at the current zoom
   const planetSpacingUnits = useMemo(() => (model ? planetSpacing(model.planets) : Infinity), [model]);
   const mapDetail = mapDetailAt(planetSpacingUnits, unitsPerPx(mapFrame), camera.zoom);
   // Dense maps draw smaller planets and zoom further in (T181); a ref for the zoom handlers
-  const maxZoom = maxZoomFor(model?.planetScale);
+  const maxZoom = maxZoomFor(baseModel?.planetScale);
   const maxZoomRef = useRef(maxZoom);
   maxZoomRef.current = maxZoom;
   // Far out (SPEC §3.9) a tap with nothing selected flies into the tapped sub-sector (T179)
