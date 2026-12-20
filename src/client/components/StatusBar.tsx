@@ -19,6 +19,10 @@ interface StatusBarProps {
   compact?: boolean;
   /** The Ready toggle (SPEC §6); hidden while spectating or after the game */
   isReady?: boolean;
+  /** Ready is on its way to the server with the orders (ADR-002 §5) */
+  readyPending?: boolean;
+  /** Order changes are on their way to the server */
+  syncing?: boolean;
   spectator?: boolean;
   /** Who the round waits for, as a count next to the Ready button and a line in the menu */
   roster?: ReadyRosterEntry[];
@@ -90,6 +94,8 @@ export function StatusBar({
   isCreator = false,
   compact = false,
   isReady = false,
+  readyPending = false,
+  syncing = false,
   spectator = false,
   roster = [],
   onToggleReady,
@@ -158,7 +164,7 @@ export function StatusBar({
 
   const pausedTitle = paused ? `Game paused${pausedBy ? ` by ${pausedBy}` : ""}: the round timer is stopped` : undefined;
 
-  const ready = readyButtonState({ isReady, isGameOver, spectator });
+  const ready = readyButtonState({ isReady, isGameOver, spectator, readyPending, syncing });
   const rosterSummary = isGameOver ? null : readyRosterSummary(roster);
   // Out of the game or game over: no Ready button, the round pill and the menu say why
   const showReady = !!onToggleReady && ready.tone !== "inactive";

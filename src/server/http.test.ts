@@ -182,6 +182,16 @@ describe("HTTP API", () => {
     expect(rejected.body.rejections[0].reason).toMatch(/budget|GENERATE/);
     expect(rejected.body.pendingOrders).toEqual([generate]);
     expect(rejected.body.planning.actionsLeft).toBe(budget - 1);
+
+    // Ready goes with the orders it locks in (ADR-002 §5): the only human is ready, so the round ends
+    const ready = await makeRequest(port, `/api/games/${gameId}/orders`, {
+      method: "POST",
+      headers: { "x-player-id": playerId },
+      body: { orders: [generate], ready: true },
+    });
+    expect(ready.status).toBe(200);
+    const after = await makeRequest(port, `/api/games/${gameId}/state`, { headers: { "x-player-id": playerId } });
+    expect(after.body.roundInfo.round).toBe(2);
   });
 
   it("validates and accepts orders, then marks ready", async () => {
