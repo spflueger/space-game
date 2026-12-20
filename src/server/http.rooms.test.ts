@@ -365,6 +365,31 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
       expect((await watcher.call(`/api/games/${gameId}/state`)).status).toBe(403);
     });
 
+    it("shows a watcher the whole Deep Space map and the past rounds, never the cards", async () => {
+      const host = new Browser(port);
+      const watcher = new Browser(port);
+      const { gameId } = await createRoom(host, "Host", { deepSpace: true, cardMode: "commandDeck", actionBudgetMode: "deck" });
+      await watcher.call(`/api/games/${gameId}/watch`, { method: "POST" });
+      await host.call(`/api/games/${gameId}/lobby/ready`, { method: "POST", body: { ready: true } });
+      await host.call(`/api/games/${gameId}/start`, { method: "POST" });
+
+      const state = await watcher.call(`/api/games/${gameId}/state`);
+      const hostView = await host.call(`/api/games/${gameId}/state`);
+      const all = Object.keys(state.body.view.planets);
+      expect(all.length).toBeGreaterThan(Object.keys(hostView.body.view.planets).length);
+      expect(Object.values(state.body.view.planets).every((p: any) => typeof p.forces === "number")).toBe(true);
+
+      await host.call(`/api/games/${gameId}/ready`, { method: "POST", body: { ready: true } });
+      const history = await watcher.call(`/api/games/${gameId}/history`);
+      expect(history.status).toBe(200);
+      expect(history.body.rounds.length).toBe(1);
+      expect(history.body.rounds[0].stateBefore.cards).toBeUndefined();
+      expect(history.body.currentState.cards).toBeUndefined();
+      expect(history.body.currentState.planets).toBeDefined();
+      // The host still has no history while the game runs
+      expect((await host.call(`/api/games/${gameId}/history`)).status).toBe(403);
+    });
+
     it("limits outside watchers to maxSpectators and lets the host remove one", async () => {
       const small = createHttpServer({ maxSpectators: 1 });
       await new Promise<void>((resolve) => small.listen(0, "127.0.0.1", () => resolve()));
@@ -429,6 +454,7 @@ describe("HTTP identity, rooms, surrender and spectators", () => {
         const lobby = await guest.call(`/api/games/${gameId}/lobby`);
         expect(lobby.body.spectators).toEqual([{ id: "spectator-1", name: "Guest", resigned: true }]);
         expect((await guest.call(`/api/games/${gameId}/state`)).body.watching).toBe(true);
+        expect((await guest.call(`/api/games/${gameId}/history`)).status).toBe(200);
         expect((await guest.call("/api/players/me")).body.rooms).toEqual([
           expect.objectContaining({ gameId, seatId: null, watching: true }),
         ]);

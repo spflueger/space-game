@@ -9,7 +9,7 @@ import { validateOrders } from "../engine/orders.js";
 import { withLockedPlays } from "../engine/instant.js";
 import { filterEventsForPlayer } from "../engine/log.js";
 import { allCardsView, revealView, type PlayerView } from "../engine/view.js";
-import type { Order, PlayCardOrder } from "../types.js";
+import type { GameState, Order, PlayCardOrder } from "../types.js";
 
 /**
  * A seat as other players may see it: never includes the owner's player id, which is that
@@ -93,6 +93,33 @@ function mapPreviewData(session: GameSession) {
  */
 function revealMap(session: GameSession, view: PlayerView): void {
   revealView(view, session.getState());
+}
+
+/** A state without the players' cards (DDR-004: hidden data), for spectators' history. */
+function withoutCards(state: GameState): GameState {
+  const { cards: _cards, beacons: _beacons, ...rest } = state;
+  return rest;
+}
+
+/**
+ * The full game record (SPEC §3.7). `withCards: false` (spectators while the game runs, SPEC §3.5)
+ * drops every player's cards and beacons from the states.
+ */
+function gameRecord(session: GameSession, gameId: string, options: { withCards: boolean }) {
+  const rounds = session.getRoundHistory();
+  const currentState = session.getState();
+  return {
+    format: "space-game-record/1",
+    gameId,
+    exportedAt: new Date().toISOString(),
+    config: session.getConfig(),
+    seats: publicSeats(session.getSeats(), session.getDevViewers()),
+    roundInfo: session.getRoundInfo(),
+    rounds: options.withCards
+      ? rounds
+      : rounds.map((r) => ({ ...r, stateBefore: withoutCards(r.stateBefore) })),
+    currentState: options.withCards ? currentState : withoutCards(currentState),
+  };
 }
 
 function roomPhase(status: SessionStatus): RoomPhase {
@@ -422,7 +449,8 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
         return sendJson(200, { success: true, watching: false, wasWatching: session.removeSpectator(me.id) });
       }
       if (method === "GET" && (subpath === "state" || subpath === "") && myWatch) {
-        const view = session.getPlayerView(myWatch.id);
+        // Deep Space (DDR-012): a watcher has found no planet, so the view needs the whole map
+        const view = session.getPlayerView(myWatch.id, { revealMap: true });
         revealMap(session, view);
         return sendJson(200, {
           seat: { id: "", name: myWatch.name, ready: false, surrendered: false },
@@ -437,6 +465,10 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
           creatorSeatId: session.getCreatorSeatId(),
           devMode,
         });
+      }
+      // Watchers browse the past rounds while the game runs, without anyone's cards (SPEC §3.5)
+      if (method === "GET" && subpath === "history" && myWatch) {
+        return sendJson(200, gameRecord(session, gameId, { withCards: session.getState().isGameOver === true }));
       }
 
       // 2b. Endpoints for the seat this player owns in this room
@@ -732,21 +764,15 @@ export function createHttpServer(options?: HttpServerOptions): http.Server {
       // client asks for it.
       if (method === "GET" && subpath === "history") {
         const gameOver = session.getState().isGameOver === true;
-        if (!devMode && !gameOver) {
+        // A player who is out of a casual game watches the whole map, so the past rounds too (SPEC §3.5)
+        const casualSpectator = session.isSpectator(seat.id) && (session.getConfig().matchType ?? "casual") === "casual";
+        if (!devMode && !gameOver && !casualSpectator) {
           return sendError(403, "The game history is only available after the game or when the server runs in DEV_MODE");
         }
-        if (!gameOver) session.markDevView(seat.id);
+        if (!gameOver && devMode) session.markDevView(seat.id);
         const roundInfo = session.getRoundInfo();
-        const record = {
-          format: "space-game-record/1",
-          gameId,
-          exportedAt: new Date().toISOString(),
-          config: session.getConfig(),
-          seats: publicSeats(session.getSeats(), session.getDevViewers()),
-          roundInfo,
-          rounds: session.getRoundHistory(),
-          currentState: session.getState(),
-        };
+        // Spectators never see other players' cards while the game runs
+        const record = gameRecord(session, gameId, { withCards: devMode || gameOver });
         if (parsedUrl.searchParams.get("download") === "1") {
           res.writeHead(200, {
             "Content-Type": "application/json",
