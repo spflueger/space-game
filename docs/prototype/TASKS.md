@@ -14,11 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies (DDR pending). Client only until T184.
 
-- [ ] **T179. Tap a sub-sector to fly in**
-  - Files: `src/client/camera.ts`, its test, `src/client/App.tsx`
-  - Build: `cameraToFit(bounds, frame, pad)`; at `far` a tap on a sub-sector's area or label sets the camera to fit its planets (clamped to the zoom limits)
-  - Tests: fit maths (wide and tall frames, a single planet, the zoom clamp)
-
 - [ ] **T180. Home button**
   - Files: `src/client/App.tsx`, `src/client/camera.ts`, its test
   - Build: a ⌂ map-control button (key H) centres the own capital at `near` detail; hidden without a capital

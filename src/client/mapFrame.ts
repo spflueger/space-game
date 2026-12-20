@@ -1,4 +1,4 @@
-import type { CameraState } from "./camera.js";
+import { MAX_ZOOM, MIN_ZOOM, type CameraState } from "./camera.js";
 import type { VisibleBounds } from "./render.js";
 
 /**
@@ -106,4 +106,45 @@ export function clampCamera(camera: CameraState, frame: MapFrame, share = PAN_MA
   const panX = clampAxis(camera.panX, centreX, vb.w);
   const panY = clampAxis(camera.panY, centreY, vb.h);
   return panX === camera.panX && panY === camera.panY ? camera : { ...camera, panX, panY };
+}
+
+/** A rectangle in map units (before the camera). */
+export interface WorldBounds {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/** The bounds of some points, grown by `pad` map units on every side. */
+export function boundsOf(points: readonly { x: number; y: number }[], pad = 0): WorldBounds | null {
+  if (points.length === 0) return null;
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  return {
+    minX: Math.min(...xs) - pad,
+    minY: Math.min(...ys) - pad,
+    maxX: Math.max(...xs) + pad,
+    maxY: Math.max(...ys) + pad,
+  };
+}
+
+/**
+ * The camera that shows `bounds` as large as possible in the uncovered part of the map area,
+ * centred there, with the zoom kept within [minZoom, maxZoom] (T179: fly into a sub-sector).
+ */
+export function cameraToFit(
+  bounds: WorldBounds,
+  frame: MapFrame,
+  minZoom = MIN_ZOOM,
+  maxZoom = MAX_ZOOM
+): CameraState {
+  const vb = frameViewBox(frame);
+  const visibleH = Math.max(1, frame.height - frameInset(frame)) * unitsPerPx(frame);
+  const w = Math.max(1e-6, bounds.maxX - bounds.minX);
+  const h = Math.max(1e-6, bounds.maxY - bounds.minY);
+  const zoom = Math.max(minZoom, Math.min(maxZoom, vb.w / w, visibleH / h));
+  const cx = (bounds.minX + bounds.maxX) / 2;
+  const cy = (bounds.minY + bounds.maxY) / 2;
+  return { zoom, panX: vb.x + vb.w / 2 - cx * zoom, panY: vb.y + visibleH / 2 - cy * zoom };
 }
