@@ -14,10 +14,6 @@ Finished tasks (T1–T99) are archived in [TASKS-DONE.md](./TASKS-DONE.md). Move
 
 Owner decisions of 2026-12-20: big maps must stay usable on phones by zooming. Far out the map shows sub-sectors, not planet details; planets keep a fixed spacing, so more planets means a bigger map to zoom around; later, planets cluster into galaxies (DDR pending). Client only until T184.
 
-- [ ] **T183. Playtest of zoom levels (human)**
-  - Build: owner plays 4 players × 25 planets on a phone and on a desktop; findings into SPEC §8 and new tasks
-  - Depends on: T182
-
 - [ ] **T184. Galaxy spike and DDR (owner decisions)**
   - Files: `scripts/galaxySpike.ts` (throwaway), `docs/decisions/domain/DDR-014-galaxies.md`
   - Build: sample maps (SVG) for a `clusters` distribution: ≤ 9 planets per galaxy, separate from sub-sectors, a symmetric map, 2–3 random routes between neighbouring galaxies; sub-sectors of mixed sizes; bonus strength tiers from spread across galaxies, attack points and size. Owner picks from the samples, then the DDR is drafted
