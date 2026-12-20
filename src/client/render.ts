@@ -480,6 +480,8 @@ export interface RenderMapModel {
    * about 0.85 on a 12-planet map, smaller on denser maps; the zoom maximum grows by its inverse
    */
   planetScale?: number;
+  /** The planet spacing behind `planetScale` (map units; Deep Space: its distance unit) */
+  spacing?: number;
 }
 
 /**
@@ -604,16 +606,15 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
 
   // Planet size follows the spacing (T181, T186). Deep Space takes its distance unit (the median
   // route length), which is fixed from round 1 while planets are still being found.
-  const planetScale = view.deepSpace
-    ? planetScaleFor(view.deepSpace.unit * scale)
-    : planetScaleFor(
-        planetSpacing(
-          Object.values(view.planets).map((p) => ({
-            x: ((p.position?.x ?? 0.5) - 0.5) * scale,
-            y: ((p.position?.y ?? 0.5) - 0.5) * scale,
-          }))
-        )
+  const spacing = view.deepSpace
+    ? view.deepSpace.unit * scale
+    : planetSpacing(
+        Object.values(view.planets).map((p) => ({
+          x: ((p.position?.x ?? 0.5) - 0.5) * scale,
+          y: ((p.position?.y ?? 0.5) - 0.5) * scale,
+        }))
       );
+  const planetScale = planetScaleFor(spacing);
 
   const renderPlanets: RenderPlanet[] = [];
   // Only the viewer's own capital is in the view (other players' stay server-side)
@@ -694,6 +695,7 @@ export function toRenderModel(view: PlayerView, width = 800, height = 800): Rend
     ...(sectorTints.length > 0 ? { sectorTints } : {}),
     projection: { cx, cy, scale },
     ...(planetScale < 1 ? { planetScale } : {}),
+    ...(Number.isFinite(spacing) ? { spacing } : {}),
   };
 }
 

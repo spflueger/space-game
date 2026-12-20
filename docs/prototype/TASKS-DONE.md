@@ -1146,3 +1146,7 @@ Done on branch `feat/command-deck` (overnight worker, 2026-12-15). Rules: [DDR-0
   - Files: `src/client/components/DeepSpaceLayer.tsx`, its test
   - Build: the badge keeps its label size but never exceeds 45 % of the planet's radius
   - Tests: `unknownOwnerBadge` next to a big and a small planet
+- [x] **T188. Zoom in only until a few planets fill the screen** (owner 2026-12-20)
+  - Files: `src/client/mapDetail.ts`, its test, `src/client/render.ts`, `src/client/App.tsx`, SPEC §3.9
+  - Build: zoom maximum = the zoom at which the shorter map side shows 3 planet spacings, at least the Home and default zoom; a deeper zoom is pulled back
+  - Tests: `zoomInLimit` on desktop and phone, the Home floor, the hard maximum
